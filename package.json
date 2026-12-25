@@ -1,0 +1,22 @@
+{
+  "name": "laddernet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "台灣工業配線乙級（01300）PLC 模擬與 AI 除錯平台",
+  "packageManager": "pnpm@12.6.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.integration.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "pnpm -r build"
+  },
+  "devDependencies": {
+    "@laddernet/core-plc": "workspace:*",
+    "@laddernet/core-wiring": "workspace:*",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  }
+}

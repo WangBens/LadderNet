@@ -1,0 +1,553 @@
+import {
+  assertReadableBitOperand,
+  assertValidPreset,
+  assertWritableCoilOperand,
+  expandZrstRange,
+  normalizeOctalAddress,
+  type ParsedDevice,
+} from './devices.js';
+import {
+  InvalidAddressError,
+  VmRuntimeError,
+  type CounterState,
+  type PlcInstruction,
+  type PlcMemory,
+  type TimerState,
+} from './types.js';
+
+interface CompiledVmInstruction {
+  step: number;
+  rungIndex: number;
+  op: PlcInstruction['op'];
+  target?: ParsedDevice;
+  preset?: number;
+  zrstTargets?: ParsedDevice[];
+}
+
+function createInitialMemory(): PlcMemory {
+  return {
+    X: {},
+    Y: {},
+    M: {},
+    S: {},
+    T: {},
+    C: {},
+    D: {},
+    edgePrev: {},
+    elapsedMs: 0,
+    scanCount: 0,
+  };
+}
+
+function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruction {
+  const base: CompiledVmInstruction = {
+    step: inst.step,
+    rungIndex: inst.rungIndex,
+    op: inst.op,
+  };
+
+  switch (inst.op) {
+    case 'LD':
+    case 'LDI':
+    case 'AND':
+    case 'ANI':
+    case 'OR':
+    case 'ORI':
+    case 'LDP':
+    case 'LDF':
+    case 'ANDP':
+    case 'ANDF':
+    case 'ORP':
+    case 'ORF': {
+      if (inst.operand === undefined) {
+        throw new InvalidAddressError('', `指令 ${inst.op} 缺少操作數`, inst.rungIndex);
+      }
+      base.target = assertReadableBitOperand(inst.operand, inst.rungIndex);
+      return base;
+    }
+
+    case 'OUT':
+    case 'SET':
+    case 'ALTP': {
+      if (inst.operand === undefined) {
+        throw new InvalidAddressError('', `指令 ${inst.op} 缺少操作數`, inst.rungIndex);
+      }
+      base.target = assertWritableCoilOperand(inst.operand, ['Y', 'M', 'S'], inst.op, inst.rungIndex);
+      return base;
+    }
+
+    case 'PLS':
+    case 'PLF': {
+      if (inst.operand === undefined) {
+        throw new InvalidAddressError('', `指令 ${inst.op} 缺少操作數`, inst.rungIndex);
+      }
+      base.target = assertWritableCoilOperand(inst.operand, ['Y', 'M'], inst.op, inst.rungIndex);
+      return base;
+    }
+
+    case 'RST': {
+      if (inst.operand === undefined) {
+        throw new InvalidAddressError('', '指令 RST 缺少操作數', inst.rungIndex);
+      }
+      base.target = assertWritableCoilOperand(
+        inst.operand,
+        ['Y', 'M', 'S', 'T', 'C', 'D'],
+        'RST',
+        inst.rungIndex,
+      );
+      return base;
+    }
+
+    case 'TMR': {
+      if (inst.operand === undefined || inst.preset === undefined) {
+        throw new VmRuntimeError('指令 TMR 缺少操作數或常數 K', inst.step, inst.rungIndex);
+      }
+      base.target = assertWritableCoilOperand(inst.operand, ['T'], 'TMR', inst.rungIndex);
+      base.preset = assertValidPreset(inst.preset, 'TMR', inst.rungIndex);
+      return base;
+    }
+
+    case 'CNT': {
+      if (inst.operand === undefined || inst.preset === undefined) {
+        throw new VmRuntimeError('指令 CNT 缺少操作數或常數 K', inst.step, inst.rungIndex);
+      }
+      base.target = assertWritableCoilOperand(inst.operand, ['C'], 'CNT', inst.rungIndex);
+      base.preset = assertValidPreset(inst.preset, 'CNT', inst.rungIndex);
+      return base;
+    }
+
+    case 'ZRST': {
+      if (inst.operand === undefined || inst.endOperand === undefined) {
+        throw new VmRuntimeError('指令 ZRST 缺少起始或結束操作數', inst.step, inst.rungIndex);
+      }
+      base.zrstTargets = expandZrstRange(inst.operand, inst.endOperand, inst.rungIndex);
+      return base;
+    }
+
+    case 'ANB':
+    case 'ORB':
+    case 'INV':
+    case 'MPS':
+    case 'MRD':
+    case 'MPP':
+    case 'END':
+      return base;
+  }
+}
+
+/**
+ * 確定性三菱 FX 堆疊式 PLC 虛擬機。
+ * 嚴格遵守三階段掃描週期，外部注入 dtMs（禁止任何系統時鐘依賴）。
+ */
+export class PlcVM {
+  private readonly program: CompiledVmInstruction[];
+  private mem: PlcMemory;
+
+  constructor(instructions: ReadonlyArray<PlcInstruction>) {
+    this.program = instructions.map(validateAndPrepareInstruction);
+    this.mem = createInitialMemory();
+    this.seedProgramOutputs();
+  }
+
+  public reset(): void {
+    this.mem = createInitialMemory();
+    this.seedProgramOutputs();
+  }
+
+  private seedProgramOutputs(): void {
+    for (const inst of this.program) {
+      if (inst.target?.family === 'Y') {
+        if (
+          inst.op === 'OUT' ||
+          inst.op === 'SET' ||
+          inst.op === 'RST' ||
+          inst.op === 'PLS' ||
+          inst.op === 'PLF' ||
+          inst.op === 'ALTP'
+        ) {
+          this.mem.Y[inst.target.normalized] = false;
+        }
+      }
+      if (inst.op === 'ZRST' && inst.zrstTargets !== undefined) {
+        for (const dev of inst.zrstTargets) {
+          if (dev.family === 'Y') {
+            this.mem.Y[dev.normalized] = false;
+          }
+        }
+      }
+    }
+  }
+
+  public getMemorySnapshot(): PlcMemory {
+    const timers: Record<number, TimerState> = {};
+    for (const [k, v] of Object.entries(this.mem.T)) {
+      timers[Number(k)] = { ...v };
+    }
+    const counters: Record<number, CounterState> = {};
+    for (const [k, v] of Object.entries(this.mem.C)) {
+      counters[Number(k)] = { ...v };
+    }
+    return {
+      X: { ...this.mem.X },
+      Y: { ...this.mem.Y },
+      M: { ...this.mem.M },
+      S: { ...this.mem.S },
+      T: timers,
+      C: counters,
+      D: { ...this.mem.D },
+      edgePrev: { ...this.mem.edgePrev },
+      elapsedMs: this.mem.elapsedMs,
+      scanCount: this.mem.scanCount,
+    };
+  }
+
+  private readBit(dev: ParsedDevice): boolean {
+    switch (dev.family) {
+      case 'X':
+        return this.mem.X[dev.normalized] ?? false;
+      case 'Y':
+        return this.mem.Y[dev.normalized] ?? false;
+      case 'M':
+        return this.mem.M[dev.value] ?? false;
+      case 'S':
+        return this.mem.S[dev.value] ?? false;
+      case 'T':
+        return this.mem.T[dev.value]?.done ?? false;
+      case 'C':
+        return this.mem.C[dev.value]?.done ?? false;
+      case 'D':
+        return false;
+    }
+  }
+
+  private writeBit(dev: ParsedDevice, value: boolean): void {
+    switch (dev.family) {
+      case 'Y':
+        this.mem.Y[dev.normalized] = value;
+        return;
+      case 'M':
+        this.mem.M[dev.value] = value;
+        return;
+      case 'S':
+        this.mem.S[dev.value] = value;
+        return;
+      default:
+        throw new VmRuntimeError(`不允許位元寫入軟元件 ${dev.normalized}`);
+    }
+  }
+
+  private resetDevice(dev: ParsedDevice): void {
+    switch (dev.family) {
+      case 'Y':
+        this.mem.Y[dev.normalized] = false;
+        return;
+      case 'M':
+        this.mem.M[dev.value] = false;
+        return;
+      case 'S':
+        this.mem.S[dev.value] = false;
+        return;
+      case 'T': {
+        const existing = this.mem.T[dev.value];
+        this.mem.T[dev.value] = {
+          en: false,
+          accMs: 0,
+          presetMs: existing?.presetMs ?? 0,
+          done: false,
+        };
+        return;
+      }
+      case 'C': {
+        const existing = this.mem.C[dev.value];
+        this.mem.C[dev.value] = {
+          prevIn: existing?.prevIn ?? false,
+          acc: 0,
+          preset: existing?.preset ?? 0,
+          done: false,
+        };
+        return;
+      }
+      case 'D':
+        this.mem.D[dev.value] = 0;
+        return;
+      case 'X':
+        throw new VmRuntimeError(`不允許復位輸入元件 ${dev.normalized}`);
+    }
+  }
+
+  private getOrCreateTimer(index: number, presetMs: number): TimerState {
+    let state = this.mem.T[index];
+    if (state === undefined) {
+      state = { en: false, accMs: 0, presetMs, done: false };
+      this.mem.T[index] = state;
+    } else {
+      state.presetMs = presetMs;
+    }
+    return state;
+  }
+
+  private getOrCreateCounter(index: number, preset: number): CounterState {
+    let state = this.mem.C[index];
+    if (state === undefined) {
+      state = { prevIn: false, acc: 0, preset, done: false };
+      this.mem.C[index] = state;
+    } else {
+      state.preset = preset;
+    }
+    return state;
+  }
+
+  private popStack(stack: boolean[], inst: CompiledVmInstruction): boolean {
+    const val = stack.pop();
+    if (val === undefined) {
+      throw new VmRuntimeError(
+        `指令 ${inst.op} 發生堆疊下溢（Stack Underflow）`,
+        inst.step,
+        inst.rungIndex,
+      );
+    }
+    return val;
+  }
+
+  private peekStack(stack: boolean[], inst: CompiledVmInstruction): boolean {
+    const val = stack[stack.length - 1];
+    if (val === undefined) {
+      throw new VmRuntimeError(
+        `指令 ${inst.op} 讀取空運算堆疊`,
+        inst.step,
+        inst.rungIndex,
+      );
+    }
+    return val;
+  }
+
+  /**
+   * 執行單次嚴格三階段 PLC 掃描週期：
+   * 1. 輸入取樣（含八進位正規化）與系統特殊繼電器更新
+   * 2. 指令逐行執行（跨 Rung 切換自動清空運算堆疊）
+   * 3. 輸出映象區刷新回傳
+   */
+  public step(
+    inputs: Record<string, boolean>,
+    dtMs: number,
+  ): Record<string, boolean> {
+    if (!Number.isFinite(dtMs) || dtMs < 0) {
+      throw new VmRuntimeError(`無效的時間步長 dtMs：${String(dtMs)}`);
+    }
+
+    // === 階段 1：輸入取樣與系統特殊繼電器更新 ===
+    const nextX: Record<string, boolean> = {};
+    for (const [rawKey, rawVal] of Object.entries(inputs)) {
+      const normalized = normalizeOctalAddress(rawKey, 'X');
+      if (normalized === null) {
+        throw new InvalidAddressError(
+          rawKey,
+          `vm.step 輸入包含無效的八進位輸入位址：${rawKey}（合法範圍 X0~X37，禁止 8/9）`,
+        );
+      }
+      nextX[normalized] = Boolean(rawVal);
+    }
+    this.mem.X = nextX;
+
+    if (this.mem.scanCount > 0) {
+      this.mem.elapsedMs += dtMs;
+    }
+
+    this.mem.M[8000] = true;
+    this.mem.M[8002] = this.mem.scanCount === 0;
+    this.mem.M[8011] = Math.floor(this.mem.elapsedMs / 5) % 2 === 0;
+    this.mem.M[8012] = Math.floor(this.mem.elapsedMs / 50) % 2 === 0;
+    this.mem.M[8013] = Math.floor(this.mem.elapsedMs / 500) % 2 === 0;
+    this.mem.M[8014] = Math.floor(this.mem.elapsedMs / 30000) % 2 === 0;
+
+    // === 階段 2：指令執行 ===
+    const stack: boolean[] = [];
+    let activeRungIndex: number | null = null;
+
+    for (const inst of this.program) {
+      if (inst.op === 'END') {
+        stack.length = 0;
+        break;
+      }
+
+      // 跨 Rung 切換時強制清空堆疊，確保各階梯運算完全隔離
+      if (activeRungIndex !== null && inst.rungIndex !== activeRungIndex) {
+        stack.length = 0;
+      }
+      activeRungIndex = inst.rungIndex;
+
+      switch (inst.op) {
+        case 'LD': {
+          stack.push(this.readBit(inst.target!));
+          break;
+        }
+        case 'LDI': {
+          stack.push(!this.readBit(inst.target!));
+          break;
+        }
+        case 'AND': {
+          const a = this.popStack(stack, inst);
+          stack.push(a && this.readBit(inst.target!));
+          break;
+        }
+        case 'ANI': {
+          const a = this.popStack(stack, inst);
+          stack.push(a && !this.readBit(inst.target!));
+          break;
+        }
+        case 'OR': {
+          const a = this.popStack(stack, inst);
+          stack.push(a || this.readBit(inst.target!));
+          break;
+        }
+        case 'ORI': {
+          const a = this.popStack(stack, inst);
+          stack.push(a || !this.readBit(inst.target!));
+          break;
+        }
+        case 'LDP':
+        case 'LDF': {
+          const val = this.readBit(inst.target!);
+          const prev = this.mem.edgePrev[inst.step] ?? false;
+          const edge = inst.op === 'LDP' ? !prev && val : prev && !val;
+          this.mem.edgePrev[inst.step] = val;
+          stack.push(edge);
+          break;
+        }
+        case 'ANDP':
+        case 'ANDF': {
+          const val = this.readBit(inst.target!);
+          const prev = this.mem.edgePrev[inst.step] ?? false;
+          const edge = inst.op === 'ANDP' ? !prev && val : prev && !val;
+          this.mem.edgePrev[inst.step] = val;
+          const a = this.popStack(stack, inst);
+          stack.push(a && edge);
+          break;
+        }
+        case 'ORP':
+        case 'ORF': {
+          const val = this.readBit(inst.target!);
+          const prev = this.mem.edgePrev[inst.step] ?? false;
+          const edge = inst.op === 'ORP' ? !prev && val : prev && !val;
+          this.mem.edgePrev[inst.step] = val;
+          const a = this.popStack(stack, inst);
+          stack.push(a || edge);
+          break;
+        }
+        case 'ANB': {
+          const b = this.popStack(stack, inst);
+          const a = this.popStack(stack, inst);
+          stack.push(a && b);
+          break;
+        }
+        case 'ORB': {
+          const b = this.popStack(stack, inst);
+          const a = this.popStack(stack, inst);
+          stack.push(a || b);
+          break;
+        }
+        case 'INV': {
+          const top = this.peekStack(stack, inst);
+          stack[stack.length - 1] = !top;
+          break;
+        }
+        case 'MPS': {
+          stack.push(this.peekStack(stack, inst));
+          break;
+        }
+        case 'MRD': {
+          this.popStack(stack, inst);
+          stack.push(this.peekStack(stack, inst));
+          break;
+        }
+        case 'MPP': {
+          this.popStack(stack, inst);
+          break;
+        }
+        case 'OUT': {
+          const top = this.peekStack(stack, inst);
+          this.writeBit(inst.target!, top);
+          break;
+        }
+        case 'SET': {
+          const top = this.peekStack(stack, inst);
+          if (top) {
+            this.writeBit(inst.target!, true);
+          }
+          break;
+        }
+        case 'RST': {
+          const top = this.peekStack(stack, inst);
+          if (top) {
+            this.resetDevice(inst.target!);
+          }
+          break;
+        }
+        case 'TMR': {
+          const top = this.peekStack(stack, inst);
+          const presetMs = (inst.preset ?? 0) * 100;
+          const timer = this.getOrCreateTimer(inst.target!.value, presetMs);
+          if (top) {
+            timer.en = true;
+            if (presetMs === 0) {
+              timer.accMs = 0;
+              timer.done = true;
+            } else {
+              timer.accMs = Math.min(timer.accMs + dtMs, presetMs);
+              timer.done = timer.accMs >= presetMs;
+            }
+          } else {
+            timer.en = false;
+            timer.accMs = 0;
+            timer.done = false;
+          }
+          break;
+        }
+        case 'CNT': {
+          const top = this.peekStack(stack, inst);
+          const preset = inst.preset ?? 0;
+          const counter = this.getOrCreateCounter(inst.target!.value, preset);
+          if (!counter.prevIn && top) {
+            counter.acc += 1;
+            if (counter.acc >= preset) {
+              counter.done = true;
+            }
+          }
+          counter.prevIn = top;
+          break;
+        }
+        case 'PLS':
+        case 'PLF': {
+          const top = this.peekStack(stack, inst);
+          const prev = this.mem.edgePrev[inst.step] ?? false;
+          const edge = inst.op === 'PLS' ? !prev && top : prev && !top;
+          this.mem.edgePrev[inst.step] = top;
+          this.writeBit(inst.target!, edge);
+          break;
+        }
+        case 'ALTP': {
+          const top = this.peekStack(stack, inst);
+          const prev = this.mem.edgePrev[inst.step] ?? false;
+          if (!prev && top) {
+            this.writeBit(inst.target!, !this.readBit(inst.target!));
+          }
+          this.mem.edgePrev[inst.step] = top;
+          break;
+        }
+        case 'ZRST': {
+          const top = this.peekStack(stack, inst);
+          if (top && inst.zrstTargets !== undefined) {
+            for (const dev of inst.zrstTargets) {
+              this.resetDevice(dev);
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // === 階段 3：輸出刷新 ===
+    this.mem.scanCount += 1;
+    return { ...this.mem.Y };
+  }
+}

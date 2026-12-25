@@ -1,0 +1,442 @@
+import { describe, expect, it } from 'vitest';
+import { compileLadderToDsl } from '../src/compiler.js';
+import {
+  InvalidAddressError,
+  VmRuntimeError,
+  type LadderProgram,
+  type PlcInstruction,
+} from '../src/types.js';
+import { PlcVM } from '../src/vm.js';
+
+describe('core-plc PlcVM execution semantics', () => {
+  it('supports traditional self-holding and forward/reverse interlock logic', () => {
+    // Rung 0: (X0 OR Y0) AND !X2 AND !Y1 -> OUT Y0 (FWD)
+    // Rung 1: (X1 OR Y1) AND !X2 AND !Y0 -> OUT Y1 (REV)
+    const program: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: {
+            type: 'SERIES',
+            children: [
+              {
+                type: 'PARALLEL',
+                children: [
+                  { type: 'CONTACT_NO', operand: 'X0' },
+                  { type: 'CONTACT_NO', operand: 'Y0' },
+                ],
+              },
+              { type: 'CONTACT_NC', operand: 'X2' },
+              { type: 'CONTACT_NC', operand: 'Y1' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+        {
+          rungIndex: 1,
+          condition: {
+            type: 'SERIES',
+            children: [
+              {
+                type: 'PARALLEL',
+                children: [
+                  { type: 'CONTACT_NO', operand: 'X1' },
+                  { type: 'CONTACT_NO', operand: 'Y1' },
+                ],
+              },
+              { type: 'CONTACT_NC', operand: 'X2' },
+              { type: 'CONTACT_NC', operand: 'Y0' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y1' } }],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+
+    // 按下 X0 啟動正轉
+    expect(vm.step({ X0: true, X1: false, X2: false }, 20)).toEqual({ Y0: true, Y1: false });
+    // 放開 X0，Y0 應自保持
+    expect(vm.step({ X0: false, X1: false, X2: false }, 20)).toEqual({ Y0: true, Y1: false });
+    // 正轉中按下反轉 X1，因互鎖 (!Y0) Y1 不可導通
+    expect(vm.step({ X0: false, X1: true, X2: false }, 20)).toEqual({ Y0: true, Y1: false });
+    // 按下停止 X2，解除自保持
+    expect(vm.step({ X0: false, X1: false, X2: true }, 20)).toEqual({ Y0: false, Y1: false });
+    // 停止後再按 X1 啟動反轉
+    expect(vm.step({ X0: false, X1: true, X2: false }, 20)).toEqual({ Y0: false, Y1: true });
+    expect(vm.step({ X0: false, X1: false, X2: false }, 20)).toEqual({ Y0: false, Y1: true });
+  });
+
+  it('implements double-coil last-write-wins semantics', () => {
+    const program: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'X1' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+    // X0=true 使前一條寫 Y0=true，但後一條 X1=false 覆寫為 false
+    expect(vm.step({ X0: true, X1: false }, 20).Y0).toBe(false);
+    // 後一條 X1=true 覆寫為 true
+    expect(vm.step({ X0: false, X1: true }, 20).Y0).toBe(true);
+  });
+
+  it('executes single-scan pulse instructions (PLS, PLF, LDP, LDF, ANDP, ANDF, ORP, ORF)', () => {
+    const program: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_PLS', operand: 'M0' } }],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_PLF', operand: 'M1' } }],
+        },
+        {
+          rungIndex: 2,
+          condition: { type: 'CONTACT_PULSE_UP', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+        {
+          rungIndex: 3,
+          condition: { type: 'CONTACT_PULSE_DOWN', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y1' } }],
+        },
+        {
+          rungIndex: 4,
+          condition: {
+            type: 'SERIES',
+            children: [
+              { type: 'CONTACT_NO', operand: 'X1' },
+              { type: 'CONTACT_PULSE_UP', operand: 'X2' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y2' } }],
+        },
+        {
+          rungIndex: 5,
+          condition: {
+            type: 'SERIES',
+            children: [
+              { type: 'CONTACT_NO', operand: 'X1' },
+              { type: 'CONTACT_PULSE_DOWN', operand: 'X2' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y3' } }],
+        },
+        {
+          rungIndex: 6,
+          condition: {
+            type: 'PARALLEL',
+            children: [
+              { type: 'CONTACT_NO', operand: 'X3' },
+              { type: 'CONTACT_PULSE_UP', operand: 'X4' },
+              { type: 'CONTACT_PULSE_DOWN', operand: 'X5' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y4' } }],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+
+    // Scan 0: X0/X2/X4 上升沿 -> M0=true, Y0=true, Y2=true, Y4=true; X5=true 為之後下降沿做準備
+    let out = vm.step({ X0: true, X1: true, X2: true, X3: false, X4: true, X5: true }, 20);
+    let mem = vm.getMemorySnapshot();
+    expect(mem.M[0]).toBe(true);
+    expect(mem.M[1]).toBe(false);
+    expect(out.Y0).toBe(true);
+    expect(out.Y1).toBe(false);
+    expect(out.Y2).toBe(true);
+    expect(out.Y3).toBe(false);
+    expect(out.Y4).toBe(true);
+
+    // Scan 1: 持續為 true -> 上升沿單週期脈波立刻歸 false
+    out = vm.step({ X0: true, X1: true, X2: true, X3: false, X4: true, X5: true }, 20);
+    mem = vm.getMemorySnapshot();
+    expect(mem.M[0]).toBe(false);
+    expect(mem.M[1]).toBe(false);
+    expect(out.Y0).toBe(false);
+    expect(out.Y1).toBe(false);
+    expect(out.Y2).toBe(false);
+    expect(out.Y3).toBe(false);
+    expect(out.Y4).toBe(false);
+
+    // Scan 2: X0/X2/X5 下降沿 -> M1=true, Y1=true, Y3(ANDF)=true, Y4(ORF)=true
+    out = vm.step({ X0: false, X1: true, X2: false, X3: false, X4: true, X5: false }, 20);
+    mem = vm.getMemorySnapshot();
+    expect(mem.M[0]).toBe(false);
+    expect(mem.M[1]).toBe(true);
+    expect(out.Y0).toBe(false);
+    expect(out.Y1).toBe(true);
+    expect(out.Y3).toBe(true);
+    expect(out.Y4).toBe(true);
+
+    // Scan 3: 持續為 false -> 下降沿脈波歸 false
+    out = vm.step({ X0: false, X1: true, X2: false, X3: false, X4: false, X5: false }, 20);
+    mem = vm.getMemorySnapshot();
+    expect(mem.M[1]).toBe(false);
+    expect(out.Y1).toBe(false);
+    expect(out.Y3).toBe(false);
+    expect(out.Y4).toBe(false);
+  });
+
+  it('implements TMR reset-on-power-loss, full timeout, and immediate done on K0', () => {
+    const program: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_TMR', operand: 'T0', preset: 10 } }], // 1000ms
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'T0' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+        {
+          rungIndex: 2,
+          condition: { type: 'CONTACT_NO', operand: 'X1' },
+          outputs: [{ output: { type: 'COIL_TMR', operand: 'T1', preset: 0 } }], // K0
+        },
+        {
+          rungIndex: 3,
+          condition: { type: 'CONTACT_NO', operand: 'T1' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y1' } }],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+
+    // TMR K0 通電當週期立即 done = true
+    const first = vm.step({ X0: true, X1: true }, 20);
+    expect(first.Y1).toBe(true);
+    expect(vm.getMemorySnapshot().T[1]?.done).toBe(true);
+
+    // T0 累加到 600ms（已跑 1 次 20ms，再跑 29 次）
+    for (let i = 0; i < 29; i += 1) {
+      vm.step({ X0: true, X1: false }, 20);
+    }
+    expect(vm.getMemorySnapshot().T[0]?.accMs).toBe(600);
+    expect(vm.getMemorySnapshot().T[0]?.done).toBe(false);
+
+    // 條件斷開：立即歸零且 done=false
+    vm.step({ X0: false, X1: false }, 20);
+    expect(vm.getMemorySnapshot().T[0]?.accMs).toBe(0);
+    expect(vm.getMemorySnapshot().T[0]?.done).toBe(false);
+
+    // 重新持續通電 49 次（980ms）仍未導通，第 50 次（1000ms）導通
+    for (let i = 0; i < 49; i += 1) {
+      const res = vm.step({ X0: true, X1: false }, 20);
+      expect(res.Y0).toBe(false);
+    }
+    const doneRes = vm.step({ X0: true, X1: false }, 20);
+    expect(doneRes.Y0).toBe(true);
+    expect(vm.getMemorySnapshot().T[0]?.accMs).toBe(1000);
+    expect(vm.getMemorySnapshot().T[0]?.done).toBe(true);
+  });
+
+  it('implements CNT rising-edge counting, hold-on-power-loss, and RST clearing', () => {
+    const program: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_CNT', operand: 'C0', preset: 3 } }],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'X1' },
+          outputs: [{ output: { type: 'COIL_RST', operand: 'C0' } }],
+        },
+        {
+          rungIndex: 2,
+          condition: { type: 'CONTACT_NO', operand: 'C0' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+
+    // 第 1 次上升沿，且持續按住不重複計數
+    vm.step({ X0: true, X1: false }, 20);
+    vm.step({ X0: true, X1: false }, 20);
+    vm.step({ X0: true, X1: false }, 20);
+    expect(vm.getMemorySnapshot().C[0]?.acc).toBe(1);
+    expect(vm.getMemorySnapshot().C[0]?.done).toBe(false);
+
+    // 放開再按第 2 次
+    vm.step({ X0: false, X1: false }, 20);
+    vm.step({ X0: true, X1: false }, 20);
+    expect(vm.getMemorySnapshot().C[0]?.acc).toBe(2);
+    expect(vm.getMemorySnapshot().C[0]?.done).toBe(false);
+
+    // 放開再按第 3 次 -> done = true
+    vm.step({ X0: false, X1: false }, 20);
+    let out = vm.step({ X0: true, X1: false }, 20);
+    expect(vm.getMemorySnapshot().C[0]?.acc).toBe(3);
+    expect(out.Y0).toBe(true);
+
+    // 條件斷開仍須保持導通
+    out = vm.step({ X0: false, X1: false }, 20);
+    expect(out.Y0).toBe(true);
+
+    // RST C0 歸零
+    out = vm.step({ X0: false, X1: true }, 20);
+    expect(vm.getMemorySnapshot().C[0]?.acc).toBe(0);
+    expect(vm.getMemorySnapshot().C[0]?.done).toBe(false);
+    expect(out.Y0).toBe(false);
+  });
+
+  it('maintains special relays (M8000, M8002, M8013) and executes INV, ALTP, ZRST, MPS/MRD/MPP', () => {
+    const program: LadderProgram = {
+      rungs: [
+        // M8002 僅首週期 SET M0
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'M8002' },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'M0' } }],
+        },
+        // M8013 1Hz 方波 -> Y0
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'M8013' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+        // X0 單鍵交替 ALTP Y1
+        {
+          rungIndex: 2,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_ALTP', operand: 'Y1' } }],
+        },
+        // X1 -> INV -> Y2
+        {
+          rungIndex: 3,
+          condition: {
+            type: 'SERIES',
+            children: [
+              { type: 'CONTACT_NO', operand: 'X1' },
+              { type: 'INV' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y2' } }],
+        },
+        // 單一 Rung 多分支輸出（MPS/MRD/MPP）不互相干擾
+        {
+          rungIndex: 4,
+          condition: { type: 'CONTACT_NO', operand: 'X2' },
+          outputs: [
+            {
+              condition: { type: 'CONTACT_NO', operand: 'X3' },
+              output: { type: 'COIL_SET', operand: 'Y7' },
+            },
+            {
+              output: { type: 'COIL_SET', operand: 'Y10' },
+            },
+            {
+              condition: { type: 'CONTACT_NC', operand: 'X3' },
+              output: { type: 'COIL_SET', operand: 'Y11' },
+            },
+          ],
+        },
+        // X4 -> ZRST Y7 Y11（測試跨八進位區間 Y7, Y10, Y11 清除）
+        {
+          rungIndex: 5,
+          condition: { type: 'CONTACT_NO', operand: 'X4' },
+          outputs: [{ output: { type: 'COIL_ZRST', start: 'Y7', end: 'Y11' } }],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+
+    // Scan 0 (t = 0ms): M8000=true, M8002=true, M8013=true, INV(false)=true
+    let out = vm.step({ X0: true, X1: false, X2: true, X3: true, X4: false }, 500);
+    let mem = vm.getMemorySnapshot();
+    expect(mem.M[8000]).toBe(true);
+    expect(mem.M[8002]).toBe(true);
+    expect(mem.M[0]).toBe(true);
+    expect(out.Y0).toBe(true);   // M8013 @ 0ms
+    expect(out.Y1).toBe(true);   // ALTP toggle 1 -> ON
+    expect(out.Y2).toBe(true);   // INV(X1=false)
+    // Multi-output branch isolation: X2=true, X3=true -> Y7=true, Y10=true, Y11=false
+    expect(out.Y7).toBe(true);
+    expect(out.Y10).toBe(true);
+    expect(out.Y11).toBe(false);
+
+    // Scan 1 (t = 500ms): M8002=false, M8013=false; X0 維持 true 不再反轉; X3=false -> Y11=true
+    out = vm.step({ X0: true, X1: true, X2: true, X3: false, X4: false }, 500);
+    mem = vm.getMemorySnapshot();
+    expect(mem.M[8002]).toBe(false);
+    expect(out.Y0).toBe(false);  // M8013 @ 500ms
+    expect(out.Y1).toBe(true);   // ALTP 尚未再次上升沿
+    expect(out.Y2).toBe(false);  // INV(X1=true)
+    expect(out.Y11).toBe(true);
+
+    // Scan 2 (t = 1000ms): M8013=true; 放開 X0 後再按 X0 -> ALTP 切回 false; X4=true -> ZRST Y7..Y11
+    vm.step({ X0: false, X1: false, X2: false, X3: false, X4: false }, 250);
+    out = vm.step({ X0: true, X1: false, X2: false, X3: false, X4: true }, 250);
+    expect(out.Y0).toBe(true);   // M8013 @ 1000ms
+    expect(out.Y1).toBe(false);  // ALTP toggle 2 -> OFF
+    expect(out.Y7).toBe(false);  // ZRST cleared Y7
+    expect(out.Y10).toBe(false); // ZRST cleared Y10
+    expect(out.Y11).toBe(false); // ZRST cleared Y11
+  });
+
+  it('clears evaluation stack across rungIndex transitions and normalizes octal input keys', () => {
+    // 1. 驗證 vm.step 入口八進位正規化（X000 -> X0, X010 -> X10）與拒絕非法鍵（X8）
+    const normProgram: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: {
+            type: 'SERIES',
+            children: [
+              { type: 'CONTACT_NO', operand: 'X0' },
+              { type: 'CONTACT_NO', operand: 'X10' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'X1' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y1' } }],
+        },
+      ],
+    };
+    const vm = new PlcVM(compileLadderToDsl(normProgram));
+    expect(vm.step({ X000: true, X010: true, X001: false }, 20)).toEqual({
+      Y0: true,
+      Y1: false,
+    });
+    expect(() => vm.step({ X8: true }, 20)).toThrow(InvalidAddressError);
+    expect(() => vm.step({ Y0: true }, 20)).toThrow(InvalidAddressError);
+
+    // 2. 驗證跨 Rung 堆疊強制清空：若 Rung 1 缺少 LD 而誤以 AND 開頭，不可承接 Rung 0 殘留堆疊
+    const brokenCrossRung: PlcInstruction[] = [
+      { step: 0, rungIndex: 0, op: 'LD', operand: 'X0' },
+      { step: 1, rungIndex: 0, op: 'OUT', operand: 'Y0' },
+      { step: 2, rungIndex: 1, op: 'AND', operand: 'X1' }, // 若未清堆疊會誤用 Rung 0 的值！
+      { step: 3, rungIndex: 1, op: 'OUT', operand: 'Y1' },
+      { step: 4, rungIndex: 2, op: 'END' },
+    ];
+    const brokenVm = new PlcVM(brokenCrossRung);
+    expect(() => brokenVm.step({ X0: true, X1: true }, 20)).toThrow(VmRuntimeError);
+  });
+});

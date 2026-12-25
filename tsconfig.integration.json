@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@laddernet/core-wiring": ["./packages/core-wiring/src/index.ts"],
+      "@laddernet/core-plc": ["./packages/core-plc/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/tests/**/*.ts", "tests/**/*.ts"]
+}

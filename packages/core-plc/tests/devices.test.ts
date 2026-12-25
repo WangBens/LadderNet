@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isValidOctalAddress,
+  normalizeOctalAddress,
+  parseDeviceAddress,
+} from '../src/devices.js';
+
+describe('core-plc device addressing & octal validation', () => {
+  it('validates and normalizes octal X/Y addresses consistently with core-wiring', () => {
+    expect(isValidOctalAddress('X0')).toBe(true);
+    expect(isValidOctalAddress('X7')).toBe(true);
+    expect(isValidOctalAddress('X10')).toBe(true);
+    expect(isValidOctalAddress('Y17')).toBe(true);
+    expect(normalizeOctalAddress('X000')).toBe('X0');
+    expect(normalizeOctalAddress('X010')).toBe('X10');
+    expect(normalizeOctalAddress('Y037')).toBe('Y37');
+
+    for (const bad of ['X8', 'X9', 'X18', 'Y8', 'Y9', 'Y18', 'Y29', 'X40', 'Y40']) {
+      expect(isValidOctalAddress(bad)).toBe(false);
+      expect(parseDeviceAddress(bad)).toBeNull();
+    }
+  });
+
+  it('parses decimal internal devices and special relays within spec bounds', () => {
+    expect(parseDeviceAddress('M0')).toEqual({
+      family: 'M',
+      value: 0,
+      normalized: 'M0',
+      isSpecial: false,
+    });
+    expect(parseDeviceAddress('M255')?.normalized).toBe('M255');
+    expect(parseDeviceAddress('M256')).toBeNull();
+    expect(parseDeviceAddress('M8000')?.isSpecial).toBe(true);
+    expect(parseDeviceAddress('M8013')?.isSpecial).toBe(true);
+    expect(parseDeviceAddress('M8001')).toBeNull();
+
+    expect(parseDeviceAddress('S99')?.normalized).toBe('S99');
+    expect(parseDeviceAddress('S100')).toBeNull();
+    expect(parseDeviceAddress('T63')?.normalized).toBe('T63');
+    expect(parseDeviceAddress('T64')).toBeNull();
+    expect(parseDeviceAddress('C63')?.normalized).toBe('C63');
+    expect(parseDeviceAddress('C64')).toBeNull();
+    expect(parseDeviceAddress('D255')?.normalized).toBe('D255');
+    expect(parseDeviceAddress('D256')).toBeNull();
+  });
+});

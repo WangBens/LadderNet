@@ -1,0 +1,286 @@
+# 指令集架構（ISA）與跨層資料契約（ISA_AND_CONTRACTS）
+
+本文件為 `core-wiring`、`core-plc`、`core-grader` 之間唯一權威的 TypeScript 介面定義、電路求解規則與三菱 FX 虛擬機行為規範。
+
+---
+
+## 1. 動態接線層契約（`packages/core-wiring`）
+
+### 1.1 資料型別定義
+```ts
+export type WiringNodeType =
+  | 'POWER_POS'   // DC 24V+
+  | 'POWER_GND'   // DC 0V
+  | 'PLC_SS'      // PLC 輸入共用端 S/S
+  | 'PLC_IN'      // PLC 輸入點 X0~X37（八進位）
+  | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM0, COM1）
+  | 'PLC_OUT'     // PLC 輸出點 Y0~Y37（八進位，綁定所屬 comGroup）
+  | 'CONTACT_PIN' // 外部實體開關接點接腳（NO 或 NC，每組接點有 A/B 兩腳）
+  | 'LOAD_PIN';   // 外部實體負載線圈接腳（MC, PL, BZ, SV，每個負載有 A/B 兩腳）
+
+export interface WiringNode {
+  id: string;
+  type: WiringNodeType;
+  address?: string;          // PLC_IN / PLC_OUT 用，例如 "X0", "Y10"
+  comGroup?: string;         // PLC_COM / PLC_OUT 用，例如 "COM0"（預設 "COM0"）
+  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "MC1", "PL1"
+  contactType?: 'NO' | 'NC'; // CONTACT_PIN 用
+  contactIndex?: number;     // CONTACT_PIN 用，同元件多組同類接點索引（預設 0，例如 EMO 2b / MC 2a2b）
+  pin?: 'A' | 'B';           // 元件雙端接腳標識
+}
+
+export interface WiringEdge {
+  id: string;
+  from: string; // WiringNode.id
+  to: string;   // WiringNode.id
+}
+
+export interface Netlist {
+  nodes: WiringNode[];
+  edges: WiringEdge[];
+}
+
+export interface WiringDiagnostic {
+  code: 'SHORT_CIRCUIT' | 'MISSING_SS_POWER' | 'POLARITY_MISMATCH' | 'INVALID_ADDRESS';
+  message: string;
+  involvedNodeIds?: string[];
+}
+
+export interface WiringSolveResult {
+  ok: boolean;
+  shortCircuit: boolean;
+  diagnostics: WiringDiagnostic[];
+  plcInputs: Record<string, boolean>;  // 輸出給 VM 的 X 狀態，例如 { X0: true, X1: false }
+  plantLoads: Record<string, boolean>; // 輸出給實體面板的負載狀態，例如 { MC1: true, PL1: true }
+}
+```
+
+### 1.2 電路求解與防呆演算法（Graphology 無向圖）
+提供純函式 `solveWiring(netlist, physicalInputs, plcOutputs): WiringSolveResult`，每次狀態更新時依序執行：
+
+1. **靜態位址驗證**：
+   - 檢查所有 `PLC_IN` 與 `PLC_OUT` 的 `address` 是否為合法八進位（`X0–X37`、`Y0–Y37`）。若非法，記錄 `INVALID_ADDRESS` 並回傳 `ok: false`。
+2. **建立動態開關子圖（不含實體負載線圈內部邊）**：
+   - 加入所有使用者導線 `edges` 作為無向邊。
+   - 針對每個外部開關接點群組（相同 `(componentId, contactType, contactIndex ?? 0)` 的 `pin: 'A'` 與 `pin: 'B'`，依 `physicalInputs[componentId] ?? false` 判斷是否被觸發）：
+     - `NO`（常開）：當 `isActuated === true` 時，在 `A` 與 `B` 間加入連通邊。
+     - `NC`（常閉）：當 `isActuated === false` 時，在 `A` 與 `B` 間加入連通邊。
+   - 針對每個 `PLC_OUT` 節點：當 `plcOutputs[address] === true` 時，在該 `PLC_OUT` 節點與對應相同 `comGroup` 的 `PLC_COM` 節點間加入連通邊。
+3. **短路偵測（最高優先權）**：
+   - 在上述**不含負載阻抗**的無向圖中，從所有 `POWER_POS (24V+)` 執行 BFS；若能到達任一 `POWER_GND (0V)` 節點，立即判定電源短路，回傳 `{ ok: false, shortCircuit: true, diagnostics: [{ code: 'SHORT_CIRCUIT', ... }], plcInputs: {}, plantLoads: {} }`。
+4. **輸入迴路判定（支援 Sink 漏型 / Source 源型）**：
+   - 檢查 `PLC_SS` 連通至哪一電源極：
+     - **漏型（Sink，對應 NPN）**：`PLC_SS` 連通 `POWER_POS (24V+)`。任一 `PLC_IN (X)` 若連通 `POWER_GND (0V)`，則 `plcInputs[X] = true`；若誤連 `POWER_POS` 則為 `false`。
+     - **源型（Source，對應 PNP）**：`PLC_SS` 連通 `POWER_GND (0V)`。任一 `PLC_IN (X)` 若連通 `POWER_POS (24V+)`，則 `plcInputs[X] = true`。
+     - 若 `PLC_SS` 未連通任何電源極，所有 `X` 皆為 `false`，並於 `diagnostics` 加入 `MISSING_SS_POWER`。
+5. **輸出負載判定**：
+   - 針對每個具 `LOAD_PIN`（`pin: 'A'` 與 `pin: 'B'`）的實體負載 `componentId`：若一腳連通 `POWER_POS (24V+)` 且另一腳連通 `POWER_GND (0V)`，則 `plantLoads[componentId] = true`，否則為 `false`。
+
+---
+
+## 2. 結構化階梯圖 AST 與編譯契約（`packages/core-plc`）
+
+### 2.1 Ladder AST 型別定義
+```ts
+export type ConditionNode =
+  | { type: 'SERIES'; children: ConditionNode[] }
+  | { type: 'PARALLEL'; children: ConditionNode[] }
+  | { type: 'CONTACT_NO'; operand: string }          // LD / AND / OR
+  | { type: 'CONTACT_NC'; operand: string }          // LDI / ANI / ORI
+  | { type: 'CONTACT_PULSE_UP'; operand: string }    // LDP / ANDP / ORP
+  | { type: 'CONTACT_PULSE_DOWN'; operand: string }  // LDF / ANDF / ORF
+  | { type: 'INV' };                                 // 邏輯反轉
+
+export type OutputNode =
+  | { type: 'COIL_OUT'; operand: string }                  // OUT Y0 / M0
+  | { type: 'COIL_SET'; operand: string }                  // SET Y0 / M0 / S0
+  | { type: 'COIL_RST'; operand: string }                  // RST Y0 / M0 / T0 / C0 / S0
+  | { type: 'COIL_PLS'; operand: string }                  // PLS M10
+  | { type: 'COIL_PLF'; operand: string }                  // PLF M11
+  | { type: 'COIL_TMR'; operand: string; preset: number }  // TMR T0 K50 (100ms 基準)
+  | { type: 'COIL_CNT'; operand: string; preset: number }  // CNT C0 K3
+  | { type: 'COIL_ALTP'; operand: string }                 // ALTP M0 / Y0（上升沿交替）
+  | { type: 'COIL_ZRST'; start: string; end: string };     // ZRST M0 M20
+
+export interface OutputBranch {
+  condition?: ConditionNode; // 選填：該輸出分支獨有的前置串聯條件
+  output: OutputNode;
+}
+
+export interface LadderRung {
+  rungIndex: number;
+  comment?: string;
+  condition: ConditionNode | null; // null 表示直接連接左母線（等同恆通 M8000 / true）
+  outputs: OutputBranch[];
+}
+
+export interface LadderProgram {
+  rungs: LadderRung[];
+}
+```
+
+### 2.2 PLC-DSL 指令格式
+```ts
+export type Opcode =
+  // MVP 16 核心指令
+  | 'LD' | 'LDI' | 'AND' | 'ANI' | 'OR' | 'ORI'
+  | 'ANB' | 'ORB'
+  | 'OUT' | 'SET' | 'RST' | 'TMR' | 'CNT' | 'PLS' | 'PLF'
+  | 'END'
+  // 編譯器與工乙實戰必備延伸指令
+  | 'MPS' | 'MRD' | 'MPP'
+  | 'LDP' | 'LDF' | 'ANDP' | 'ANDF' | 'ORP' | 'ORF'
+  | 'INV' | 'ALTP' | 'ZRST';
+
+export interface PlcInstruction {
+  step: number;        // 指令步序（0-based）
+  rungIndex: number;   // 所屬階梯圖行號（供 Phase 3 Program Slicer 使用）
+  op: Opcode;
+  operand?: string;    // 例如 "X0", "Y0", "M0", "T0", "C0"
+  preset?: number;     // TMR / CNT 的 K 常數值
+  endOperand?: string; // ZRST 的結束元件
+}
+```
+
+### 2.3 AST 轉 PLC-DSL 編譯規則（`compileLadderToDsl(program)`）
+- 所有操作數於編譯期即執行位址合法性檢查（包含八進位 `X/Y` 檢查），不合法立即拋出 `CompileError`。
+- **條件樹展開（DFS）**：
+  - `SERIES([c0, c1, ...])`：先編譯 `c0`；對後續每個 `ci`，若為單一接點則直接輸出 `AND`/`ANI`/`ANDP`/`ANDF`，若為複合區塊（如 `PARALLEL`）則先以區塊起點模式編譯 `ci` 再補發 `ANB`。
+  - `PARALLEL([c0, c1, ...])`：先編譯 `c0`；對後續每個 `ci`，若為單一接點則直接輸出 `OR`/`ORI`/`ORP`/`ORF`，若為複合區塊（如 `SERIES`）則先以區塊起點模式編譯 `ci` 再補發 `ORB`。
+  - `condition === null` 時，自動發出 `LD M8000` 作為恆通主幹。
+- **多輸出分支展開（`outputs.length > 1`）**：
+  - 第 1 個分支前發 `MPS`；中間分支（`1 .. n-2`）前發 `MRD`；最後一個分支（`n-1`）前發 `MPP`。
+  - 若該分支帶有獨有 `branch.condition`，則將該條件串聯（`AND` / `ANB`）於分支堆疊頂端後，再發出輸出指令。
+- 程式最末自動補上 `END` 指令，並提供 `formatDslToText(instructions): string` 輸出人類與 AI 可讀之文字指令表（例如 `0000 LD X0`）。
+
+---
+
+## 3. PLC 堆疊式虛擬機規格（`PlcVM`）
+
+### 3.1 記憶體配置與定址規則
+```ts
+export interface TimerState {
+  en: boolean;       // 本週期驅動條件
+  accMs: number;     // 累計時間（毫秒）
+  presetMs: number;  // 設定時間（K * 100ms）
+  done: boolean;     // 達設定值導通狀態
+}
+
+export interface CounterState {
+  prevIn: boolean;   // 上一掃描週期驅動條件（用於上升沿判定）
+  acc: number;       // 當前計數值
+  preset: number;    // 設定計數值 K
+  done: boolean;     // 達設定值導通狀態
+}
+
+export interface PlcMemory {
+  X: Record<string, boolean>;        // X0~X37（八進位）
+  Y: Record<string, boolean>;        // Y0~Y37（八進位）
+  M: Record<number, boolean>;        // M0~M255 + 特殊繼電器 M8000, M8002, M8011~M8014
+  S: Record<number, boolean>;        // S0~S99（預留步進狀態）
+  T: Record<number, TimerState>;     // T0~T63（100ms 基準）
+  C: Record<number, CounterState>;   // C0~C63（16-bit 計數器）
+  D: Record<number, number>;         // D0~D255（預留資料暫存器）
+  edgePrev: Record<number, boolean>; // 以 instruction.step 為鍵，儲存邊緣偵測上一週期狀態
+  elapsedMs: number;                 // 累計模擬時間（ms）
+  scanCount: number;                 // 累計掃描次數
+}
+```
+- **八進位驗證函式**：`isValidOctalAddress(addr: string)` 僅允許 `^[XY]([0-3]?[0-7])$`（允許前導零如 `X000` 並正規化為 `X0`；嚴格拒絕 `X8`、`X9`、`X18`、`Y8`、`Y9` 等）。
+
+### 3.2 特殊輔助繼電器自動更新規則（每週期階段 1 執行）
+| 元件 | 更新規則 |
+| :--- | :--- |
+| **M8000** | 處於 RUN 模式時恆為 `true` |
+| **M8002** | 僅在 `scanCount === 0`（第一個掃描週期）為 `true`，之後恆為 `false` |
+| **M8011** | 10ms 時鐘脈波：`Math.floor(elapsedMs / 5) % 2 === 0` |
+| **M8012** | 100ms 時鐘脈波：`Math.floor(elapsedMs / 50) % 2 === 0` |
+| **M8013** | **1s 時鐘脈波（500ms ON / 500ms OFF）**：`Math.floor(elapsedMs / 500) % 2 === 0` |
+| **M8014** | 1min 時鐘脈波：`Math.floor(elapsedMs / 30000) % 2 === 0` |
+
+### 3.3 指令堆疊行為定義（`stack: boolean[]`，頂端為目前運算結果）
+| 指令 | 堆疊與記憶體行為 |
+| :--- | :--- |
+| `LD op` / `LDI op` | 讀取 `val = readBit(op)`，執行 `stack.push(val)` / `stack.push(!val)` |
+| `AND op` / `ANI op` | `a = stack.pop()`，執行 `stack.push(a && val)` / `stack.push(a && !val)` |
+| `OR op` / `ORI op` | `a = stack.pop()`，執行 `stack.push(a \|\| val)` / `stack.push(a \|\| !val)` |
+| `LDP op` / `LDF op` | 讀取 `val = readBit(op)`、`prev = edgePrev[step] ?? false`；上升沿 `(!prev && val)` / 下降沿 `(prev && !val)` 推入堆疊，並更新 `edgePrev[step] = val` |
+| `ANDP` / `ANDF` / `ORP` / `ORF` | 同 `LDP`/`LDF` 計算邊緣布林值 `edge` 並更新 `edgePrev[step]`，再與 `stack.pop()` 執行 `&&` 或 `\|\|` 推回堆疊 |
+| `ANB` / `ORB` | `b = stack.pop(); a = stack.pop(); stack.push(a && b)` 或 `stack.push(a \|\| b)` |
+| `INV` | `stack[stack.length - 1] = !stack[stack.length - 1]` |
+| `MPS` | 複製頂端並壓入：`stack.push(stack[stack.length - 1])` |
+| `MRD` | 丟棄當前分支頂端，重新複製前一層保存值：`stack.pop(); stack.push(stack[stack.length - 1])` |
+| `MPP` | 丟棄當前分支頂端，還原保存值至頂端：`stack.pop()` |
+| `OUT op` | 讀取 `top = stack[stack.length - 1]`（不彈出），執行 `writeBit(op, top)`。**同週期多次 `OUT` 同一元件時，後寫覆蓋前寫（雙線圈特性）** |
+| `SET op` | 若 `top === true`，執行 `writeBit(op, true)`；`false` 時保持不變 |
+| `RST op` | 若 `top === true`：`Y/M/S` 設為 `false`；`T` 設 `accMs = 0, done = false, en = false`；`C` 設 `acc = 0, done = false` |
+| `TMR T_n K_val` | `presetMs = K_val * 100`。若 `top === true`：`en = true`，`accMs += dtMs`，若 `accMs >= presetMs` 則 `done = true`；若 `top === false`：**立即歸零** `en = false, accMs = 0, done = false` |
+| `CNT C_n K_val` | 讀取 `prevIn = C[n].prevIn`；若 `!prevIn && top`（上升沿）：`acc += 1`，若 `acc >= K_val` 則 `done = true`。更新 `C[n].prevIn = top`。`top` 轉 `false` 時不歸零，須靠 `RST C_n` 歸零 |
+| `PLS op` / `PLF op` | 讀取 `prev = edgePrev[step] ?? false`；偵測 `top` 上升沿 `(!prev && top)` 或下降沿 `(prev && !top)`，執行 `writeBit(op, edge)`（僅於觸發該掃描週期為 `true`，下一週期自動變 `false`），並更新 `edgePrev[step] = top` |
+| `ALTP op` | 偵測 `top` 上升沿 `(!prev && top)` 時反轉 `op` 狀態：`writeBit(op, !readBit(op))`，更新 `edgePrev[step] = top` |
+| `ZRST start end` | 若 `top === true`，將 `start` 至 `end`（須為同類元件且 `start <= end`）區間內所有元件執行 `RST` |
+| `END` | 終止本輪掃描，清空 `stack`，進入階段 3 輸出刷新 |
+
+### 3.4 嚴格三階段掃描週期（`vm.step(inputs, dtMs)`）
+1. **階段 1（輸入取樣）**：將 `inputs` 快照寫入 `X`；若 `scanCount > 0` 則累加 `elapsedMs += dtMs`（確保第 1 掃描週期在 `t = 0ms` 時 `M8002 === true`）；更新 `M8000`、`M8002`、`M8011`–`M8014`。
+2. **階段 2（指令執行）**：清空 `stack`，由 `step = 0` 依序執行至 `END`（跨 Rung `rungIndex` 切換時清空 `stack` 以確保堆疊隔離），更新 `M`、`T`、`C`、`S` 與 `Y` 映象區（註：掃描過程中讀取 `Y` 接點應反映當下映象區數值，但外部硬體負載要等階段 3 才刷新）。
+3. **階段 3（輸出刷新）**：回傳本週期最終 `Y` 映象區快照（淺拷貝），`scanCount += 1`。
+
+---
+
+## 4. 自動批改與失敗日誌契約（Phase 2 預先對齊）
+
+```ts
+export interface TestStepExpect {
+  loads?: Record<string, boolean>;           // 恆亮 / 導通檢查，例如 { MC1: true, PL1: true }
+  flashing?: Record<string, { hz: number }>; // 閃爍檢查（在時間窗內檢核 ON/OFF 交替邊緣）
+}
+
+export interface TestbenchStep {
+  action?: 'PRESS' | 'RELEASE' | 'SET_SWITCH' | 'TRIP' | 'RESET';
+  target?: string;                // 實體元件 ID，例如 "PB1", "EMS", "TH1", "COS"
+  value?: string | boolean;       // 選擇開關位置等
+  durationMs?: number;            // 按下持續時間
+  waitMs?: number;                // 推進的虛擬時間
+  tier?: 'PRIMARY' | 'SECONDARY'; // 官方雙軌評分：主要功能 / 次要功能
+  expect?: TestStepExpect;
+  failCode?: string;
+  errorMsg?: string;
+}
+
+export interface TestbenchCase {
+  questionId: string;
+  caseName: string;
+  steps: TestbenchStep[];
+}
+
+export interface FailureReportItem {
+  caseName: string;
+  stepIndex: number;
+  timeMs: number;
+  tier: 'PRIMARY' | 'SECONDARY';
+  failCode: string;
+  errorMsg: string;
+  failedComponent: string; // 供 Program Slicer 反查 Netlist 用
+  expected: string;
+  actual: string;
+}
+```
+
+---
+
+## 5. Phase 1 必備 Vitest 驗收測試清單
+
+Antigravity 完成 Phase 1 後，以下測試案例必須全數實作並通過：
+1. **八進位驗證**：`X0`, `X7`, `X10`, `Y17` 合法；`X8`, `X9`, `Y18`, `Y29` 拋出錯誤。
+2. **接線短路偵測**：`24V+` 直接或經閉合開關直通 `0V` 時回傳 `shortCircuit: true` 並阻斷模擬。
+3. **Sink / Source 極性切換**：同一顆按鈕在 `S/S` 接 `24V+`（Sink）與 `S/S` 接 `0V`（Source）下各自正確導通對應 `X` 點；未接 `S/S` 時回傳 `MISSING_SS_POWER`。
+4. **自保持與互鎖**：傳統起保停階梯圖（`PB1` 啟動自保持、`PB2` 停止解除）運作正確。
+5. **雙線圈後蓋前**：同一程式對 `Y0` 寫兩次 `OUT`，最終輸出以後者結果覆蓋前者。
+6. **單週期脈波（`PLS`/`PLF`/`LDP`/`LDF`）**：觸發瞬間僅於單一掃描週期為 `true`，下一掃描週期立即為 `false`。
+7. **計時器斷電歸零（`TMR`）**：`TMR T0 K10`（1000ms）累加至 600ms 時條件斷開，`accMs` 立刻歸零且 `done` 維持 `false`；持續通電滿 1000ms 後 `done === true`。
+8. **計數器上升沿與歸零（`CNT`/`RST`）**：`CNT C0 K3` 持續通電不重複累加，必須經過 3 次上升沿才導通，且條件斷開仍保持，直到 `RST C0` 才歸零。
+9. **特殊繼電器與延伸指令**：驗證 `M8002` 僅首週期為 `true`、`M8013` 每 500ms 反相、`ALTP` 單鍵交替、`ZRST` 區間清除、`MPS/MRD/MPP` 多輸出分支。
+10. **三層解耦跨層整合測試（核心驗收）**：撰寫一份只操作實體名稱（`PB_START`, `PB_STOP`, `MC1`）的測試函式，驗證：
+    - 情境 A：`PB_START(NO) -> X0`, `PB_STOP(NO) -> X1`, `Y0 -> MC1`（程式用 `ANI X1`）通過。
+    - 情境 B：**改接線**為 `PB_START(NO) -> X5`, `PB_STOP(NC) -> X10`, `Y3 -> MC1`（程式改用 `AND X10`）後，**不修改實體測試函式**依然完全通過。
