@@ -1,0 +1,22 @@
+{
+  "name": "@laddernet/core-grader",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@laddernet/core-plant": "workspace:*",
+    "@laddernet/core-plc": "workspace:*",
+    "@laddernet/core-wiring": "workspace:*"
+  }
+}

@@ -4,7 +4,10 @@
     "noEmit": true,
     "paths": {
       "@laddernet/core-wiring": ["./packages/core-wiring/src/index.ts"],
-      "@laddernet/core-plc": ["./packages/core-plc/src/index.ts"]
+      "@laddernet/core-plc": ["./packages/core-plc/src/index.ts"],
+      "@laddernet/core-plant": ["./packages/core-plant/src/index.ts"],
+      "@laddernet/core-grader": ["./packages/core-grader/src/index.ts"],
+      "@laddernet/questions": ["./data/questions/src/index.ts"]
     }
   },
   "include": ["packages/*/tests/**/*.ts", "tests/**/*.ts"]

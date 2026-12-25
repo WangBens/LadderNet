@@ -1,0 +1,588 @@
+{
+  "rungs": [
+    {
+      "rungIndex": 0,
+      "comment": "安全電驛斷開（EMO / 故障鎖定）立即暫停運轉許可 M10，保留各階段旗標與積算計數器",
+      "condition": { "type": "CONTACT_NC", "operand": "X2" },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M10" } }
+      ]
+    },
+    {
+      "rungIndex": 1,
+      "comment": "任一積熱電驛 TH1~TH3 跳脫（NC 斷開）即鎖定過載旗標 M20",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X3" },
+          { "type": "CONTACT_NC", "operand": "X4" },
+          { "type": "CONTACT_NC", "operand": "X5" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M20" } }
+      ]
+    },
+    {
+      "rungIndex": 2,
+      "comment": "TH1 跳脫且 M2 運轉中：M1 立即停、進入 M2 清料 10s（C11 獨立計時；保留 C1 讓 M3 合併延續加入）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_PULSE_DOWN", "operand": "X3" },
+          { "type": "CONTACT_NO", "operand": "Y1" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M0" } },
+        { "output": { "type": "COIL_RST", "operand": "M1" } },
+        { "output": { "type": "COIL_RST", "operand": "C11" } },
+        { "output": { "type": "COIL_RST", "operand": "C12" } },
+        { "output": { "type": "COIL_SET", "operand": "M2" } },
+        { "output": { "type": "COIL_SET", "operand": "M10" } }
+      ]
+    },
+    {
+      "rungIndex": 3,
+      "comment": "TH1 跳脫且 M2 未運轉（僅 M1 或待機）：立即全停",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_PULSE_DOWN", "operand": "X3" },
+          { "type": "CONTACT_NC", "operand": "Y1" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "M0", "end": "M10" } },
+        { "output": { "type": "COIL_ZRST", "start": "C0", "end": "C12" } }
+      ]
+    },
+    {
+      "rungIndex": 4,
+      "comment": "TH2 跳脫且 M3 運轉中：M1/M2 立即停，進入 M3 清料 5s（C12）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_PULSE_DOWN", "operand": "X4" },
+          { "type": "CONTACT_NO", "operand": "Y2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M0" } },
+        { "output": { "type": "COIL_RST", "operand": "M1" } },
+        { "output": { "type": "COIL_RST", "operand": "M2" } },
+        { "output": { "type": "COIL_RST", "operand": "C12" } },
+        { "output": { "type": "COIL_SET", "operand": "M3" } },
+        { "output": { "type": "COIL_SET", "operand": "M4" } },
+        { "output": { "type": "COIL_SET", "operand": "M10" } }
+      ]
+    },
+    {
+      "rungIndex": 5,
+      "comment": "TH2 跳脫且 M3 未運轉：M1/M2 立即全停",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_PULSE_DOWN", "operand": "X4" },
+          { "type": "CONTACT_NC", "operand": "Y2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "M0", "end": "M10" } },
+        { "output": { "type": "COIL_ZRST", "start": "C0", "end": "C12" } }
+      ]
+    },
+    {
+      "rungIndex": 6,
+      "comment": "TH3 跳脫：所有馬達立即全停",
+      "condition": { "type": "CONTACT_PULSE_DOWN", "operand": "X5" },
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "M0", "end": "M10" } },
+        { "output": { "type": "COIL_ZRST", "start": "C0", "end": "C12" } }
+      ]
+    },
+    {
+      "rungIndex": 7,
+      "comment": "PB2 按下（從待機新啟動）：SR 正常、無過載鎖定、無既有暫停流程 -> 清除計數並啟動 M0/M10",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_PULSE_UP", "operand": "X0" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NC", "operand": "M20" },
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M1" },
+          { "type": "CONTACT_NC", "operand": "M2" },
+          { "type": "CONTACT_NC", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "C0", "end": "C12" } },
+        { "output": { "type": "COIL_RST", "operand": "M4" } },
+        { "output": { "type": "COIL_SET", "operand": "M0" } },
+        { "output": { "type": "COIL_SET", "operand": "M10" } }
+      ]
+    },
+    {
+      "rungIndex": 8,
+      "comment": "PB2 按下（急停解除後恢復原流程）：僅恢復 M10，完整延續剩餘積算計數",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_PULSE_UP", "operand": "X0" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NC", "operand": "M20" },
+          { "type": "CONTACT_NC", "operand": "M10" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M0" },
+              { "type": "CONTACT_NO", "operand": "M1" },
+              { "type": "CONTACT_NO", "operand": "M2" },
+              { "type": "CONTACT_NO", "operand": "M3" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M10" } }
+      ]
+    },
+    {
+      "rungIndex": 9,
+      "comment": "PB1 按下（依序停止／清除殘留物件）：SR 正常、無過載鎖定、尚未在清料階段 -> 進入 M1(5s) 並全機投入",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_PULSE_UP", "operand": "X1" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NC", "operand": "M20" },
+          { "type": "CONTACT_NC", "operand": "M1" },
+          { "type": "CONTACT_NC", "operand": "M2" },
+          { "type": "CONTACT_NC", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M0" } },
+        { "output": { "type": "COIL_ZRST", "start": "C0", "end": "C12" } },
+        { "output": { "type": "COIL_SET", "operand": "M1" } },
+        { "output": { "type": "COIL_SET", "operand": "M4" } },
+        { "output": { "type": "COIL_SET", "operand": "M10" } }
+      ]
+    },
+    {
+      "rungIndex": 10,
+      "comment": "啟動第 1 階段積算計時 5s（C0 K50 = 50 × 100ms）：達標後投入 M2",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M0" },
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NC", "operand": "C0" },
+          { "type": "CONTACT_NO", "operand": "M8012" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_CNT", "operand": "C0", "preset": 50 } }
+      ]
+    },
+    {
+      "rungIndex": 11,
+      "comment": "啟動延續投入 M3 之獨立 10s 積算計數器（C1 K100）：M0+C0 或 TH1 跳脫後 M2 清料期間延續累計至 M3 加入（與 C11 隔離）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          {
+            "type": "PARALLEL",
+            "children": [
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M0" },
+                  { "type": "CONTACT_NO", "operand": "C0" }
+                ]
+              },
+              { "type": "CONTACT_NO", "operand": "M2" }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M4" },
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NO", "operand": "M8012" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_CNT", "operand": "C1", "preset": 100 } }
+      ]
+    },
+    {
+      "rungIndex": 12,
+      "comment": "C1 積算滿 10s -> 鎖定 M4（投入 M3）",
+      "condition": { "type": "CONTACT_NO", "operand": "C1" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M4" } }
+      ]
+    },
+    {
+      "rungIndex": 13,
+      "comment": "清料第 1 段（M1 5s，C10 K50）：計滿後 M1 停轉進入 M2 清料階段",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M1" },
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NO", "operand": "M8012" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_CNT", "operand": "C10", "preset": 50 } }
+      ]
+    },
+    {
+      "rungIndex": 14,
+      "comment": "C10 滿 5s -> 結束 M1 清料、切換至 M2 清料（重置獨立 10s 計數器 C11）",
+      "condition": { "type": "CONTACT_NO", "operand": "C10" },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M1" } },
+        { "output": { "type": "COIL_RST", "operand": "C10" } },
+        { "output": { "type": "COIL_RST", "operand": "C11" } },
+        { "output": { "type": "COIL_SET", "operand": "M2" } }
+      ]
+    },
+    {
+      "rungIndex": 15,
+      "comment": "清料第 2 段獨立 10s 計數器（C11 K100，與啟動延續 C1 獨立）：確保 M2 走完完整 10s 清料",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M2" },
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NO", "operand": "M8012" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_CNT", "operand": "C11", "preset": 100 } }
+      ]
+    },
+    {
+      "rungIndex": 16,
+      "comment": "C11 滿 10s -> 結束 M2 清料、切換至 M3 清料 5s（重置 C12）",
+      "condition": { "type": "CONTACT_NO", "operand": "C11" },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M2" } },
+        { "output": { "type": "COIL_RST", "operand": "C11" } },
+        { "output": { "type": "COIL_RST", "operand": "C12" } },
+        { "output": { "type": "COIL_SET", "operand": "M3" } }
+      ]
+    },
+    {
+      "rungIndex": 17,
+      "comment": "清料第 3 段（M3 5s，C12 K50）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M3" },
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NO", "operand": "M8012" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_CNT", "operand": "C12", "preset": 50 } }
+      ]
+    },
+    {
+      "rungIndex": 18,
+      "comment": "C12 滿 5s -> 全機停轉復歸待機",
+      "condition": { "type": "CONTACT_NO", "operand": "C12" },
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "M0", "end": "M10" } },
+        { "output": { "type": "COIL_ZRST", "start": "C0", "end": "C12" } }
+      ]
+    },
+    {
+      "rungIndex": 19,
+      "comment": "馬達輸出 Y0 (MC1)、Y1 (MC2)、Y2 (MC3)，均受 M10、SR(X2) 與各自 TH(X3~X5) 保護",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "X2" }
+        ]
+      },
+      "outputs": [
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              {
+                "type": "PARALLEL",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M0" },
+                  { "type": "CONTACT_NO", "operand": "M1" }
+                ]
+              },
+              { "type": "CONTACT_NO", "operand": "X3" }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "Y0" }
+        },
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              {
+                "type": "PARALLEL",
+                "children": [
+                  {
+                    "type": "SERIES",
+                    "children": [
+                      { "type": "CONTACT_NO", "operand": "M0" },
+                      { "type": "CONTACT_NO", "operand": "C0" }
+                    ]
+                  },
+                  { "type": "CONTACT_NO", "operand": "M1" },
+                  { "type": "CONTACT_NO", "operand": "M2" }
+                ]
+              },
+              { "type": "CONTACT_NO", "operand": "X4" }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "Y1" }
+        },
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              {
+                "type": "PARALLEL",
+                "children": [
+                  {
+                    "type": "SERIES",
+                    "children": [
+                      { "type": "CONTACT_NO", "operand": "M0" },
+                      { "type": "CONTACT_NO", "operand": "M4" }
+                    ]
+                  },
+                  { "type": "CONTACT_NO", "operand": "M1" },
+                  {
+                    "type": "SERIES",
+                    "children": [
+                      { "type": "CONTACT_NO", "operand": "M2" },
+                      { "type": "CONTACT_NO", "operand": "M4" }
+                    ]
+                  },
+                  { "type": "CONTACT_NO", "operand": "M3" }
+                ]
+              },
+              { "type": "CONTACT_NO", "operand": "X5" }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "Y2" }
+        }
+      ]
+    },
+    {
+      "rungIndex": 20,
+      "comment": "雙重解鎖條件（項次 拾）：全部 TH 復歸且所有馬達皆停轉，才清除過載鎖定 M20",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X3" },
+          { "type": "CONTACT_NO", "operand": "X4" },
+          { "type": "CONTACT_NO", "operand": "X5" },
+          { "type": "CONTACT_NC", "operand": "Y0" },
+          { "type": "CONTACT_NC", "operand": "Y1" },
+          { "type": "CONTACT_NC", "operand": "Y2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M20" } }
+      ]
+    },
+    {
+      "rungIndex": 21,
+      "comment": "PL1~PL3 閃爍控制輸出 Y3/Y4/Y5（外部已串接 MC1~MC3 輔助 NO 接點，合規 §4.1）",
+      "condition": null,
+      "outputs": [
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "Y0" },
+              {
+                "type": "PARALLEL",
+                "children": [
+                  { "type": "CONTACT_NC", "operand": "M1" },
+                  { "type": "CONTACT_NO", "operand": "M8013" }
+                ]
+              }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "Y3" }
+        },
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "Y1" },
+              {
+                "type": "PARALLEL",
+                "children": [
+                  { "type": "CONTACT_NC", "operand": "M2" },
+                  { "type": "CONTACT_NO", "operand": "M8013" }
+                ]
+              }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "Y4" }
+        },
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "Y2" },
+              {
+                "type": "PARALLEL",
+                "children": [
+                  { "type": "CONTACT_NC", "operand": "M3" },
+                  { "type": "CONTACT_NO", "operand": "M8013" }
+                ]
+              }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "Y5" }
+        }
+      ]
+    },
+    {
+      "rungIndex": 22,
+      "comment": "PL4 狀態輔助：M30=啟動閃爍中（未滿 15s）、M31=清料交互閃爍中（與 PL1~PL3 反相）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "X2" }
+        ]
+      },
+      "outputs": [
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M0" },
+              { "type": "CONTACT_NC", "operand": "M4" }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "M30" }
+        },
+        {
+          "condition": {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M1" },
+              { "type": "CONTACT_NO", "operand": "M2" },
+              { "type": "CONTACT_NO", "operand": "M3" }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "M31" }
+        }
+      ]
+    },
+    {
+      "rungIndex": 23,
+      "comment": "PL4 輸出 Y6：啟動期 M8013 閃爍、清料期 !M8013 反相交互閃爍、其餘恆亮",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M30" },
+              { "type": "CONTACT_NO", "operand": "M8013" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M31" },
+              { "type": "CONTACT_NC", "operand": "M8013" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M30" },
+              { "type": "CONTACT_NC", "operand": "M31" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y6" } }
+      ]
+    },
+    {
+      "rungIndex": 24,
+      "comment": "PL5 過載指示燈 Y7：任一 TH 跳脫即恆亮，全部復歸即滅",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X3" },
+          { "type": "CONTACT_NC", "operand": "X4" },
+          { "type": "CONTACT_NC", "operand": "X5" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y7" } }
+      ]
+    },
+    {
+      "rungIndex": 25,
+      "comment": "BZ 蜂鳴器 Y10（八進位）：安全電驛斷開時 1Hz 斷續響；正常時為 M20 XOR COS(X6) 恆響（兼顧測試、消音與復歸提醒）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "X2" },
+              { "type": "CONTACT_NO", "operand": "M8013" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X2" },
+              {
+                "type": "PARALLEL",
+                "children": [
+                  {
+                    "type": "SERIES",
+                    "children": [
+                      { "type": "CONTACT_NO", "operand": "M20" },
+                      { "type": "CONTACT_NC", "operand": "X6" }
+                    ]
+                  },
+                  {
+                    "type": "SERIES",
+                    "children": [
+                      { "type": "CONTACT_NC", "operand": "M20" },
+                      { "type": "CONTACT_NO", "operand": "X6" }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y10" } }
+      ]
+    }
+  ]
+}

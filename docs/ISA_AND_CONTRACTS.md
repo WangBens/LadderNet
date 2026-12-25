@@ -228,30 +228,54 @@ export interface PlcMemory {
 
 ---
 
-## 4. 自動批改與失敗日誌契約（Phase 2 預先對齊）
+## 4. 自動批改與失敗日誌契約（`packages/core-grader`）
 
 ```ts
+export interface FlashingExpectation {
+  hz: number;
+  antiPhaseWith?: string; // 選填：與指定負載呈 180° 反相交互閃爍（例如 PL1 與 PL4）
+}
+
 export interface TestStepExpect {
-  loads?: Record<string, boolean>;           // 恆亮 / 導通檢查，例如 { MC1: true, PL1: true }
-  flashing?: Record<string, { hz: number }>; // 閃爍檢查（在時間窗內檢核 ON/OFF 交替邊緣）
+  loads?: Record<string, boolean>;               // 恆亮 / 熄滅檢查，例如 { MC1: true, PL1: true }
+  flashing?: Record<string, FlashingExpectation>; // 閃爍 / 交互閃爍 / 斷續響檢查
+  windowMs?: number;                             // 採樣視窗（預設 2000ms）
 }
 
 export interface TestbenchStep {
   action?: 'PRESS' | 'RELEASE' | 'SET_SWITCH' | 'TRIP' | 'RESET';
-  target?: string;                // 實體元件 ID，例如 "PB1", "EMS", "TH1", "COS"
+  target?: string;                // 實體元件 ID，例如 "PB1", "PB6", "TH1", "COS", "CB1", "CB2"
   value?: string | boolean;       // 選擇開關位置等
   durationMs?: number;            // 按下持續時間
   waitMs?: number;                // 推進的虛擬時間
-  tier?: 'PRIMARY' | 'SECONDARY'; // 官方雙軌評分：主要功能 / 次要功能
-  expect?: TestStepExpect;
+  tier?: 'PRIMARY' | 'SECONDARY'; // 單軌寫法相容欄位
+  expect?: TestStepExpect;        // 單軌寫法相容欄位
+  primaryExpect?: TestStepExpect; // 雙軌：同一步驟之主要功能檢核（馬達）
+  secondaryExpect?: TestStepExpect; // 雙軌：同一步驟之次要功能檢核（燈號/閃爍/BZ/計時）
+  secondaryWeight?: number;       // 選填：對應官方次要評分表之項目配重（Q1 合計 65 項）
   failCode?: string;
   errorMsg?: string;
 }
 
 export interface TestbenchCase {
   questionId: string;
+  caseId?: string;                // 例如 "壹" ~ "拾壹"
   caseName: string;
   steps: TestbenchStep[];
+}
+
+export interface ComplianceCheckConfig {
+  plMcPairs?: Array<{ lampId: string; contactorId: string }>; // §4.1 PL 不得脫離 MC 輔助接點直驅
+  emoForbiddenDirectIds?: string[];                           // §4.4 EMO 不得直連 PLC_IN
+  failSafeNcComponents?: string[];                            // §4.2 TH1~TH3 須為 NC 斷線即跳脫
+}
+
+export interface TestbenchSuite {
+  questionId: string;
+  title: string;
+  secondaryMaxAllowed: number; // 例如 Q1 官方標準：65 項容錯 13 項（20%）
+  complianceChecks?: ComplianceCheckConfig;
+  cases: TestbenchCase[];
 }
 
 export interface FailureReportItem {
@@ -264,6 +288,33 @@ export interface FailureReportItem {
   failedComponent: string; // 供 Program Slicer 反查 Netlist 用
   expected: string;
   actual: string;
+}
+
+export interface CaseGradeResult {
+  caseId: string;
+  caseName: string;
+  passed: boolean;
+  primaryTotal: number;
+  primaryFailed: number;
+  secondaryTotal: number;
+  secondaryFailed: number;
+  failures: FailureReportItem[];
+}
+
+export interface GradeReport {
+  questionId: string;
+  passed: boolean;
+  primaryTotal: number;
+  primaryPassed: number;
+  primaryFailed: number;
+  secondaryTotal: number;
+  secondaryPassed: number;
+  secondaryFailed: number;
+  secondaryMaxAllowed: number;
+  elapsedWallMs: number;
+  simulatedVirtualMs: number;
+  caseResults: CaseGradeResult[];
+  failures: FailureReportItem[];
 }
 ```
 

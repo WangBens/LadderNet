@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import type { LadderProgram } from '@laddernet/core-plc';
+import type { Netlist } from '@laddernet/core-wiring';
+import {
+  q1GoldenLadder,
+  q1GoldenNetlist,
+  q1TestbenchSuite,
+} from '@laddernet/questions';
+import { runComplianceChecks, runTestbench } from '../src/index.js';
+
+function cloneJson<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj)) as T;
+}
+
+describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance + mutations)', () => {
+  it('passes 100% of all 11 official cases and §4 compliance checks under 1000ms with golden solution', () => {
+    const start = Date.now();
+    const report = runTestbench(q1GoldenNetlist, q1GoldenLadder, q1TestbenchSuite, {
+      nowMs: () => Date.now(),
+    });
+    const wallMs = Date.now() - start;
+
+    expect(report.failures).toEqual([]);
+    expect(report.passed).toBe(true);
+    expect(report.primaryFailed).toBe(0);
+    expect(report.secondaryTotal).toBe(65);
+    expect(report.secondaryMaxAllowed).toBe(13);
+    expect(report.secondaryFailed).toBe(0);
+    expect(report.caseResults).toHaveLength(12); // §4 合規 + 壹~拾壹
+    expect(wallMs).toBeLessThan(1000);
+  });
+
+  it('Mutation A: catches missing TH1 overload clearing logic in Cases 陸 & 柒', () => {
+    const brokenLadder = cloneJson<LadderProgram>(q1GoldenLadder);
+    // 移除 rungIndex=2（TH1 跳脫且 M2 運轉時進入 M2 清料）並改為全停
+    brokenLadder.rungs = brokenLadder.rungs.map((r) =>
+      r.rungIndex === 2
+        ? {
+            ...r,
+            outputs: [{ output: { type: 'COIL_ZRST', start: 'M0', end: 'M10' } }],
+          }
+        : r,
+    );
+
+    const report = runTestbench(q1GoldenNetlist, brokenLadder, q1TestbenchSuite);
+    expect(report.passed).toBe(false);
+    expect(report.primaryFailed).toBeGreaterThan(0);
+    expect(report.failures.some((f) => f.failCode === 'ERR_Q1_FULL_TH1_M2M3')).toBe(true);
+    expect(report.failures.some((f) => f.failCode === 'ERR_Q1_M1M2_TH1_M2_ONLY')).toBe(true);
+  });
+
+  it('Mutation B: catches missing remaining-time continuation across EMO in Case 伍', () => {
+    const brokenLadder = cloneJson<LadderProgram>(q1GoldenLadder);
+    // 破壞 rungIndex=0：急停時把 C0~C12 一起清空（破壞殘餘計時延續）
+    const r0 = brokenLadder.rungs.find((r) => r.rungIndex === 0);
+    if (r0 !== undefined) {
+      r0.outputs.push({ output: { type: 'COIL_ZRST', start: 'C0', end: 'C12' } });
+    }
+
+    const report = runTestbench(q1GoldenNetlist, brokenLadder, q1TestbenchSuite);
+    expect(report.passed).toBe(false);
+    expect(
+      report.failures.some(
+        (f) =>
+          f.failCode === 'ERR_Q1_EMO_RESUME_M1M2' ||
+          f.failCode === 'ERR_Q1_EMO_REMAINING_TIME',
+      ),
+    ).toBe(true);
+  });
+
+  it('Mutation C: catches PB6(EMO) bypassing Safety Relay directly into PLC_IN (§4.4 + Case 拾壹)', () => {
+    const brokenNetlist = cloneJson<Netlist>(q1GoldenNetlist);
+    // 將原本 SR_NO_0 -> X2 改為直接接 PB6 NC -> X2
+    brokenNetlist.nodes.push(
+      { id: 'pb6_nc_a', type: 'CONTACT_PIN', componentId: 'PB6', contactType: 'NC', contactIndex: 0, pin: 'A' },
+      { id: 'pb6_nc_b', type: 'CONTACT_PIN', componentId: 'PB6', contactType: 'NC', contactIndex: 0, pin: 'B' },
+    );
+    brokenNetlist.edges = brokenNetlist.edges.filter(
+      (e) => e.id !== 'e_x2_a' && e.id !== 'e_x2_b',
+    );
+    brokenNetlist.edges.push(
+      { id: 'e_bad_emo_a', from: 'plc_x2', to: 'pb6_nc_a' },
+      { id: 'e_bad_emo_b', from: 'pb6_nc_b', to: 'pwr_0v' },
+    );
+
+    const report = runTestbench(brokenNetlist, q1GoldenLadder, q1TestbenchSuite);
+    expect(report.passed).toBe(false);
+    expect(report.failures.some((f) => f.failCode === 'ERR_EMO_DIRECT_TO_PLC')).toBe(true);
+  });
+
+  it('Mutation D: catches PL1 directly driven by PLC bypassing MC1 auxiliary contact (§4.1)', () => {
+    const brokenNetlist = cloneJson<Netlist>(q1GoldenNetlist);
+    brokenNetlist.edges = brokenNetlist.edges.filter(
+      (e) => e.id !== 'e_y3_mc1_a' && e.id !== 'e_mc1_pl1_a',
+    );
+    brokenNetlist.edges.push({ id: 'e_direct_pl1', from: 'plc_y3', to: 'pl1_a' });
+
+    const compliance = runComplianceChecks(brokenNetlist, q1TestbenchSuite.complianceChecks);
+    expect(compliance.failures.some((f) => f.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' && f.failedComponent === 'PL1')).toBe(true);
+  });
+
+  it('Mutation E: catches unwired TH1 or TH1 wired as NO instead of Fail-Safe NC (§4.2)', () => {
+    // 1. TH1 未接線防呆（不可誤判合格！）
+    const unwiredNetlist = cloneJson<Netlist>(q1GoldenNetlist);
+    unwiredNetlist.edges = unwiredNetlist.edges.filter(
+      (e) => e.id !== 'e_x3_a' && e.id !== 'e_x3_b',
+    );
+    const unwiredCheck = runComplianceChecks(unwiredNetlist, q1TestbenchSuite.complianceChecks);
+    expect(
+      unwiredCheck.failures.some(
+        (f) => f.failCode === 'ERR_TH_NOT_FAILSAFE_NC' && f.failedComponent === 'TH1',
+      ),
+    ).toBe(true);
+
+    // 2. TH1 誤接為 NO 接點
+    const noTh1Netlist = cloneJson<Netlist>(q1GoldenNetlist);
+    for (const node of noTh1Netlist.nodes) {
+      if (node.componentId === 'TH1') {
+        node.contactType = 'NO';
+      }
+    }
+    const noCheck = runComplianceChecks(noTh1Netlist, q1TestbenchSuite.complianceChecks);
+    expect(
+      noCheck.failures.some(
+        (f) => f.failCode === 'ERR_TH_NOT_FAILSAFE_NC' && f.failedComponent === 'TH1',
+      ),
+    ).toBe(true);
+  });
+
+  it('Mutation F: catches in-phase PL1/PL4 flashing during PB1 clearing', () => {
+    const brokenLadder = cloneJson<LadderProgram>(q1GoldenLadder);
+    // 故意將 rungIndex=23 的 M31 分支改成 M8013（與 PL1 同相而非反相 !M8013）
+    const r23 = brokenLadder.rungs.find((r) => r.rungIndex === 23);
+    if (r23?.condition?.type === 'PARALLEL') {
+      const m31Branch = r23.condition.children[1];
+      if (m31Branch?.type === 'SERIES' && m31Branch.children[1]?.type === 'CONTACT_NC') {
+        m31Branch.children[1] = { type: 'CONTACT_NO', operand: 'M8013' };
+      }
+    }
+
+    const report = runTestbench(q1GoldenNetlist, brokenLadder, q1TestbenchSuite);
+    expect(report.secondaryFailed).toBeGreaterThan(0);
+    expect(report.failures.some((f) => f.failCode === 'ERR_Q1_STOP_STAGE1')).toBe(true);
+  });
+});

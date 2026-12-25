@@ -3,7 +3,6 @@ import { normalizeOctalAddress } from './address.js';
 import type {
   Netlist,
   WiringDiagnostic,
-  WiringNode,
   WiringSolveResult,
 } from './types.js';
 
@@ -68,30 +67,48 @@ function reconstructPath(parent: Map<string, string | null>, targetId: string): 
   return path;
 }
 
+export interface WiringSolver {
+  solve(
+    physicalInputs: Record<string, boolean>,
+    plcOutputs: Record<string, boolean>,
+  ): WiringSolveResult;
+}
+
+function canonicalEdgeKey(a: string, b: string): string {
+  return a < b ? `${a}\0${b}` : `${b}\0${a}`;
+}
+
+function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
+  return {
+    ok: res.ok,
+    shortCircuit: res.shortCircuit,
+    diagnostics: res.diagnostics.map((d) => ({
+      ...d,
+      ...(d.involvedNodeIds !== undefined
+        ? { involvedNodeIds: [...d.involvedNodeIds] }
+        : {}),
+    })),
+    plcInputs: { ...res.plcInputs },
+    plantLoads: { ...res.plantLoads },
+  };
+}
+
 /**
- * 動態接線求解純函式：依據 Netlist、外部實體開關狀態與 PLC 輸出狀態，
- * 計算電源短路、Sink/Source 輸入 X 狀態與實體負載導通狀態。
- *
- * 阻抗邊界原則：
- * - `PLC_SS`、`PLC_IN`、`LOAD_PIN` 內部皆不建立無阻抗導通邊。
+ * 建立預編譯的 Graphology 動態接線求解器（適用於高頻即時模擬與 Headless 批改）。
+ * 僅在建立時驗證靜態位址與建構靜態圖，每次 solve() 僅差量切換動態接點邊，
+ * 若動態開關狀態與上一次完全一致則直接命中穩態快取。
  */
-export function solveWiring(
-  netlist: Netlist,
-  physicalInputs: Record<string, boolean>,
-  plcOutputs: Record<string, boolean>,
-): WiringSolveResult {
-  const diagnostics: WiringDiagnostic[] = [];
+export function createWiringSolver(netlist: Netlist): WiringSolver {
+  const staticDiagnostics: WiringDiagnostic[] = [];
   const normalizedPlcInAddr = new Map<string, string>();
   const normalizedPlcOutAddr = new Map<string, string>();
-  const normalizedPlcOutputs: Record<string, boolean> = {};
 
-  // 1. 靜態位址驗證（Netlist 中的 PLC_IN / PLC_OUT 以及傳入之 plcOutputs 鍵值）
   for (const node of netlist.nodes) {
     if (node.type === 'PLC_IN') {
       const normalized =
         node.address !== undefined ? normalizeOctalAddress(node.address, 'X') : null;
       if (normalized === null) {
-        diagnostics.push({
+        staticDiagnostics.push({
           code: 'INVALID_ADDRESS',
           message: `無效的 PLC 輸入八進位位址：${String(node.address)}（合法範圍 X0~X37，禁止 8/9）`,
           involvedNodeIds: [node.id],
@@ -103,7 +120,7 @@ export function solveWiring(
       const normalized =
         node.address !== undefined ? normalizeOctalAddress(node.address, 'Y') : null;
       if (normalized === null) {
-        diagnostics.push({
+        staticDiagnostics.push({
           code: 'INVALID_ADDRESS',
           message: `無效的 PLC 輸出八進位位址：${String(node.address)}（合法範圍 Y0~Y37，禁止 8/9）`,
           involvedNodeIds: [node.id],
@@ -114,39 +131,19 @@ export function solveWiring(
     }
   }
 
-  for (const [rawAddr, state] of Object.entries(plcOutputs)) {
-    const normalized = normalizeOctalAddress(rawAddr, 'Y');
-    if (normalized === null) {
-      diagnostics.push({
-        code: 'INVALID_ADDRESS',
-        message: `plcOutputs 包含無效的八進位輸出位址：${rawAddr}（合法範圍 Y0~Y37，禁止 8/9）`,
-      });
-    } else {
-      normalizedPlcOutputs[normalized] = state;
-    }
-  }
-
-  if (diagnostics.length > 0) {
-    return {
-      ok: false,
-      shortCircuit: false,
-      diagnostics,
-      plcInputs: {},
-      plantLoads: {},
-    };
-  }
-
-  // 2. 建立動態開關無向圖（嚴格不含 LOAD_PIN、PLC_SS、PLC_IN 之任何內部無阻抗邊）
+  // 預建靜態無向圖（嚴格不含 LOAD_PIN、PLC_SS、PLC_IN 內部無阻抗邊）
   const graph = new Graph({ type: 'undirected', allowSelfLoops: false, multi: false });
+  const staticEdgeKeys = new Set<string>();
 
   const powerPosIds: string[] = [];
   const powerGndIds: string[] = [];
   const plcSsIds: string[] = [];
-  const plcInNodes: WiringNode[] = [];
-  const plcOutNodes: WiringNode[] = [];
+  const plcInEntries: Array<{ id: string; addr: string }> = [];
+  const plcOutEntries: Array<{ id: string; addr: string; comIds: string[] }> = [];
+  const plcOutRaw: Array<{ id: string; addr: string; comGroup: string }> = [];
   const plcComByGroup = new Map<string, string[]>();
-  const contactGroups = new Map<string, ContactPinPair>();
-  const loadGroups = new Map<string, LoadPinPair>();
+  const contactGroupMap = new Map<string, ContactPinPair>();
+  const loadGroupMap = new Map<string, LoadPinPair>();
 
   for (const node of netlist.nodes) {
     if (!graph.hasNode(node.id)) {
@@ -163,9 +160,13 @@ export function solveWiring(
       case 'PLC_SS':
         plcSsIds.push(node.id);
         break;
-      case 'PLC_IN':
-        plcInNodes.push(node);
+      case 'PLC_IN': {
+        const addr = normalizedPlcInAddr.get(node.id);
+        if (addr !== undefined) {
+          plcInEntries.push({ id: node.id, addr });
+        }
         break;
+      }
       case 'PLC_COM': {
         const group = node.comGroup ?? DEFAULT_COM_GROUP;
         const list = plcComByGroup.get(group) ?? [];
@@ -173,14 +174,22 @@ export function solveWiring(
         plcComByGroup.set(group, list);
         break;
       }
-      case 'PLC_OUT':
-        plcOutNodes.push(node);
+      case 'PLC_OUT': {
+        const addr = normalizedPlcOutAddr.get(node.id);
+        if (addr !== undefined) {
+          plcOutRaw.push({
+            id: node.id,
+            addr,
+            comGroup: node.comGroup ?? DEFAULT_COM_GROUP,
+          });
+        }
         break;
+      }
       case 'CONTACT_PIN': {
         if (node.componentId !== undefined && node.contactType !== undefined) {
           const contactIndex = node.contactIndex ?? 0;
           const groupKey = `${node.componentId}::${node.contactType}::${contactIndex}`;
-          const pair = contactGroups.get(groupKey) ?? {
+          const pair = contactGroupMap.get(groupKey) ?? {
             componentId: node.componentId,
             contactType: node.contactType,
           };
@@ -189,26 +198,32 @@ export function solveWiring(
           } else if (node.pin === 'B') {
             pair.pinB = node.id;
           }
-          contactGroups.set(groupKey, pair);
+          contactGroupMap.set(groupKey, pair);
         }
         break;
       }
       case 'LOAD_PIN': {
         if (node.componentId !== undefined) {
-          const pair = loadGroups.get(node.componentId) ?? {};
+          const pair = loadGroupMap.get(node.componentId) ?? {};
           if (node.pin === 'A') {
             pair.pinA = node.id;
           } else if (node.pin === 'B') {
             pair.pinB = node.id;
           }
-          loadGroups.set(node.componentId, pair);
+          loadGroupMap.set(node.componentId, pair);
         }
         break;
       }
     }
   }
 
-  // 加入使用者導線
+  for (const rawOut of plcOutRaw) {
+    const comIds = (plcComByGroup.get(rawOut.comGroup) ?? []).filter(
+      (cid) => cid !== rawOut.id,
+    );
+    plcOutEntries.push({ id: rawOut.id, addr: rawOut.addr, comIds });
+  }
+
   for (const edge of netlist.edges) {
     if (
       edge.from !== edge.to &&
@@ -216,144 +231,247 @@ export function solveWiring(
       graph.hasNode(edge.to)
     ) {
       graph.mergeEdge(edge.from, edge.to);
+      staticEdgeKeys.add(canonicalEdgeKey(edge.from, edge.to));
     }
   }
 
-  // 加入閉合外部開關接點動態邊（依 (componentId, contactType, contactIndex ?? 0) 分組）
-  for (const pair of contactGroups.values()) {
-    if (pair.pinA === undefined || pair.pinB === undefined || pair.pinA === pair.pinB) {
-      continue;
-    }
-    const isActuated = physicalInputs[pair.componentId] ?? false;
-    const isClosed = pair.contactType === 'NO' ? isActuated : !isActuated;
-    if (isClosed) {
-      graph.mergeEdge(pair.pinA, pair.pinB);
-    }
-  }
-
-  // 加入導通的 PLC 繼電器輸出動態邊（PLC_OUT <-> 同 comGroup 之 PLC_COM）
-  for (const outNode of plcOutNodes) {
-    const addr = normalizedPlcOutAddr.get(outNode.id);
-    if (addr === undefined || normalizedPlcOutputs[addr] !== true) {
-      continue;
-    }
-    const group = outNode.comGroup ?? DEFAULT_COM_GROUP;
-    const comIds = plcComByGroup.get(group);
-    if (comIds === undefined) {
-      continue;
-    }
-    for (const comId of comIds) {
-      if (outNode.id !== comId) {
-        graph.mergeEdge(outNode.id, comId);
-      }
-    }
-  }
-
-  // 3. 短路偵測（最高優先權）：於無負載阻抗子圖中檢查 24V+ 是否直通 0V
-  const posBfs = bfsFromSources(graph, powerPosIds);
-  for (const gndId of powerGndIds) {
-    if (posBfs.visited.has(gndId)) {
-      return {
-        ok: false,
-        shortCircuit: true,
-        diagnostics: [
-          {
-            code: 'SHORT_CIRCUIT',
-            message: '電源短路警報：DC 24V+ 未經負載直接連通至 0V，已鎖定中止模擬',
-            involvedNodeIds: reconstructPath(posBfs.parent, gndId),
-          },
-        ],
-        plcInputs: {},
-        plantLoads: {},
-      };
-    }
-  }
-
-  const gndBfs = bfsFromSources(graph, powerGndIds);
-
-  // 4. 輸入迴路判定（支援 Sink 漏型 / Source 源型，不可混用）
-  const plcInputs: Record<string, boolean> = {};
-  for (const inNode of plcInNodes) {
-    const addr = normalizedPlcInAddr.get(inNode.id);
-    if (addr !== undefined) {
-      plcInputs[addr] = false;
-    }
-  }
-
-  if (plcSsIds.length > 0 || plcInNodes.length > 0) {
-    const ssConnectedPos = plcSsIds.filter((id) => posBfs.visited.has(id));
-    const ssConnectedGnd = plcSsIds.filter((id) => gndBfs.visited.has(id));
-
-    if (ssConnectedPos.length > 0 && ssConnectedGnd.length > 0) {
-      diagnostics.push({
-        code: 'POLARITY_MISMATCH',
-        message: 'PLC 輸入共用端 S/S 同時混接 24V+（漏型）與 0V（源型），同單元不可混用極性',
-        involvedNodeIds: [...ssConnectedPos, ...ssConnectedGnd],
+  const activeContactPairs: Array<{
+    componentId: string;
+    contactType: 'NO' | 'NC';
+    pinA: string;
+    pinB: string;
+    edgeKey: string;
+  }> = [];
+  for (const pair of contactGroupMap.values()) {
+    if (pair.pinA !== undefined && pair.pinB !== undefined && pair.pinA !== pair.pinB) {
+      activeContactPairs.push({
+        componentId: pair.componentId,
+        contactType: pair.contactType,
+        pinA: pair.pinA,
+        pinB: pair.pinB,
+        edgeKey: canonicalEdgeKey(pair.pinA, pair.pinB),
       });
-    } else if (ssConnectedPos.length === 0 && ssConnectedGnd.length === 0) {
-      diagnostics.push({
-        code: 'MISSING_SS_POWER',
-        message: 'PLC 輸入共用端 S/S 未連接至 DC 24V+ 或 0V，所有輸入點 X 無法導通',
-        involvedNodeIds: plcSsIds.length > 0 ? [...plcSsIds] : undefined,
-      });
-    } else if (ssConnectedPos.length > 0) {
-      // 漏型（Sink，對應 NPN）：S/S 接 24V+，X 接 0V 導通
-      for (const inNode of plcInNodes) {
-        const addr = normalizedPlcInAddr.get(inNode.id);
-        if (addr === undefined) {
-          continue;
-        }
-        if (gndBfs.visited.has(inNode.id)) {
-          plcInputs[addr] = true;
-        } else if (posBfs.visited.has(inNode.id)) {
-          plcInputs[addr] = false;
-          diagnostics.push({
-            code: 'POLARITY_MISMATCH',
-            message: `極性不符：S/S 為漏型（接 24V+），但輸入點 ${addr} 連通至 24V+ 而非 0V`,
-            involvedNodeIds: [inNode.id, ...ssConnectedPos],
-          });
-        }
-      }
-    } else {
-      // 源型（Source，對應 PNP）：S/S 接 0V，X 接 24V+ 導通
-      for (const inNode of plcInNodes) {
-        const addr = normalizedPlcInAddr.get(inNode.id);
-        if (addr === undefined) {
-          continue;
-        }
-        if (posBfs.visited.has(inNode.id)) {
-          plcInputs[addr] = true;
-        } else if (gndBfs.visited.has(inNode.id)) {
-          plcInputs[addr] = false;
-          diagnostics.push({
-            code: 'POLARITY_MISMATCH',
-            message: `極性不符：S/S 為源型（接 0V），但輸入點 ${addr} 連通至 0V 而非 24V+`,
-            involvedNodeIds: [inNode.id, ...ssConnectedGnd],
-          });
-        }
-      }
     }
   }
 
-  // 5. 輸出負載判定（線圈兩端分別連通 24V+ 與 0V 即導通）
-  const plantLoads: Record<string, boolean> = {};
-  for (const [componentId, pair] of loadGroups.entries()) {
-    if (pair.pinA === undefined || pair.pinB === undefined) {
-      plantLoads[componentId] = false;
-      continue;
-    }
-    const energizedAB =
-      posBfs.visited.has(pair.pinA) && gndBfs.visited.has(pair.pinB);
-    const energizedBA =
-      posBfs.visited.has(pair.pinB) && gndBfs.visited.has(pair.pinA);
-    plantLoads[componentId] = energizedAB || energizedBA;
+  const loadEntries: Array<{ componentId: string; pinA?: string; pinB?: string }> = [];
+  for (const [componentId, pair] of loadGroupMap.entries()) {
+    loadEntries.push({ componentId, pinA: pair.pinA, pinB: pair.pinB });
   }
+
+  // 記錄目前掛載於 graph 上的動態邊與上一次求解快取
+  let mountedDynamicEdges: Array<[string, string]> = [];
+  let lastStateKey: string | null = null;
+  let lastResult: WiringSolveResult | null = null;
+
+  const normalizedYCache = new Map<string, string | null>();
+  const getNormalizedY = (raw: string): string | null => {
+    let cached = normalizedYCache.get(raw);
+    if (cached === undefined) {
+      cached = normalizeOctalAddress(raw, 'Y');
+      normalizedYCache.set(raw, cached);
+    }
+    return cached;
+  };
 
   return {
-    ok: diagnostics.length === 0,
-    shortCircuit: false,
-    diagnostics,
-    plcInputs,
-    plantLoads,
+    solve(
+      physicalInputs: Record<string, boolean>,
+      plcOutputs: Record<string, boolean>,
+    ): WiringSolveResult {
+      const diagnostics: WiringDiagnostic[] =
+        staticDiagnostics.length > 0 ? [...staticDiagnostics] : [];
+      const normalizedPlcOutputs: Record<string, boolean> = {};
+
+      for (const [rawAddr, state] of Object.entries(plcOutputs)) {
+        const normalized = getNormalizedY(rawAddr);
+        if (normalized === null) {
+          diagnostics.push({
+            code: 'INVALID_ADDRESS',
+            message: `plcOutputs 包含無效的八進位輸出位址：${rawAddr}（合法範圍 Y0~Y37，禁止 8/9）`,
+          });
+        } else {
+          normalizedPlcOutputs[normalized] = state;
+        }
+      }
+
+      if (diagnostics.length > 0) {
+        return {
+          ok: false,
+          shortCircuit: false,
+          diagnostics,
+          plcInputs: {},
+          plantLoads: {},
+        };
+      }
+
+      // 計算動態開關狀態指紋（完全相同則直接返回快取結果）
+      let stateKey = '';
+      for (let i = 0; i < activeContactPairs.length; i += 1) {
+        const pair = activeContactPairs[i]!;
+        const isActuated = physicalInputs[pair.componentId] === true;
+        const isClosed = pair.contactType === 'NO' ? isActuated : !isActuated;
+        stateKey += isClosed ? '1' : '0';
+      }
+      stateKey += '|';
+      for (let i = 0; i < plcOutEntries.length; i += 1) {
+        const outEntry = plcOutEntries[i]!;
+        stateKey += normalizedPlcOutputs[outEntry.addr] === true ? '1' : '0';
+      }
+
+      if (stateKey === lastStateKey && lastResult !== null) {
+        return cloneSolveResult(lastResult);
+      }
+
+      // 卸載舊動態邊（不觸碰靜態導線）
+      for (const [a, b] of mountedDynamicEdges) {
+        if (graph.hasEdge(a, b)) {
+          graph.dropEdge(a, b);
+        }
+      }
+      mountedDynamicEdges = [];
+
+      // 掛載本次閉合之外部開關動態邊
+      for (let i = 0; i < activeContactPairs.length; i += 1) {
+        const pair = activeContactPairs[i]!;
+        const isActuated = physicalInputs[pair.componentId] === true;
+        const isClosed = pair.contactType === 'NO' ? isActuated : !isActuated;
+        if (isClosed && !staticEdgeKeys.has(pair.edgeKey) && !graph.hasEdge(pair.pinA, pair.pinB)) {
+          graph.addEdge(pair.pinA, pair.pinB);
+          mountedDynamicEdges.push([pair.pinA, pair.pinB]);
+        }
+      }
+
+      // 掛載本次導通之 PLC 輸出繼電器動態邊
+      for (let i = 0; i < plcOutEntries.length; i += 1) {
+        const outEntry = plcOutEntries[i]!;
+        if (normalizedPlcOutputs[outEntry.addr] !== true) {
+          continue;
+        }
+        for (const comId of outEntry.comIds) {
+          const key = canonicalEdgeKey(outEntry.id, comId);
+          if (!staticEdgeKeys.has(key) && !graph.hasEdge(outEntry.id, comId)) {
+            graph.addEdge(outEntry.id, comId);
+            mountedDynamicEdges.push([outEntry.id, comId]);
+          }
+        }
+      }
+
+      // 3. 短路偵測（最高優先權）
+      const posBfs = bfsFromSources(graph, powerPosIds);
+      for (const gndId of powerGndIds) {
+        if (posBfs.visited.has(gndId)) {
+          const shortRes: WiringSolveResult = {
+            ok: false,
+            shortCircuit: true,
+            diagnostics: [
+              {
+                code: 'SHORT_CIRCUIT',
+                message: '電源短路警報：DC 24V+ 未經負載直接連通至 0V，已鎖定中止模擬',
+                involvedNodeIds: reconstructPath(posBfs.parent, gndId),
+              },
+            ],
+            plcInputs: {},
+            plantLoads: {},
+          };
+          lastStateKey = stateKey;
+          lastResult = shortRes;
+          return cloneSolveResult(shortRes);
+        }
+      }
+
+      const gndBfs = bfsFromSources(graph, powerGndIds);
+
+      // 4. 輸入迴路判定（Sink / Source）
+      const plcInputs: Record<string, boolean> = {};
+      for (const inEntry of plcInEntries) {
+        plcInputs[inEntry.addr] = false;
+      }
+
+      if (plcSsIds.length > 0 || plcInEntries.length > 0) {
+        const ssConnectedPos = plcSsIds.filter((id) => posBfs.visited.has(id));
+        const ssConnectedGnd = plcSsIds.filter((id) => gndBfs.visited.has(id));
+
+        if (ssConnectedPos.length > 0 && ssConnectedGnd.length > 0) {
+          diagnostics.push({
+            code: 'POLARITY_MISMATCH',
+            message: 'PLC 輸入共用端 S/S 同時混接 24V+（漏型）與 0V（源型），同單元不可混用極性',
+            involvedNodeIds: [...ssConnectedPos, ...ssConnectedGnd],
+          });
+        } else if (ssConnectedPos.length === 0 && ssConnectedGnd.length === 0) {
+          diagnostics.push({
+            code: 'MISSING_SS_POWER',
+            message: 'PLC 輸入共用端 S/S 未連接至 DC 24V+ 或 0V，所有輸入點 X 無法導通',
+            involvedNodeIds: plcSsIds.length > 0 ? [...plcSsIds] : undefined,
+          });
+        } else if (ssConnectedPos.length > 0) {
+          for (const inEntry of plcInEntries) {
+            if (gndBfs.visited.has(inEntry.id)) {
+              plcInputs[inEntry.addr] = true;
+            } else if (posBfs.visited.has(inEntry.id)) {
+              plcInputs[inEntry.addr] = false;
+              diagnostics.push({
+                code: 'POLARITY_MISMATCH',
+                message: `極性不符：S/S 為漏型（接 24V+），但輸入點 ${inEntry.addr} 連通至 24V+ 而非 0V`,
+                involvedNodeIds: [inEntry.id, ...ssConnectedPos],
+              });
+            }
+          }
+        } else {
+          for (const inEntry of plcInEntries) {
+            if (posBfs.visited.has(inEntry.id)) {
+              plcInputs[inEntry.addr] = true;
+            } else if (gndBfs.visited.has(inEntry.id)) {
+              plcInputs[inEntry.addr] = false;
+              diagnostics.push({
+                code: 'POLARITY_MISMATCH',
+                message: `極性不符：S/S 為源型（接 0V），但輸入點 ${inEntry.addr} 連通至 0V 而非 24V+`,
+                involvedNodeIds: [inEntry.id, ...ssConnectedGnd],
+              });
+            }
+          }
+        }
+      }
+
+      // 5. 輸出負載判定
+      const plantLoads: Record<string, boolean> = {};
+      for (const load of loadEntries) {
+        if (load.pinA === undefined || load.pinB === undefined) {
+          plantLoads[load.componentId] = false;
+          continue;
+        }
+        const energizedAB =
+          posBfs.visited.has(load.pinA) && gndBfs.visited.has(load.pinB);
+        const energizedBA =
+          posBfs.visited.has(load.pinB) && gndBfs.visited.has(load.pinA);
+        plantLoads[load.componentId] = energizedAB || energizedBA;
+      }
+
+      const solved: WiringSolveResult = {
+        ok: diagnostics.length === 0,
+        shortCircuit: false,
+        diagnostics,
+        plcInputs,
+        plantLoads,
+      };
+      lastStateKey = stateKey;
+      lastResult = solved;
+      return cloneSolveResult(solved);
+    },
   };
+}
+
+/**
+ * 動態接線求解純函式：依據 Netlist、外部實體開關狀態與 PLC 輸出狀態，
+ * 計算電源短路、Sink/Source 輸入 X 狀態與實體負載導通狀態。
+ *
+ * 阻抗邊界原則：
+ * - `PLC_SS`、`PLC_IN`、`LOAD_PIN` 內部皆不建立無阻抗導通邊。
+ */
+export function solveWiring(
+  netlist: Netlist,
+  physicalInputs: Record<string, boolean>,
+  plcOutputs: Record<string, boolean>,
+): WiringSolveResult {
+  return createWiringSolver(netlist).solve(physicalInputs, plcOutputs);
 }

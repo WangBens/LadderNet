@@ -1,5 +1,5 @@
 export { isValidOctalAddress, normalizeOctalAddress } from './address.js';
-export { solveWiring } from './solver.js';
+export { createWiringSolver, solveWiring, type WiringSolver } from './solver.js';
 export type {
   Netlist,
   WiringDiagnostic,

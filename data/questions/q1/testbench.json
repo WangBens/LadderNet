@@ -1,0 +1,769 @@
+{
+  "questionId": "01300-10802101",
+  "title": "第一站第一題「自動啟閉控制」（2019 修訂版 11 大項評審表）",
+  "secondaryMaxAllowed": 13,
+  "complianceChecks": {
+    "plMcPairs": [
+      { "lampId": "PL1", "contactorId": "MC1" },
+      { "lampId": "PL2", "contactorId": "MC2" },
+      { "lampId": "PL3", "contactorId": "MC3" }
+    ],
+    "emoForbiddenDirectIds": ["PB6", "EMO", "EMS"],
+    "failSafeNcComponents": ["TH1", "TH2", "TH3"]
+  },
+  "cases": [
+    {
+      "questionId": "01300-10802101",
+      "caseId": "壹",
+      "caseName": "壹、受電與性能測試（NFB / COS 警報測試）",
+      "steps": [
+        {
+          "waitMs": 100,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": true, "PL5": false, "BZ": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_POWER_STANDBY",
+          "errorMsg": "壹-1 受電待機時應僅 PL4 恆亮且所有馬達與警報器 OFF"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "PL4": true, "BZ": true }, "windowMs": 400 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_COS_BZ_TEST_ON",
+          "errorMsg": "壹-2 COS 切至位置 2 時 BZ 應恆響且 PL4 恆亮"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "1",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "PL4": true, "BZ": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_COS_BZ_TEST_OFF",
+          "errorMsg": "壹-3 COS 切回位置 1 時 BZ 應停響且 PL4 恆亮"
+        }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "貳",
+      "caseName": "貳、正常操作（順序啟動全程與 PB1 依序停機）",
+      "steps": [
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false, "MC3": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": false, "PL3": false, "PL5": false, "BZ": false },
+            "flashing": { "PL4": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_START_STAGE1",
+          "errorMsg": "貳-1(1) 按下 PB2 後 0~5s 應僅 M1 正轉、PL1 恆亮、PL4 以 1Hz 閃爍"
+        },
+        {
+          "waitMs": 2500,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": true, "PL3": false, "PL5": false, "BZ": false },
+            "flashing": { "PL4": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_START_STAGE2",
+          "errorMsg": "貳-1(2) 滿 5s 後應 M1/M2 正轉、PL1/PL2 恆亮、PL4 持續 1Hz 閃爍"
+        },
+        {
+          "waitMs": 6500,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "PL1": true, "PL2": true, "PL3": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_START_STAGE2_EARLY",
+          "errorMsg": "貳-1(2) 尚未滿 15s（約 14s）前 M3 不可提前投入"
+        },
+        {
+          "waitMs": 1300,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": true, "PL3": true, "PL4": true, "PL5": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_START_STAGE3",
+          "errorMsg": "貳-1(3) 滿 15s 後應 M1/M2/M3 全速運轉，且 PL1~PL4 全數恢復恆亮"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL2": true, "PL3": true, "PL5": false, "BZ": false },
+            "flashing": { "PL1": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_STOP_STAGE1",
+          "errorMsg": "貳-2(1) 按 PB1 後 0~5s 應 M1~M3 正轉、PL2/PL3 恆亮、PL1 與 PL4 反相 1Hz 交互閃爍"
+        },
+        {
+          "waitMs": 2500,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL3": true, "PL5": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_STOP_STAGE2",
+          "errorMsg": "貳-2(2) 滿 5s 後 M1 停轉，M2/M3 正轉 10s，PL3 恆亮、PL2 與 PL4 反相 1Hz 交互閃爍"
+        },
+        {
+          "waitMs": 8000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL5": false, "BZ": false },
+            "flashing": { "PL3": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_STOP_STAGE3",
+          "errorMsg": "貳-2(3) 滿 15s 後 M2 停轉，M3 正轉 5s，PL3 與 PL4 反相 1Hz 交互閃爍"
+        },
+        {
+          "waitMs": 3000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": true, "PL5": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_STOP_STAGE4",
+          "errorMsg": "貳-2(4) 滿 20s 後全機停轉，僅 PL4 恢復恆亮待機"
+        }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "參",
+      "caseName": "參、啟動中途立即按 PB1 清除殘留物件",
+      "steps": [
+        { "action": "PRESS", "target": "PB2", "durationMs": 200, "waitMs": 500 },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL2": true, "PL3": true },
+            "flashing": { "PL1": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_MIDSTART_PB1_S1",
+          "errorMsg": "參-1 啟動中途按 PB1 應立即全機投入並由 PL1/PL4 交互閃爍清料 5s"
+        },
+        {
+          "waitMs": 2500,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL3": true },
+            "flashing": { "PL2": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_MIDSTART_PB1_S2",
+          "errorMsg": "參-2 啟動中途清料第 2 段應 M2/M3 正轉 10s、PL2/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 8000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false },
+            "flashing": { "PL3": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_MIDSTART_PB1_S3",
+          "errorMsg": "參-3 啟動中途清料第 3 段應 M3 正轉 5s、PL3/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 3000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": true, "BZ": false }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_MIDSTART_PB1_S4",
+          "errorMsg": "參-4 啟動中途清料結束後應全停並僅 PL4 恆亮"
+        }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "肆",
+      "caseName": "肆、全停待機按 PB1 清除殘留物件",
+      "steps": [
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL2": true, "PL3": true },
+            "flashing": { "PL1": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_IDLE_PB1_S1",
+          "errorMsg": "肆-1 全停按 PB1 應立即全機投入清料 5s 並 PL1/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 2500,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL3": true },
+            "flashing": { "PL2": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_IDLE_PB1_S2",
+          "errorMsg": "肆-2 待機清料第 2 段應 M2/M3 正轉 10s、PL2/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 8000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false },
+            "flashing": { "PL3": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_IDLE_PB1_S3",
+          "errorMsg": "肆-3 待機清料第 3 段應 M3 正轉 5s、PL3/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 3000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": true, "BZ": false }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_IDLE_PB1_S4",
+          "errorMsg": "肆-4 待機清料完成後應全停並僅 PL4 恆亮"
+        }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "伍",
+      "caseName": "伍、操作中途按 PB6(EMS) 急停與剩餘計時延續",
+      "steps": [
+        { "action": "PRESS", "target": "PB2", "durationMs": 200, "waitMs": 9800 },
+        {
+          "action": "PRESS",
+          "target": "PB6",
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": true, "PL5": false },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_EMO_STOP_BZ",
+          "errorMsg": "伍-2 按下 PB6(EMS) 應立即全停、僅 PL4 恆亮、BZ 以 1Hz 斷續響"
+        },
+        {
+          "action": "RELEASE",
+          "target": "PB6",
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "BZ": false }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_EMO_RELEASE_HOLD",
+          "errorMsg": "伍-3 解除 PB6(EMS) 栓鎖後 BZ 應停響，所有馬達維持停止待命"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": true, "PL3": false, "BZ": false },
+            "flashing": { "PL4": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_EMO_RESUME_M1M2",
+          "errorMsg": "伍-4(1) 急停解除再按 PB2 後應立即恢復 M1/M2 正轉並閃爍 PL4"
+        },
+        {
+          "waitMs": 2600,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": true, "PL3": true, "PL4": true, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_EMO_REMAINING_TIME",
+          "errorMsg": "伍-4(2) 急停前 M2 已運轉 5s，重啟後應僅延續剩餘 5s（<10s）即投入 M3 並恢復 PL4 恆亮"
+        }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "陸",
+      "caseName": "陸、三台全運轉下 TH1 / TH2 / TH3 分別跳脫與復歸",
+      "steps": [
+        { "action": "PRESS", "target": "PB2", "durationMs": 200, "waitMs": 15600 },
+        {
+          "action": "TRIP",
+          "target": "TH1",
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL3": true, "PL5": true, "BZ": true },
+            "flashing": { "PL2": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_FULL_TH1_M2M3",
+          "errorMsg": "陸-1(1) 全運轉 TH1 跳脫時 M1 立即停，M2/M3 續跑 10s、PL3/PL5/BZ 恆亮、PL2/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 7800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL5": true, "BZ": true },
+            "flashing": { "PL3": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_FULL_TH1_M3",
+          "errorMsg": "陸-1(2) TH1 跳脫滿 10s 後 M2 停，M3 續跑 5s、PL5/BZ 恆亮、PL3/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 3000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": true }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_FULL_TH1_STOP",
+          "errorMsg": "陸-1(3) TH1 跳脫清料結束後全停，PL4/PL5/BZ 恆亮"
+        },
+        {
+          "action": "RESET",
+          "target": "TH1",
+          "waitMs": 100,
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": false, "BZ": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_FULL_TH1_RESET",
+          "errorMsg": "陸-2 TH1 復歸後應僅 PL4 恆亮"
+        },
+        { "action": "PRESS", "target": "PB1", "durationMs": 200, "waitMs": 300 },
+        {
+          "action": "TRIP",
+          "target": "TH2",
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL5": true, "BZ": true },
+            "flashing": { "PL3": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_FULL_TH2_M3",
+          "errorMsg": "陸-4(1) 全運轉 TH2 跳脫時 M1/M2 立即停，M3 續跑 5s、PL3/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 2800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": true }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_FULL_TH2_STOP",
+          "errorMsg": "陸-4(2) TH2 跳脫滿 5s 後全停，PL4/PL5/BZ 恆亮"
+        },
+        { "action": "RESET", "target": "TH2", "waitMs": 200 },
+        { "action": "PRESS", "target": "PB2", "durationMs": 200, "waitMs": 15600 },
+        {
+          "action": "TRIP",
+          "target": "TH3",
+          "waitMs": 100,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": true }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_FULL_TH3_STOP",
+          "errorMsg": "陸-7 TH3 跳脫應立即全停，PL4/PL5/BZ 恆亮"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 200 },
+          "failCode": "ERR_Q1_TH3_LOCK_PB2",
+          "errorMsg": "陸-8 TH3 未復歸前按 PB2 應無作用"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 200 },
+          "failCode": "ERR_Q1_TH3_LOCK_PB1",
+          "errorMsg": "陸-9 TH3 未復歸前按 PB1 應無作用"
+        },
+        {
+          "action": "RESET",
+          "target": "TH3",
+          "waitMs": 100,
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": false, "BZ": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_FULL_TH3_RESET",
+          "errorMsg": "陸-10 TH3 復歸後應僅 PL4 恆亮"
+        }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "柒",
+      "caseName": "柒、M1/M2 運轉時 TH1/TH2 跳脫（含 M3 提前投入與 COS 復歸提醒）",
+      "steps": [
+        { "action": "PRESS", "target": "PB2", "durationMs": 200, "waitMs": 8800 },
+        {
+          "action": "TRIP",
+          "target": "TH1",
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true, "MC3": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL3": false, "PL5": true, "BZ": true },
+            "flashing": { "PL2": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_M1M2_TH1_M2_ONLY",
+          "errorMsg": "柒-2(1) M1/M2 運轉 4s 時 TH1 跳脫：M1 立即停，M2 單獨續跑且 PL2/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 3800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL3": true, "PL5": true, "BZ": true },
+            "flashing": { "PL2": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q1_M1M2_TH1_M3_EARLY_JOIN",
+          "errorMsg": "柒-2(2) M2 合併跳脫前 4s 滿 10s 時 M3 應提前投入（此時 M2 10s 清料尚未結束，雙機並轉）"
+        },
+        {
+          "waitMs": 2000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL5": true, "BZ": true },
+            "flashing": { "PL3": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M1M2_TH1_M3_CLEAR",
+          "errorMsg": "柒-2(3) M2 滿 10s 停轉後 M3 應續跑 5s 並 PL3/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 3000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": true }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M1M2_TH1_STOP",
+          "errorMsg": "柒-2(4) M3 清料 5s 結束後全停，PL4/PL5/BZ 恆亮"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "waitMs": 100,
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_COS2_SILENCE",
+          "errorMsg": "柒-3 過載時 COS 切至 2 應消音（BZ 停響，PL4/PL5 維持亮）"
+        },
+        {
+          "action": "RESET",
+          "target": "TH1",
+          "waitMs": 100,
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": false, "BZ": true }, "windowMs": 400 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_COS2_RESET_REMINDER",
+          "errorMsg": "柒-4 COS=2 狀態下復歸 TH1 時，PL5 滅且 BZ 應恆響提醒切回 COS=1"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "1",
+          "waitMs": 100,
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": false, "BZ": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_COS1_RECOVER",
+          "errorMsg": "柒-5 COS 切回 1 後 BZ 停響，僅 PL4 恆亮"
+        },
+        { "action": "PRESS", "target": "PB2", "durationMs": 200, "waitMs": 6000 },
+        {
+          "action": "TRIP",
+          "target": "TH2",
+          "waitMs": 100,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": true }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M1M2_TH2_STOP",
+          "errorMsg": "柒-7 M1/M2 運轉時 TH2 跳脫應立即全停（M3 未運轉不須清料）"
+        },
+        { "action": "RESET", "target": "TH2", "waitMs": 200 }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "捌",
+      "caseName": "捌、M2/M3 運轉時 TH2 / TH3 分別跳脫",
+      "steps": [
+        { "action": "PRESS", "target": "PB1", "durationMs": 200, "waitMs": 5500 },
+        {
+          "action": "TRIP",
+          "target": "TH2",
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL5": true, "BZ": true },
+            "flashing": { "PL3": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M2M3_TH2_M3",
+          "errorMsg": "捌-2(1) M2/M3 運轉時 TH2 跳脫：M2 停、M3 續跑 5s 並 PL3/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 2800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": true }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M2M3_TH2_STOP",
+          "errorMsg": "捌-2(2) TH2 跳脫滿 5s 後全停，PL4/PL5/BZ 恆亮"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M2M3_COS2_SILENCE",
+          "errorMsg": "捌-3 COS=2 消音失敗"
+        },
+        {
+          "action": "RESET",
+          "target": "TH2",
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": false, "BZ": true }, "windowMs": 400 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M2M3_COS2_REMIND",
+          "errorMsg": "捌-4 COS=2 下 TH2 復歸應使 PL5 滅、BZ 提醒恆響"
+        },
+        { "action": "SET_SWITCH", "target": "COS", "value": "1", "waitMs": 200 },
+        { "action": "PRESS", "target": "PB1", "durationMs": 200, "waitMs": 5500 },
+        {
+          "action": "TRIP",
+          "target": "TH3",
+          "waitMs": 100,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": true }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M2M3_TH3_STOP",
+          "errorMsg": "捌-7 M2/M3 運轉時 TH3 跳脫應立即全停"
+        },
+        { "action": "RESET", "target": "TH3", "waitMs": 200 }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "玖",
+      "caseName": "玖、單台 M1 運轉時 TH1 跳脫",
+      "steps": [
+        { "action": "PRESS", "target": "PB2", "durationMs": 200, "waitMs": 500 },
+        {
+          "action": "TRIP",
+          "target": "TH1",
+          "waitMs": 100,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": true }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M1_ONLY_TH1_STOP",
+          "errorMsg": "玖-2 僅 M1 運轉時 TH1 跳脫應立即全停，PL4/PL5/BZ 恆亮"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": true, "BZ": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M1_COS2_SILENCE",
+          "errorMsg": "玖-3 COS=2 消音失敗"
+        },
+        {
+          "action": "RESET",
+          "target": "TH1",
+          "secondaryExpect": { "loads": { "PL4": true, "PL5": false, "BZ": true }, "windowMs": 400 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_M1_COS2_REMIND",
+          "errorMsg": "玖-4 COS=2 下 TH1 復歸應使 PL5 滅、BZ 提醒恆響"
+        },
+        { "action": "SET_SWITCH", "target": "COS", "value": "1", "waitMs": 200 }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "拾",
+      "caseName": "拾、TH 復歸後仍須等全機停轉才解鎖（雙重解鎖條件）",
+      "steps": [
+        { "action": "PRESS", "target": "PB1", "durationMs": 200, "waitMs": 300 },
+        { "action": "TRIP", "target": "TH1", "waitMs": 100 },
+        { "action": "RESET", "target": "TH1", "waitMs": 100 },
+        { "action": "PRESS", "target": "PB2", "durationMs": 200 },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "waitMs": 300,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL3": true, "PL5": false, "BZ": true },
+            "flashing": { "PL2": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_DUAL_UNLOCK_STAGE1",
+          "errorMsg": "拾-2(1) TH1 立即復歸後清料期間按 PB2/PB1 須無效，PL5 滅但 BZ 維持恆響"
+        },
+        {
+          "waitMs": 7800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL5": false, "BZ": true },
+            "flashing": { "PL3": { "hz": 1, "antiPhaseWith": "PL4" } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_DUAL_UNLOCK_STAGE2",
+          "errorMsg": "拾-2(2) M3 清料 5s 期間 BZ 仍應維持恆響、PL3/PL4 交互閃爍"
+        },
+        {
+          "waitMs": 3000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": true, "PL5": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_DUAL_UNLOCK_DONE",
+          "errorMsg": "拾-2(3) 全機停轉後應解除鎖定，BZ 停響並僅 PL4 恆亮"
+        }
+      ]
+    },
+    {
+      "questionId": "01300-10802101",
+      "caseId": "拾壹",
+      "caseName": "拾壹、安全電驛測試（CB1 備援切斷與 CB2 啟動檢查故障鎖定）",
+      "steps": [
+        { "action": "SET_SWITCH", "target": "CB1", "value": true, "waitMs": 100 },
+        { "action": "PRESS", "target": "PB2", "durationMs": 200, "waitMs": 5500 },
+        {
+          "action": "PRESS",
+          "target": "PB6",
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL4": true },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_SR_CB1_REDUNDANCY",
+          "errorMsg": "拾壹-2 CB1=ON 下按 PB6(EMO) 須由通道 2 備援切斷全機並使 BZ 1Hz 斷續響"
+        },
+        { "action": "RELEASE", "target": "PB6", "waitMs": 100 },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL4": true },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_SR_CB1_LATCH",
+          "errorMsg": "拾壹-3 CB1=ON 故障未排除前解除 EMO 按 PB2 須無效且 BZ 維持斷續響"
+        },
+        { "action": "SET_SWITCH", "target": "CB1", "value": false, "waitMs": 100 },
+        { "action": "PRESS", "target": "PB6", "waitMs": 100 },
+        {
+          "action": "RELEASE",
+          "target": "PB6",
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "BZ": false }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_SR_CB1_RECOVER",
+          "errorMsg": "拾壹-5 排除 CB1 並同步按/放 EMO 後安全電驛應恢復待機、BZ 停響"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": false }, "windowMs": 200 },
+          "failCode": "ERR_Q1_SR_CB1_RESTART",
+          "errorMsg": "拾壹-6 安全電驛恢復後按 PB2 應可正常重新啟動"
+        },
+        { "action": "PRESS", "target": "PB6", "waitMs": 100 },
+        { "action": "SET_SWITCH", "target": "CB2", "value": false, "waitMs": 100 },
+        { "action": "RELEASE", "target": "PB6", "waitMs": 100 },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL4": true },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_SR_CB2_STARTUP_CHECK",
+          "errorMsg": "拾壹-8 CB2=OFF 時解除 EMO 須觸發啟動檢查故障鎖定，按 PB2 無效且 BZ 斷續響"
+        },
+        { "action": "SET_SWITCH", "target": "CB2", "value": true, "waitMs": 100 },
+        { "action": "PRESS", "target": "PB6", "waitMs": 100 },
+        {
+          "action": "RELEASE",
+          "target": "PB6",
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "MC3": false }, "windowMs": 1200 },
+          "secondaryExpect": { "loads": { "PL4": true, "BZ": false }, "windowMs": 1200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q1_SR_CB2_RECOVER",
+          "errorMsg": "拾壹-10 恢復 CB2=ON 並同步按/放 EMO 後應解除鎖定、BZ 停響"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": true, "MC3": false }, "windowMs": 200 },
+          "failCode": "ERR_Q1_SR_CB2_RESTART",
+          "errorMsg": "拾壹-11 解除 CB2 故障鎖定後按 PB2 應可重新啟動"
+        }
+      ]
+    }
+  ]
+}
