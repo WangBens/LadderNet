@@ -1,3 +1,4 @@
+export { astToGrid, createEmptyRungGrid } from './ast-to-grid.js';
 export { compileLadderToDsl, formatDslToText } from './compiler.js';
 export {
   isValidOctalAddress,
@@ -7,6 +8,20 @@ export {
   type DeviceFamily,
   type ParsedDevice,
 } from './devices.js';
+export { evaluateGridPowerFlow } from './grid-monitor.js';
+export { gridToAst } from './grid-to-ast.js';
+export {
+  DEFAULT_GRID_COLS,
+  type ContactCellNode,
+  type GridCellSymbol,
+  type GridCompileError,
+  type GridCompileErrorCode,
+  type GridCompileResult,
+  type GridPowerFlow,
+  type LadderGridProgram,
+  type RungGrid,
+  type RungPowerFlow,
+} from './grid-types.js';
 export {
   CompileError,
   InvalidAddressError,

@@ -1,27 +1,33 @@
 import {
+  evaluateGridPowerFlow,
   isValidOctalAddress,
   parseDeviceAddress,
-  type ConditionNode,
-  type LadderProgram,
+  type ContactCellNode,
+  type GridCellSymbol,
+  type GridCompileError,
   type OutputNode,
   type PlcMemory,
 } from '@laddernet/core-plc';
 import {
+  IconAlertCircle,
   IconArrowBackUp,
   IconArrowForwardUp,
+  IconCheck,
   IconCode,
+  IconEraser,
+  IconLine,
+  IconPencil,
   IconPlus,
+  IconPointer,
   IconRefresh,
   IconTrash,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  collectRungCursorTargets,
-  isSameCursor,
   suggestOctalCorrection,
-  type ContactInsertion,
-  type CursorTarget,
-} from '../store/ladderAstOps.js';
+  type EditorToolMode,
+  type GridCursor,
+} from '../store/gridEditOps.js';
 import { useLadderStore } from '../store/useWorkspaceStore.js';
 
 interface LadderEditorProps {
@@ -32,173 +38,89 @@ interface LadderEditorProps {
 }
 
 type ModalMode =
-  | { kind: 'CONTACT'; contactType: ContactInsertion['type']; mode: 'SERIES' | 'PARALLEL'; title: string }
-  | { kind: 'COIL_OUT'; title: string }
-  | { kind: 'APP_INST'; title: string };
+  | {
+      kind: 'CONTACT';
+      contactType: 'CONTACT_NO' | 'CONTACT_NC' | 'CONTACT_PULSE_UP' | 'CONTACT_PULSE_DOWN';
+      parallelBelow: boolean;
+      title: string;
+      at?: GridCursor;
+    }
+  | { kind: 'COIL_OUT'; title: string; at?: GridCursor }
+  | { kind: 'APP_INST'; title: string; at?: GridCursor };
 
 type AppInstType = 'SET' | 'RST' | 'TMR' | 'CNT' | 'PLS' | 'PLF' | 'ALTP' | 'ZRST';
 
-function readBitFromMemory(mem: PlcMemory | null, operand: string): boolean {
-  if (mem === null) return false;
-  const parsed = parseDeviceAddress(operand);
-  if (parsed === null) return false;
-  switch (parsed.family) {
-    case 'X':
-      return Boolean(mem.X[parsed.normalized]);
-    case 'Y':
-      return Boolean(mem.Y[parsed.normalized]);
-    case 'M':
-      return Boolean(mem.M[parsed.value]);
-    case 'S':
-      return Boolean(mem.S[parsed.value]);
-    case 'T':
-      return Boolean(mem.T[parsed.value]?.done);
-    case 'C':
-      return Boolean(mem.C[parsed.value]?.done);
-    case 'D':
-      return false;
-  }
+type StampTool =
+  | 'NONE'
+  | 'NO'
+  | 'NC'
+  | 'PU'
+  | 'PD'
+  | 'OUT'
+  | 'APP';
+
+interface DragState {
+  kind: 'BRANCH' | 'WIRE' | 'ERASE';
+  rungIdx: number;
+  startRow: number;
+  startCol: number;
+  curRow: number;
+  curCol: number;
 }
 
-function evalContactActive(node: ConditionNode, mem: PlcMemory | null): boolean {
-  if (mem === null) return false;
+function contactGraphic(node: ContactCellNode): { top: string; sym: string } {
   switch (node.type) {
     case 'CONTACT_NO':
-      return readBitFromMemory(mem, node.operand);
+      return { top: node.operand, sym: '─┤ ├─' };
     case 'CONTACT_NC':
-      return !readBitFromMemory(mem, node.operand);
+      return { top: node.operand, sym: '─┤/├─' };
     case 'CONTACT_PULSE_UP':
+      return { top: node.operand, sym: '─┤↑├─' };
     case 'CONTACT_PULSE_DOWN':
-      return readBitFromMemory(mem, node.operand);
+      return { top: node.operand, sym: '─┤↓├─' };
     case 'INV':
-    case 'SERIES':
-    case 'PARALLEL':
-      return false;
+      return { top: 'INV', sym: '─╱─' };
   }
 }
 
-function contactSymbol(node: ConditionNode): string {
-  switch (node.type) {
-    case 'CONTACT_NO':
-      return '─┤ ├─';
-    case 'CONTACT_NC':
-      return '─┤/├─';
-    case 'CONTACT_PULSE_UP':
-      return '─┤↑├─';
-    case 'CONTACT_PULSE_DOWN':
-      return '─┤↓├─';
-    case 'INV':
-      return '─╱─';
-    case 'SERIES':
-    case 'PARALLEL':
-      return '';
-  }
-}
-
-function outputLabel(output: OutputNode, mem: PlcMemory | null): { text: string; sub?: string; active: boolean } {
+function outputGraphic(
+  output: OutputNode,
+  mem: PlcMemory | null,
+): { main: string; sub?: string } {
   switch (output.type) {
     case 'COIL_OUT':
-      return { text: `( ${output.operand} )`, active: readBitFromMemory(mem, output.operand) };
+      return { main: `( ${output.operand} )` };
     case 'COIL_SET':
-      return { text: `[SET ${output.operand}]`, active: readBitFromMemory(mem, output.operand) };
+      return { main: `[SET ${output.operand}]` };
     case 'COIL_RST':
-      return { text: `[RST ${output.operand}]`, active: false };
+      return { main: `[RST ${output.operand}]` };
     case 'COIL_PLS':
-      return { text: `[PLS ${output.operand}]`, active: readBitFromMemory(mem, output.operand) };
+      return { main: `[PLS ${output.operand}]` };
     case 'COIL_PLF':
-      return { text: `[PLF ${output.operand}]`, active: readBitFromMemory(mem, output.operand) };
+      return { main: `[PLF ${output.operand}]` };
     case 'COIL_ALTP':
-      return { text: `[ALTP ${output.operand}]`, active: readBitFromMemory(mem, output.operand) };
+      return { main: `[ALTP ${output.operand}]` };
     case 'COIL_ZRST':
-      return { text: `[ZRST ${output.start} ${output.end}]`, active: false };
+      return { main: `[ZRST ${output.start} ${output.end}]` };
     case 'COIL_TMR': {
       const idx = Number.parseInt(output.operand.slice(1), 10);
       const t = mem?.T[idx];
-      const sub = t
-        ? `${(t.accMs / 1000).toFixed(1)}s / ${(output.preset / 10).toFixed(1)}s`
-        : `K${output.preset}`;
       return {
-        text: `[TMR ${output.operand} K${output.preset}]`,
-        sub,
-        active: Boolean(t?.done),
+        main: `[TMR ${output.operand}]`,
+        sub: t
+          ? `${(t.accMs / 1000).toFixed(1)}s / ${(output.preset / 10).toFixed(1)}s`
+          : `K${output.preset}`,
       };
     }
     case 'COIL_CNT': {
       const idx = Number.parseInt(output.operand.slice(1), 10);
       const c = mem?.C[idx];
-      const sub = c ? `${c.acc} / ${output.preset}` : `K${output.preset}`;
       return {
-        text: `[CNT ${output.operand} K${output.preset}]`,
-        sub,
-        active: Boolean(c?.done),
+        main: `[CNT ${output.operand}]`,
+        sub: c ? `${c.acc} / ${output.preset}` : `K${output.preset}`,
       };
     }
   }
-}
-
-function renderConditionTree(
-  node: ConditionNode,
-  rungIdx: number,
-  path: number[],
-  cursor: CursorTarget,
-  onSelect: (target: CursorTarget) => void,
-  plcMemory: PlcMemory | null,
-  isRunning: boolean,
-): React.ReactNode {
-  if (node.type === 'SERIES') {
-    return (
-      <div className="ld-series">
-        {node.children.map((child, idx) => (
-          <div key={idx} className="ld-series-item">
-            {renderConditionTree(
-              child,
-              rungIdx,
-              [...path, idx],
-              cursor,
-              onSelect,
-              plcMemory,
-              isRunning,
-            )}
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (node.type === 'PARALLEL') {
-    return (
-      <div className="ld-parallel">
-        {node.children.map((child, idx) => (
-          <div key={idx} className="ld-parallel-branch">
-            {renderConditionTree(
-              child,
-              rungIdx,
-              [...path, idx],
-              cursor,
-              onSelect,
-              plcMemory,
-              isRunning,
-            )}
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  const target: CursorTarget = { kind: 'COND', rungIdx, path };
-  const selected = isSameCursor(cursor, target);
-  const energized = isRunning && evalContactActive(node, plcMemory);
-
-  return (
-    <button
-      type="button"
-      className={`ld-cell ${selected ? 'is-cursor' : ''} ${energized ? 'is-energized' : ''}`}
-      onClick={() => onSelect(target)}
-    >
-      <span className="ld-operand">{'operand' in node ? node.operand : 'INV'}</span>
-      <span className="ld-symbol">{contactSymbol(node)}</span>
-    </button>
-  );
 }
 
 export function LadderEditor({
@@ -207,46 +129,105 @@ export function LadderEditor({
   dslText,
   compileError,
 }: LadderEditorProps) {
-  const program = useLadderStore((s) => s.program);
+  const grid = useLadderStore((s) => s.grid);
+  const dirtyRungIndices = useLadderStore((s) => s.dirtyRungIndices);
+  const gridErrors = useLadderStore((s) => s.gridErrors);
   const cursor = useLadderStore((s) => s.cursor);
+  const toolMode = useLadderStore((s) => s.toolMode);
+
   const setCursor = useLadderStore((s) => s.setCursor);
-  const insertContact = useLadderStore((s) => s.insertContact);
-  const setOutputAtCursor = useLadderStore((s) => s.setOutputAtCursor);
+  const setToolMode = useLadderStore((s) => s.setToolMode);
+  const placeContact = useLadderStore((s) => s.placeContact);
+  const insertParallelBelow = useLadderStore((s) => s.insertParallelBelow);
+  const placeOutput = useLadderStore((s) => s.placeOutput);
+  const dragParallelBranch = useLadderStore((s) => s.dragParallelBranch);
+  const setHWire = useLadderStore((s) => s.setHWire);
+  const setVWire = useLadderStore((s) => s.setVWire);
+  const ctrlArrowDraw = useLadderStore((s) => s.ctrlArrowDraw);
   const deleteAtCursor = useLadderStore((s) => s.deleteAtCursor);
+  const addRowToRung = useLadderStore((s) => s.addRowToRung);
   const addRung = useLadderStore((s) => s.addRung);
+  const deleteRung = useLadderStore((s) => s.deleteRung);
+  const convertF4 = useLadderStore((s) => s.convertF4);
+  const markAllDirtyAfterHistory = useLadderStore((s) => s.markAllDirtyAfterHistory);
   const loadGoldenProgram = useLadderStore((s) => s.loadGoldenProgram);
   const clearProgram = useLadderStore((s) => s.clearProgram);
 
+  const [stampTool, setStampTool] = useState<StampTool>('NONE');
   const [modal, setModal] = useState<ModalMode | null>(null);
   const [operandInput, setOperandInput] = useState('X0');
   const [endOperandInput, setEndOperandInput] = useState('M10');
   const [presetInput, setPresetInput] = useState('50');
   const [appInstType, setAppInstType] = useState<AppInstType>('SET');
   const [showDslDrawer, setShowDslDrawer] = useState(false);
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [convertNotice, setConvertNotice] = useState<string | null>(null);
 
   const editorRef = useRef<HTMLDivElement | null>(null);
   const modalInputRef = useRef<HTMLInputElement | null>(null);
+  const cellRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const dirtySet = useMemo(() => new Set(dirtyRungIndices), [dirtyRungIndices]);
+
+  const errorByCellKey = useMemo(() => {
+    const map = new Map<string, GridCompileError>();
+    for (const err of gridErrors) {
+      map.set(`${err.rungIndex}:${err.row}:${err.col}`, err);
+    }
+    return map;
+  }, [gridErrors]);
+
+  // 拓樸電力流監控（未轉換灰底 Rung 暫停電力流高亮，避免與執行中 VM 狀態錯位）
+  const powerFlow = useMemo(() => {
+    if (!isRunning || plcMemory === null) return null;
+    return evaluateGridPowerFlow(grid, plcMemory, dirtySet);
+  }, [grid, plcMemory, isRunning, dirtySet]);
 
   const openContactModal = useCallback(
-    (contactType: ContactInsertion['type'], mode: 'SERIES' | 'PARALLEL', title: string) => {
+    (
+      contactType: 'CONTACT_NO' | 'CONTACT_NC' | 'CONTACT_PULSE_UP' | 'CONTACT_PULSE_DOWN',
+      parallelBelow: boolean,
+      title: string,
+      at?: GridCursor,
+    ) => {
       setOperandInput('X0');
-      setModal({ kind: 'CONTACT', contactType, mode, title });
+      setModal({ kind: 'CONTACT', contactType, parallelBelow, title, at });
     },
     [],
   );
 
-  const openCoilOutModal = useCallback(() => {
+  const openCoilOutModal = useCallback((at?: GridCursor) => {
     setOperandInput('Y0');
-    setModal({ kind: 'COIL_OUT', title: '插入輸出線圈 (F7 OUT)' });
+    setModal({ kind: 'COIL_OUT', title: '插入輸出線圈 (F7 OUT)', at });
   }, []);
 
-  const openAppModal = useCallback(() => {
+  const openAppModal = useCallback((at?: GridCursor) => {
     setAppInstType('SET');
     setOperandInput('M0');
     setEndOperandInput('M10');
     setPresetInput('50');
-    setModal({ kind: 'APP_INST', title: '插入應用指令 (F8)' });
+    setModal({ kind: 'APP_INST', title: '插入應用指令 (F8)', at });
   }, []);
+
+  const triggerF4Convert = useCallback(() => {
+    const ok = convertF4();
+    if (ok) {
+      setConvertNotice('F4 轉換成功：階梯圖已驗證並寫入模擬引擎');
+      window.setTimeout(() => setConvertNotice(null), 2600);
+    } else {
+      setConvertNotice(null);
+    }
+  }, [convertF4]);
+
+  const triggerUndo = useCallback(() => {
+    useLadderStore.temporal.getState().undo();
+    markAllDirtyAfterHistory();
+  }, [markAllDirtyAfterHistory]);
+
+  const triggerRedo = useCallback(() => {
+    useLadderStore.temporal.getState().redo();
+    markAllDirtyAfterHistory();
+  }, [markAllDirtyAfterHistory]);
 
   useEffect(() => {
     if (modal !== null) {
@@ -254,34 +235,29 @@ export function LadderEditor({
     }
   }, [modal]);
 
-  const moveCursorHorizontal = useCallback(
-    (delta: -1 | 1, prog: LadderProgram, cur: CursorTarget) => {
-      const rung = prog.rungs[cur.rungIdx];
-      if (!rung) return;
-      const list = collectRungCursorTargets(rung, cur.rungIdx);
-      const idx = list.findIndex((t) => isSameCursor(t, cur));
-      if (idx < 0) {
-        if (list[0]) setCursor(list[0]);
-        return;
+  // 全域放開滑鼠結束拖曳拉線
+  useEffect(() => {
+    if (dragState === null) return;
+    const handlePointerUp = (): void => {
+      if (
+        dragState.kind === 'BRANCH' &&
+        (dragState.curRow !== dragState.startRow || dragState.curCol !== dragState.startCol)
+      ) {
+        dragParallelBranch(
+          dragState.rungIdx,
+          dragState.startRow,
+          dragState.startCol,
+          dragState.curRow,
+          dragState.curCol,
+        );
       }
-      const next = list[idx + delta];
-      if (next) setCursor(next);
-    },
-    [setCursor],
-  );
+      setDragState(null);
+    };
+    window.addEventListener('pointerup', handlePointerUp);
+    return () => window.removeEventListener('pointerup', handlePointerUp);
+  }, [dragState, dragParallelBranch]);
 
-  const moveCursorVertical = useCallback(
-    (delta: -1 | 1, prog: LadderProgram, cur: CursorTarget) => {
-      const nextRungIdx = cur.rungIdx + delta;
-      const nextRung = prog.rungs[nextRungIdx];
-      if (!nextRung) return;
-      const list = collectRungCursorTargets(nextRung, nextRungIdx);
-      if (list[0]) setCursor(list[0]);
-    },
-    [setCursor],
-  );
-
-  // 嚴格對齊 AGENT_RULES.md §2.5 之 GX Works2 傳統階梯圖快捷鍵，並呼叫 e.preventDefault() 防止 F5 刷新瀏覽器
+  // GX Works2 經典快捷鍵：全面對 F4-F10（含 Shift/Ctrl）與 Ctrl+方向鍵 呼叫 e.preventDefault()，禁用 Alt+方向鍵
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       if (modal !== null) {
@@ -299,25 +275,30 @@ export function LadderEditor({
         activeEl instanceof HTMLSelectElement;
       if (isTypingField) return;
 
-      // F5~F8 與 Shift+F5/F6 攔截瀏覽器預設行為（例如 F5 重整頁面）
-      if (e.key === 'F5' && !e.shiftKey) {
+      // F4 ~ F10 全面攔截瀏覽器預設行為
+      if (e.key === 'F4') {
         e.preventDefault();
-        openContactModal('CONTACT_NO', 'SERIES', '插入常開接點 (F5 LD/AND)');
+        triggerF4Convert();
         return;
       }
-      if (e.key === 'F6' && !e.shiftKey) {
+      if (e.key === 'F5' && !e.shiftKey && !e.ctrlKey) {
         e.preventDefault();
-        openContactModal('CONTACT_NC', 'SERIES', '插入常閉接點 (F6 LDI/ANI)');
+        openContactModal('CONTACT_NO', false, '插入常開接點 (F5 LD/AND)');
+        return;
+      }
+      if (e.key === 'F6' && !e.shiftKey && !e.ctrlKey) {
+        e.preventDefault();
+        openContactModal('CONTACT_NC', false, '插入常閉接點 (F6 LDI/ANI)');
         return;
       }
       if (e.key === 'F5' && e.shiftKey) {
         e.preventDefault();
-        openContactModal('CONTACT_NO', 'PARALLEL', '新增並聯常開分支 (Shift+F5 OR)');
+        openContactModal('CONTACT_NO', true, '新增並聯常開分支 (Shift+F5 OR)');
         return;
       }
       if (e.key === 'F6' && e.shiftKey) {
         e.preventDefault();
-        openContactModal('CONTACT_NC', 'PARALLEL', '新增並聯常閉分支 (Shift+F6 ORI)');
+        openContactModal('CONTACT_NC', true, '新增並聯常閉分支 (Shift+F6 ORI)');
         return;
       }
       if (e.key === 'F7') {
@@ -330,40 +311,109 @@ export function LadderEditor({
         openAppModal();
         return;
       }
+      if (e.key === 'F9') {
+        e.preventDefault();
+        if (e.ctrlKey) {
+          // Ctrl + F9：刪除水平橫線
+          setHWire(cursor.rungIdx, cursor.row, cursor.col, false);
+        } else if (e.shiftKey) {
+          // Shift + F9：游標左側畫縱線
+          setVWire(cursor.rungIdx, cursor.row, cursor.col, true);
+        } else {
+          // F9：畫水平橫線並右移游標
+          setHWire(cursor.rungIdx, cursor.row, cursor.col, true);
+          const curRung = grid.rungs[cursor.rungIdx];
+          if (curRung) {
+            setCursor({
+              ...cursor,
+              col: Math.min(cursor.col + 1, curRung.cols - 1),
+            });
+          }
+        }
+        return;
+      }
+      if (e.key === 'F10') {
+        e.preventDefault();
+        if (e.ctrlKey) {
+          // Ctrl + F10：刪除游標左側縱線
+          setVWire(cursor.rungIdx, cursor.row, cursor.col, false);
+        }
+        return;
+      }
 
-      // 方向鍵、Delete 與 Ctrl+Z/Y 僅於焦點在編輯器區域或未在其他元件時生效
+      // Ctrl + Z / Ctrl + Y（50 步 Undo/Redo）
       if (e.ctrlKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        if (e.shiftKey) {
-          useLadderStore.temporal.getState().redo();
-        } else {
-          useLadderStore.temporal.getState().undo();
-        }
+        if (e.shiftKey) triggerRedo();
+        else triggerUndo();
         return;
       }
       if (e.ctrlKey && e.key.toLowerCase() === 'y') {
         e.preventDefault();
-        useLadderStore.temporal.getState().redo();
+        triggerRedo();
         return;
       }
+
+      // Ctrl + 方向鍵：GX Works2 連續畫橫線／縱線（禁止使用 Alt + 方向鍵）
+      if (e.ctrlKey && !e.altKey) {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          ctrlArrowDraw('RIGHT');
+          return;
+        }
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          ctrlArrowDraw('LEFT');
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          ctrlArrowDraw('DOWN');
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          ctrlArrowDraw('UP');
+          return;
+        }
+      }
+
+      // 若按著 Alt，不攔截方向鍵（完全保留給瀏覽器）
+      if (e.altKey) return;
 
       const inEditor =
         editorRef.current !== null &&
         (editorRef.current.contains(activeEl) || activeEl === document.body);
       if (!inEditor) return;
 
-      if (e.key === 'ArrowLeft') {
+      const curRung = grid.rungs[cursor.rungIdx];
+      if (!curRung) return;
+
+      if (e.key === 'ArrowRight') {
         e.preventDefault();
-        moveCursorHorizontal(-1, program, cursor);
-      } else if (e.key === 'ArrowRight') {
+        setCursor({ ...cursor, col: Math.min(cursor.col + 1, curRung.cols - 1) });
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        moveCursorHorizontal(1, program, cursor);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        moveCursorVertical(-1, program, cursor);
+        setCursor({ ...cursor, col: Math.max(cursor.col - 1, 0) });
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        moveCursorVertical(1, program, cursor);
+        if (cursor.row + 1 < curRung.rows) {
+          setCursor({ ...cursor, row: cursor.row + 1 });
+        } else if (cursor.rungIdx + 1 < grid.rungs.length) {
+          setCursor({ rungIdx: cursor.rungIdx + 1, row: 0, col: cursor.col });
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (cursor.row > 0) {
+          setCursor({ ...cursor, row: cursor.row - 1 });
+        } else if (cursor.rungIdx > 0) {
+          const prevRung = grid.rungs[cursor.rungIdx - 1]!;
+          setCursor({
+            rungIdx: cursor.rungIdx - 1,
+            row: prevRung.rows - 1,
+            col: Math.min(cursor.col, prevRung.cols - 1),
+          });
+        }
       } else if (e.key === 'Delete') {
         e.preventDefault();
         deleteAtCursor();
@@ -374,27 +424,145 @@ export function LadderEditor({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     modal,
-    program,
+    grid,
     cursor,
+    triggerF4Convert,
     openContactModal,
     openCoilOutModal,
     openAppModal,
-    moveCursorHorizontal,
-    moveCursorVertical,
+    setHWire,
+    setVWire,
+    setCursor,
+    ctrlArrowDraw,
     deleteAtCursor,
+    triggerUndo,
+    triggerRedo,
   ]);
 
-  // 即時八進位與操作數校驗
+  const handleCellPointerDown = (
+    rungIdx: number,
+    row: number,
+    col: number,
+    sym: GridCellSymbol | null,
+    hasHWire: boolean,
+  ): void => {
+    const target: GridCursor = { rungIdx, row, col };
+    setCursor(target);
+
+    if (toolMode === 'WIRE') {
+      const rung = grid.rungs[rungIdx];
+      if (rung && col < rung.cols - 1 && sym === null) {
+        setHWire(rungIdx, row, col, true);
+      }
+      setDragState({
+        kind: 'WIRE',
+        rungIdx,
+        startRow: row,
+        startCol: col,
+        curRow: row,
+        curCol: col,
+      });
+      return;
+    }
+
+    if (toolMode === 'ERASE') {
+      deleteAtCursor(target);
+      setDragState({
+        kind: 'ERASE',
+        rungIdx,
+        startRow: row,
+        startCol: col,
+        curRow: row,
+        curCol: col,
+      });
+      return;
+    }
+
+    // 點放符號模式（選取工具列符號後點擊空白格即開啟輸入並自動連線）
+    if (stampTool !== 'NONE') {
+      if (stampTool === 'NO') {
+        openContactModal('CONTACT_NO', false, '點放常開接點 (F5)', target);
+      } else if (stampTool === 'NC') {
+        openContactModal('CONTACT_NC', false, '點放常閉接點 (F6)', target);
+      } else if (stampTool === 'PU') {
+        openContactModal('CONTACT_PULSE_UP', false, '點放上升沿脈波接點 (LDP/ANDP)', target);
+      } else if (stampTool === 'PD') {
+        openContactModal('CONTACT_PULSE_DOWN', false, '點放下降沿脈波接點 (LDF/ANDF)', target);
+      } else if (stampTool === 'OUT') {
+        openCoilOutModal(target);
+      } else if (stampTool === 'APP') {
+        openAppModal(target);
+      }
+      return;
+    }
+
+    // SELECT 模式下於既有接點或橫線上按住往右下拖曳：啟動並聯分支預覽
+    if (sym !== null || hasHWire) {
+      setDragState({
+        kind: 'BRANCH',
+        rungIdx,
+        startRow: row,
+        startCol: col,
+        curRow: row,
+        curCol: col,
+      });
+    }
+  };
+
+  const handleCellPointerEnter = (rungIdx: number, row: number, col: number): void => {
+    if (dragState === null || dragState.rungIdx !== rungIdx) return;
+
+    if (dragState.kind === 'WIRE') {
+      if (row === dragState.curRow && col !== dragState.curCol) {
+        const minC = Math.min(dragState.curCol, col);
+        const maxC = Math.max(dragState.curCol, col);
+        for (let c = minC; c <= maxC; c += 1) {
+          setHWire(rungIdx, row, c, true);
+        }
+      } else if (col === dragState.curCol && row !== dragState.curRow && col >= 1) {
+        const minR = Math.min(dragState.curRow, row);
+        const maxR = Math.max(dragState.curRow, row);
+        for (let r = minR; r < maxR; r += 1) {
+          setVWire(rungIdx, r, col, true);
+        }
+      }
+      setDragState({ ...dragState, curRow: row, curCol: col });
+      return;
+    }
+
+    if (dragState.kind === 'ERASE') {
+      if (row !== dragState.curRow && col === dragState.curCol && col >= 1) {
+        const minR = Math.min(dragState.curRow, row);
+        const maxR = Math.max(dragState.curRow, row);
+        for (let r = minR; r < maxR; r += 1) {
+          setVWire(rungIdx, r, col, false);
+        }
+      } else {
+        deleteAtCursor({ rungIdx, row, col });
+      }
+      setDragState({ ...dragState, curRow: row, curCol: col });
+      return;
+    }
+
+    if (dragState.kind === 'BRANCH') {
+      setDragState({ ...dragState, curRow: row, curCol: col });
+    }
+  };
+
+  const jumpToError = (err: GridCompileError): void => {
+    setCursor({ rungIdx: err.rungIndex, row: err.row, col: err.col });
+    const el = cellRefs.current.get(`${err.rungIndex}:${err.row}:${err.col}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  };
+
+  // 即時八進位與操作數校驗（維持 X8 -> 建議 X10 防呆）
   const modalValidationError = (() => {
     if (modal === null) return null;
     const norm = operandInput.trim().toUpperCase();
     if (norm === '') return '請輸入軟元件位址';
 
     const octalHint = suggestOctalCorrection(norm);
-    if (
-      (norm.startsWith('X') || norm.startsWith('Y')) &&
-      !isValidOctalAddress(norm)
-    ) {
+    if ((norm.startsWith('X') || norm.startsWith('Y')) && !isValidOctalAddress(norm)) {
       return `非法八進位位址 ${norm}（三菱 FX 無 8/9${octalHint ? `，建議改為 ${octalHint}` : ''}）`;
     }
 
@@ -404,29 +572,24 @@ export function LadderEditor({
     }
 
     if (modal.kind === 'CONTACT') {
-      if (parsed.family === 'D') return '資料暫存器 D 不可作為位元接點';
-      return null;
+      return parsed.family === 'D' ? '資料暫存器 D 不可作為位元接點' : null;
     }
 
     if (modal.kind === 'COIL_OUT') {
-      if (parsed.isSpecial || !['Y', 'M', 'S'].includes(parsed.family)) {
-        return `OUT 線圈僅允許 Y / M / S（不可寫入 ${norm}）`;
-      }
-      return null;
+      return parsed.isSpecial || !['Y', 'M', 'S'].includes(parsed.family)
+        ? `OUT 線圈僅允許 Y / M / S（不可寫入 ${norm}）`
+        : null;
     }
 
-    // APP_INST
     if (appInstType === 'TMR') {
       if (parsed.family !== 'T') return 'TMR 計時器必須使用 T0–T63';
       const k = Number(presetInput);
-      if (!Number.isInteger(k) || k < 0 || k > 32767) return '設定值 K 必須為 0~32767 整數';
-      return null;
+      return !Number.isInteger(k) || k < 0 || k > 32767 ? '設定值 K 必須為 0~32767 整數' : null;
     }
     if (appInstType === 'CNT') {
       if (parsed.family !== 'C') return 'CNT 計數器必須使用 C0–C63';
       const k = Number(presetInput);
-      if (!Number.isInteger(k) || k < 0 || k > 32767) return '設定值 K 必須為 0~32767 整數';
-      return null;
+      return !Number.isInteger(k) || k < 0 || k > 32767 ? '設定值 K 必須為 0~32767 整數' : null;
     }
     if (appInstType === 'ZRST') {
       const endNorm = endOperandInput.trim().toUpperCase();
@@ -439,19 +602,16 @@ export function LadderEditor({
       return null;
     }
     if (appInstType === 'RST') {
-      if (parsed.isSpecial || parsed.family === 'X') return `RST 不支援 ${norm}`;
-      return null;
+      return parsed.isSpecial || parsed.family === 'X' ? `RST 不支援 ${norm}` : null;
     }
     if (appInstType === 'PLS' || appInstType === 'PLF') {
-      if (parsed.isSpecial || !['Y', 'M'].includes(parsed.family)) {
-        return `${appInstType} 僅允許 Y / M`;
-      }
-      return null;
+      return parsed.isSpecial || !['Y', 'M'].includes(parsed.family)
+        ? `${appInstType} 僅允許 Y / M`
+        : null;
     }
-    if (parsed.isSpecial || !['Y', 'M', 'S'].includes(parsed.family)) {
-      return `${appInstType} 僅允許 Y / M / S`;
-    }
-    return null;
+    return parsed.isSpecial || !['Y', 'M', 'S'].includes(parsed.family)
+      ? `${appInstType} 僅允許 Y / M / S`
+      : null;
   })();
 
   const handleModalSubmit = (e: React.FormEvent): void => {
@@ -460,9 +620,14 @@ export function LadderEditor({
     const op = operandInput.trim().toUpperCase();
 
     if (modal.kind === 'CONTACT') {
-      insertContact({ type: modal.contactType, operand: op }, modal.mode);
+      const contact: ContactCellNode = { type: modal.contactType, operand: op };
+      if (modal.parallelBelow) {
+        insertParallelBelow(contact, modal.at);
+      } else {
+        placeContact(contact, modal.at);
+      }
     } else if (modal.kind === 'COIL_OUT') {
-      setOutputAtCursor({ type: 'COIL_OUT', operand: op });
+      placeOutput({ type: 'COIL_OUT', operand: op }, modal.at);
     } else {
       let outNode: OutputNode;
       switch (appInstType) {
@@ -495,190 +660,377 @@ export function LadderEditor({
           };
           break;
       }
-      setOutputAtCursor(outNode);
+      placeOutput(outNode, modal.at);
     }
     setModal(null);
   };
 
+  const selectToolMode = (mode: EditorToolMode): void => {
+    setToolMode(mode);
+    if (mode !== 'SELECT') {
+      setStampTool('NONE');
+    }
+  };
+
   return (
     <div className="ladder-editor" ref={editorRef} tabIndex={0}>
-      {/* GX Works2 傳統快捷鍵備用工具列 */}
+      {/* 第一列工具列：F4 轉換 + 游標/劃線筆/橡皮擦模式 + 符號工具 */}
       <div className="ladder-toolbar">
         <div className="ladder-tool-group">
           <button
             type="button"
-            className="btn-tool"
-            onClick={() => openContactModal('CONTACT_NO', 'SERIES', '插入常開接點 (F5 LD/AND)')}
+            className={`btn-convert ${dirtyRungIndices.length > 0 ? 'is-dirty' : ''}`}
+            onClick={triggerF4Convert}
+            title="執行 gridToAst() 嚴格拓樸驗證並寫入模擬引擎（快捷鍵 F4）"
           >
-            <kbd>F5</kbd> ┤ ├─ 常開
+            <IconCheck size={14} /> <kbd>F4</kbd> 轉換
+            {dirtyRungIndices.length > 0 && (
+              <span className="dirty-count">{dirtyRungIndices.length}</span>
+            )}
+          </button>
+
+          <div className="mode-pill-group">
+            <button
+              type="button"
+              className={`btn-mode ${toolMode === 'SELECT' && stampTool === 'NONE' ? 'is-active' : ''}`}
+              onClick={() => {
+                selectToolMode('SELECT');
+                setStampTool('NONE');
+              }}
+              title="選取游標 / 按住既有接點往右下拖曳拉出並聯分支"
+            >
+              <IconPointer size={13} /> 選取/拖曳並聯
+            </button>
+            <button
+              type="button"
+              className={`btn-mode ${toolMode === 'WIRE' ? 'is-active' : ''}`}
+              onClick={() => selectToolMode('WIRE')}
+              title="劃線筆：按住滑鼠拖曳畫出橫線／縱線"
+            >
+              <IconPencil size={13} /> 劃線筆
+            </button>
+            <button
+              type="button"
+              className={`btn-mode ${toolMode === 'ERASE' ? 'is-active' : ''}`}
+              onClick={() => selectToolMode('ERASE')}
+              title="橡皮擦：按住滑鼠拖曳刪除元件、橫線與縱線"
+            >
+              <IconEraser size={13} /> 橡皮擦
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`btn-tool ${stampTool === 'NO' ? 'is-stamped' : ''}`}
+            onClick={() => {
+              selectToolMode('SELECT');
+              openContactModal('CONTACT_NO', false, '插入常開接點 (F5 LD/AND)');
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              selectToolMode('SELECT');
+              setStampTool(stampTool === 'NO' ? 'NONE' : 'NO');
+            }}
+            title="點擊於游標插入常開接點（右鍵切換點放模式）"
+          >
+            <kbd>F5</kbd> ┤ ├─
+          </button>
+          <button
+            type="button"
+            className={`btn-tool ${stampTool === 'NC' ? 'is-stamped' : ''}`}
+            onClick={() => {
+              selectToolMode('SELECT');
+              openContactModal('CONTACT_NC', false, '插入常閉接點 (F6 LDI/ANI)');
+            }}
+          >
+            <kbd>F6</kbd> ┤/├─
           </button>
           <button
             type="button"
             className="btn-tool"
-            onClick={() => openContactModal('CONTACT_NC', 'SERIES', '插入常閉接點 (F6 LDI/ANI)')}
-          >
-            <kbd>F6</kbd> ┤/├─ 常閉
-          </button>
-          <button
-            type="button"
-            className="btn-tool"
-            onClick={() =>
-              openContactModal('CONTACT_NO', 'PARALLEL', '新增並聯常開分支 (Shift+F5 OR)')
-            }
+            onClick={() => openContactModal('CONTACT_NO', true, '新增並聯常開分支 (Shift+F5 OR)')}
           >
             <kbd>⇧F5</kbd> 並聯常開
           </button>
           <button
             type="button"
             className="btn-tool"
-            onClick={() =>
-              openContactModal('CONTACT_NC', 'PARALLEL', '新增並聯常閉分支 (Shift+F6 ORI)')
-            }
+            onClick={() => openContactModal('CONTACT_NC', true, '新增並聯常閉分支 (Shift+F6 ORI)')}
           >
             <kbd>⇧F6</kbd> 並聯常閉
           </button>
-          <button type="button" className="btn-tool" onClick={openCoilOutModal}>
-            <kbd>F7</kbd> ( ) 線圈
-          </button>
-          <button type="button" className="btn-tool" onClick={openAppModal}>
-            <kbd>F8</kbd> 應用指令
-          </button>
-          <button type="button" className="btn-tool" onClick={deleteAtCursor}>
-            <kbd>Del</kbd> 刪除
+          <button
+            type="button"
+            className="btn-tool"
+            onClick={() => openContactModal('CONTACT_PULSE_UP', false, '插入上升沿脈波 (LDP/ANDP)')}
+          >
+            ┤↑├─
           </button>
           <button
             type="button"
             className="btn-tool"
-            onClick={() => useLadderStore.temporal.getState().undo()}
-            title="Ctrl+Z 復原（支援 50 步歷程）"
+            onClick={() => openContactModal('CONTACT_PULSE_DOWN', false, '插入下降沿脈波 (LDF/ANDF)')}
           >
-            <IconArrowBackUp size={14} /> 復原
+            ┤↓├─
           </button>
-          <button
-            type="button"
-            className="btn-tool"
-            onClick={() => useLadderStore.temporal.getState().redo()}
-            title="Ctrl+Y 重做"
-          >
-            <IconArrowForwardUp size={14} /> 重做
+          <button type="button" className="btn-tool" onClick={() => openCoilOutModal()}>
+            <kbd>F7</kbd> ( )
+          </button>
+          <button type="button" className="btn-tool" onClick={() => openAppModal()}>
+            <kbd>F8</kbd> 應用
           </button>
         </div>
 
         <div className="ladder-tool-group">
           <button
             type="button"
-            className="btn-secondary"
-            onClick={() => addRung(cursor.rungIdx)}
+            className="btn-tool"
+            onClick={() => {
+              setHWire(cursor.rungIdx, cursor.row, cursor.col, true);
+              const r = grid.rungs[cursor.rungIdx];
+              if (r) setCursor({ ...cursor, col: Math.min(cursor.col + 1, r.cols - 1) });
+            }}
+            title="F9：於游標處畫水平橫線"
           >
-            <IconPlus size={14} /> 新增階梯
+            <IconLine size={13} /> <kbd>F9</kbd> 橫線
+          </button>
+          <button
+            type="button"
+            className="btn-tool"
+            onClick={() => setVWire(cursor.rungIdx, cursor.row, cursor.col, true)}
+            title="Shift+F9：於游標左側畫垂直縱線"
+          >
+            <kbd>⇧F9</kbd> 左縱線
+          </button>
+          <button
+            type="button"
+            className="btn-tool"
+            onClick={() => setHWire(cursor.rungIdx, cursor.row, cursor.col, false)}
+            title="Ctrl+F9：刪除游標處水平橫線"
+          >
+            <kbd>⌃F9</kbd> 刪橫
+          </button>
+          <button
+            type="button"
+            className="btn-tool"
+            onClick={() => setVWire(cursor.rungIdx, cursor.row, cursor.col, false)}
+            title="Ctrl+F10：刪除游標左側垂直縱線"
+          >
+            <kbd>⌃F10</kbd> 刪縱
+          </button>
+          <button type="button" className="btn-tool" onClick={() => deleteAtCursor()}>
+            <kbd>Del</kbd>
+          </button>
+          <button type="button" className="btn-tool" onClick={triggerUndo} title="Ctrl+Z 復原（50 步）">
+            <IconArrowBackUp size={13} />
+          </button>
+          <button type="button" className="btn-tool" onClick={triggerRedo} title="Ctrl+Y 重做">
+            <IconArrowForwardUp size={13} />
+          </button>
+          <button type="button" className="btn-secondary" onClick={() => addRung(cursor.rungIdx)}>
+            <IconPlus size={13} /> 階梯
           </button>
           <button type="button" className="btn-secondary" onClick={loadGoldenProgram}>
-            <IconRefresh size={14} /> 載入示範程式
+            <IconRefresh size={13} /> 示範程式
           </button>
           <button type="button" className="btn-secondary" onClick={clearProgram}>
-            <IconTrash size={14} /> 清空程式
+            <IconTrash size={13} /> 清空
           </button>
           <button
             type="button"
             className={`btn-secondary ${showDslDrawer ? 'btn-active' : ''}`}
             onClick={() => setShowDslDrawer(!showDslDrawer)}
           >
-            <IconCode size={14} /> PLC-DSL
+            <IconCode size={13} /> DSL
           </button>
         </div>
       </div>
 
+      {/* 狀態提示列 */}
+      {isRunning && dirtyRungIndices.length > 0 && (
+        <div className="dirty-monitor-banner">
+          程式已修改，按 <strong>F4 轉換</strong> 寫入後更新監控（未轉換灰底階梯已暫停電力流高亮，避免與執行中 VM 狀態錯位）。
+        </div>
+      )}
+      {convertNotice !== null && <div className="convert-ok-bar">{convertNotice}</div>}
       {compileError !== null && (
         <div className="compile-error-bar">編譯錯誤：{compileError}</div>
       )}
 
+      {/* 2D GX Works2 點狀柵格主畫布 */}
       <div className="ladder-body">
-        <div className="ladder-rungs">
-          {program.rungs.map((rung, rungIdx) => (
-            <div key={rungIdx} className="ld-rung">
-              <div className="ld-rung-meta">
-                <span className="ld-rung-num">R{String(rungIdx).padStart(2, '0')}</span>
-                {rung.comment && <span className="ld-rung-comment">// {rung.comment}</span>}
-              </div>
+        <div className={`ladder-rungs mode-${toolMode.toLowerCase()}`}>
+          {grid.rungs.map((rung, rungIdx) => {
+            const isDirty = dirtySet.has(rungIdx);
+            const rungHasError = gridErrors.some((e) => e.rungIndex === rungIdx);
+            const rungFlow = powerFlow?.rungs[rungIdx] ?? null;
 
-              <div className="ld-rung-rail">
-                <div className={`ld-power-rail left ${isRunning ? 'is-live' : ''}`} />
-
-                <div className="ld-condition-area">
-                  {rung.condition === null ? (
+            return (
+              <div
+                key={rungIdx}
+                className={`gx-rung ${isDirty ? 'is-dirty' : ''} ${rungHasError ? 'has-error' : ''}`}
+              >
+                <div className="gx-rung-header">
+                  <div className="gx-rung-title">
+                    <span className="ld-rung-num">R{String(rungIdx).padStart(2, '0')}</span>
+                    {isDirty && <span className="badge-dirty">未轉換 · 按 F4</span>}
+                    {rungHasError && <span className="badge-err">轉換錯誤</span>}
+                    {rung.comment && <span className="ld-rung-comment">// {rung.comment}</span>}
+                  </div>
+                  <div className="gx-rung-actions">
                     <button
                       type="button"
-                      className={`ld-cell ld-direct ${
-                        isSameCursor(cursor, { kind: 'EMPTY_COND', rungIdx })
-                          ? 'is-cursor'
-                          : ''
-                      } ${isRunning ? 'is-energized' : ''}`}
-                      onClick={() => setCursor({ kind: 'EMPTY_COND', rungIdx })}
+                      className="btn-mini"
+                      onClick={() => addRowToRung(rungIdx)}
+                      title="於本階梯底部新增 1 列"
                     >
-                      <span className="ld-operand">M8000</span>
-                      <span className="ld-symbol">─────</span>
+                      + 補列
                     </button>
-                  ) : (
-                    renderConditionTree(
-                      rung.condition,
-                      rungIdx,
-                      [],
-                      cursor,
-                      setCursor,
-                      plcMemory,
-                      isRunning,
-                    )
-                  )}
+                    {grid.rungs.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn-mini"
+                        onClick={() => deleteRung(rungIdx)}
+                        title="刪除此階梯"
+                      >
+                        刪除
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="ld-connector-line" />
+                <div className="gx-rung-canvas">
+                  <div className={`gx-rail left ${isRunning && !isDirty ? 'is-live' : ''}`} />
 
-                <div className="ld-outputs-col">
-                  {rung.outputs.map((branch, branchIdx) => {
-                    const outTarget: CursorTarget = {
-                      kind: 'OUTPUT',
-                      rungIdx,
-                      branchIdx,
-                    };
-                    const outInfo = outputLabel(branch.output, plcMemory);
-                    const selected = isSameCursor(cursor, outTarget);
+                  <div
+                    className="gx-grid-matrix"
+                    style={{ gridTemplateColumns: `repeat(${rung.cols}, minmax(64px, 1fr))` }}
+                  >
+                    {Array.from({ length: rung.rows }, (_, r) =>
+                      Array.from({ length: rung.cols }, (__, c) => {
+                        const sym = rung.cells[r]?.[c] ?? null;
+                        const hasHWire = rung.hWires[r]?.[c] === true;
+                        const hasVWire = c >= 1 && r < rung.rows - 1 && rung.vWires[r]?.[c] === true;
+                        const isOutCol = c === rung.cols - 1;
+                        const isCursor =
+                          cursor.rungIdx === rungIdx &&
+                          cursor.row === r &&
+                          cursor.col === c;
+                        const cellError = errorByCellKey.get(`${rungIdx}:${r}:${c}`);
 
-                    return (
-                      <div key={branchIdx} className="ld-output-branch">
-                        {branch.condition !== undefined && (
-                          <div className="ld-branch-cond">
-                            {renderConditionTree(
-                              branch.condition,
-                              rungIdx,
-                              [-1 - branchIdx],
-                              cursor,
-                              () => setCursor(outTarget),
-                              plcMemory,
-                              isRunning,
+                        const hLive = rungFlow?.energizedHWires[r]?.[c] === true;
+                        const vLive = rungFlow?.energizedVWires[r]?.[c] === true;
+                        const cellLive = rungFlow?.energizedCells[r]?.[c] === true;
+                        const leftJLive = rungFlow?.energizedJunctions[r]?.[c] === true;
+
+                        // 判斷是否處於拖曳並聯分支預覽區域
+                        const inBranchPreview =
+                          dragState !== null &&
+                          dragState.kind === 'BRANCH' &&
+                          dragState.rungIdx === rungIdx &&
+                          (dragState.curRow !== dragState.startRow ||
+                            dragState.curCol !== dragState.startCol) &&
+                          r >= Math.min(dragState.startRow, dragState.curRow) &&
+                          r <= Math.max(dragState.startRow, dragState.curRow) &&
+                          c >= Math.min(dragState.startCol, dragState.curCol) &&
+                          c <= Math.max(dragState.startCol, dragState.curCol);
+
+                        return (
+                          <div
+                            key={`${r}-${c}`}
+                            ref={(el) => {
+                              const key = `${rungIdx}:${r}:${c}`;
+                              if (el) cellRefs.current.set(key, el);
+                              else cellRefs.current.delete(key);
+                            }}
+                            className={[
+                              'gx-cell',
+                              isOutCol ? 'is-out-col' : '',
+                              isCursor ? 'is-cursor' : '',
+                              cellError ? 'is-error' : '',
+                              cellLive ? 'is-energized' : '',
+                              inBranchPreview ? 'is-branch-preview' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                            title={
+                              cellError
+                                ? `${cellError.code}: ${cellError.message}`
+                                : `R${rungIdx} (${r}, ${c})`
+                            }
+                            onPointerDown={() =>
+                              handleCellPointerDown(rungIdx, r, c, sym, hasHWire)
+                            }
+                            onPointerEnter={() => handleCellPointerEnter(rungIdx, r, c)}
+                            onDoubleClick={() => {
+                              if (isOutCol) openCoilOutModal({ rungIdx, row: r, col: c });
+                              else
+                                openContactModal(
+                                  'CONTACT_NO',
+                                  false,
+                                  '編輯常開接點 (F5)',
+                                  { rungIdx, row: r, col: c },
+                                );
+                            }}
+                          >
+                            {/* 左側垂直分支導線（從本列中線向下延伸至下一列中線） */}
+                            {hasVWire && (
+                              <span
+                                className={`gx-vwire ${vLive ? 'is-live' : ''}`}
+                                aria-hidden="true"
+                              />
                             )}
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          className={`ld-coil ${selected ? 'is-cursor' : ''} ${
-                            isRunning && outInfo.active ? 'is-energized' : ''
-                          }`}
-                          onClick={() => setCursor(outTarget)}
-                        >
-                          <span className="ld-coil-text">{outInfo.text}</span>
-                          {outInfo.sub !== undefined && (
-                            <span className="ld-coil-sub">{outInfo.sub}</span>
-                          )}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
 
-                <div className={`ld-power-rail right ${isRunning ? 'is-live' : ''}`} />
+                            {/* 水平導線 */}
+                            {sym === null && hasHWire && (
+                              <span
+                                className={`gx-hwire ${hLive ? 'is-live' : ''}`}
+                                aria-hidden="true"
+                              />
+                            )}
+
+                            {/* 接點元件 */}
+                            {sym?.kind === 'CONTACT' && (() => {
+                              const g = contactGraphic(sym.node);
+                              return (
+                                <div className={`gx-contact ${cellLive ? 'is-live' : ''}`}>
+                                  <span
+                                    className={`gx-lead left ${leftJLive ? 'is-live' : ''}`}
+                                  />
+                                  <div className="gx-contact-core">
+                                    <span className="gx-op">{g.top}</span>
+                                    <span className="gx-sym">{g.sym}</span>
+                                  </div>
+                                  <span
+                                    className={`gx-lead right ${cellLive ? 'is-live' : ''}`}
+                                  />
+                                </div>
+                              );
+                            })()}
+
+                            {/* 輸出線圈／應用指令 */}
+                            {sym?.kind === 'OUTPUT' && (() => {
+                              const g = outputGraphic(sym.node, plcMemory);
+                              return (
+                                <div className={`gx-output ${cellLive ? 'is-live' : ''}`}>
+                                  <span className="gx-out-main">{g.main}</span>
+                                  {g.sub !== undefined && (
+                                    <span className="gx-out-sub">{g.sub}</span>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        );
+                      }),
+                    )}
+                  </div>
+
+                  <div className={`gx-rail right ${isRunning && !isDirty ? 'is-live' : ''}`} />
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {showDslDrawer && (
@@ -691,6 +1043,33 @@ export function LadderEditor({
           </aside>
         )}
       </div>
+
+      {/* 底部 F4 轉換錯誤輸出視窗（點擊錯誤即可跳轉游標） */}
+      {gridErrors.length > 0 && (
+        <div className="gx-error-console" role="region" aria-label="F4 轉換錯誤輸出視窗">
+          <div className="gx-error-console-header">
+            <span>
+              <IconAlertCircle size={14} /> F4 轉換失敗（共 {gridErrors.length} 處拓樸／語法錯誤，點擊可跳轉游標）
+            </span>
+          </div>
+          <div className="gx-error-console-list">
+            {gridErrors.map((err, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className="gx-error-row"
+                onClick={() => jumpToError(err)}
+              >
+                <span className="gx-err-loc">
+                  [R{String(err.rungIndex).padStart(2, '0')} · 列{err.row} · 欄{err.col}]
+                </span>
+                <code>{err.code}</code>
+                <span>{err.message}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 元件與應用指令輸入視窗 */}
       {modal !== null && (
@@ -728,7 +1107,11 @@ export function LadderEditor({
             )}
 
             <label className="field-label">
-              <span>{modal.kind === 'APP_INST' && appInstType === 'ZRST' ? '起始軟元件' : '軟元件位址（X/Y 採八進位）'}</span>
+              <span>
+                {modal.kind === 'APP_INST' && appInstType === 'ZRST'
+                  ? '起始軟元件'
+                  : '軟元件位址（X/Y 採八進位）'}
+              </span>
               <input
                 ref={modalInputRef}
                 type="text"
@@ -740,7 +1123,9 @@ export function LadderEditor({
 
             {modal.kind === 'APP_INST' && (appInstType === 'TMR' || appInstType === 'CNT') && (
               <label className="field-label">
-                <span>常數設定值 K（{appInstType === 'TMR' ? 'K50 = 5.0 秒' : '計數次數'}）</span>
+                <span>
+                  常數設定值 K（{appInstType === 'TMR' ? 'K50 = 5.0 秒' : '計數次數'}）
+                </span>
                 <input
                   type="number"
                   min={0}

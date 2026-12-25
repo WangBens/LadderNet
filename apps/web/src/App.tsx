@@ -30,21 +30,39 @@ export function App() {
   const loadGoldenWiring = useWiringStore((s) => s.loadGoldenWiring);
   const clearWires = useWiringStore((s) => s.clearWires);
 
-  const program = useLadderStore((s) => s.program);
+  const compiledProgram = useLadderStore((s) => s.compiledProgram);
+  const dirtyRungIndices = useLadderStore((s) => s.dirtyRungIndices);
+  const convertF4 = useLadderStore((s) => s.convertF4);
 
-  const sim = useSimulationLoop(netlist, program);
+  const sim = useSimulationLoop(netlist, compiledProgram);
+
+  const handleStartRun = useCallback(() => {
+    // 若存在未轉換灰底 Rung，啟動前自動先執行 F4 轉換驗證；失敗則阻擋啟動並顯示紅框錯誤
+    if (dirtyRungIndices.length > 0) {
+      const ok = convertF4();
+      if (!ok) return;
+      // 等待最新 compiledProgram 寫入後啟動
+      window.setTimeout(() => sim.startRun(), 0);
+      return;
+    }
+    sim.startRun();
+  }, [dirtyRungIndices.length, convertF4, sim]);
 
   const handleRunGrade = useCallback(() => {
+    if (dirtyRungIndices.length > 0) {
+      const ok = convertF4();
+      if (!ok) return;
+    }
     setIsGrading(true);
-    // 讓瀏覽器先繪製「批改中」狀態再執行無頭測試（約 300~500ms）
     window.setTimeout(() => {
-      const report = runTestbench(netlist, program, q1TestbenchSuite, {
+      const latestProgram = useLadderStore.getState().compiledProgram;
+      const report = runTestbench(netlist, latestProgram, q1TestbenchSuite, {
         nowMs: () => performance.now(),
       });
       setGradeReport(report);
       setIsGrading(false);
     }, 16);
-  }, [netlist, program]);
+  }, [dirtyRungIndices.length, convertF4, netlist]);
 
   return (
     <div className="app-shell">
@@ -56,7 +74,7 @@ export function App() {
           <div>
             <h1>LadderNet</h1>
             <span className="brand-sub">
-              01300 工業配線乙級 · 第一題「自動啟閉控制」模擬與自動批改平台
+              01300 工業配線乙級 · 第一題「自動啟閉控制」GX Works2 柵格模擬與自動批改平台
             </span>
           </div>
         </div>
@@ -74,7 +92,7 @@ export function App() {
             <button
               type="button"
               className="btn-run"
-              onClick={sim.startRun}
+              onClick={handleStartRun}
               disabled={sim.wiringResult.shortCircuit || sim.compileError !== null}
             >
               <IconPlayerPlay size={16} /> 啟動模擬 (RUN)
@@ -148,9 +166,9 @@ export function App() {
 
           <section className="lower-pane">
             <div className="lower-pane-header">
-              <strong>結構化階梯圖編輯器（GX Works2 快捷鍵 · 50 步 Undo/Redo）</strong>
+              <strong>GX Works2 風格 2D 柵格階梯圖編輯器（11 欄 · 50 步 Undo/Redo）</strong>
               <span className="shortcut-hint">
-                方向鍵移游標 · F5 常開 · F6 常閉 · Shift+F5/F6 並聯 · F7 線圈 · F8 應用指令 · Del 刪除 · Ctrl+Z 復原
+                F4 轉換 · F5/F6 接點 · ⇧F5/F6 並聯 · F7 線圈 · F8 應用 · F9/⇧F9/⌃方向鍵 畫線 · ⌃F9/⌃F10/Del 刪線
               </span>
             </div>
             <LadderEditor

@@ -119,6 +119,74 @@ export interface LadderProgram {
 }
 ```
 
+### 2.1.1 2D 柵格階梯圖契約（Phase 2.5 GX Works2 雙向轉換）
+```ts
+export const DEFAULT_GRID_COLS = 11; // col 0..9 接點/橫線，col 10 輸出欄
+
+export type ContactCellNode =
+  | { type: 'CONTACT_NO'; operand: string }
+  | { type: 'CONTACT_NC'; operand: string }
+  | { type: 'CONTACT_PULSE_UP'; operand: string }
+  | { type: 'CONTACT_PULSE_DOWN'; operand: string }
+  | { type: 'INV' };
+
+export type GridCellSymbol =
+  | { kind: 'CONTACT'; node: ContactCellNode }
+  | { kind: 'OUTPUT'; node: OutputNode };
+
+export interface RungGrid {
+  rungIndex: number;
+  comment?: string;
+  cols: number;
+  rows: number;
+  cells: Array<Array<GridCellSymbol | null>>; // [rows][cols]
+  hWires: boolean[][];                        // [rows][cols]，與 CONTACT 互斥且 col=cols-1 恆 false
+  vWires: boolean[][];                        // [rows][cols]，(r,c) 左側縱線連接 (r,c)<->(r+1,c)，c>=1
+}
+
+export interface LadderGridProgram {
+  rungs: RungGrid[];
+}
+
+export type GridCompileErrorCode =
+  | 'INVALID_CELL_PLACEMENT'
+  | 'INVALID_ADDRESS'
+  | 'INVALID_PARAM'
+  | 'MISSING_OUTPUT'
+  | 'DISCONNECTED_OUTPUT'
+  | 'DANGLING_CONTACT'
+  | 'DANGLING_WIRE'
+  | 'SHORTED_CONTACT'
+  | 'BACKFEED_LOOP'
+  | 'UNSUPPORTED_BRIDGE_TOPOLOGY'
+  | 'INVALID_INV_PLACEMENT';
+
+export interface GridCompileError {
+  rungIndex: number;
+  row: number;
+  col: number;
+  code: GridCompileErrorCode;
+  message: string;
+}
+
+export interface GridCompileResult {
+  ok: boolean;
+  program: LadderProgram | null;
+  errors: GridCompileError[];
+}
+
+export interface RungPowerFlow {
+  energizedJunctions: boolean[][]; // [rows][cols]
+  energizedHWires: boolean[][];    // [rows][cols]
+  energizedVWires: boolean[][];    // [rows][cols]
+  energizedCells: boolean[][];     // [rows][cols]
+}
+
+export interface GridPowerFlow {
+  rungs: RungPowerFlow[];
+}
+```
+
 ### 2.2 PLC-DSL 指令格式
 ```ts
 export type Opcode =

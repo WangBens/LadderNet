@@ -76,16 +76,20 @@
 }
 ```
 
-### 3.2 模組二：結構化階梯圖編輯器（Structured Ladder Editor）
-- **編輯規則（杜絕非法拓樸）**：不開放自由畫線，每條階梯（Rung）由「串聯區塊（SERIES）」與「並聯分支（PARALLEL）」巢狀組成。所有編輯操作皆直接變更合法的邏輯樹（AST），從結構上防止懸空接點、孤立線圈或訊號回頭線。
-- **鍵盤快捷鍵規格（相容 GX Works2 傳統階梯圖習慣）**：
+### 3.2 模組二：GX Works2 風格 2D 柵格拉線階梯圖編輯器（Dual-Layer Structured Grid Editor）
+- **雙層結構化規則（柵格拉線 ＋ 編譯防線）**：前端採用 11 欄（`col 0..9` 接點／橫線、`col 10` 右對齊輸出欄）× 動態列數之 GX Works2 點狀柵格畫布（`LadderGridProgram`），編輯中未轉換之 Rung 以灰底標記；按下 **`F4` 轉換** 時呼叫純 TypeScript 雙向引擎 `gridToAst()` 進行圖論驗證並約簡為合法 `LadderProgram` AST（`SERIES` / `PARALLEL`）始可流入 `PlcVM`，從編譯階段徹底杜絕懸空接點、孤立線圈、懸空線段與非法回頭／橋接線。同時提供 `astToGrid()` 與 `evaluateGridPowerFlow()` 支援範例自動排版與 RUN 模式橫縱線／接點即時電力流高亮。
+- **三種編輯與拉線方式**：
+  1. **點放自動連線 ＋ 拖曳並聯分支**：選取符號點擊空白格自動補齊橫線；於既有接點或導線按住滑鼠往右下拖曳，即時預覽並建立縱線與並聯分支。
+  2. **劃線筆與橡皮擦（滑鼠＋鍵盤）**：提供滑鼠 `Wire` 劃線筆與 `Erase` 橡皮擦工具模式，並支援鍵盤 `F9` / `Shift+F9` / `Ctrl+方向鍵` 連續畫線，以及 `Ctrl+F9` / `Ctrl+F10` / `Delete` 刪線。
+  3. **傳統快捷鍵完整支援（嚴格 `e.preventDefault()` 防呆，禁用 `Alt+方向鍵`）**：
 
 | 快捷鍵 | 功能說明 | 快捷鍵 | 功能說明 |
 | :--- | :--- | :--- | :--- |
-| 方向鍵 | 移動網格選取游標 | F8 | 插入應用指令（SET / RST / TMR / CNT / ALTP / ZRST） |
-| F5 | 插入常開接點（LD / AND） | Shift + F5 | 於當前節點下方新增並聯常開分支（OR） |
-| F6 | 插入常閉接點（LDI / ANI） | Shift + F6 | 於當前節點下方新增並聯常閉分支（ORI） |
-| F7 | 插入輸出線圈（OUT） | Delete / Ctrl+Z | 刪除節點 ／ 復原（Undo，支援 50 步歷程） |
+| 方向鍵 | 移動 2D 柵格選取游標 | F4 | 轉換／編譯（`gridToAst`，消除灰底或標示紅框錯誤） |
+| F5 / F6 | 插入常開（LD/AND）／常閉（LDI/ANI）接點 | Shift + F5 / F6 | 於當前格下方新增並聯常開／常閉分支（OR / ORI） |
+| F7 / F8 | 插入輸出線圈（OUT）／應用指令（SET/RST/TMR/CNT/PLS/PLF/ALTP/ZRST） | F9 / Shift + F9 | 插入水平橫線 ／ 於游標左側插入垂直縱線 |
+| Ctrl + 方向鍵 | 向右／左畫橫線，或於游標左側向下／上畫縱線並移動游標 | Ctrl + F9 / Ctrl + F10 | 刪除水平橫線 ／ 刪除游標左側垂直縱線 |
+| Delete | 刪除游標格元件或橫線 | Ctrl+Z / Ctrl+Y | 復原 ／ 重做（Zustand + Immer + zundo 50 步歷程） |
 
 - **狀態管理**：使用 Zustand + Immer + zundo 管理不可變狀態樹（Immutable State），提供 Undo/Redo 與 JSON 匯入匯出。
 - **AST 資料結構範例（對齊 `ISA_AND_CONTRACTS.md`）**：

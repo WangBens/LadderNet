@@ -1,0 +1,874 @@
+import { compileLadderToDsl } from './compiler.js';
+import {
+  assertReadableBitOperand,
+  assertValidPreset,
+  assertWritableCoilOperand,
+  expandZrstRange,
+} from './devices.js';
+import type {
+  ContactCellNode,
+  GridCompileError,
+  GridCompileResult,
+  LadderGridProgram,
+  RungGrid,
+} from './grid-types.js';
+import {
+  CompileError,
+  InvalidAddressError,
+  type ConditionNode,
+  type LadderRung,
+  type OutputBranch,
+  type OutputNode,
+} from './types.js';
+
+class UnionFind {
+  private readonly parent = new Map<number, number>();
+
+  public find(x: number): number {
+    let cur = x;
+    while (this.parent.has(cur) && this.parent.get(cur) !== cur) {
+      cur = this.parent.get(cur)!;
+    }
+    let walk = x;
+    while (walk !== cur) {
+      const next = this.parent.get(walk)!;
+      this.parent.set(walk, cur);
+      walk = next;
+    }
+    if (!this.parent.has(cur)) {
+      this.parent.set(cur, cur);
+    }
+    return cur;
+  }
+
+  public union(a: number, b: number): void {
+    const ra = this.find(a);
+    const rb = this.find(b);
+    if (ra !== rb) {
+      // 保留較小編號作為代表（確保 LEFT_RAIL = -1 永遠為根）
+      if (ra < rb) {
+        this.parent.set(rb, ra);
+      } else {
+        this.parent.set(ra, rb);
+      }
+    }
+  }
+}
+
+interface ContactEdge {
+  id: number;
+  u: number;
+  v: number;
+  row: number;
+  col: number;
+  ast: ConditionNode;
+}
+
+interface OutputTerminal {
+  row: number;
+  col: number;
+  net: number;
+  output: OutputNode;
+}
+
+const LEFT_RAIL_ID = -1;
+
+function junctionKey(r: number, j: number, cols: number): number {
+  return r * cols + j;
+}
+
+function validateContactNode(
+  node: ContactCellNode,
+  rungIndex: number,
+  row: number,
+  col: number,
+  errors: GridCompileError[],
+): ConditionNode | null {
+  if (node.type === 'INV') {
+    return { type: 'INV' };
+  }
+  try {
+    const parsed = assertReadableBitOperand(node.operand, rungIndex);
+    return { type: node.type, operand: parsed.normalized };
+  } catch (err) {
+    errors.push({
+      rungIndex,
+      row,
+      col,
+      code: 'INVALID_ADDRESS',
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
+function validateOutputNode(
+  node: OutputNode,
+  rungIndex: number,
+  row: number,
+  col: number,
+  errors: GridCompileError[],
+): OutputNode | null {
+  try {
+    switch (node.type) {
+      case 'COIL_OUT': {
+        const t = assertWritableCoilOperand(node.operand, ['Y', 'M', 'S'], 'OUT', rungIndex);
+        return { type: 'COIL_OUT', operand: t.normalized };
+      }
+      case 'COIL_SET': {
+        const t = assertWritableCoilOperand(node.operand, ['Y', 'M', 'S'], 'SET', rungIndex);
+        return { type: 'COIL_SET', operand: t.normalized };
+      }
+      case 'COIL_RST': {
+        const t = assertWritableCoilOperand(
+          node.operand,
+          ['Y', 'M', 'S', 'T', 'C', 'D'],
+          'RST',
+          rungIndex,
+        );
+        return { type: 'COIL_RST', operand: t.normalized };
+      }
+      case 'COIL_PLS': {
+        const t = assertWritableCoilOperand(node.operand, ['Y', 'M'], 'PLS', rungIndex);
+        return { type: 'COIL_PLS', operand: t.normalized };
+      }
+      case 'COIL_PLF': {
+        const t = assertWritableCoilOperand(node.operand, ['Y', 'M'], 'PLF', rungIndex);
+        return { type: 'COIL_PLF', operand: t.normalized };
+      }
+      case 'COIL_ALTP': {
+        const t = assertWritableCoilOperand(node.operand, ['Y', 'M', 'S'], 'ALTP', rungIndex);
+        return { type: 'COIL_ALTP', operand: t.normalized };
+      }
+      case 'COIL_TMR': {
+        const t = assertWritableCoilOperand(node.operand, ['T'], 'TMR', rungIndex);
+        const k = assertValidPreset(node.preset, 'TMR', rungIndex);
+        return { type: 'COIL_TMR', operand: t.normalized, preset: k };
+      }
+      case 'COIL_CNT': {
+        const t = assertWritableCoilOperand(node.operand, ['C'], 'CNT', rungIndex);
+        const k = assertValidPreset(node.preset, 'CNT', rungIndex);
+        return { type: 'COIL_CNT', operand: t.normalized, preset: k };
+      }
+      case 'COIL_ZRST': {
+        const expanded = expandZrstRange(node.start, node.end, rungIndex);
+        const first = expanded[0]!;
+        const last = expanded[expanded.length - 1]!;
+        return { type: 'COIL_ZRST', start: first.normalized, end: last.normalized };
+      }
+    }
+  } catch (err) {
+    errors.push({
+      rungIndex,
+      row,
+      col,
+      code: err instanceof InvalidAddressError ? 'INVALID_ADDRESS' : 'INVALID_PARAM',
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
+function buildAdjacency(
+  edges: ReadonlyArray<ContactEdge>,
+): { fwd: Map<number, ContactEdge[]>; rev: Map<number, ContactEdge[]> } {
+  const fwd = new Map<number, ContactEdge[]>();
+  const rev = new Map<number, ContactEdge[]>();
+  for (const e of edges) {
+    const fl = fwd.get(e.u) ?? [];
+    fl.push(e);
+    fwd.set(e.u, fl);
+    const rl = rev.get(e.v) ?? [];
+    rl.push(e);
+    rev.set(e.v, rl);
+  }
+  return { fwd, rev };
+}
+
+function bfsDirected(start: number, adj: Map<number, ContactEdge[]>, forward: boolean): Set<number> {
+  const visited = new Set<number>([start]);
+  const queue: number[] = [start];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++]!;
+    for (const e of adj.get(cur) ?? []) {
+      const next = forward ? e.v : e.u;
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return visited;
+}
+
+function bfsUndirected(start: number, edges: ReadonlyArray<ContactEdge>): Set<number> {
+  const adj = new Map<number, number[]>();
+  for (const e of edges) {
+    const a = adj.get(e.u) ?? [];
+    a.push(e.v);
+    adj.set(e.u, a);
+    const b = adj.get(e.v) ?? [];
+    b.push(e.u);
+    adj.set(e.v, b);
+  }
+  const visited = new Set<number>([start]);
+  const queue: number[] = [start];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++]!;
+    for (const nxt of adj.get(cur) ?? []) {
+      if (!visited.has(nxt)) {
+        visited.add(nxt);
+        queue.push(nxt);
+      }
+    }
+  }
+  return visited;
+}
+
+function detectDirectedCycleEdges(edges: ReadonlyArray<ContactEdge>): ContactEdge[] {
+  const nodes = new Set<number>();
+  const inDeg = new Map<number, number>();
+  const { fwd } = buildAdjacency(edges);
+
+  for (const e of edges) {
+    nodes.add(e.u);
+    nodes.add(e.v);
+    inDeg.set(e.v, (inDeg.get(e.v) ?? 0) + 1);
+    if (!inDeg.has(e.u)) inDeg.set(e.u, 0);
+  }
+
+  const queue: number[] = [];
+  for (const n of nodes) {
+    if ((inDeg.get(n) ?? 0) === 0) {
+      queue.push(n);
+    }
+  }
+
+  let processed = 0;
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++]!;
+    processed += 1;
+    for (const e of fwd.get(cur) ?? []) {
+      const deg = (inDeg.get(e.v) ?? 1) - 1;
+      inDeg.set(e.v, deg);
+      if (deg === 0) queue.push(e.v);
+    }
+  }
+
+  if (processed === nodes.size) {
+    return [];
+  }
+  return edges.filter((e) => (inDeg.get(e.u) ?? 0) > 0 && (inDeg.get(e.v) ?? 0) > 0);
+}
+
+/**
+ * 萃取自 source 可達且能抵達 sink 的嚴格子 DAG 邊集合（確保嵌套多輸出不互擾）。
+ */
+function extractSubDag(
+  edges: ReadonlyArray<ContactEdge>,
+  source: number,
+  sink: number,
+): ContactEdge[] {
+  if (source === sink) {
+    return [];
+  }
+  const { fwd, rev } = buildAdjacency(edges);
+  const fromSource = bfsDirected(source, fwd, true);
+  const toSink = bfsDirected(sink, rev, false);
+  return edges.filter((e) => fromSource.has(e.u) && toSink.has(e.v));
+}
+
+function computeDominators(
+  edges: ReadonlyArray<ContactEdge>,
+  root: number,
+): Map<number, Set<number>> {
+  const { fwd, rev } = buildAdjacency(edges);
+  const reachable = bfsDirected(root, fwd, true);
+  const dom = new Map<number, Set<number>>();
+
+  for (const n of reachable) {
+    dom.set(n, n === root ? new Set([root]) : new Set(reachable));
+  }
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const n of reachable) {
+      if (n === root) continue;
+      const preds = (rev.get(n) ?? [])
+        .map((e) => e.u)
+        .filter((u) => reachable.has(u));
+      if (preds.length === 0) continue;
+
+      const firstDom = dom.get(preds[0]!)!;
+      const nextSet = new Set<number>();
+      for (const candidate of firstDom) {
+        if (preds.every((p) => dom.get(p)!.has(candidate))) {
+          nextSet.add(candidate);
+        }
+      }
+      nextSet.add(n);
+
+      const current = dom.get(n)!;
+      if (
+        nextSet.size !== current.size ||
+        [...nextSet].some((v) => !current.has(v))
+      ) {
+        dom.set(n, nextSet);
+        changed = true;
+      }
+    }
+  }
+  return dom;
+}
+
+function mergeSeriesAst(a: ConditionNode, b: ConditionNode): ConditionNode {
+  const children: ConditionNode[] = [];
+  if (a.type === 'SERIES') children.push(...a.children);
+  else children.push(a);
+  if (b.type === 'SERIES') children.push(...b.children);
+  else children.push(b);
+  return { type: 'SERIES', children };
+}
+
+function mergeParallelAst(nodes: ReadonlyArray<ConditionNode>): ConditionNode {
+  const children: ConditionNode[] = [];
+  for (const n of nodes) {
+    if (n.type === 'PARALLEL') children.push(...n.children);
+    else children.push(n);
+  }
+  return { type: 'PARALLEL', children };
+}
+
+interface SpReduceResult {
+  ok: boolean;
+  condition: ConditionNode | null;
+  irreducibleEdges: ContactEdge[];
+}
+
+/**
+ * 2-Terminal Series-Parallel 圖約簡演算法（回傳標準 ConditionNode AST，若遇橋接拓樸即回報不可約簡之邊）。
+ */
+function reduceSeriesParallel(
+  subEdges: ReadonlyArray<ContactEdge>,
+  source: number,
+  sink: number,
+): SpReduceResult {
+  if (source === sink) {
+    return { ok: true, condition: null, irreducibleEdges: [] };
+  }
+  if (subEdges.length === 0) {
+    return { ok: false, condition: null, irreducibleEdges: [] };
+  }
+
+  let working: ContactEdge[] = subEdges.map((e) => ({ ...e }));
+  let nextEdgeId = 1_000_000;
+
+  let changed = true;
+  while (changed && working.length > 1) {
+    changed = false;
+
+    // 1. 並聯約簡：同 (u, v) 多條平行邊按最小列序合併為 PARALLEL
+    const byPair = new Map<string, ContactEdge[]>();
+    for (const e of working) {
+      const k = `${e.u}->${e.v}`;
+      const list = byPair.get(k) ?? [];
+      list.push(e);
+      byPair.set(k, list);
+    }
+
+    const afterParallel: ContactEdge[] = [];
+    for (const group of byPair.values()) {
+      if (group.length > 1) {
+        group.sort((a, b) => a.row - b.row || a.col - b.col);
+        const first = group[0]!;
+        afterParallel.push({
+          id: nextEdgeId++,
+          u: first.u,
+          v: first.v,
+          row: first.row,
+          col: first.col,
+          ast: mergeParallelAst(group.map((g) => g.ast)),
+        });
+        changed = true;
+      } else {
+        afterParallel.push(group[0]!);
+      }
+    }
+    working = afterParallel;
+    if (working.length <= 1) break;
+
+    // 2. 串聯約簡：內部節點 w (w !== source && w !== sink) 滿足 inDeg === 1 && outDeg === 1
+    const inMap = new Map<number, ContactEdge[]>();
+    const outMap = new Map<number, ContactEdge[]>();
+    for (const e of working) {
+      const il = inMap.get(e.v) ?? [];
+      il.push(e);
+      inMap.set(e.v, il);
+      const ol = outMap.get(e.u) ?? [];
+      ol.push(e);
+      outMap.set(e.u, ol);
+    }
+
+    let mergedNode: number | null = null;
+    for (const [node, inEdges] of inMap.entries()) {
+      if (node === source || node === sink) continue;
+      const outEdges = outMap.get(node);
+      if (inEdges.length === 1 && outEdges !== undefined && outEdges.length === 1) {
+        const e1 = inEdges[0]!;
+        const e2 = outEdges[0]!;
+        if (e1.id !== e2.id) {
+          mergedNode = node;
+          working = working.filter((e) => e.id !== e1.id && e.id !== e2.id);
+          working.push({
+            id: nextEdgeId++,
+            u: e1.u,
+            v: e2.v,
+            row: Math.min(e1.row, e2.row),
+            col: Math.min(e1.col, e2.col),
+            ast: mergeSeriesAst(e1.ast, e2.ast),
+          });
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (mergedNode !== null) {
+      continue;
+    }
+  }
+
+  if (working.length === 1 && working[0]!.u === source && working[0]!.v === sink) {
+    return { ok: true, condition: working[0]!.ast, irreducibleEdges: [] };
+  }
+
+  return { ok: false, condition: null, irreducibleEdges: working };
+}
+
+function compileSingleRungGrid(
+  grid: RungGrid,
+  errors: GridCompileError[],
+): LadderRung | null {
+  const { rungIndex, rows, cols, cells, hWires, vWires } = grid;
+  const outCol = cols - 1;
+  const beforeErrors = errors.length;
+
+  // === 階段 1：欄位合法性與軟元件位址校驗 ===
+  let hasAnyContent = false;
+  const rawContacts: Array<{ row: number; col: number; ast: ConditionNode }> = [];
+  const rawOutputs: Array<{ row: number; col: number; output: OutputNode }> = [];
+
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const sym = cells[r]?.[c] ?? null;
+      const hw = hWires[r]?.[c] ?? false;
+      const vw = vWires[r]?.[c] ?? false;
+      if (sym !== null || hw || vw) {
+        hasAnyContent = true;
+      }
+
+      if (sym === null) continue;
+
+      if (sym.kind === 'CONTACT') {
+        if (c >= outCol) {
+          errors.push({
+            rungIndex,
+            row: r,
+            col: c,
+            code: 'INVALID_CELL_PLACEMENT',
+            message: `接點不可放置於最右側輸出欄（col ${outCol}）`,
+          });
+          continue;
+        }
+        const validated = validateContactNode(sym.node, rungIndex, r, c, errors);
+        if (validated !== null) {
+          rawContacts.push({ row: r, col: c, ast: validated });
+        }
+      } else {
+        if (c !== outCol) {
+          errors.push({
+            rungIndex,
+            row: r,
+            col: c,
+            code: 'INVALID_CELL_PLACEMENT',
+            message: `輸出線圈／應用指令必須置於最右側輸出欄（col ${outCol}）`,
+          });
+          continue;
+        }
+        const validated = validateOutputNode(sym.node, rungIndex, r, c, errors);
+        if (validated !== null) {
+          rawOutputs.push({ row: r, col: c, output: validated });
+        }
+      }
+    }
+  }
+
+  if (!hasAnyContent) {
+    return null; // 完全空白 Rung 靜默跳過
+  }
+
+  if (errors.length > beforeErrors) {
+    return null;
+  }
+
+  if (rawOutputs.length === 0) {
+    const anchor = rawContacts[0];
+    errors.push({
+      rungIndex,
+      row: anchor?.row ?? 0,
+      col: anchor?.col ?? outCol,
+      code: 'MISSING_OUTPUT',
+      message: `第 R${String(rungIndex).padStart(2, '0')} 階梯缺少輸出線圈或應用指令`,
+    });
+    return null;
+  }
+
+  // === 階段 2：Union-Find 合併等位導線節點 ===
+  const uf = new UnionFind();
+  uf.find(LEFT_RAIL_ID);
+
+  for (let r = 0; r < rows; r += 1) {
+    const c0 = cells[r]?.[0] ?? null;
+    const hw0 = hWires[r]?.[0] ?? false;
+    if (c0 !== null || hw0) {
+      uf.union(LEFT_RAIL_ID, junctionKey(r, 0, cols));
+    }
+
+    for (let c = 0; c < outCol; c += 1) {
+      const sym = cells[r]?.[c] ?? null;
+      const hw = hWires[r]?.[c] ?? false;
+      if (sym === null && hw) {
+        uf.union(junctionKey(r, c, cols), junctionKey(r, c + 1, cols));
+      }
+    }
+
+    if (r < rows - 1) {
+      for (let c = 1; c < cols; c += 1) {
+        if (vWires[r]?.[c] === true) {
+          uf.union(junctionKey(r, c, cols), junctionKey(r + 1, c, cols));
+        }
+      }
+    }
+  }
+
+  const contactEdges: ContactEdge[] = rawContacts.map((rc, idx) => ({
+    id: idx,
+    u: uf.find(junctionKey(rc.row, rc.col, cols)),
+    v: uf.find(junctionKey(rc.row, rc.col + 1, cols)),
+    row: rc.row,
+    col: rc.col,
+    ast: rc.ast,
+  }));
+
+  const outputTerminals: OutputTerminal[] = rawOutputs
+    .sort((a, b) => a.row - b.row)
+    .map((ro) => ({
+      row: ro.row,
+      col: ro.col,
+      net: uf.find(junctionKey(ro.row, ro.col, cols)),
+      output: ro.output,
+    }));
+
+  // === 階段 3：嚴格非法拓樸偵測 ===
+  // 3a. 接點跨接短路（兩端落入同一等位導線網）
+  for (const e of contactEdges) {
+    if (e.u === e.v) {
+      errors.push({
+        rungIndex,
+        row: e.row,
+        col: e.col,
+        code: 'SHORTED_CONTACT',
+        message: `儲存格 (${e.row}, ${e.col}) 的接點兩端被導線直接短接`,
+      });
+    }
+  }
+
+  // 3b. 有向回頭線環路檢查
+  const cycleEdges = detectDirectedCycleEdges(contactEdges);
+  for (const ce of cycleEdges) {
+    errors.push({
+      rungIndex,
+      row: ce.row,
+      col: ce.col,
+      code: 'BACKFEED_LOOP',
+      message: `儲存格 (${ce.row}, ${ce.col}) 偵測到訊號回頭線環路`,
+    });
+  }
+
+  if (errors.length > beforeErrors) {
+    return null;
+  }
+
+  const { fwd, rev } = buildAdjacency(contactEdges);
+  const fwdReachable = bfsDirected(LEFT_RAIL_ID, fwd, true);
+  const undirReachable = bfsUndirected(LEFT_RAIL_ID, contactEdges);
+
+  // 3c. 輸出線圈連通性與逆向回流檢查
+  for (const out of outputTerminals) {
+    if (!fwdReachable.has(out.net)) {
+      if (undirReachable.has(out.net)) {
+        errors.push({
+          rungIndex,
+          row: out.row,
+          col: out.col,
+          code: 'BACKFEED_LOOP',
+          message: `輸出 (${out.row}, ${out.col}) 僅能經由逆向（右至左）訊號回頭路徑抵達，違反左至右掃描拓樸`,
+        });
+      } else {
+        errors.push({
+          rungIndex,
+          row: out.row,
+          col: out.col,
+          code: 'DISCONNECTED_OUTPUT',
+          message: `孤立輸出線圈 (${out.row}, ${out.col})：未連通至左母線`,
+        });
+      }
+    }
+  }
+
+  // 計算所有能抵達任一合法輸出端點之節點集合
+  const canReachAnyOutput = new Set<number>();
+  for (const out of outputTerminals) {
+    const revSet = bfsDirected(out.net, rev, false);
+    for (const n of revSet) {
+      canReachAnyOutput.add(n);
+    }
+  }
+
+  // 3d. 懸空／死路接點檢查
+  for (const e of contactEdges) {
+    if (!fwdReachable.has(e.u) || !canReachAnyOutput.has(e.v)) {
+      errors.push({
+        rungIndex,
+        row: e.row,
+        col: e.col,
+        code: 'DANGLING_CONTACT',
+        message: `懸空接點 (${e.row}, ${e.col})：未完整串接於左母線至輸出線圈之有效路徑上`,
+      });
+    }
+  }
+
+  // 3e. 懸空導線與死胡同線尾檢查（交點度數須涵蓋左母線、相鄰接點、相鄰輸出與橫縱線）
+  const junctionDeg: number[][] = Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => 0),
+  );
+  const hasOutputAt: boolean[][] = Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => false),
+  );
+
+  for (const ro of rawOutputs) {
+    hasOutputAt[ro.row]![ro.col] = true;
+    junctionDeg[ro.row]![ro.col]! += 1; // 輸出線圈接向右母線
+  }
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < outCol; c += 1) {
+      const hasContact = cells[r]?.[c]?.kind === 'CONTACT';
+      const hasWire = !hasContact && (hWires[r]?.[c] ?? false);
+      if (hasContact || hasWire) {
+        junctionDeg[r]![c]! += 1;
+        junctionDeg[r]![c + 1]! += 1;
+      }
+    }
+    if (r < rows - 1) {
+      for (let c = 1; c < cols; c += 1) {
+        if (vWires[r]?.[c] === true) {
+          junctionDeg[r]![c]! += 1;
+          junctionDeg[r + 1]![c]! += 1;
+        }
+      }
+    }
+  }
+
+  const isDeadEndJunction = (r: number, j: number): boolean => {
+    if (j === 0) return false; // 左母線為合法起點
+    if (hasOutputAt[r]?.[j] === true) return false; // 輸出端點
+    return (junctionDeg[r]?.[j] ?? 0) === 1;
+  };
+
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < outCol; c += 1) {
+      if (cells[r]?.[c] === null && hWires[r]?.[c] === true) {
+        const net = uf.find(junctionKey(r, c, cols));
+        const activeNet = fwdReachable.has(net) && canReachAnyOutput.has(net);
+        const deadEnd = isDeadEndJunction(r, c) || isDeadEndJunction(r, c + 1);
+        if (!activeNet || deadEnd) {
+          errors.push({
+            rungIndex,
+            row: r,
+            col: c,
+            code: 'DANGLING_WIRE',
+            message: `懸空水平導線 (${r}, ${c})：導線未閉合或存在死胡同線尾`,
+          });
+        }
+      }
+    }
+    if (r < rows - 1) {
+      for (let c = 1; c < cols; c += 1) {
+        if (vWires[r]?.[c] === true) {
+          const net = uf.find(junctionKey(r, c, cols));
+          const activeNet = fwdReachable.has(net) && canReachAnyOutput.has(net);
+          const deadEnd = isDeadEndJunction(r, c) || isDeadEndJunction(r + 1, c);
+          if (!activeNet || deadEnd) {
+            errors.push({
+              rungIndex,
+              row: r,
+              col: c,
+              code: 'DANGLING_WIRE',
+              message: `懸空垂直導線 (${r}, ${c})：縱線未連接至有效分支或存在死胡同線尾`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (errors.length > beforeErrors) {
+    return null;
+  }
+
+  // === 階段 4：Dominator 多分支拆解 ＋ Series-Parallel 圖約簡 ===
+  let rungCondition: ConditionNode | null = null;
+  const outputBranches: OutputBranch[] = [];
+
+  const uniqueOutputNets = [...new Set(outputTerminals.map((o) => o.net))];
+
+  if (uniqueOutputNets.length === 1) {
+    const targetNet = uniqueOutputNets[0]!;
+    const subEdges = extractSubDag(contactEdges, LEFT_RAIL_ID, targetNet);
+    const reduced = reduceSeriesParallel(subEdges, LEFT_RAIL_ID, targetNet);
+    if (!reduced.ok) {
+      const bad = reduced.irreducibleEdges[0] ?? contactEdges[0];
+      errors.push({
+        rungIndex,
+        row: bad?.row ?? 0,
+        col: bad?.col ?? 0,
+        code: 'UNSUPPORTED_BRIDGE_TOPOLOGY',
+        message: '偵測到無法約簡為標準串並聯（Series-Parallel）之橋接拓樸，請拆分階梯分支',
+      });
+      return null;
+    }
+    rungCondition = reduced.condition;
+    for (const out of outputTerminals) {
+      outputBranches.push({ output: out.output });
+    }
+  } else {
+    // 計算所有輸出端點之最深共同支配點（Lowest Common Dominator = MPS 主幹分叉點 P）
+    const domMap = computeDominators(contactEdges, LEFT_RAIL_ID);
+    const firstDom = domMap.get(uniqueOutputNets[0]!) ?? new Set([LEFT_RAIL_ID]);
+    const commonDoms = [...firstDom].filter((candidate) =>
+      uniqueOutputNets.every((net) => domMap.get(net)?.has(candidate) === true),
+    );
+
+    // 支配樹最深節點即為具有最多支配者的節點
+    let splitNode = LEFT_RAIL_ID;
+    let bestDepth = -1;
+    for (const cand of commonDoms) {
+      const depth = domMap.get(cand)?.size ?? 0;
+      if (depth > bestDepth) {
+        bestDepth = depth;
+        splitNode = cand;
+      }
+    }
+
+    // 約簡主幹 (LEFT_RAIL -> splitNode)
+    const trunkSubEdges = extractSubDag(contactEdges, LEFT_RAIL_ID, splitNode);
+    const trunkReduced = reduceSeriesParallel(trunkSubEdges, LEFT_RAIL_ID, splitNode);
+    if (!trunkReduced.ok) {
+      const bad = trunkReduced.irreducibleEdges[0] ?? contactEdges[0];
+      errors.push({
+        rungIndex,
+        row: bad?.row ?? 0,
+        col: bad?.col ?? 0,
+        code: 'UNSUPPORTED_BRIDGE_TOPOLOGY',
+        message: '主幹區段包含無法約簡之橋接拓樸，請簡化串並聯結構',
+      });
+      return null;
+    }
+    rungCondition = trunkReduced.condition;
+
+    // 逐輸出分支萃取嚴格子 DAG (splitNode -> out.net) 並各自約簡（完整支援多層嵌套分叉如 X0 -> [Y0, X1 -> [Y1, Y2]]）
+    for (const out of outputTerminals) {
+      const branchSubEdges = extractSubDag(contactEdges, splitNode, out.net);
+      const branchReduced = reduceSeriesParallel(branchSubEdges, splitNode, out.net);
+      if (!branchReduced.ok) {
+        const bad = branchReduced.irreducibleEdges[0] ?? contactEdges[0];
+        errors.push({
+          rungIndex,
+          row: bad?.row ?? out.row,
+          col: bad?.col ?? out.col,
+          code: 'UNSUPPORTED_BRIDGE_TOPOLOGY',
+          message: `輸出 (${out.row}, ${out.col}) 的分支包含無法約簡之橋接拓樸`,
+        });
+        return null;
+      }
+      const branch: OutputBranch = { output: out.output };
+      if (branchReduced.condition !== null) {
+        branch.condition = branchReduced.condition;
+      }
+      outputBranches.push(branch);
+    }
+  }
+
+  const builtRung: LadderRung = {
+    rungIndex,
+    condition: rungCondition,
+    outputs: outputBranches,
+  };
+  if (grid.comment !== undefined) {
+    builtRung.comment = grid.comment;
+  }
+
+  // === 階段 5：最終編譯期複驗（攔截如 INV 位於 SERIES 首位等語意錯誤） ===
+  try {
+    compileLadderToDsl({ rungs: [builtRung] });
+  } catch (err) {
+    const invContact = rawContacts.find((c) => c.ast.type === 'INV') ?? rawContacts[0];
+    errors.push({
+      rungIndex,
+      row: invContact?.row ?? 0,
+      col: invContact?.col ?? 0,
+      code:
+        err instanceof CompileError && err.message.includes('INV')
+          ? 'INVALID_INV_PLACEMENT'
+          : 'INVALID_PARAM',
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+
+  return builtRung;
+}
+
+/**
+ * 將 2D 柵格階梯圖（LadderGridProgram）嚴格驗證並轉換為標準 LadderProgram AST（對應 GX Works2 F4 轉換）。
+ */
+export function gridToAst(grid: LadderGridProgram): GridCompileResult {
+  const errors: GridCompileError[] = [];
+  const compiledRungs: LadderRung[] = [];
+
+  for (const rungGrid of grid.rungs) {
+    const rung = compileSingleRungGrid(rungGrid, errors);
+    if (rung !== null) {
+      compiledRungs.push(rung);
+    }
+  }
+
+  if (errors.length > 0) {
+    return {
+      ok: false,
+      program: null,
+      errors,
+    };
+  }
+
+  return {
+    ok: true,
+    program: {
+      rungs: compiledRungs.map((r, idx) => ({ ...r, rungIndex: idx })),
+    },
+    errors: [],
+  };
+}

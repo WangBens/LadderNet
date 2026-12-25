@@ -1,0 +1,307 @@
+import {
+  DEFAULT_GRID_COLS,
+  type ContactCellNode,
+  type LadderGridProgram,
+  type RungGrid,
+} from './grid-types.js';
+import type { ConditionNode, LadderProgram, LadderRung } from './types.js';
+
+interface BoxSize {
+  width: number;
+  height: number;
+}
+
+export function createEmptyRungGrid(
+  rungIndex: number,
+  rows = 1,
+  cols = DEFAULT_GRID_COLS,
+  comment?: string,
+): RungGrid {
+  const safeRows = Math.max(1, rows);
+  const safeCols = Math.max(2, cols);
+  const cells: RungGrid['cells'] = [];
+  const hWires: boolean[][] = [];
+  const vWires: boolean[][] = [];
+
+  for (let r = 0; r < safeRows; r += 1) {
+    cells.push(Array.from({ length: safeCols }, () => null));
+    hWires.push(Array.from({ length: safeCols }, () => false));
+    vWires.push(Array.from({ length: safeCols }, () => false));
+  }
+
+  const grid: RungGrid = {
+    rungIndex,
+    cols: safeCols,
+    rows: safeRows,
+    cells,
+    hWires,
+    vWires,
+  };
+  if (comment !== undefined) {
+    grid.comment = comment;
+  }
+  return grid;
+}
+
+function measureCondition(node: ConditionNode): BoxSize {
+  switch (node.type) {
+    case 'CONTACT_NO':
+    case 'CONTACT_NC':
+    case 'CONTACT_PULSE_UP':
+    case 'CONTACT_PULSE_DOWN':
+    case 'INV':
+      return { width: 1, height: 1 };
+
+    case 'SERIES': {
+      if (node.children.length === 0) return { width: 0, height: 1 };
+      let totalW = 0;
+      let maxH = 1;
+      for (const child of node.children) {
+        const b = measureCondition(child);
+        totalW += b.width;
+        if (b.height > maxH) maxH = b.height;
+      }
+      return { width: totalW, height: maxH };
+    }
+
+    case 'PARALLEL': {
+      if (node.children.length === 0) return { width: 0, height: 1 };
+      let maxW = 0;
+      let totalH = 0;
+      for (const child of node.children) {
+        const b = measureCondition(child);
+        if (b.width > maxW) maxW = b.width;
+        totalH += b.height;
+      }
+      return { width: maxW, height: Math.max(1, totalH) };
+    }
+  }
+}
+
+function setHWire(grid: RungGrid, row: number, col: number): void {
+  if (
+    row < 0 ||
+    row >= grid.rows ||
+    col < 0 ||
+    col >= grid.cols - 1
+  ) {
+    return;
+  }
+  const cellRow = grid.cells[row];
+  const wireRow = grid.hWires[row];
+  if (cellRow === undefined || wireRow === undefined) return;
+  // 嚴格互斥：若該格已有元件則不寫入橫線
+  if (cellRow[col] === null) {
+    wireRow[col] = true;
+  }
+}
+
+function setVWire(grid: RungGrid, row: number, col: number): void {
+  if (
+    row < 0 ||
+    row >= grid.rows - 1 ||
+    col < 1 ||
+    col >= grid.cols
+  ) {
+    return;
+  }
+  const vRow = grid.vWires[row];
+  if (vRow !== undefined) {
+    vRow[col] = true;
+  }
+}
+
+function fillHorizontalSpan(
+  grid: RungGrid,
+  row: number,
+  fromCol: number,
+  toColExclusive: number,
+): void {
+  for (let c = fromCol; c < toColExclusive; c += 1) {
+    setHWire(grid, row, c);
+  }
+}
+
+function placeCondition(
+  grid: RungGrid,
+  node: ConditionNode,
+  startRow: number,
+  startCol: number,
+  endColExclusive: number,
+): void {
+  switch (node.type) {
+    case 'CONTACT_NO':
+    case 'CONTACT_NC':
+    case 'CONTACT_PULSE_UP':
+    case 'CONTACT_PULSE_DOWN':
+    case 'INV': {
+      const cellRow = grid.cells[startRow];
+      const wireRow = grid.hWires[startRow];
+      if (cellRow !== undefined && wireRow !== undefined) {
+        const contactNode: ContactCellNode =
+          node.type === 'INV'
+            ? { type: 'INV' }
+            : { type: node.type, operand: node.operand };
+        cellRow[startCol] = { kind: 'CONTACT', node: contactNode };
+        wireRow[startCol] = false;
+      }
+      fillHorizontalSpan(grid, startRow, startCol + 1, endColExclusive);
+      return;
+    }
+
+    case 'SERIES': {
+      if (node.children.length === 0) {
+        fillHorizontalSpan(grid, startRow, startCol, endColExclusive);
+        return;
+      }
+      let curCol = startCol;
+      for (let i = 0; i < node.children.length; i += 1) {
+        const child = node.children[i];
+        if (child === undefined) continue;
+        const box = measureCondition(child);
+        const childEnd =
+          i === node.children.length - 1 ? endColExclusive : curCol + box.width;
+        placeCondition(grid, child, startRow, curCol, childEnd);
+        curCol = childEnd;
+      }
+      return;
+    }
+
+    case 'PARALLEL': {
+      if (node.children.length === 0) {
+        fillHorizontalSpan(grid, startRow, startCol, endColExclusive);
+        return;
+      }
+      const branchRows: number[] = [];
+      let curRow = startRow;
+      for (const child of node.children) {
+        const box = measureCondition(child);
+        branchRows.push(curRow);
+        placeCondition(grid, child, curRow, startCol, endColExclusive);
+        curRow += box.height;
+      }
+
+      const firstRow = branchRows[0];
+      const lastRow = branchRows[branchRows.length - 1];
+      if (firstRow !== undefined && lastRow !== undefined && lastRow > firstRow) {
+        for (let r = firstRow; r < lastRow; r += 1) {
+          // startCol === 0 時直接接於左母線，無須重複畫左側縱線
+          if (startCol > 0) {
+            setVWire(grid, r, startCol);
+          }
+          setVWire(grid, r, endColExclusive);
+        }
+      }
+      return;
+    }
+  }
+}
+
+function layoutRung(rung: LadderRung, minCols: number): RungGrid {
+  const trunkBox =
+    rung.condition !== null ? measureCondition(rung.condition) : { width: 0, height: 1 };
+
+  const branchBoxes = rung.outputs.map((branch) =>
+    branch.condition !== undefined
+      ? measureCondition(branch.condition)
+      : { width: 0, height: 1 },
+  );
+
+  const hasAnyBranchCondition = rung.outputs.some((b) => b.condition !== undefined);
+  const maxBranchWidth = branchBoxes.reduce((acc, b) => Math.max(acc, b.width), 0);
+  const totalBranchHeight = Math.max(
+    1,
+    branchBoxes.reduce((acc, b) => acc + b.height, 0),
+  );
+
+  const requiredCols = trunkBox.width + maxBranchWidth + 1;
+  const cols = Math.max(minCols, requiredCols);
+  const rows = Math.max(trunkBox.height, totalBranchHeight);
+  const outCol = cols - 1;
+
+  const grid = createEmptyRungGrid(rung.rungIndex, rows, cols, rung.comment);
+
+  if (rung.outputs.length === 0) {
+    if (rung.condition !== null) {
+      placeCondition(grid, rung.condition, 0, 0, trunkBox.width);
+    }
+    return grid;
+  }
+
+  // GX Works2 右對齊多線圈排版：主幹先於 trunkBox.width 就近閉合併聯縱線，再以單條橫線延伸至 col 10 左側扇出
+  if (!hasAnyBranchCondition) {
+    if (rung.condition !== null) {
+      placeCondition(grid, rung.condition, 0, 0, trunkBox.width);
+      fillHorizontalSpan(grid, 0, trunkBox.width, outCol);
+    } else {
+      fillHorizontalSpan(grid, 0, 0, outCol);
+    }
+
+    for (let i = 0; i < rung.outputs.length; i += 1) {
+      const branch = rung.outputs[i];
+      if (branch === undefined) continue;
+      const cellRow = grid.cells[i];
+      if (cellRow !== undefined) {
+        cellRow[outCol] = { kind: 'OUTPUT', node: { ...branch.output } };
+      }
+      if (i > 0) {
+        setVWire(grid, i - 1, outCol);
+      }
+    }
+    return grid;
+  }
+
+  // 含獨立分支條件之多輸出排版（如 Q1 Rung 19 / 21 / 22）
+  const splitCol = trunkBox.width;
+  if (rung.condition !== null) {
+    placeCondition(grid, rung.condition, 0, 0, splitCol);
+  }
+
+  const branchStartRows: number[] = [];
+  let curRow = 0;
+  for (let i = 0; i < rung.outputs.length; i += 1) {
+    const branch = rung.outputs[i];
+    const box = branchBoxes[i];
+    if (branch === undefined || box === undefined) continue;
+
+    branchStartRows.push(curRow);
+    if (branch.condition !== undefined) {
+      placeCondition(grid, branch.condition, curRow, splitCol, outCol);
+    } else {
+      fillHorizontalSpan(grid, curRow, splitCol, outCol);
+    }
+
+    const cellRow = grid.cells[curRow];
+    if (cellRow !== undefined) {
+      cellRow[outCol] = { kind: 'OUTPUT', node: { ...branch.output } };
+    }
+    curRow += box.height;
+  }
+
+  const firstBranchRow = branchStartRows[0];
+  const lastBranchRow = branchStartRows[branchStartRows.length - 1];
+  if (
+    splitCol > 0 &&
+    firstBranchRow !== undefined &&
+    lastBranchRow !== undefined &&
+    lastBranchRow > firstBranchRow
+  ) {
+    for (let r = firstBranchRow; r < lastBranchRow; r += 1) {
+      setVWire(grid, r, splitCol);
+    }
+  }
+
+  return grid;
+}
+
+/**
+ * 將標準 LadderProgram AST 自動排版為無重疊、符合 GX Works2 習慣之 2D 柵格程式。
+ */
+export function astToGrid(
+  program: LadderProgram,
+  minCols = DEFAULT_GRID_COLS,
+): LadderGridProgram {
+  return {
+    rungs: program.rungs.map((rung) => layoutRung(rung, minCols)),
+  };
+}

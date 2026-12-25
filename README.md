@@ -16,6 +16,7 @@
 
 - [x] **Phase 1**：純 TypeScript 雙環境核心引擎（`packages/core-wiring`、`packages/core-plc`）與跨層整合測試（無 UI）
 - [x] **Phase 2**：`core-plant`、`core-grader`、01300 第一題官方 11 大項 Testbench 與黃金示範解答、React 前端工作台與 GitHub Pages 自動部署
+- [x] **Phase 2.5**：GX Works2 風格 2D 柵格拉線階梯圖編輯器（`astToGrid` / `gridToAst` / `evaluateGridPowerFlow`、`F4` 轉換與未編譯灰底、三合一拉線模式與橫縱線即時導通高亮）
 - [ ] **Phase 3**：`core-slicer` 反向程式切片器、跨層 AI 除錯介面（BYOK）與 `ai-pipeline` 合成錯題資料集
 - [ ] **Phase 4**：01300 全 6 題擴充與 LoRA 微調模型部署
 

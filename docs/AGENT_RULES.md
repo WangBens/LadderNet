@@ -16,13 +16,15 @@
    - **實體面板層（Plant / Testbench）** 只認實體器具名稱（如 `PB1`, `PB2`, `EMS`, `MC1`, `PL1`, `BZ`），嚴禁在 Testbench 或物理模型中寫死 `X0`、`Y0`。
    - **動態接線層（Wiring）** 透過 Graphology 計算實體開關與電源迴路，將結果映射為 `X` 狀態，並將 `Y` 狀態映射為實體負載狀態。
    - **PLC 邏輯層（VM）** 只讀寫自身記憶體（`X/Y/M/T/C/S`），不感知外部實體元件種類。
-3. **禁止自由畫線階梯圖**：
-   - 階梯圖資料結構強制採用結構化樹狀 AST（`SERIES` / `PARALLEL` 巢狀節點），從結構層面杜絕懸空接點、孤立線圈與訊號回頭線。
+3. **雙層結構化階梯圖規範（GX Works2 2D 柵格 ＋ 嚴格 AST 防線）**：
+   - 前端提供 GX Works2 風格 2D 柵格拉線畫布（`LadderGridProgram`，含 `cells`、`hWires`、`vWires`），但任何編輯結果在進入編譯器與 `PlcVM` 前，**必須經由 `F4` 轉換（`gridToAst()`）通過嚴格串並聯圖論驗證並轉譯為標準樹狀 AST（`SERIES` / `PARALLEL`）**。
+   - 遇懸空接點、斷路、孤立線圈、懸空死胡同線段、短接接點、回頭線環路或非串並聯橋接拓樸，一律於 `F4` 轉換階段攔截並回傳結構化 `GridCompileError[]`，嚴禁非法拓樸流入 `PlcVM`。
 4. **確定性模擬與時間推進**：
    - 虛擬機單步掃描函式必須接收外部傳入的 `dtMs: number`（Delta Time），**禁止在 VM 內部直接呼叫 `Date.now()`、`performance.now()` 或 `setInterval`**。
    - Headless 批改模式強制鎖定固定步長 `dtMs = 20`，確保每次測試結果完全可重現。
-5. **經典階梯圖快捷鍵基準（Phase 2 前端適用）**：
-   - 嚴格採用 `SPEC.md` 定義之 GX Works2 傳統階梯圖快捷鍵（方向鍵、`F5`、`F6`、`F7`、`F8`、`Shift+F5`、`Shift+F6`、`Delete`、`Ctrl+Z`），不可混用結構化工程的自由劃線模式（如 `Ctrl+B`、`Ctrl+L`）。
+5. **經典階梯圖快捷鍵基準（Phase 2 / 2.5 前端適用）**：
+   - 嚴格採用 `SPEC.md` 定義之 GX Works2 傳統階梯圖快捷鍵：方向鍵移游標、`F4`（轉換編譯）、`F5`（常開）、`F6`（常閉）、`Shift+F5`/`Shift+F6`（並聯常開／常閉）、`F7`（輸出線圈）、`F8`（應用指令）、`F9`（畫橫線）、`Shift+F9`（游標左側畫縱線）、`Ctrl+方向鍵`（連續畫橫／縱線）、`Ctrl+F9`（刪橫線）、`Ctrl+F10`（刪左側縱線）、`Delete`、`Ctrl+Z`/`Ctrl+Y`。
+   - 不可混用結構化工程自動劃線（如 `Ctrl+B`、`Ctrl+L`），亦**禁止使用 `Alt+方向鍵`**（避免誤觸瀏覽器上一頁／下一頁）。對 `F4`–`F10`（含 `Shift`/`Ctrl`）與 `Ctrl+方向鍵` 須全面呼叫 `e.preventDefault()`，並於工具列提供對應可點擊按鈕。
 
 ## 3. Monorepo 目錄結構規範
 ```text
