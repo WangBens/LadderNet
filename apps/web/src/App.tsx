@@ -166,9 +166,9 @@ export function App() {
 
           <section className="lower-pane">
             <div className="lower-pane-header">
-              <strong>GX Works2 風格 2D 柵格階梯圖編輯器（11 欄 · 50 步 Undo/Redo）</strong>
+              <strong>GX Works2 風格 2D 柵格階梯圖編輯器（11 欄 · 指令直打 · 50 步 Undo/Redo）</strong>
               <span className="shortcut-hint">
-                F4 轉換 · F5/F6 接點 · ⇧F5/F6 並聯 · F7 線圈 · F8 應用 · F9/⇧F9/⌃方向鍵 畫線 · ⌃F9/⌃F10/Del 刪線
+                直接鍵盤打字（ld x0 / or y0 / out t0 k10）· F4 轉換 · F5–F8 · F9/⇧F9/⌃方向鍵 畫線 · ⌃F9/⌃F10/Del 刪線
               </span>
             </div>
             <LadderEditor

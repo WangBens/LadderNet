@@ -187,6 +187,64 @@ export interface GridPowerFlow {
 }
 ```
 
+### 2.1.2 鍵盤指令直打解析契約（Phase 2.6 `parseLadderCommand`）
+```ts
+export type LadderCommandCategory =
+  | 'CONTACT_SERIAL'
+  | 'CONTACT_PARALLEL'
+  | 'OUTPUT'
+  | 'APP';
+
+export interface LadderCommandCatalogEntry {
+  keyword: string;       // 例如 "LD", "LDI", "OUT", "OUT T", "OUT C", "SET", "ZRST"
+  insertText: string;    // Tab 補全寫入字串，例如 "LD ", "OUT T", "INV"
+  category: LadderCommandCategory;
+  symbol: string;        // 簡圖，例如 "┤ ├─", "( )", "[TMR]"
+  syntax: string;        // 例如 "OUT T<n> K<val>"
+  example: string;       // 例如 "OUT T0 K50"
+  description: string;   // 中文說明
+}
+
+export type ParsedCommandPlacement =
+  | {
+      kind: 'CONTACT_SERIAL';
+      mnemonic: 'LD' | 'LDI' | 'AND' | 'ANI' | 'LDP' | 'LDF' | 'ANDP' | 'ANDF' | 'INV';
+      node: ContactCellNode;
+    }
+  | {
+      kind: 'CONTACT_PARALLEL';
+      mnemonic: 'OR' | 'ORI' | 'ORP' | 'ORF';
+      node: ContactCellNode;
+    }
+  | {
+      kind: 'OUTPUT';
+      mnemonic: 'OUT' | 'TMR' | 'CNT' | 'SET' | 'RST' | 'PLS' | 'PLF' | 'ALTP' | 'ZRST';
+      node: OutputNode;
+    };
+
+export type LadderCommandErrorCode =
+  | 'EMPTY_INPUT'
+  | 'UNKNOWN_COMMAND'
+  | 'MISSING_OPERAND'
+  | 'TOO_MANY_OPERANDS'
+  | 'INVALID_OCTAL_ADDRESS'
+  | 'INVALID_ADDRESS'
+  | 'READONLY_OR_UNSUPPORTED_TARGET'
+  | 'INVALID_PRESET'
+  | 'INVALID_RANGE';
+
+export interface LadderCommandError {
+  code: LadderCommandErrorCode;
+  message: string;
+  badToken?: string;
+  suggestion?: string;
+}
+
+export type ParsedLadderCommandResult =
+  | { ok: true; command: ParsedCommandPlacement; normalizedText: string }
+  | { ok: false; error: LadderCommandError };
+```
+
 ### 2.2 PLC-DSL 指令格式
 ```ts
 export type Opcode =

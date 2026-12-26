@@ -1,17 +1,27 @@
 import {
-  createEmptyRungGrid,
-  DEFAULT_GRID_COLS,
+  applyLadderCommandToGrid,
+  createBlankGridProgram,
+  ensureTrailingBlankRung,
+  isRungGridEmpty,
+  suggestOctalCorrection,
+  type ApplyGridCommandResult,
   type ContactCellNode,
+  type GridCursorPosition,
   type LadderGridProgram,
   type OutputNode,
   type RungGrid,
 } from '@laddernet/core-plc';
 
-export interface GridCursor {
-  rungIdx: number;
-  row: number;
-  col: number;
-}
+export {
+  applyLadderCommandToGrid,
+  createBlankGridProgram,
+  ensureTrailingBlankRung,
+  isRungGridEmpty,
+  suggestOctalCorrection,
+  type ApplyGridCommandResult,
+};
+
+export type GridCursor = GridCursorPosition;
 
 export type EditorToolMode = 'SELECT' | 'WIRE' | 'ERASE';
 
@@ -21,7 +31,9 @@ function cloneRung(rung: RungGrid): RungGrid {
   return {
     ...rung,
     cells: rung.cells.map((row) =>
-      row.map((cell) => (cell === null ? null : { ...cell, node: { ...cell.node } } as typeof cell)),
+      row.map((cell) =>
+        cell === null ? null : ({ ...cell, node: { ...cell.node } } as typeof cell),
+      ),
     ),
     hWires: rung.hWires.map((row) => [...row]),
     vWires: rung.vWires.map((row) => [...row]),
@@ -66,7 +78,6 @@ export function insertRowInRung(rung: RungGrid, insertAt: number): RungGrid {
     Array.from({ length: next.cols }, () => false),
   );
 
-  // 若上方列 safeAt-1 在某欄已有縱線向下延伸，於新插入列同步延續該縱線
   const inheritedV =
     safeAt > 0
       ? next.vWires[safeAt - 1]!.map((v) => v)
@@ -86,7 +97,12 @@ function updateRungAt(
   };
 }
 
-function fillHWireSpan(rung: RungGrid, row: number, fromCol: number, toColExclusive: number): void {
+function fillHWireSpan(
+  rung: RungGrid,
+  row: number,
+  fromCol: number,
+  toColExclusive: number,
+): void {
   const outCol = rung.cols - 1;
   const start = Math.max(0, fromCol);
   const end = Math.min(outCol, toColExclusive);
@@ -113,10 +129,8 @@ export function placeContactWithAutoWire(
     const next = ensureMinRows(orig, row + 1);
 
     next.cells[row]![safeCol] = { kind: 'CONTACT', node: { ...contact } };
-    // 防呆 #2：接點與水平導線嚴格互斥
     next.hWires[row]![safeCol] = false;
 
-    // 若同列左側已有接點／橫線／左母線起點，自動補齊中間斷隙
     let leftAnchor = -1;
     for (let c = safeCol - 1; c >= 0; c -= 1) {
       if (next.cells[row]![c] !== null || next.hWires[row]![c] === true) {
@@ -128,11 +142,13 @@ export function placeContactWithAutoWire(
         break;
       }
     }
+    if (leftAnchor === -1 && safeCol > 0 && row === 0) {
+      leftAnchor = 0;
+    }
     if (leftAnchor >= 0 && leftAnchor < safeCol) {
       fillHWireSpan(next, row, leftAnchor, safeCol);
     }
 
-    // 若同列右側已有輸出線圈或接點／橫線，自動向右連通
     let rightAnchor = -1;
     for (let c = safeCol + 1; c < next.cols; c += 1) {
       if (next.cells[row]![c] !== null || (c < outCol && next.hWires[row]![c] === true)) {
@@ -161,10 +177,8 @@ export function placeOutputWithAutoWire(
     const next = ensureMinRows(orig, row + 1);
     const outCol = next.cols - 1;
     next.cells[row]![outCol] = { kind: 'OUTPUT', node: { ...output } };
-    // 防呆 #2：輸出欄永不寫入 hWires
     next.hWires[row]![outCol] = false;
 
-    // 尋找該列最右側既有接點、橫線或縱線交點並補齊至 outCol
     let connectFrom = -1;
     for (let c = outCol - 1; c >= 0; c -= 1) {
       if (next.cells[row]![c] !== null || next.hWires[row]![c] === true) {
@@ -179,13 +193,16 @@ export function placeOutputWithAutoWire(
         break;
       }
     }
-    // 若該列在 outCol 左側本身已有來自上方之縱線（多線圈右對齊扇出），則不強塞橫線
     const hasRightFanoutV =
       (row > 0 && next.vWires[row - 1]![outCol]) ||
       (row < next.rows - 1 && next.vWires[row]![outCol]);
 
-    if (!hasRightFanoutV && connectFrom >= 0 && connectFrom < outCol) {
-      fillHWireSpan(next, row, connectFrom, outCol);
+    if (!hasRightFanoutV) {
+      if (connectFrom >= 0 && connectFrom < outCol) {
+        fillHWireSpan(next, row, connectFrom, outCol);
+      } else if (connectFrom === -1) {
+        fillHWireSpan(next, row, 0, outCol);
+      }
     }
 
     return next;
@@ -193,7 +210,7 @@ export function placeOutputWithAutoWire(
 }
 
 /**
- * Shift+F5 / Shift+F6：於游標正下方建立並聯接點分支，自動補列與兩側縱線。
+ * Shift+F5 / Shift+F6：於游標正下方建立並聯接點分支，自動補列與兩側縱線（col === 0 永不寫入 vWires[*][0]）。
  */
 export function insertParallelContactBelow(
   grid: LadderGridProgram,
@@ -256,18 +273,15 @@ export function createParallelBranchByDrag(
       return next;
     }
 
-    // 左側縱線：c1 > 0 時將 (r1..r2, c1) 往下相連（c1 === 0 為左母線）
     if (c1 > 0) {
       for (let r = r1; r < r2; r += 1) {
         next.vWires[r]![c1] = true;
       }
     }
 
-    // 下層分支水平橫線
     const hEnd = c2 === outCol ? outCol : Math.min(c2 + 1, outCol);
     fillHWireSpan(next, r2, c1, hEnd);
 
-    // 右側回接縱線
     const rightVCol = c2 === outCol ? outCol : Math.min(c2 + 1, outCol);
     if (rightVCol >= 1 && rightVCol < next.cols) {
       for (let r = r1; r < r2; r += 1) {
@@ -294,7 +308,7 @@ export function setHWireAt(
     if (row < 0 || row >= orig.rows || col < 0 || col >= outCol) return orig;
     const next = cloneRung(orig);
     if (enabled && next.cells[row]![col] !== null) {
-      return orig; // 防呆 #2：有接點時不寫入橫線
+      return orig;
     }
     next.hWires[row]![col] = enabled;
     return next;
@@ -363,7 +377,6 @@ export function ctrlArrowDrawWire(
 
     case 'DOWN': {
       if (cursor.col < 1) {
-        // col 0 已為左母線，僅下移游標（自動補列）
         const nextGrid = updateRungAt(grid, cursor.rungIdx, (r) =>
           ensureMinRows(r, cursor.row + 2),
         );
@@ -422,36 +435,21 @@ export function deleteAtGridCursor(
   });
 }
 
-export function createStarterGridProgram(): LadderGridProgram {
-  const r0 = createEmptyRungGrid(
-    0,
-    1,
-    DEFAULT_GRID_COLS,
-    '可使用 F5/F6/F7/F8/F9/Ctrl+方向鍵 拉線，按 F4 轉換編譯',
-  );
-  r0.cells[0]![0] = { kind: 'CONTACT', node: { type: 'CONTACT_NO', operand: 'X0' } };
-  for (let c = 1; c < DEFAULT_GRID_COLS - 1; c += 1) {
-    r0.hWires[0]![c] = true;
-  }
-  r0.cells[0]![DEFAULT_GRID_COLS - 1] = {
-    kind: 'OUTPUT',
-    node: { type: 'COIL_OUT', operand: 'Y0' },
-  };
-  return { rungs: [r0] };
-}
-
-export function suggestOctalCorrection(raw: string): string | null {
-  const m = /^([XY])0*([0-9]+)$/.exec(raw.trim().toUpperCase());
-  if (!m) return null;
-  const prefix = m[1];
-  const digits = m[2];
-  if (!prefix || !digits) return null;
-  if (digits.includes('8') || digits.includes('9')) {
-    const dec = Number.parseInt(digits, 10);
-    if (!Number.isNaN(dec) && dec >= 8 && dec <= 31) {
-      return `${prefix}${dec.toString(8)}`;
+/**
+ * 判斷指定列於 col 左側是否已有接點、水平線或接入縱線（用於 F5/F6 判斷預填 LD 或 AND）。
+ */
+export function hasLeftElementOnRow(rung: RungGrid | undefined, row: number, col: number): boolean {
+  if (!rung || col <= 0) return false;
+  for (let c = col - 1; c >= 0; c -= 1) {
+    if (rung.cells[row]?.[c] !== null || rung.hWires[row]?.[c] === true) {
+      return true;
     }
-    return `${prefix}10`;
+    if (
+      c > 0 &&
+      ((row > 0 && rung.vWires[row - 1]?.[c] === true) || rung.vWires[row]?.[c] === true)
+    ) {
+      return true;
+    }
   }
-  return null;
+  return false;
 }

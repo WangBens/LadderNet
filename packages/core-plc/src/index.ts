@@ -1,4 +1,21 @@
 export { astToGrid, createEmptyRungGrid } from './ast-to-grid.js';
+export {
+  filterCommandSuggestions,
+  formatCellSymbolToCommand,
+  LADDER_COMMAND_CATALOG,
+  parseLadderCommand,
+  suggestOctalCorrection,
+  type FilterCommandOptions,
+  type LadderCommandCatalogEntry,
+  type LadderCommandCategory,
+  type LadderCommandError,
+  type LadderCommandErrorCode,
+  type OutputCommandMnemonic,
+  type ParallelContactMnemonic,
+  type ParsedCommandPlacement,
+  type ParsedLadderCommandResult,
+  type SerialContactMnemonic,
+} from './command-parser.js';
 export { compileLadderToDsl, formatDslToText } from './compiler.js';
 export {
   isValidOctalAddress,
@@ -8,6 +25,14 @@ export {
   type DeviceFamily,
   type ParsedDevice,
 } from './devices.js';
+export {
+  applyLadderCommandToGrid,
+  createBlankGridProgram,
+  ensureTrailingBlankRung,
+  isRungGridEmpty,
+  type ApplyGridCommandResult,
+  type GridCursorPosition,
+} from './grid-command-apply.js';
 export { evaluateGridPowerFlow } from './grid-monitor.js';
 export { gridToAst } from './grid-to-ast.js';
 export {

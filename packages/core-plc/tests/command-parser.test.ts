@@ -1,0 +1,380 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyLadderCommandToGrid,
+  compileLadderToDsl,
+  createBlankGridProgram,
+  filterCommandSuggestions,
+  formatCellSymbolToCommand,
+  gridToAst,
+  isRungGridEmpty,
+  LADDER_COMMAND_CATALOG,
+  parseLadderCommand,
+  PlcVM,
+  type GridCursorPosition,
+  type LadderGridProgram,
+} from '../src/index.js';
+
+function runCommandSequence(
+  commands: ReadonlyArray<string>,
+  startGrid: LadderGridProgram = createBlankGridProgram(),
+  startCursor: GridCursorPosition = { rungIdx: 0, row: 0, col: 0 },
+): { grid: LadderGridProgram; cursor: GridCursorPosition } {
+  let grid = startGrid;
+  let cursor = startCursor;
+  for (const raw of commands) {
+    const parsed = parseLadderCommand(raw);
+    expect(parsed.ok, `Expected "${raw}" to parse cleanly`).toBe(true);
+    if (!parsed.ok) throw new Error(parsed.error.message);
+    const applied = applyLadderCommandToGrid(grid, cursor, parsed.command);
+    expect(applied.ok, `Expected "${raw}" to apply cleanly`).toBe(true);
+    if (!applied.ok) throw new Error(applied.error);
+    grid = applied.grid;
+    cursor = applied.nextCursor;
+  }
+  return { grid, cursor };
+}
+
+describe('Phase 2.6: GX Works2 Keyboard Command Parser & Autocomplete Catalog', () => {
+  it('parses all contact, parallel, INV, coil, timer/counter, and app commands (case & whitespace tolerant)', () => {
+    const cases: Array<[string, string, unknown]> = [
+      ['ld x0', 'LD X0', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'X0' } }],
+      ['  LDI   y010  ', 'LDI Y10', { kind: 'CONTACT_SERIAL', mnemonic: 'LDI', node: { type: 'CONTACT_NC', operand: 'Y10' } }],
+      ['and\u3000m12', 'AND M12', { kind: 'CONTACT_SERIAL', mnemonic: 'AND', node: { type: 'CONTACT_NO', operand: 'M12' } }],
+      ['ANI t0', 'ANI T0', { kind: 'CONTACT_SERIAL', mnemonic: 'ANI', node: { type: 'CONTACT_NC', operand: 'T0' } }],
+      ['ldp x000', 'LDP X0', { kind: 'CONTACT_SERIAL', mnemonic: 'LDP', node: { type: 'CONTACT_PULSE_UP', operand: 'X0' } }],
+      ['ldf m8013', 'LDF M8013', { kind: 'CONTACT_SERIAL', mnemonic: 'LDF', node: { type: 'CONTACT_PULSE_DOWN', operand: 'M8013' } }],
+      ['andp m8012', 'ANDP M8012', { kind: 'CONTACT_SERIAL', mnemonic: 'ANDP', node: { type: 'CONTACT_PULSE_UP', operand: 'M8012' } }],
+      ['andf c3', 'ANDF C3', { kind: 'CONTACT_SERIAL', mnemonic: 'ANDF', node: { type: 'CONTACT_PULSE_DOWN', operand: 'C3' } }],
+      ['  inv ', 'INV', { kind: 'CONTACT_SERIAL', mnemonic: 'INV', node: { type: 'INV' } }],
+      ['or y0', 'OR Y0', { kind: 'CONTACT_PARALLEL', mnemonic: 'OR', node: { type: 'CONTACT_NO', operand: 'Y0' } }],
+      ['ori m5', 'ORI M5', { kind: 'CONTACT_PARALLEL', mnemonic: 'ORI', node: { type: 'CONTACT_NC', operand: 'M5' } }],
+      ['orp x1', 'ORP X1', { kind: 'CONTACT_PARALLEL', mnemonic: 'ORP', node: { type: 'CONTACT_PULSE_UP', operand: 'X1' } }],
+      ['orf x2', 'ORF X2', { kind: 'CONTACT_PARALLEL', mnemonic: 'ORF', node: { type: 'CONTACT_PULSE_DOWN', operand: 'X2' } }],
+      ['out y0', 'OUT Y0', { kind: 'OUTPUT', mnemonic: 'OUT', node: { type: 'COIL_OUT', operand: 'Y0' } }],
+      ['out m1', 'OUT M1', { kind: 'OUTPUT', mnemonic: 'OUT', node: { type: 'COIL_OUT', operand: 'M1' } }],
+      ['out s10', 'OUT S10', { kind: 'OUTPUT', mnemonic: 'OUT', node: { type: 'COIL_OUT', operand: 'S10' } }],
+      ['out t0 k50', 'OUT T0 K50', { kind: 'OUTPUT', mnemonic: 'TMR', node: { type: 'COIL_TMR', operand: 'T0', preset: 50 } }],
+      ['out t1 10', 'OUT T1 K10', { kind: 'OUTPUT', mnemonic: 'TMR', node: { type: 'COIL_TMR', operand: 'T1', preset: 10 } }],
+      ['tmr t2 k0', 'TMR T2 K0', { kind: 'OUTPUT', mnemonic: 'TMR', node: { type: 'COIL_TMR', operand: 'T2', preset: 0 } }],
+      ['out c0 k3', 'OUT C0 K3', { kind: 'OUTPUT', mnemonic: 'CNT', node: { type: 'COIL_CNT', operand: 'C0', preset: 3 } }],
+      ['out c1 0', 'OUT C1 K0', { kind: 'OUTPUT', mnemonic: 'CNT', node: { type: 'COIL_CNT', operand: 'C1', preset: 0 } }],
+      ['cnt c5 12', 'CNT C5 K12', { kind: 'OUTPUT', mnemonic: 'CNT', node: { type: 'COIL_CNT', operand: 'C5', preset: 12 } }],
+      ['set m10', 'SET M10', { kind: 'OUTPUT', mnemonic: 'SET', node: { type: 'COIL_SET', operand: 'M10' } }],
+      ['rst c0', 'RST C0', { kind: 'OUTPUT', mnemonic: 'RST', node: { type: 'COIL_RST', operand: 'C0' } }],
+      ['pls m20', 'PLS M20', { kind: 'OUTPUT', mnemonic: 'PLS', node: { type: 'COIL_PLS', operand: 'M20' } }],
+      ['plf y7', 'PLF Y7', { kind: 'OUTPUT', mnemonic: 'PLF', node: { type: 'COIL_PLF', operand: 'Y7' } }],
+      ['altp y10', 'ALTP Y10', { kind: 'OUTPUT', mnemonic: 'ALTP', node: { type: 'COIL_ALTP', operand: 'Y10' } }],
+      ['zrst m0 m20', 'ZRST M0 M20', { kind: 'OUTPUT', mnemonic: 'ZRST', node: { type: 'COIL_ZRST', start: 'M0', end: 'M20' } }],
+    ];
+
+    for (const [raw, expectedNorm, expectedCmd] of cases) {
+      const res = parseLadderCommand(raw);
+      expect(res.ok, `Command "${raw}" should succeed`).toBe(true);
+      if (res.ok) {
+        expect(res.normalizedText).toBe(expectedNorm);
+        expect(res.command).toEqual(expectedCmd);
+      }
+    }
+  });
+
+  it('rejects invalid octal addresses, readonly targets, bad presets, and invalid ranges with exact diagnostics', () => {
+    const rY9 = parseLadderCommand('ldi y9');
+    expect(rY9.ok).toBe(false);
+    if (!rY9.ok) {
+      expect(rY9.error.code).toBe('INVALID_OCTAL_ADDRESS');
+      expect(rY9.error.badToken).toBe('y9');
+      expect(rY9.error.suggestion).toBe('Y11');
+      expect(rY9.error.message).toContain('8 或 9');
+    }
+
+    const rX8 = parseLadderCommand('ld x8');
+    expect(rX8.ok).toBe(false);
+    if (!rX8.ok) {
+      expect(rX8.error.code).toBe('INVALID_OCTAL_ADDRESS');
+      expect(rX8.error.suggestion).toBe('X10');
+    }
+
+    const rX40 = parseLadderCommand('ld x40');
+    expect(rX40.ok).toBe(false);
+    if (!rX40.ok) {
+      expect(rX40.error.code).toBe('INVALID_OCTAL_ADDRESS');
+    }
+
+    const rOutX0 = parseLadderCommand('out x0');
+    expect(rOutX0.ok).toBe(false);
+    if (!rOutX0.ok) {
+      expect(rOutX0.error.code).toBe('READONLY_OR_UNSUPPORTED_TARGET');
+      expect(rOutX0.error.badToken).toBe('x0');
+    }
+
+    const rSetSpecial = parseLadderCommand('set m8000');
+    expect(rSetSpecial.ok).toBe(false);
+    if (!rSetSpecial.ok) {
+      expect(rSetSpecial.error.code).toBe('READONLY_OR_UNSUPPORTED_TARGET');
+    }
+
+    const rLdD0 = parseLadderCommand('ld d0');
+    expect(rLdD0.ok).toBe(false);
+    if (!rLdD0.ok) {
+      expect(rLdD0.error.code).toBe('READONLY_OR_UNSUPPORTED_TARGET');
+    }
+
+    const rMissingK = parseLadderCommand('out t0');
+    expect(rMissingK.ok).toBe(false);
+    if (!rMissingK.ok) {
+      expect(rMissingK.error.code).toBe('MISSING_OPERAND');
+    }
+
+    const rNegK = parseLadderCommand('out c0 k-1');
+    expect(rNegK.ok).toBe(false);
+    if (!rNegK.ok) {
+      expect(rNegK.error.code).toBe('INVALID_PRESET');
+      expect(rNegK.error.badToken).toBe('k-1');
+    }
+
+    const rTooBigK = parseLadderCommand('out t0 k40000');
+    expect(rTooBigK.ok).toBe(false);
+    if (!rTooBigK.ok) {
+      expect(rTooBigK.error.code).toBe('INVALID_PRESET');
+    }
+
+    const rExtraOut = parseLadderCommand('out y0 k5');
+    expect(rExtraOut.ok).toBe(false);
+    if (!rExtraOut.ok) {
+      expect(rExtraOut.error.code).toBe('TOO_MANY_OPERANDS');
+    }
+
+    const rInvExtra = parseLadderCommand('inv x0');
+    expect(rInvExtra.ok).toBe(false);
+    if (!rInvExtra.ok) {
+      expect(rInvExtra.error.code).toBe('TOO_MANY_OPERANDS');
+    }
+
+    const rZrstOctal = parseLadderCommand('zrst y0 y9');
+    expect(rZrstOctal.ok).toBe(false);
+    if (!rZrstOctal.ok) {
+      expect(rZrstOctal.error.code).toBe('INVALID_OCTAL_ADDRESS');
+      expect(rZrstOctal.error.badToken).toBe('y9');
+    }
+
+    const rZrstOrder = parseLadderCommand('zrst m20 m5');
+    expect(rZrstOrder.ok).toBe(false);
+    if (!rZrstOrder.ok) {
+      expect(rZrstOrder.error.code).toBe('INVALID_RANGE');
+    }
+
+    const rZrstMismatch = parseLadderCommand('zrst m0 y5');
+    expect(rZrstMismatch.ok).toBe(false);
+    if (!rZrstMismatch.ok) {
+      expect(rZrstMismatch.error.code).toBe('INVALID_RANGE');
+    }
+
+    const rUnknown = parseLadderCommand('mov d0 d1');
+    expect(rUnknown.ok).toBe(false);
+    if (!rUnknown.ok) {
+      expect(rUnknown.error.code).toBe('UNKNOWN_COMMAND');
+    }
+
+    const rEmpty = parseLadderCommand('   ');
+    expect(rEmpty.ok).toBe(false);
+    if (!rEmpty.ok) {
+      expect(rEmpty.error.code).toBe('EMPTY_INPUT');
+    }
+  });
+
+  it('filters autocomplete suggestions accurately (l / o / out t / out c / F8 app-only)', () => {
+    expect(LADDER_COMMAND_CATALOG.length).toBeGreaterThanOrEqual(24);
+
+    const listL = filterCommandSuggestions('l').map((e) => e.keyword);
+    expect(listL).toEqual(['LD', 'LDI', 'LDP', 'LDF']);
+
+    const listO = filterCommandSuggestions('o').map((e) => e.keyword);
+    expect(listO).toEqual(['OUT', 'OUT T', 'OUT C', 'OR', 'ORI', 'ORP', 'ORF']);
+
+    const listOutSpace = filterCommandSuggestions('out ').map((e) => e.keyword);
+    expect(listOutSpace).toEqual(['OUT', 'OUT T', 'OUT C']);
+
+    const listOutT = filterCommandSuggestions('out t').map((e) => e.keyword);
+    expect(listOutT).toEqual(['OUT T']);
+
+    const listOutC = filterCommandSuggestions('out c0').map((e) => e.keyword);
+    expect(listOutC).toEqual(['OUT C']);
+
+    const listF8 = filterCommandSuggestions('', { appOnlyWhenEmpty: true }).map((e) => e.keyword);
+    expect(listF8).toEqual(['SET', 'RST', 'OUT T', 'OUT C', 'PLS', 'PLF', 'ALTP', 'ZRST']);
+  });
+
+  it('formats existing grid symbols back to editable GX Works2 commands', () => {
+    expect(
+      formatCellSymbolToCommand({ kind: 'CONTACT', node: { type: 'CONTACT_NO', operand: 'X0' } }, 0),
+    ).toBe('LD X0');
+    expect(
+      formatCellSymbolToCommand({ kind: 'CONTACT', node: { type: 'CONTACT_NC', operand: 'X1' } }, 1),
+    ).toBe('ANI X1');
+    expect(
+      formatCellSymbolToCommand(
+        { kind: 'OUTPUT', node: { type: 'COIL_TMR', operand: 'T0', preset: 50 } },
+        10,
+      ),
+    ).toBe('OUT T0 K50');
+    expect(
+      formatCellSymbolToCommand(
+        { kind: 'OUTPUT', node: { type: 'COIL_ZRST', start: 'M0', end: 'M20' } },
+        10,
+      ),
+    ).toBe('ZRST M0 M20');
+  });
+});
+
+describe('Phase 2.6: Smart Grid Command Application, Left-Rail Guard, 3+ Parallel Blind-Typing & Blank F4', () => {
+  it('supports 3-branch continuous parallel blind typing at col 0 without writing vWires[*][0] and passes gridToAst + PlcVM', () => {
+    // 全程免方向鍵盲打 3 支並聯自保持 + 計時器 + 計數器
+    const { grid, cursor } = runCommandSequence([
+      'ld x0',
+      'or y0',
+      'or m0',
+      'ani x1',
+      'out y0',
+      'ld y0',
+      'out t0 k10',
+      'ld t0',
+      'out c0 k2',
+    ]);
+
+    // R00 為 3 支並聯自保持，R01 為 T0，R02 為 C0，R03 為自動補出之底部空白編輯階梯
+    expect(grid.rungs).toHaveLength(4);
+    expect(isRungGridEmpty(grid.rungs[3]!)).toBe(true);
+    expect(cursor).toEqual({ rungIdx: 3, row: 0, col: 0 });
+
+    const r0 = grid.rungs[0]!;
+    expect(r0.rows).toBe(3);
+
+    // 邊界防呆 #1：左母線 col === 0 絕不寫入 vWires[*][0]
+    for (let row = 0; row < r0.rows; row += 1) {
+      expect(r0.vWires[row]![0]).toBe(false);
+    }
+    // 右側縱線連續銜接 (0->1->2)
+    expect(r0.vWires[0]![1]).toBe(true);
+    expect(r0.vWires[1]![1]).toBe(true);
+
+    // 接點與橫線嚴格互斥，且輸出欄永不寫 hWires
+    expect(r0.hWires[0]![0]).toBe(false);
+    expect(r0.hWires[0]![1]).toBe(false);
+    expect(r0.hWires[0]![2]).toBe(true);
+    expect(r0.hWires[0]![9]).toBe(true);
+    expect(r0.hWires[0]![10]).toBe(false);
+
+    // F4 轉換 0 錯誤並驗證 VM 實機邏輯行為
+    const compiled = gridToAst(grid);
+    expect(compiled.ok).toBe(true);
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.program?.rungs).toHaveLength(3);
+
+    const vm = new PlcVM(compileLadderToDsl(compiled.program!));
+    // 按下 X0 啟動並自保持 Y0
+    vm.step({ X0: true, X1: false }, 20);
+    expect(vm.getMemorySnapshot().Y['Y0']).toBe(true);
+    // 放開 X0，由 OR Y0 自保持且持續累計 T0 至 1.0 秒 (K10)
+    for (let i = 0; i < 50; i += 1) {
+      vm.step({ X0: false, X1: false }, 20);
+    }
+    expect(vm.getMemorySnapshot().Y['Y0']).toBe(true);
+    expect(vm.getMemorySnapshot().T[0]?.done).toBe(true);
+    expect(vm.getMemorySnapshot().C[0]?.acc).toBe(1);
+
+    // 按 X1 停止 Y0，T0 斷電歸零
+    vm.step({ X0: false, X1: true }, 20);
+    expect(vm.getMemorySnapshot().Y['Y0']).toBe(false);
+    expect(vm.getMemorySnapshot().T[0]?.done).toBe(false);
+  });
+
+  it('supports mid-column 3-branch continuous parallel blind typing with both left and right vertical wires', () => {
+    const { grid } = runCommandSequence([
+      'ld x0',
+      'and x1',
+      'or m1',
+      'or m2',
+      'out y1',
+    ]);
+
+    const r0 = grid.rungs[0]!;
+    expect(r0.rows).toBe(3);
+    // anchorCol = 1 (> 0)，左右兩側縱線皆應連續補齊
+    expect(r0.vWires[0]![1]).toBe(true);
+    expect(r0.vWires[1]![1]).toBe(true);
+    expect(r0.vWires[0]![2]).toBe(true);
+    expect(r0.vWires[1]![2]).toBe(true);
+
+    const compiled = gridToAst(grid);
+    expect(compiled.ok).toBe(true);
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.program?.rungs[0]?.condition).toEqual({
+      type: 'SERIES',
+      children: [
+        { type: 'CONTACT_NO', operand: 'X0' },
+        {
+          type: 'PARALLEL',
+          children: [
+            { type: 'CONTACT_NO', operand: 'X1' },
+            { type: 'CONTACT_NO', operand: 'M1' },
+            { type: 'CONTACT_NO', operand: 'M2' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('supports OR when cursor is explicitly placed on an empty cell below a contact or directly on a contact', () => {
+    // 情況 B：游標直接停在既有接點 (0, 0) 上執行 OR
+    const step1 = runCommandSequence(['ld x0']);
+    const orParsed = parseLadderCommand('or y0');
+    expect(orParsed.ok).toBe(true);
+    if (!orParsed.ok) return;
+
+    const appliedOnContact = applyLadderCommandToGrid(
+      step1.grid,
+      { rungIdx: 0, row: 0, col: 0 },
+      orParsed.command,
+    );
+    expect(appliedOnContact.ok).toBe(true);
+    if (!appliedOnContact.ok) return;
+
+    expect(appliedOnContact.grid.rungs[0]?.cells[1]?.[0]).toEqual({
+      kind: 'CONTACT',
+      node: { type: 'CONTACT_NO', operand: 'Y0' },
+    });
+    expect(appliedOnContact.grid.rungs[0]?.vWires[0]?.[0]).toBe(false);
+    expect(appliedOnContact.grid.rungs[0]?.vWires[0]?.[1]).toBe(true);
+
+    // 接續由任意欄直接下 OUT Y0 應自動補齊橫線並通過 F4
+    const outParsed = parseLadderCommand('out y0');
+    expect(outParsed.ok).toBe(true);
+    if (!outParsed.ok) return;
+    const appliedOut = applyLadderCommandToGrid(
+      appliedOnContact.grid,
+      { rungIdx: 0, row: 0, col: 1 },
+      outParsed.command,
+    );
+    expect(appliedOut.ok).toBe(true);
+    if (!appliedOut.ok) return;
+
+    const compiled = gridToAst(appliedOut.grid);
+    expect(compiled.ok).toBe(true);
+  });
+
+  it('allows F4 conversion of a completely blank cleared grid without errors', () => {
+    // 邊界防呆 #4：「清空」後直接按 F4 轉換應回傳合法空程式且無錯誤
+    const blank = createBlankGridProgram();
+    expect(blank.rungs).toHaveLength(1);
+    expect(isRungGridEmpty(blank.rungs[0]!)).toBe(true);
+
+    const compiled = gridToAst(blank);
+    expect(compiled.ok).toBe(true);
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.program).toEqual({ rungs: [] });
+
+    const dsl = compileLadderToDsl(compiled.program!);
+    expect(dsl).toHaveLength(1);
+    expect(dsl[0]?.op).toBe('END');
+  });
+});

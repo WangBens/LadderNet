@@ -8,6 +8,7 @@ import {
   type LadderGridProgram,
   type LadderProgram,
   type OutputNode,
+  type ParsedCommandPlacement,
 } from '@laddernet/core-plc';
 import type { Netlist, WiringEdge } from '@laddernet/core-wiring';
 import { q1GoldenLadder, q1GoldenNetlist } from '@laddernet/questions';
@@ -15,13 +16,16 @@ import { temporal } from 'zundo';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import {
+  applyLadderCommandToGrid,
   cloneGridProgram,
+  createBlankGridProgram,
   createParallelBranchByDrag,
-  createStarterGridProgram,
   ctrlArrowDrawWire,
   deleteAtGridCursor,
   ensureMinRows,
+  ensureTrailingBlankRung,
   insertParallelContactBelow,
+  isRungGridEmpty,
   placeContactWithAutoWire,
   placeOutputWithAutoWire,
   setHWireAt,
@@ -83,7 +87,7 @@ function addDirty(list: number[], rungIdx: number): number[] {
 }
 
 interface LadderStoreState {
-  /** 可編輯 2D 柵格程式（納入 zundo 50 步 Undo/Redo） */
+  /** 可編輯 2D 柵格程式（納入 zundo 50 步 Undo/Redo；最底部常駐 1 條空白編輯階梯） */
   grid: LadderGridProgram;
   /** 最近一次 F4 轉換成功並生效之標準 AST（送往 VM 與自動批改） */
   compiledProgram: LadderProgram;
@@ -96,6 +100,11 @@ interface LadderStoreState {
 
   setCursor: (cursor: GridCursor) => void;
   setToolMode: (mode: EditorToolMode) => void;
+  /** Phase 2.6：GX Works2 指令直打統一寫入入口（自動連線＋智慧游標＋底部補空階梯） */
+  applyCommand: (
+    command: ParsedCommandPlacement,
+    at?: GridCursor,
+  ) => { ok: true } | { ok: false; error: string };
   placeContact: (contact: ContactCellNode, at?: GridCursor) => void;
   insertParallelBelow: (contact: ContactCellNode, at?: GridCursor) => void;
   placeOutput: (output: OutputNode, at?: GridCursor) => void;
@@ -115,14 +124,17 @@ interface LadderStoreState {
   deleteRung: (rungIdx: number) => void;
   /** GX Works2 F4 轉換：呼叫 gridToAst()，成功消除灰底並同步 compiledProgram */
   convertF4: () => boolean;
-  /** 復原／重做後標記變更之 Rung 為未轉換 */
+  /** 復原／重做後標記非空白 Rung 為未轉換 */
   markAllDirtyAfterHistory: () => void;
   loadGoldenProgram: () => void;
   clearProgram: () => void;
   importAstProgram: (program: LadderProgram) => void;
 }
 
-const initialGoldenGrid = astToGrid(q1GoldenLadder, DEFAULT_GRID_COLS);
+const initialGoldenGrid = ensureTrailingBlankRung(
+  astToGrid(q1GoldenLadder, DEFAULT_GRID_COLS),
+  DEFAULT_GRID_COLS,
+);
 
 export const useLadderStore = create<LadderStoreState>()(
   temporal(
@@ -151,16 +163,31 @@ export const useLadderStore = create<LadderStoreState>()(
           state.toolMode = mode;
         }),
 
+      applyCommand: (command, at) => {
+        const target = at ?? get().cursor;
+        const result = applyLadderCommandToGrid(get().grid, target, command);
+        if (!result.ok) {
+          return { ok: false, error: result.error };
+        }
+        set((state) => {
+          state.grid = result.grid;
+          state.cursor = result.nextCursor;
+          state.dirtyRungIndices = addDirty(state.dirtyRungIndices, result.modifiedRungIdx);
+        });
+        return { ok: true };
+      },
+
       placeContact: (contact, at) =>
         set((state) => {
           const target = at ?? state.cursor;
-          state.grid = placeContactWithAutoWire(
+          const updated = placeContactWithAutoWire(
             state.grid,
             target.rungIdx,
             target.row,
             target.col,
             contact,
           );
+          state.grid = ensureTrailingBlankRung(updated, DEFAULT_GRID_COLS);
           const rung = state.grid.rungs[target.rungIdx];
           if (rung) {
             state.cursor = {
@@ -182,7 +209,7 @@ export const useLadderStore = create<LadderStoreState>()(
             target.col,
             contact,
           );
-          state.grid = res.grid;
+          state.grid = ensureTrailingBlankRung(res.grid, DEFAULT_GRID_COLS);
           state.cursor = {
             rungIdx: target.rungIdx,
             row: res.nextRow,
@@ -194,26 +221,25 @@ export const useLadderStore = create<LadderStoreState>()(
       placeOutput: (output, at) =>
         set((state) => {
           const target = at ?? state.cursor;
-          state.grid = placeOutputWithAutoWire(
+          const updated = placeOutputWithAutoWire(
             state.grid,
             target.rungIdx,
             target.row,
             output,
           );
-          const rung = state.grid.rungs[target.rungIdx];
-          if (rung) {
-            state.cursor = {
-              rungIdx: target.rungIdx,
-              row: target.row,
-              col: rung.cols - 1,
-            };
-          }
+          state.grid = ensureTrailingBlankRung(updated, DEFAULT_GRID_COLS);
+          const nextRungIdx = Math.min(target.rungIdx + 1, state.grid.rungs.length - 1);
+          state.cursor = {
+            rungIdx: nextRungIdx,
+            row: 0,
+            col: 0,
+          };
           state.dirtyRungIndices = addDirty(state.dirtyRungIndices, target.rungIdx);
         }),
 
       dragParallelBranch: (rungIdx, startRow, startCol, endRow, endCol) =>
         set((state) => {
-          state.grid = createParallelBranchByDrag(
+          const updated = createParallelBranchByDrag(
             state.grid,
             rungIdx,
             startRow,
@@ -221,25 +247,28 @@ export const useLadderStore = create<LadderStoreState>()(
             endRow,
             endCol,
           );
+          state.grid = ensureTrailingBlankRung(updated, DEFAULT_GRID_COLS);
           state.dirtyRungIndices = addDirty(state.dirtyRungIndices, rungIdx);
         }),
 
       setHWire: (rungIdx, row, col, enabled) =>
         set((state) => {
-          state.grid = setHWireAt(state.grid, rungIdx, row, col, enabled);
+          const updated = setHWireAt(state.grid, rungIdx, row, col, enabled);
+          state.grid = ensureTrailingBlankRung(updated, DEFAULT_GRID_COLS);
           state.dirtyRungIndices = addDirty(state.dirtyRungIndices, rungIdx);
         }),
 
       setVWire: (rungIdx, row, col, enabled) =>
         set((state) => {
-          state.grid = setVWireAt(state.grid, rungIdx, row, col, enabled);
+          const updated = setVWireAt(state.grid, rungIdx, row, col, enabled);
+          state.grid = ensureTrailingBlankRung(updated, DEFAULT_GRID_COLS);
           state.dirtyRungIndices = addDirty(state.dirtyRungIndices, rungIdx);
         }),
 
       ctrlArrowDraw: (dir) =>
         set((state) => {
           const res = ctrlArrowDrawWire(state.grid, state.cursor, dir);
-          state.grid = res.grid;
+          state.grid = ensureTrailingBlankRung(res.grid, DEFAULT_GRID_COLS);
           state.cursor = res.cursor;
           state.dirtyRungIndices = addDirty(state.dirtyRungIndices, res.cursor.rungIdx);
         }),
@@ -272,23 +301,26 @@ export const useLadderStore = create<LadderStoreState>()(
               : state.grid.rungs.length;
           const nextRungs = [...state.grid.rungs];
           nextRungs.splice(insertAt, 0, createEmptyRungGrid(insertAt, 1, DEFAULT_GRID_COLS, ''));
-          state.grid = {
-            rungs: nextRungs.map((r, i) => ({ ...r, rungIndex: i })),
-          };
+          state.grid = ensureTrailingBlankRung(
+            { rungs: nextRungs.map((r, i) => ({ ...r, rungIndex: i })) },
+            DEFAULT_GRID_COLS,
+          );
           state.cursor = { rungIdx: insertAt, row: 0, col: 0 };
-          state.dirtyRungIndices = addDirty(state.dirtyRungIndices, insertAt);
         }),
 
       deleteRung: (rungIdx) =>
         set((state) => {
           if (state.grid.rungs.length <= 1) return;
-          const nextRungs = state.grid.rungs
+          const filtered = state.grid.rungs
             .filter((_, i) => i !== rungIdx)
             .map((r, i) => ({ ...r, rungIndex: i }));
-          state.grid = { rungs: nextRungs };
-          const safeIdx = Math.min(rungIdx, nextRungs.length - 1);
+          const normalized = ensureTrailingBlankRung({ rungs: filtered }, DEFAULT_GRID_COLS);
+          state.grid = normalized;
+          const safeIdx = Math.min(rungIdx, normalized.rungs.length - 1);
           state.cursor = { rungIdx: safeIdx, row: 0, col: 0 };
-          state.dirtyRungIndices = nextRungs.map((_, i) => i);
+          state.dirtyRungIndices = normalized.rungs
+            .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
+            .filter((i) => i >= 0);
         }),
 
       convertF4: () => {
@@ -317,13 +349,28 @@ export const useLadderStore = create<LadderStoreState>()(
 
       markAllDirtyAfterHistory: () =>
         set((state) => {
-          state.dirtyRungIndices = state.grid.rungs.map((_, i) => i);
+          state.grid = ensureTrailingBlankRung(state.grid, DEFAULT_GRID_COLS);
+          state.dirtyRungIndices = state.grid.rungs
+            .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
+            .filter((i) => i >= 0);
           state.gridErrors = [];
+          const safeRung = Math.min(state.cursor.rungIdx, state.grid.rungs.length - 1);
+          const rung = state.grid.rungs[safeRung];
+          if (rung) {
+            state.cursor = {
+              rungIdx: safeRung,
+              row: Math.min(state.cursor.row, rung.rows - 1),
+              col: Math.min(state.cursor.col, rung.cols - 1),
+            };
+          }
         }),
 
       loadGoldenProgram: () =>
         set((state) => {
-          state.grid = astToGrid(q1GoldenLadder, DEFAULT_GRID_COLS);
+          state.grid = ensureTrailingBlankRung(
+            astToGrid(q1GoldenLadder, DEFAULT_GRID_COLS),
+            DEFAULT_GRID_COLS,
+          );
           state.compiledProgram = cloneJson(q1GoldenLadder);
           state.dirtyRungIndices = [];
           state.gridErrors = [];
@@ -332,12 +379,10 @@ export const useLadderStore = create<LadderStoreState>()(
 
       clearProgram: () =>
         set((state) => {
-          const starter = createStarterGridProgram();
-          const compiled = gridToAst(starter);
-          state.grid = starter;
-          if (compiled.ok && compiled.program !== null) {
-            state.compiledProgram = compiled.program;
-          }
+          // Phase 2.6：重置為乾淨單列空白階梯（直接按 F4 亦回傳合法空程式）
+          const blank = createBlankGridProgram(DEFAULT_GRID_COLS);
+          state.grid = blank;
+          state.compiledProgram = { rungs: [] };
           state.dirtyRungIndices = [];
           state.gridErrors = [];
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
@@ -345,7 +390,10 @@ export const useLadderStore = create<LadderStoreState>()(
 
       importAstProgram: (program) =>
         set((state) => {
-          const nextGrid = astToGrid(program, DEFAULT_GRID_COLS);
+          const nextGrid = ensureTrailingBlankRung(
+            astToGrid(program, DEFAULT_GRID_COLS),
+            DEFAULT_GRID_COLS,
+          );
           state.grid = nextGrid;
           state.compiledProgram = cloneJson(program);
           state.dirtyRungIndices = [];

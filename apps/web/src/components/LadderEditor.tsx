@@ -1,10 +1,13 @@
 import {
   evaluateGridPowerFlow,
-  isValidOctalAddress,
-  parseDeviceAddress,
+  filterCommandSuggestions,
+  formatCellSymbolToCommand,
+  isRungGridEmpty,
+  parseLadderCommand,
   type ContactCellNode,
   type GridCellSymbol,
   type GridCompileError,
+  type LadderCommandCatalogEntry,
   type OutputNode,
   type PlcMemory,
 } from '@laddernet/core-plc';
@@ -15,6 +18,7 @@ import {
   IconCheck,
   IconCode,
   IconEraser,
+  IconKeyboard,
   IconLine,
   IconPencil,
   IconPlus,
@@ -24,7 +28,7 @@ import {
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  suggestOctalCorrection,
+  hasLeftElementOnRow,
   type EditorToolMode,
   type GridCursor,
 } from '../store/gridEditOps.js';
@@ -37,27 +41,7 @@ interface LadderEditorProps {
   compileError: string | null;
 }
 
-type ModalMode =
-  | {
-      kind: 'CONTACT';
-      contactType: 'CONTACT_NO' | 'CONTACT_NC' | 'CONTACT_PULSE_UP' | 'CONTACT_PULSE_DOWN';
-      parallelBelow: boolean;
-      title: string;
-      at?: GridCursor;
-    }
-  | { kind: 'COIL_OUT'; title: string; at?: GridCursor }
-  | { kind: 'APP_INST'; title: string; at?: GridCursor };
-
-type AppInstType = 'SET' | 'RST' | 'TMR' | 'CNT' | 'PLS' | 'PLF' | 'ALTP' | 'ZRST';
-
-type StampTool =
-  | 'NONE'
-  | 'NO'
-  | 'NC'
-  | 'PU'
-  | 'PD'
-  | 'OUT'
-  | 'APP';
+type StampTool = 'NONE' | 'NO' | 'NC' | 'PU' | 'PD' | 'OUT' | 'APP';
 
 interface DragState {
   kind: 'BRANCH' | 'WIRE' | 'ERASE';
@@ -66,6 +50,27 @@ interface DragState {
   startCol: number;
   curRow: number;
   curCol: number;
+}
+
+interface CommandBarPos {
+  top: number;
+  left: number;
+  placeAbove: boolean;
+  maxDropdownHeight: number;
+}
+
+interface CommandBarState {
+  target: GridCursor;
+  value: string;
+  appOnlyWhenEmpty: boolean;
+  activeIdx: number;
+  /** 僅於使用者主動以 ↑/↓ 選擇下拉建議時設為 true，防止 Enter 誤覆蓋已輸入內容 */
+  userSelectedSuggestion: boolean;
+  error: string | null;
+  suggestion: string | null;
+  badToken: string | null;
+  pos: CommandBarPos;
+  initialSelectRange: [number, number] | null;
 }
 
 function contactGraphic(node: ContactCellNode): { top: string; sym: string } {
@@ -123,6 +128,13 @@ function outputGraphic(
   }
 }
 
+function findTokenRangeInValue(value: string, token: string): [number, number] | null {
+  if (!token) return null;
+  const idx = value.toLowerCase().lastIndexOf(token.toLowerCase());
+  if (idx < 0) return null;
+  return [idx, idx + token.length];
+}
+
 export function LadderEditor({
   plcMemory,
   isRunning,
@@ -137,9 +149,7 @@ export function LadderEditor({
 
   const setCursor = useLadderStore((s) => s.setCursor);
   const setToolMode = useLadderStore((s) => s.setToolMode);
-  const placeContact = useLadderStore((s) => s.placeContact);
-  const insertParallelBelow = useLadderStore((s) => s.insertParallelBelow);
-  const placeOutput = useLadderStore((s) => s.placeOutput);
+  const applyCommand = useLadderStore((s) => s.applyCommand);
   const dragParallelBranch = useLadderStore((s) => s.dragParallelBranch);
   const setHWire = useLadderStore((s) => s.setHWire);
   const setVWire = useLadderStore((s) => s.setVWire);
@@ -154,18 +164,18 @@ export function LadderEditor({
   const clearProgram = useLadderStore((s) => s.clearProgram);
 
   const [stampTool, setStampTool] = useState<StampTool>('NONE');
-  const [modal, setModal] = useState<ModalMode | null>(null);
-  const [operandInput, setOperandInput] = useState('X0');
-  const [endOperandInput, setEndOperandInput] = useState('M10');
-  const [presetInput, setPresetInput] = useState('50');
-  const [appInstType, setAppInstType] = useState<AppInstType>('SET');
+  const [cmdBar, setCmdBar] = useState<CommandBarState | null>(null);
   const [showDslDrawer, setShowDslDrawer] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [convertNotice, setConvertNotice] = useState<string | null>(null);
 
   const editorRef = useRef<HTMLDivElement | null>(null);
-  const modalInputRef = useRef<HTMLInputElement | null>(null);
+  const cmdInputRef = useRef<HTMLInputElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const cellRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const didMountRef = useRef(false);
+  const cmdBarWasOpenRef = useRef(false);
+  const convertTimerRef = useRef<number | null>(null);
 
   const dirtySet = useMemo(() => new Set(dirtyRungIndices), [dirtyRungIndices]);
 
@@ -183,37 +193,140 @@ export function LadderEditor({
     return evaluateGridPowerFlow(grid, plcMemory, dirtySet);
   }, [grid, plcMemory, isRunning, dirtySet]);
 
-  const openContactModal = useCallback(
+  const visibleSuggestions = useMemo<LadderCommandCatalogEntry[]>(() => {
+    if (cmdBar === null) return [];
+    return filterCommandSuggestions(cmdBar.value, {
+      appOnlyWhenEmpty: cmdBar.appOnlyWhenEmpty,
+    }).slice(0, 10);
+  }, [cmdBar?.value, cmdBar?.appOnlyWhenEmpty]);
+
+  // 計算浮動指令條相對於視窗之錨點座標（優先緊貼游標格正下方，僅於貼近視窗最底緣 < 120px 時翻轉至上方）
+  const computeCommandBarPos = useCallback((target: GridCursor): CommandBarPos => {
+    const key = `${target.rungIdx}:${target.row}:${target.col}`;
+    const cellEl = cellRefs.current.get(key);
+    const popoverWidth = 420;
+    const flipThresholdBelow = 120;
+    const chromeHeight = 72;
+
+    if (cellEl) {
+      const rect = cellEl.getBoundingClientRect();
+      const maxLeft = Math.max(12, window.innerWidth - popoverWidth - 12);
+      const left = Math.max(12, Math.min(rect.left, maxLeft));
+      const spaceBelow = window.innerHeight - rect.bottom - 8;
+      const spaceAbove = rect.top - 8;
+      const placeAbove = spaceBelow < flipThresholdBelow && spaceAbove > spaceBelow;
+      const avail = placeAbove ? spaceAbove : spaceBelow;
+      const maxDropdownHeight = Math.max(76, Math.min(220, Math.floor(avail - chromeHeight)));
+      return {
+        top: placeAbove ? Math.max(10, rect.top - 4) : rect.bottom + 4,
+        left,
+        placeAbove,
+        maxDropdownHeight,
+      };
+    }
+
+    return {
+      top: Math.max(100, Math.min(280, window.innerHeight / 3)),
+      left: Math.max(16, (window.innerWidth - popoverWidth) / 2),
+      placeAbove: false,
+      maxDropdownHeight: 200,
+    };
+  }, []);
+
+  const openCommandBar = useCallback(
     (
-      contactType: 'CONTACT_NO' | 'CONTACT_NC' | 'CONTACT_PULSE_UP' | 'CONTACT_PULSE_DOWN',
-      parallelBelow: boolean,
-      title: string,
-      at?: GridCursor,
+      initialValue: string,
+      options?: {
+        target?: GridCursor;
+        appOnlyWhenEmpty?: boolean;
+        selectRange?: [number, number] | null;
+      },
     ) => {
-      setOperandInput('X0');
-      setModal({ kind: 'CONTACT', contactType, parallelBelow, title, at });
+      const target = options?.target ?? cursor;
+      const key = `${target.rungIdx}:${target.row}:${target.col}`;
+      const cellEl = cellRefs.current.get(key);
+      cellEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+      const pos = computeCommandBarPos(target);
+      setCmdBar({
+        target,
+        value: initialValue,
+        appOnlyWhenEmpty: options?.appOnlyWhenEmpty ?? false,
+        activeIdx: 0,
+        userSelectedSuggestion: false,
+        error: null,
+        suggestion: null,
+        badToken: null,
+        pos,
+        initialSelectRange: options?.selectRange ?? null,
+      });
     },
-    [],
+    [cursor, computeCommandBarPos],
   );
 
-  const openCoilOutModal = useCallback((at?: GridCursor) => {
-    setOperandInput('Y0');
-    setModal({ kind: 'COIL_OUT', title: '插入輸出線圈 (F7 OUT)', at });
+  const closeCommandBar = useCallback(() => {
+    setCmdBar(null);
+    window.setTimeout(() => editorRef.current?.focus(), 0);
   }, []);
 
-  const openAppModal = useCallback((at?: GridCursor) => {
-    setAppInstType('SET');
-    setOperandInput('M0');
-    setEndOperandInput('M10');
-    setPresetInput('50');
-    setModal({ kind: 'APP_INST', title: '插入應用指令 (F8)', at });
-  }, []);
+  // 僅於浮動指令條由關閉轉開啟時於下一事件循環聚焦輸入框（避免同步 focus 截獲同一鍵擊之 char/keypress 事件造成首字重複）
+  useEffect(() => {
+    const isOpen = cmdBar !== null;
+    if (isOpen && !cmdBarWasOpenRef.current) {
+      const selectRange = cmdBar.initialSelectRange;
+      const timerId = window.setTimeout(() => {
+        const input = cmdInputRef.current;
+        if (!input) return;
+        input.focus();
+        if (selectRange !== null) {
+          input.setSelectionRange(selectRange[0], selectRange[1]);
+        } else {
+          const end = input.value.length;
+          input.setSelectionRange(end, end);
+        }
+      }, 0);
+      cmdBarWasOpenRef.current = true;
+      return () => window.clearTimeout(timerId);
+    }
+    cmdBarWasOpenRef.current = isOpen;
+    return undefined;
+  }, [cmdBar]);
+
+  // 點擊浮動指令條外部自動關閉
+  useEffect(() => {
+    if (cmdBar === null) return;
+    const handleOutsidePointerDown = (e: PointerEvent): void => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setCmdBar(null);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => window.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [cmdBar]);
+
+  // 游標跨階梯或換行移動時自動捲動追蹤（跳過首次掛載避免頁面跳動）
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    const key = `${cursor.rungIdx}:${cursor.row}:${cursor.col}`;
+    cellRefs.current.get(key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [cursor]);
 
   const triggerF4Convert = useCallback(() => {
+    setCmdBar(null);
     const ok = convertF4();
+    if (convertTimerRef.current !== null) {
+      window.clearTimeout(convertTimerRef.current);
+      convertTimerRef.current = null;
+    }
     if (ok) {
-      setConvertNotice('F4 轉換成功：階梯圖已驗證並寫入模擬引擎');
-      window.setTimeout(() => setConvertNotice(null), 2600);
+      setConvertNotice('Convert OK / 轉換完成（階梯圖已驗證並寫入模擬引擎）');
+      convertTimerRef.current = window.setTimeout(() => {
+        setConvertNotice(null);
+        convertTimerRef.current = null;
+      }, 3600);
     } else {
       setConvertNotice(null);
     }
@@ -228,12 +341,6 @@ export function LadderEditor({
     useLadderStore.temporal.getState().redo();
     markAllDirtyAfterHistory();
   }, [markAllDirtyAfterHistory]);
-
-  useEffect(() => {
-    if (modal !== null) {
-      window.setTimeout(() => modalInputRef.current?.focus(), 0);
-    }
-  }, [modal]);
 
   // 全域放開滑鼠結束拖曳拉線
   useEffect(() => {
@@ -257,13 +364,216 @@ export function LadderEditor({
     return () => window.removeEventListener('pointerup', handlePointerUp);
   }, [dragState, dragParallelBranch]);
 
-  // GX Works2 經典快捷鍵：全面對 F4-F10（含 Shift/Ctrl）與 Ctrl+方向鍵 呼叫 e.preventDefault()，禁用 Alt+方向鍵
+  const applySuggestionToInput = useCallback((entry: LadderCommandCatalogEntry) => {
+    setCmdBar((prev) =>
+      prev === null
+        ? null
+        : {
+            ...prev,
+            value: entry.insertText,
+            activeIdx: 0,
+            userSelectedSuggestion: false,
+            error: null,
+            suggestion: null,
+            badToken: null,
+          },
+    );
+    window.setTimeout(() => {
+      const input = cmdInputRef.current;
+      if (input) {
+        input.focus();
+        const len = entry.insertText.length;
+        input.setSelectionRange(len, len);
+      }
+    }, 0);
+  }, []);
+
+  const submitCommandBar = useCallback(() => {
+    if (cmdBar === null) return;
+    const parsed = parseLadderCommand(cmdBar.value);
+    if (!parsed.ok) {
+      const badToken = parsed.error.badToken ?? null;
+      const suggestion = parsed.error.suggestion ?? null;
+      // 錯誤保留原輸入不關閉，反白出錯詞元方便直接修改後再按 Enter
+      setCmdBar((prev) =>
+        prev === null
+          ? null
+          : {
+              ...prev,
+              error: parsed.error.message,
+              suggestion,
+              badToken,
+              userSelectedSuggestion: false,
+            },
+      );
+      window.setTimeout(() => {
+        const input = cmdInputRef.current;
+        if (!input) return;
+        input.focus();
+        const range = badToken ? findTokenRangeInValue(cmdBar.value, badToken) : null;
+        if (range) {
+          input.setSelectionRange(range[0], range[1]);
+        } else {
+          const end = cmdBar.value.length;
+          input.setSelectionRange(end, end);
+        }
+      }, 0);
+      return;
+    }
+
+    const applied = applyCommand(parsed.command, cmdBar.target);
+    if (!applied.ok) {
+      setCmdBar((prev) =>
+        prev === null
+          ? null
+          : {
+              ...prev,
+              error: applied.error,
+              suggestion: null,
+              badToken: null,
+            },
+      );
+      window.setTimeout(() => cmdInputRef.current?.focus(), 0);
+      return;
+    }
+
+    setCmdBar(null);
+    window.setTimeout(() => editorRef.current?.focus(), 0);
+  }, [cmdBar, applyCommand]);
+
+  const applyQuickOctalFix = useCallback(() => {
+    if (cmdBar === null || cmdBar.suggestion === null || cmdBar.badToken === null) return;
+    const range = findTokenRangeInValue(cmdBar.value, cmdBar.badToken);
+    if (!range) return;
+    const fixed =
+      cmdBar.value.slice(0, range[0]) + cmdBar.suggestion + cmdBar.value.slice(range[1]);
+    setCmdBar((prev) =>
+      prev === null
+        ? null
+        : {
+            ...prev,
+            value: fixed,
+            error: null,
+            suggestion: null,
+            badToken: null,
+          },
+    );
+    window.setTimeout(() => {
+      const input = cmdInputRef.current;
+      if (input) {
+        input.focus();
+        input.setSelectionRange(fixed.length, fixed.length);
+      }
+    }, 0);
+  }, [cmdBar]);
+
+  const handleCommandInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    // 邊界防呆 #2：防止中文注音／拼音等輸入法組字選字按 Enter 時提前送出
+    if (e.nativeEvent.isComposing || e.keyCode === 229) {
+      return;
+    }
+    if (cmdBar === null) return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeCommandBar();
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (visibleSuggestions.length > 0) {
+        setCmdBar((prev) =>
+          prev === null
+            ? null
+            : {
+                ...prev,
+                activeIdx: (prev.activeIdx + 1) % visibleSuggestions.length,
+                userSelectedSuggestion: true,
+              },
+        );
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (visibleSuggestions.length > 0) {
+        setCmdBar((prev) =>
+          prev === null
+            ? null
+            : {
+                ...prev,
+                activeIdx:
+                  (prev.activeIdx - 1 + visibleSuggestions.length) % visibleSuggestions.length,
+                userSelectedSuggestion: true,
+              },
+        );
+      }
+      return;
+    }
+
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (visibleSuggestions.length > 0) {
+        const safeIdx = Math.min(cmdBar.activeIdx, visibleSuggestions.length - 1);
+        const picked = visibleSuggestions[safeIdx];
+        if (picked) applySuggestionToInput(picked);
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const trimmed = cmdBar.value.replace(/\u3000/g, ' ').trim();
+      const hasWhitespace = /\s/.test(trimmed);
+
+      // 邊界防呆 #2：只要輸入已含空白／操作數，或使用者未以 ↑/↓ 主動選取補全項，按 Enter 一律直接解析送出
+      if (cmdBar.userSelectedSuggestion && !hasWhitespace && visibleSuggestions.length > 0) {
+        const safeIdx = Math.min(cmdBar.activeIdx, visibleSuggestions.length - 1);
+        const picked = visibleSuggestions[safeIdx];
+        if (picked && picked.keyword !== 'INV') {
+          applySuggestionToInput(picked);
+          return;
+        }
+      }
+      submitCommandBar();
+    }
+  };
+
+  // GX Works2 全域快捷鍵＋游標直打英文字母 A-Z（全面防呆 F4–F10 與 Ctrl+方向鍵，禁用 Alt+方向鍵）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (modal !== null) {
+      if (e.isComposing || e.keyCode === 229) return;
+
+      // 若浮動指令條已開啟但焦點尚在切換中（極速連打保護），將英數空白轉入指令條避免掉字
+      if (cmdBar !== null) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          setModal(null);
+          closeCommandBar();
+          return;
+        }
+        if (
+          document.activeElement !== cmdInputRef.current &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !e.metaKey &&
+          /^[a-zA-Z0-9 ]$/.test(e.key)
+        ) {
+          e.preventDefault();
+          const ch = e.key;
+          setCmdBar((prev) =>
+            prev === null
+              ? null
+              : {
+                  ...prev,
+                  value: prev.value + ch,
+                  error: null,
+                  suggestion: null,
+                  badToken: null,
+                  userSelectedSuggestion: false,
+                },
+          );
         }
         return;
       }
@@ -272,8 +582,12 @@ export function LadderEditor({
       const isTypingField =
         activeEl instanceof HTMLInputElement ||
         activeEl instanceof HTMLTextAreaElement ||
-        activeEl instanceof HTMLSelectElement;
+        activeEl instanceof HTMLSelectElement ||
+        (activeEl instanceof HTMLElement && activeEl.isContentEditable);
       if (isTypingField) return;
+
+      const curRung = grid.rungs[cursor.rungIdx];
+      const leftExists = hasLeftElementOnRow(curRung, cursor.row, cursor.col);
 
       // F4 ~ F10 全面攔截瀏覽器預設行為
       if (e.key === 'F4') {
@@ -283,46 +597,43 @@ export function LadderEditor({
       }
       if (e.key === 'F5' && !e.shiftKey && !e.ctrlKey) {
         e.preventDefault();
-        openContactModal('CONTACT_NO', false, '插入常開接點 (F5 LD/AND)');
+        openCommandBar(leftExists ? 'AND ' : 'LD ');
         return;
       }
       if (e.key === 'F6' && !e.shiftKey && !e.ctrlKey) {
         e.preventDefault();
-        openContactModal('CONTACT_NC', false, '插入常閉接點 (F6 LDI/ANI)');
+        openCommandBar(leftExists ? 'ANI ' : 'LDI ');
         return;
       }
       if (e.key === 'F5' && e.shiftKey) {
         e.preventDefault();
-        openContactModal('CONTACT_NO', true, '新增並聯常開分支 (Shift+F5 OR)');
+        openCommandBar('OR ');
         return;
       }
       if (e.key === 'F6' && e.shiftKey) {
         e.preventDefault();
-        openContactModal('CONTACT_NC', true, '新增並聯常閉分支 (Shift+F6 ORI)');
+        openCommandBar('ORI ');
         return;
       }
       if (e.key === 'F7') {
         e.preventDefault();
-        openCoilOutModal();
+        openCommandBar('OUT ');
         return;
       }
       if (e.key === 'F8') {
+        // 邊界防呆 #3：按 F8 開啟空字串浮動輸入條並直接展開全部 8 個應用指令清單
         e.preventDefault();
-        openAppModal();
+        openCommandBar('', { appOnlyWhenEmpty: true });
         return;
       }
       if (e.key === 'F9') {
         e.preventDefault();
         if (e.ctrlKey) {
-          // Ctrl + F9：刪除水平橫線
           setHWire(cursor.rungIdx, cursor.row, cursor.col, false);
         } else if (e.shiftKey) {
-          // Shift + F9：游標左側畫縱線
           setVWire(cursor.rungIdx, cursor.row, cursor.col, true);
         } else {
-          // F9：畫水平橫線並右移游標
           setHWire(cursor.rungIdx, cursor.row, cursor.col, true);
-          const curRung = grid.rungs[cursor.rungIdx];
           if (curRung) {
             setCursor({
               ...cursor,
@@ -335,7 +646,6 @@ export function LadderEditor({
       if (e.key === 'F10') {
         e.preventDefault();
         if (e.ctrlKey) {
-          // Ctrl + F10：刪除游標左側縱線
           setVWire(cursor.rungIdx, cursor.row, cursor.col, false);
         }
         return;
@@ -378,16 +688,19 @@ export function LadderEditor({
         }
       }
 
-      // 若按著 Alt，不攔截方向鍵（完全保留給瀏覽器）
-      if (e.altKey) return;
+      if (e.altKey || e.metaKey) return;
 
       const inEditor =
         editorRef.current !== null &&
         (editorRef.current.contains(activeEl) || activeEl === document.body);
-      if (!inEditor) return;
+      if (!inEditor || !curRung) return;
 
-      const curRung = grid.rungs[cursor.rungIdx];
-      if (!curRung) return;
+      // Phase 2.6 核心：游標處直接打英文字母 A–Z（無 Ctrl/Alt/Meta）即彈出浮動指令條
+      if (!e.ctrlKey && /^[a-zA-Z]$/.test(e.key)) {
+        e.preventDefault();
+        openCommandBar(e.key);
+        return;
+      }
 
       if (e.key === 'ArrowRight') {
         e.preventDefault();
@@ -423,13 +736,12 @@ export function LadderEditor({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    modal,
+    cmdBar,
     grid,
     cursor,
+    closeCommandBar,
     triggerF4Convert,
-    openContactModal,
-    openCoilOutModal,
-    openAppModal,
+    openCommandBar,
     setHWire,
     setVWire,
     setCursor,
@@ -478,20 +790,22 @@ export function LadderEditor({
       return;
     }
 
-    // 點放符號模式（選取工具列符號後點擊空白格即開啟輸入並自動連線）
+    // 點放符號模式：點擊格即於該格正下方開啟預填之浮動指令條
     if (stampTool !== 'NONE') {
+      const rung = grid.rungs[rungIdx];
+      const leftExists = hasLeftElementOnRow(rung, row, col);
       if (stampTool === 'NO') {
-        openContactModal('CONTACT_NO', false, '點放常開接點 (F5)', target);
+        openCommandBar(leftExists ? 'AND ' : 'LD ', { target });
       } else if (stampTool === 'NC') {
-        openContactModal('CONTACT_NC', false, '點放常閉接點 (F6)', target);
+        openCommandBar(leftExists ? 'ANI ' : 'LDI ', { target });
       } else if (stampTool === 'PU') {
-        openContactModal('CONTACT_PULSE_UP', false, '點放上升沿脈波接點 (LDP/ANDP)', target);
+        openCommandBar(leftExists ? 'ANDP ' : 'LDP ', { target });
       } else if (stampTool === 'PD') {
-        openContactModal('CONTACT_PULSE_DOWN', false, '點放下降沿脈波接點 (LDF/ANDF)', target);
+        openCommandBar(leftExists ? 'ANDF ' : 'LDF ', { target });
       } else if (stampTool === 'OUT') {
-        openCoilOutModal(target);
+        openCommandBar('OUT ', { target });
       } else if (stampTool === 'APP') {
-        openAppModal(target);
+        openCommandBar('', { target, appOnlyWhenEmpty: true });
       }
       return;
     }
@@ -549,120 +863,35 @@ export function LadderEditor({
     }
   };
 
+  const handleCellDoubleClick = (
+    rungIdx: number,
+    row: number,
+    col: number,
+    sym: GridCellSymbol | null,
+    isOutCol: boolean,
+  ): void => {
+    const target: GridCursor = { rungIdx, row, col };
+    setCursor(target);
+    if (sym !== null) {
+      const cmdText = formatCellSymbolToCommand(sym, col);
+      const firstSpace = cmdText.indexOf(' ');
+      const selectRange: [number, number] | null =
+        firstSpace >= 0 ? [firstSpace + 1, cmdText.length] : [0, cmdText.length];
+      openCommandBar(cmdText, { target, selectRange });
+      return;
+    }
+    if (isOutCol) {
+      openCommandBar('OUT ', { target });
+    } else {
+      const leftExists = hasLeftElementOnRow(grid.rungs[rungIdx], row, col);
+      openCommandBar(leftExists ? 'AND ' : 'LD ', { target });
+    }
+  };
+
   const jumpToError = (err: GridCompileError): void => {
     setCursor({ rungIdx: err.rungIndex, row: err.row, col: err.col });
     const el = cellRefs.current.get(`${err.rungIndex}:${err.row}:${err.col}`);
     el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-  };
-
-  // 即時八進位與操作數校驗（維持 X8 -> 建議 X10 防呆）
-  const modalValidationError = (() => {
-    if (modal === null) return null;
-    const norm = operandInput.trim().toUpperCase();
-    if (norm === '') return '請輸入軟元件位址';
-
-    const octalHint = suggestOctalCorrection(norm);
-    if ((norm.startsWith('X') || norm.startsWith('Y')) && !isValidOctalAddress(norm)) {
-      return `非法八進位位址 ${norm}（三菱 FX 無 8/9${octalHint ? `，建議改為 ${octalHint}` : ''}）`;
-    }
-
-    const parsed = parseDeviceAddress(norm);
-    if (parsed === null) {
-      return `不支援的軟元件位址：${norm}（支援 X0–X37、Y0–Y37、M0–M255、M8000–M8014、T0–T63、C0–C63、S0–S99）`;
-    }
-
-    if (modal.kind === 'CONTACT') {
-      return parsed.family === 'D' ? '資料暫存器 D 不可作為位元接點' : null;
-    }
-
-    if (modal.kind === 'COIL_OUT') {
-      return parsed.isSpecial || !['Y', 'M', 'S'].includes(parsed.family)
-        ? `OUT 線圈僅允許 Y / M / S（不可寫入 ${norm}）`
-        : null;
-    }
-
-    if (appInstType === 'TMR') {
-      if (parsed.family !== 'T') return 'TMR 計時器必須使用 T0–T63';
-      const k = Number(presetInput);
-      return !Number.isInteger(k) || k < 0 || k > 32767 ? '設定值 K 必須為 0~32767 整數' : null;
-    }
-    if (appInstType === 'CNT') {
-      if (parsed.family !== 'C') return 'CNT 計數器必須使用 C0–C63';
-      const k = Number(presetInput);
-      return !Number.isInteger(k) || k < 0 || k > 32767 ? '設定值 K 必須為 0~32767 整數' : null;
-    }
-    if (appInstType === 'ZRST') {
-      const endNorm = endOperandInput.trim().toUpperCase();
-      const endParsed = parseDeviceAddress(endNorm);
-      if (parsed.isSpecial || parsed.family === 'X') return `ZRST 不支援起始元件 ${norm}`;
-      if (endParsed === null || endParsed.isSpecial || endParsed.family !== parsed.family) {
-        return `ZRST 結束元件 ${endNorm} 必須與 ${norm} 同類型且合法`;
-      }
-      if (parsed.value > endParsed.value) return 'ZRST 起始位址不可大於結束位址';
-      return null;
-    }
-    if (appInstType === 'RST') {
-      return parsed.isSpecial || parsed.family === 'X' ? `RST 不支援 ${norm}` : null;
-    }
-    if (appInstType === 'PLS' || appInstType === 'PLF') {
-      return parsed.isSpecial || !['Y', 'M'].includes(parsed.family)
-        ? `${appInstType} 僅允許 Y / M`
-        : null;
-    }
-    return parsed.isSpecial || !['Y', 'M', 'S'].includes(parsed.family)
-      ? `${appInstType} 僅允許 Y / M / S`
-      : null;
-  })();
-
-  const handleModalSubmit = (e: React.FormEvent): void => {
-    e.preventDefault();
-    if (modal === null || modalValidationError !== null) return;
-    const op = operandInput.trim().toUpperCase();
-
-    if (modal.kind === 'CONTACT') {
-      const contact: ContactCellNode = { type: modal.contactType, operand: op };
-      if (modal.parallelBelow) {
-        insertParallelBelow(contact, modal.at);
-      } else {
-        placeContact(contact, modal.at);
-      }
-    } else if (modal.kind === 'COIL_OUT') {
-      placeOutput({ type: 'COIL_OUT', operand: op }, modal.at);
-    } else {
-      let outNode: OutputNode;
-      switch (appInstType) {
-        case 'SET':
-          outNode = { type: 'COIL_SET', operand: op };
-          break;
-        case 'RST':
-          outNode = { type: 'COIL_RST', operand: op };
-          break;
-        case 'TMR':
-          outNode = { type: 'COIL_TMR', operand: op, preset: Number(presetInput) };
-          break;
-        case 'CNT':
-          outNode = { type: 'COIL_CNT', operand: op, preset: Number(presetInput) };
-          break;
-        case 'PLS':
-          outNode = { type: 'COIL_PLS', operand: op };
-          break;
-        case 'PLF':
-          outNode = { type: 'COIL_PLF', operand: op };
-          break;
-        case 'ALTP':
-          outNode = { type: 'COIL_ALTP', operand: op };
-          break;
-        case 'ZRST':
-          outNode = {
-            type: 'COIL_ZRST',
-            start: op,
-            end: endOperandInput.trim().toUpperCase(),
-          };
-          break;
-      }
-      placeOutput(outNode, modal.at);
-    }
-    setModal(null);
   };
 
   const selectToolMode = (mode: EditorToolMode): void => {
@@ -672,9 +901,12 @@ export function LadderEditor({
     }
   };
 
+  const curRungForToolbar = grid.rungs[cursor.rungIdx];
+  const toolbarLeftExists = hasLeftElementOnRow(curRungForToolbar, cursor.row, cursor.col);
+
   return (
     <div className="ladder-editor" ref={editorRef} tabIndex={0}>
-      {/* 第一列工具列：F4 轉換 + 游標/劃線筆/橡皮擦模式 + 符號工具 */}
+      {/* 工具列：F4 轉換 + 游標/劃線筆/橡皮擦模式 + 符號工具 + 鍵盤直打提示 */}
       <div className="ladder-toolbar">
         <div className="ladder-tool-group">
           <button
@@ -697,9 +929,9 @@ export function LadderEditor({
                 selectToolMode('SELECT');
                 setStampTool('NONE');
               }}
-              title="選取游標 / 按住既有接點往右下拖曳拉出並聯分支"
+              title="選取游標 / 直接鍵盤打字輸入指令 / 往右下拖曳拉出並聯分支"
             >
-              <IconPointer size={13} /> 選取/拖曳並聯
+              <IconPointer size={13} /> 選取/直打
             </button>
             <button
               type="button"
@@ -724,14 +956,14 @@ export function LadderEditor({
             className={`btn-tool ${stampTool === 'NO' ? 'is-stamped' : ''}`}
             onClick={() => {
               selectToolMode('SELECT');
-              openContactModal('CONTACT_NO', false, '插入常開接點 (F5 LD/AND)');
+              openCommandBar(toolbarLeftExists ? 'AND ' : 'LD ');
             }}
             onContextMenu={(e) => {
               e.preventDefault();
               selectToolMode('SELECT');
               setStampTool(stampTool === 'NO' ? 'NONE' : 'NO');
             }}
-            title="點擊於游標插入常開接點（右鍵切換點放模式）"
+            title="開啟浮動指令條輸入常開接點（右鍵切換點放模式）"
           >
             <kbd>F5</kbd> ┤ ├─
           </button>
@@ -740,7 +972,7 @@ export function LadderEditor({
             className={`btn-tool ${stampTool === 'NC' ? 'is-stamped' : ''}`}
             onClick={() => {
               selectToolMode('SELECT');
-              openContactModal('CONTACT_NC', false, '插入常閉接點 (F6 LDI/ANI)');
+              openCommandBar(toolbarLeftExists ? 'ANI ' : 'LDI ');
             }}
           >
             <kbd>F6</kbd> ┤/├─
@@ -748,35 +980,40 @@ export function LadderEditor({
           <button
             type="button"
             className="btn-tool"
-            onClick={() => openContactModal('CONTACT_NO', true, '新增並聯常開分支 (Shift+F5 OR)')}
+            onClick={() => openCommandBar('OR ')}
           >
             <kbd>⇧F5</kbd> 並聯常開
           </button>
           <button
             type="button"
             className="btn-tool"
-            onClick={() => openContactModal('CONTACT_NC', true, '新增並聯常閉分支 (Shift+F6 ORI)')}
+            onClick={() => openCommandBar('ORI ')}
           >
             <kbd>⇧F6</kbd> 並聯常閉
           </button>
           <button
             type="button"
             className="btn-tool"
-            onClick={() => openContactModal('CONTACT_PULSE_UP', false, '插入上升沿脈波 (LDP/ANDP)')}
+            onClick={() => openCommandBar(toolbarLeftExists ? 'ANDP ' : 'LDP ')}
           >
             ┤↑├─
           </button>
           <button
             type="button"
             className="btn-tool"
-            onClick={() => openContactModal('CONTACT_PULSE_DOWN', false, '插入下降沿脈波 (LDF/ANDF)')}
+            onClick={() => openCommandBar(toolbarLeftExists ? 'ANDF ' : 'LDF ')}
           >
             ┤↓├─
           </button>
-          <button type="button" className="btn-tool" onClick={() => openCoilOutModal()}>
+          <button type="button" className="btn-tool" onClick={() => openCommandBar('OUT ')}>
             <kbd>F7</kbd> ( )
           </button>
-          <button type="button" className="btn-tool" onClick={() => openAppModal()}>
+          <button
+            type="button"
+            className="btn-tool"
+            onClick={() => openCommandBar('', { appOnlyWhenEmpty: true })}
+            title="展開全部應用指令清單（SET / RST / OUT T / OUT C / PLS / PLF / ALTP / ZRST）"
+          >
             <kbd>F8</kbd> 應用
           </button>
         </div>
@@ -830,10 +1067,26 @@ export function LadderEditor({
           <button type="button" className="btn-secondary" onClick={() => addRung(cursor.rungIdx)}>
             <IconPlus size={13} /> 階梯
           </button>
-          <button type="button" className="btn-secondary" onClick={loadGoldenProgram}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setCmdBar(null);
+              loadGoldenProgram();
+              editorRef.current?.focus();
+            }}
+          >
             <IconRefresh size={13} /> 示範程式
           </button>
-          <button type="button" className="btn-secondary" onClick={clearProgram}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setCmdBar(null);
+              clearProgram();
+              editorRef.current?.focus();
+            }}
+          >
             <IconTrash size={13} /> 清空
           </button>
           <button
@@ -864,18 +1117,33 @@ export function LadderEditor({
             const isDirty = dirtySet.has(rungIdx);
             const rungHasError = gridErrors.some((e) => e.rungIndex === rungIdx);
             const rungFlow = powerFlow?.rungs[rungIdx] ?? null;
+            const isTrailingBlank =
+              rungIdx === grid.rungs.length - 1 && isRungGridEmpty(rung);
 
             return (
               <div
                 key={rungIdx}
-                className={`gx-rung ${isDirty ? 'is-dirty' : ''} ${rungHasError ? 'has-error' : ''}`}
+                className={[
+                  'gx-rung',
+                  isDirty ? 'is-dirty' : '',
+                  rungHasError ? 'has-error' : '',
+                  isTrailingBlank ? 'is-blank-tail' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
               >
                 <div className="gx-rung-header">
                   <div className="gx-rung-title">
                     <span className="ld-rung-num">R{String(rungIdx).padStart(2, '0')}</span>
                     {isDirty && <span className="badge-dirty">未轉換 · 按 F4</span>}
                     {rungHasError && <span className="badge-err">轉換錯誤</span>}
-                    {rung.comment && <span className="ld-rung-comment">// {rung.comment}</span>}
+                    {isTrailingBlank ? (
+                      <span className="ld-rung-blank-tip">
+                        <IconKeyboard size={12} /> 空白編輯階梯 · 直接輸入指令（如 ld x0、or y0、out t0 k10）或按 F5–F8
+                      </span>
+                    ) : (
+                      rung.comment && <span className="ld-rung-comment">// {rung.comment}</span>
+                    )}
                   </div>
                   <div className="gx-rung-actions">
                     <button
@@ -886,7 +1154,7 @@ export function LadderEditor({
                     >
                       + 補列
                     </button>
-                    {grid.rungs.length > 1 && (
+                    {grid.rungs.length > 1 && !isTrailingBlank && (
                       <button
                         type="button"
                         className="btn-mini"
@@ -910,7 +1178,8 @@ export function LadderEditor({
                       Array.from({ length: rung.cols }, (__, c) => {
                         const sym = rung.cells[r]?.[c] ?? null;
                         const hasHWire = rung.hWires[r]?.[c] === true;
-                        const hasVWire = c >= 1 && r < rung.rows - 1 && rung.vWires[r]?.[c] === true;
+                        const hasVWire =
+                          c >= 1 && r < rung.rows - 1 && rung.vWires[r]?.[c] === true;
                         const isOutCol = c === rung.cols - 1;
                         const isCursor =
                           cursor.rungIdx === rungIdx &&
@@ -923,7 +1192,6 @@ export function LadderEditor({
                         const cellLive = rungFlow?.energizedCells[r]?.[c] === true;
                         const leftJLive = rungFlow?.energizedJunctions[r]?.[c] === true;
 
-                        // 判斷是否處於拖曳並聯分支預覽區域
                         const inBranchPreview =
                           dragState !== null &&
                           dragState.kind === 'BRANCH' &&
@@ -956,24 +1224,16 @@ export function LadderEditor({
                             title={
                               cellError
                                 ? `${cellError.code}: ${cellError.message}`
-                                : `R${rungIdx} (${r}, ${c})`
+                                : `R${rungIdx} (${r}, ${c}) · 直接鍵盤打字或雙擊編輯`
                             }
                             onPointerDown={() =>
                               handleCellPointerDown(rungIdx, r, c, sym, hasHWire)
                             }
                             onPointerEnter={() => handleCellPointerEnter(rungIdx, r, c)}
-                            onDoubleClick={() => {
-                              if (isOutCol) openCoilOutModal({ rungIdx, row: r, col: c });
-                              else
-                                openContactModal(
-                                  'CONTACT_NO',
-                                  false,
-                                  '編輯常開接點 (F5)',
-                                  { rungIdx, row: r, col: c },
-                                );
-                            }}
+                            onDoubleClick={() =>
+                              handleCellDoubleClick(rungIdx, r, c, sym, isOutCol)
+                            }
                           >
-                            {/* 左側垂直分支導線（從本列中線向下延伸至下一列中線） */}
                             {hasVWire && (
                               <span
                                 className={`gx-vwire ${vLive ? 'is-live' : ''}`}
@@ -981,7 +1241,6 @@ export function LadderEditor({
                               />
                             )}
 
-                            {/* 水平導線 */}
                             {sym === null && hasHWire && (
                               <span
                                 className={`gx-hwire ${hLive ? 'is-live' : ''}`}
@@ -989,7 +1248,6 @@ export function LadderEditor({
                               />
                             )}
 
-                            {/* 接點元件 */}
                             {sym?.kind === 'CONTACT' && (() => {
                               const g = contactGraphic(sym.node);
                               return (
@@ -1008,7 +1266,6 @@ export function LadderEditor({
                               );
                             })()}
 
-                            {/* 輸出線圈／應用指令 */}
                             {sym?.kind === 'OUTPUT' && (() => {
                               const g = outputGraphic(sym.node, plcMemory);
                               return (
@@ -1071,100 +1328,107 @@ export function LadderEditor({
         </div>
       )}
 
-      {/* 元件與應用指令輸入視窗 */}
-      {modal !== null && (
-        <div className="modal-backdrop" onClick={() => setModal(null)}>
-          <form
-            className="modal-card"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleModalSubmit}
-          >
-            <h3>{modal.title}</h3>
+      {/* Phase 2.6：GX Works2 風格游標浮動指令條 ＋ 即時自動補全下拉選單 */}
+      {cmdBar !== null && (
+        <div
+          ref={popoverRef}
+          className={`gx-command-popover ${cmdBar.pos.placeAbove ? 'is-above' : ''} ${cmdBar.error ? 'has-error' : ''}`}
+          style={{ top: cmdBar.pos.top, left: cmdBar.pos.left }}
+          role="dialog"
+          aria-label="GX Works2 指令直打輸入條"
+        >
+          <div className="gx-cmd-header">
+            <span className="gx-cmd-loc">
+              <IconKeyboard size={13} /> R{String(cmdBar.target.rungIdx).padStart(2, '0')} ({cmdBar.target.row}, {cmdBar.target.col})
+            </span>
+            <span className="gx-cmd-keys">
+              <kbd>Tab</kbd> 補全 · <kbd>Enter</kbd> 寫入 · <kbd>Esc</kbd> 取消
+            </span>
+          </div>
 
-            {modal.kind === 'APP_INST' && (
-              <label className="field-label">
-                <span>應用指令類型</span>
-                <select
-                  value={appInstType}
-                  onChange={(e) => {
-                    const next = e.target.value as AppInstType;
-                    setAppInstType(next);
-                    if (next === 'TMR') setOperandInput('T0');
-                    else if (next === 'CNT') setOperandInput('C0');
-                    else setOperandInput('M0');
-                  }}
+          <div className="gx-cmd-input-row">
+            <input
+              ref={cmdInputRef}
+              type="text"
+              className="gx-cmd-input"
+              value={cmdBar.value}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="輸入指令，如 ld x0、or y0、out t0 k50、out c0 k3"
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setCmdBar((prev) =>
+                  prev === null
+                    ? null
+                    : {
+                        ...prev,
+                        value: nextVal,
+                        activeIdx: 0,
+                        userSelectedSuggestion: false,
+                        error: null,
+                        suggestion: null,
+                        badToken: null,
+                      },
+                );
+              }}
+              onKeyDown={handleCommandInputKeyDown}
+            />
+            <button
+              type="button"
+              className="gx-cmd-submit-btn"
+              onClick={submitCommandBar}
+              title="確認寫入 (Enter)"
+            >
+              寫入
+            </button>
+          </div>
+
+          {cmdBar.error !== null && (
+            <div className="gx-cmd-error" role="alert">
+              <IconAlertCircle size={14} className="gx-cmd-err-icon" />
+              <span className="gx-cmd-err-text">{cmdBar.error}</span>
+              {cmdBar.suggestion !== null && cmdBar.badToken !== null && (
+                <button
+                  type="button"
+                  className="gx-cmd-fix-btn"
+                  onClick={applyQuickOctalFix}
                 >
-                  <option value="SET">SET（鎖定置位）</option>
-                  <option value="RST">RST（復位清除）</option>
-                  <option value="TMR">TMR（100ms 計時器）</option>
-                  <option value="CNT">CNT（上升沿計數器）</option>
-                  <option value="PLS">PLS（上升沿單週期脈波）</option>
-                  <option value="PLF">PLF（下降沿單週期脈波）</option>
-                  <option value="ALTP">ALTP（上升沿交替輸出）</option>
-                  <option value="ZRST">ZRST（區間復位）</option>
-                </select>
-              </label>
-            )}
-
-            <label className="field-label">
-              <span>
-                {modal.kind === 'APP_INST' && appInstType === 'ZRST'
-                  ? '起始軟元件'
-                  : '軟元件位址（X/Y 採八進位）'}
-              </span>
-              <input
-                ref={modalInputRef}
-                type="text"
-                value={operandInput}
-                onChange={(e) => setOperandInput(e.target.value)}
-                placeholder="例如 X0, X10, Y0, M0, T0, C0"
-              />
-            </label>
-
-            {modal.kind === 'APP_INST' && (appInstType === 'TMR' || appInstType === 'CNT') && (
-              <label className="field-label">
-                <span>
-                  常數設定值 K（{appInstType === 'TMR' ? 'K50 = 5.0 秒' : '計數次數'}）
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={32767}
-                  value={presetInput}
-                  onChange={(e) => setPresetInput(e.target.value)}
-                />
-              </label>
-            )}
-
-            {modal.kind === 'APP_INST' && appInstType === 'ZRST' && (
-              <label className="field-label">
-                <span>結束軟元件</span>
-                <input
-                  type="text"
-                  value={endOperandInput}
-                  onChange={(e) => setEndOperandInput(e.target.value)}
-                  placeholder="例如 M10 或 Y17"
-                />
-              </label>
-            )}
-
-            {modalValidationError !== null && (
-              <div className="field-error">{modalValidationError}</div>
-            )}
-
-            <div className="modal-actions">
-              <button type="button" className="btn-secondary" onClick={() => setModal(null)}>
-                取消 (Esc)
-              </button>
-              <button
-                type="submit"
-                className="btn-primary"
-                disabled={modalValidationError !== null}
-              >
-                確認寫入 (Enter)
-              </button>
+                  改為 {cmdBar.suggestion}
+                </button>
+              )}
             </div>
-          </form>
+          )}
+
+          {visibleSuggestions.length > 0 && (
+            <div
+              className="gx-cmd-dropdown"
+              style={{ maxHeight: cmdBar.pos.maxDropdownHeight }}
+              role="listbox"
+              aria-label="指令自動補全建議"
+            >
+              {visibleSuggestions.map((entry, idx) => {
+                const isActive = idx === Math.min(cmdBar.activeIdx, visibleSuggestions.length - 1);
+                return (
+                  <button
+                    key={entry.keyword}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    className={`gx-cmd-option ${isActive ? 'is-active' : ''}`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      applySuggestionToInput(entry);
+                    }}
+                  >
+                    <span className="gx-opt-kw">{entry.keyword}</span>
+                    <span className="gx-opt-sym">{entry.symbol}</span>
+                    <span className="gx-opt-desc">{entry.description}</span>
+                    <span className="gx-opt-ex">{entry.example}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

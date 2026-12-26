@@ -1,0 +1,427 @@
+import { createEmptyRungGrid } from './ast-to-grid.js';
+import type { ParsedCommandPlacement } from './command-parser.js';
+import {
+  DEFAULT_GRID_COLS,
+  type ContactCellNode,
+  type LadderGridProgram,
+  type RungGrid,
+} from './grid-types.js';
+import type { OutputNode } from './types.js';
+
+export interface GridCursorPosition {
+  rungIdx: number;
+  row: number;
+  col: number;
+}
+
+export type ApplyGridCommandResult =
+  | {
+      ok: true;
+      grid: LadderGridProgram;
+      nextCursor: GridCursorPosition;
+      modifiedRungIdx: number;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+function cloneRungGrid(rung: RungGrid): RungGrid {
+  return {
+    ...rung,
+    cells: rung.cells.map((row) =>
+      row.map((cell) =>
+        cell === null ? null : ({ ...cell, node: { ...cell.node } } as typeof cell),
+      ),
+    ),
+    hWires: rung.hWires.map((row) => [...row]),
+    vWires: rung.vWires.map((row) => [...row]),
+  };
+}
+
+function ensureMinRowsInRung(rung: RungGrid, minRows: number): RungGrid {
+  if (rung.rows >= minRows) return cloneRungGrid(rung);
+  const next = cloneRungGrid(rung);
+  while (next.rows < minRows) {
+    next.cells.push(Array.from({ length: next.cols }, () => null));
+    next.hWires.push(Array.from({ length: next.cols }, () => false));
+    next.vWires.push(Array.from({ length: next.cols }, () => false));
+    next.rows += 1;
+  }
+  return next;
+}
+
+function insertRowAt(rung: RungGrid, insertAt: number): RungGrid {
+  const safeAt = Math.max(0, Math.min(insertAt, rung.rows));
+  const next = cloneRungGrid(rung);
+  next.cells.splice(
+    safeAt,
+    0,
+    Array.from({ length: next.cols }, () => null),
+  );
+  next.hWires.splice(
+    safeAt,
+    0,
+    Array.from({ length: next.cols }, () => false),
+  );
+  const inheritedV =
+    safeAt > 0
+      ? next.vWires[safeAt - 1]!.map((v) => v)
+      : Array.from({ length: next.cols }, () => false);
+  next.vWires.splice(safeAt, 0, inheritedV);
+  next.rows += 1;
+  return next;
+}
+
+function fillHWireSpan(
+  rung: RungGrid,
+  row: number,
+  fromCol: number,
+  toColExclusive: number,
+): void {
+  const outCol = rung.cols - 1;
+  const start = Math.max(0, fromCol);
+  const end = Math.min(outCol, toColExclusive);
+  for (let c = start; c < end; c += 1) {
+    if (rung.cells[row]![c] === null) {
+      rung.hWires[row]![c] = true;
+    }
+  }
+}
+
+function updateRung(
+  grid: LadderGridProgram,
+  rungIdx: number,
+  updater: (rung: RungGrid) => RungGrid,
+): LadderGridProgram {
+  return {
+    rungs: grid.rungs.map((r, idx) => (idx === rungIdx ? updater(r) : r)),
+  };
+}
+
+/**
+ * 判斷單條 2D 柵格階梯是否完全空白（無任何元件、水平線與垂直線）。
+ */
+export function isRungGridEmpty(rung: RungGrid): boolean {
+  for (let r = 0; r < rung.rows; r += 1) {
+    const cellRow = rung.cells[r];
+    const hRow = rung.hWires[r];
+    const vRow = rung.vWires[r];
+    for (let c = 0; c < rung.cols; c += 1) {
+      if (cellRow?.[c] !== null && cellRow?.[c] !== undefined) return false;
+      if (hRow?.[c] === true) return false;
+      if (vRow?.[c] === true) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 建立僅含 1 條乾淨空白編輯階梯的 2D 柵格程式（供「清空」使用）。
+ */
+export function createBlankGridProgram(cols = DEFAULT_GRID_COLS): LadderGridProgram {
+  return {
+    rungs: [createEmptyRungGrid(0, 1, cols)],
+  };
+}
+
+/**
+ * 確保 2D 柵格程式最底部永遠維持 1 條空白編輯階梯（有內容後自動補出下一條空白階梯）。
+ */
+export function ensureTrailingBlankRung(
+  grid: LadderGridProgram,
+  cols = DEFAULT_GRID_COLS,
+): LadderGridProgram {
+  if (grid.rungs.length === 0) {
+    return createBlankGridProgram(cols);
+  }
+  const last = grid.rungs[grid.rungs.length - 1]!;
+  if (isRungGridEmpty(last)) {
+    return {
+      rungs: grid.rungs.map((r, idx) => (r.rungIndex === idx ? r : { ...r, rungIndex: idx })),
+    };
+  }
+  const appended = [
+    ...grid.rungs,
+    createEmptyRungGrid(grid.rungs.length, 1, last.cols || cols),
+  ];
+  return {
+    rungs: appended.map((r, idx) => ({ ...r, rungIndex: idx })),
+  };
+}
+
+function applySerialContactToGrid(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+  contact: ContactCellNode,
+): ApplyGridCommandResult {
+  const orig = grid.rungs[cursor.rungIdx];
+  if (orig === undefined) {
+    return { ok: false, error: '游標所在階梯不存在' };
+  }
+  const outCol = orig.cols - 1;
+  if (cursor.col >= outCol) {
+    return {
+      ok: false,
+      error: `最右側（欄 ${outCol}）為輸出欄，請將游標左移至接點欄（欄 0–${outCol - 1}）再輸入接點指令`,
+    };
+  }
+
+  const row = Math.max(0, cursor.row);
+  const col = Math.max(0, cursor.col);
+
+  const updated = updateRung(grid, cursor.rungIdx, (r) => {
+    const next = ensureMinRowsInRung(r, row + 1);
+    next.cells[row]![col] = { kind: 'CONTACT', node: { ...contact } };
+    // 嚴格互斥：放接點必清同格橫線
+    next.hWires[row]![col] = false;
+
+    // 向左補齊橫線（連接相鄰接點／橫線／縱線，或在主幹第 0 列直連左母線）
+    let leftAnchor = -1;
+    for (let c = col - 1; c >= 0; c -= 1) {
+      if (next.cells[row]![c] !== null || next.hWires[row]![c] === true) {
+        leftAnchor = c + 1;
+        break;
+      }
+      if (c > 0 && ((row > 0 && next.vWires[row - 1]![c]) || next.vWires[row]![c])) {
+        leftAnchor = c;
+        break;
+      }
+    }
+    if (leftAnchor === -1 && col > 0 && row === 0) {
+      leftAnchor = 0;
+    }
+    if (leftAnchor >= 0 && leftAnchor < col) {
+      fillHWireSpan(next, row, leftAnchor, col);
+    }
+
+    // 向右補齊橫線（若右側已有接點、橫線或輸出線圈）
+    let rightAnchor = -1;
+    for (let c = col + 1; c < next.cols; c += 1) {
+      if (next.cells[row]![c] !== null || (c < outCol && next.hWires[row]![c] === true)) {
+        rightAnchor = c;
+        break;
+      }
+    }
+    if (rightAnchor > col + 1) {
+      fillHWireSpan(next, row, col + 1, rightAnchor);
+    }
+
+    return next;
+  });
+
+  return {
+    ok: true,
+    grid: ensureTrailingBlankRung(updated),
+    nextCursor: {
+      rungIdx: cursor.rungIdx,
+      row,
+      col: Math.min(col + 1, outCol),
+    },
+    modifiedRungIdx: cursor.rungIdx,
+  };
+}
+
+/**
+ * 三態智慧並聯接點寫入（OR / ORI / ORP / ORF）：
+ * - 嚴格防呆：col === 0 為永久左母線，絕不寫入 vWires[r][0]，僅連接右側 vWires[r][1]。
+ * - 支援 3 支以上連續並聯盲打（如 ld x0 -> or y0 -> or m0 -> ani x1 -> out y0）。
+ */
+function applyParallelContactToGrid(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+  contact: ContactCellNode,
+): ApplyGridCommandResult {
+  const orig = grid.rungs[cursor.rungIdx];
+  if (orig === undefined) {
+    return { ok: false, error: '游標所在階梯不存在' };
+  }
+  const outCol = orig.cols - 1;
+  const r = Math.max(0, Math.min(cursor.row, orig.rows - 1));
+  const c = Math.max(0, Math.min(cursor.col, outCol));
+
+  const curCell = orig.cells[r]?.[c] ?? null;
+  const aboveHasElement =
+    r > 0 &&
+    c < outCol &&
+    (orig.cells[r - 1]?.[c] !== null || orig.hWires[r - 1]?.[c] === true);
+  const leftHasContact =
+    c > 0 && orig.cells[r]?.[c - 1]?.kind === 'CONTACT';
+
+  // 情況 A：游標在既有接點／導線正下方的空白格
+  if (curCell === null && aboveHasElement) {
+    const updated = updateRung(grid, cursor.rungIdx, (rung) => {
+      const next = ensureMinRowsInRung(rung, r + 1);
+      next.cells[r]![c] = { kind: 'CONTACT', node: { ...contact } };
+      next.hWires[r]![c] = false;
+      // 邊界防呆 #1：col === 0 永不寫入 vWires[r - 1][0]
+      if (c > 0) {
+        next.vWires[r - 1]![c] = true;
+      }
+      if (c + 1 < next.cols) {
+        next.vWires[r - 1]![c + 1] = true;
+      }
+      return next;
+    });
+    return {
+      ok: true,
+      grid: ensureTrailingBlankRung(updated),
+      nextCursor: {
+        rungIdx: cursor.rungIdx,
+        row: r,
+        col: Math.min(c + 1, outCol),
+      },
+      modifiedRungIdx: cursor.rungIdx,
+    };
+  }
+
+  // 情況 B（直接停在既有接點上）或 情況 C（剛打完接點游標自動右移至空白格，支援 3+ 支連續並聯盲打）
+  const isCaseB = curCell?.kind === 'CONTACT' && c < outCol;
+  const isCaseC = curCell === null && leftHasContact;
+
+  if (isCaseB || isCaseC) {
+    const anchorCol = isCaseB ? c : c - 1;
+    let placedRow = r + 1;
+
+    const updated = updateRung(grid, cursor.rungIdx, (rung) => {
+      // 沿著既有並聯堆疊往下找到第一個可放入的新列
+      let walkRow = r + 1;
+      while (
+        walkRow < rung.rows &&
+        rung.cells[walkRow]?.[anchorCol]?.kind === 'CONTACT' &&
+        (anchorCol === 0 || rung.vWires[walkRow - 1]?.[anchorCol] === true) &&
+        rung.vWires[walkRow - 1]?.[anchorCol + 1] === true
+      ) {
+        walkRow += 1;
+      }
+      placedRow = walkRow;
+
+      const needInsert =
+        placedRow < rung.rows &&
+        (rung.cells[placedRow]?.[anchorCol] !== null ||
+          rung.hWires[placedRow]?.[anchorCol] === true);
+
+      const next = needInsert
+        ? insertRowAt(rung, placedRow)
+        : ensureMinRowsInRung(rung, placedRow + 1);
+
+      next.cells[placedRow]![anchorCol] = { kind: 'CONTACT', node: { ...contact } };
+      next.hWires[placedRow]![anchorCol] = false;
+
+      // 從主幹列 r 連續向下連接縱線至 placedRow（嚴格遵守 anchorCol === 0 不寫 vWires[*][0]）
+      for (let rr = r; rr < placedRow; rr += 1) {
+        if (anchorCol > 0) {
+          next.vWires[rr]![anchorCol] = true;
+        }
+        if (anchorCol + 1 < next.cols) {
+          next.vWires[rr]![anchorCol + 1] = true;
+        }
+      }
+      return next;
+    });
+
+    return {
+      ok: true,
+      grid: ensureTrailingBlankRung(updated),
+      // 情況 C 保持游標於主幹 (r, c) 方便接續打 or m0 / ani x1 / out y0；情況 B 移至新並聯接點右側相鄰格
+      nextCursor: isCaseC
+        ? { rungIdx: cursor.rungIdx, row: r, col: c }
+        : {
+            rungIdx: cursor.rungIdx,
+            row: placedRow,
+            col: Math.min(anchorCol + 1, outCol),
+          },
+      modifiedRungIdx: cursor.rungIdx,
+    };
+  }
+
+  // 情況 D（空白格且上方與左側皆無接點）：若在接點欄則優雅退化為直接放置接點
+  return applySerialContactToGrid(grid, cursor, contact);
+}
+
+/**
+ * 輸出／應用指令寫入：無論游標目前在哪一欄，自動向右補齊 hWires 至輸出欄（col = cols - 1），
+ * 寫入線圈或指令方塊（輸出欄永不寫 hWires），並自動換行移至下一條 Rung 的 col = 0（若在最末自動補空階梯）。
+ */
+function applyOutputToGrid(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+  output: OutputNode,
+): ApplyGridCommandResult {
+  const orig = grid.rungs[cursor.rungIdx];
+  if (orig === undefined) {
+    return { ok: false, error: '游標所在階梯不存在' };
+  }
+
+  const row = Math.max(0, cursor.row);
+  const updated = updateRung(grid, cursor.rungIdx, (r) => {
+    const next = ensureMinRowsInRung(r, row + 1);
+    const outCol = next.cols - 1;
+    next.cells[row]![outCol] = { kind: 'OUTPUT', node: { ...output } };
+    // 嚴格防呆：輸出欄永不寫入 hWires
+    next.hWires[row]![outCol] = false;
+
+    const hasRightFanoutV =
+      (row > 0 && next.vWires[row - 1]![outCol] === true) ||
+      (row < next.rows - 1 && next.vWires[row]![outCol] === true);
+
+    let connectFrom = -1;
+    for (let c = outCol - 1; c >= 0; c -= 1) {
+      if (next.cells[row]![c] !== null || next.hWires[row]![c] === true) {
+        connectFrom = c + 1;
+        break;
+      }
+      if (
+        c > 0 &&
+        ((row > 0 && next.vWires[row - 1]![c] === true) ||
+          (row < next.rows - 1 && next.vWires[row]![c] === true))
+      ) {
+        connectFrom = c;
+        break;
+      }
+    }
+
+    if (connectFrom >= 0) {
+      if (connectFrom < outCol) {
+        fillHWireSpan(next, row, connectFrom, outCol);
+      }
+    } else if (!hasRightFanoutV) {
+      // 該列左側無任何接點／導線且非右對齊扇出列：由左母線一路補橫線至輸出欄（直驅輸出）
+      fillHWireSpan(next, row, 0, outCol);
+    }
+
+    return next;
+  });
+
+  const withTrailingBlank = ensureTrailingBlankRung(updated);
+  const nextRungIdx = Math.min(cursor.rungIdx + 1, withTrailingBlank.rungs.length - 1);
+
+  return {
+    ok: true,
+    grid: withTrailingBlank,
+    nextCursor: {
+      rungIdx: nextRungIdx,
+      row: 0,
+      col: 0,
+    },
+    modifiedRungIdx: cursor.rungIdx,
+  };
+}
+
+/**
+ * 統一將解析後之 GX Works2 直打指令套用至 2D 柵格並回傳更新後柵格與智慧下一步游標。
+ */
+export function applyLadderCommandToGrid(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+  command: ParsedCommandPlacement,
+): ApplyGridCommandResult {
+  switch (command.kind) {
+    case 'CONTACT_SERIAL':
+      return applySerialContactToGrid(grid, cursor, command.node);
+    case 'CONTACT_PARALLEL':
+      return applyParallelContactToGrid(grid, cursor, command.node);
+    case 'OUTPUT':
+      return applyOutputToGrid(grid, cursor, command.node);
+  }
+}

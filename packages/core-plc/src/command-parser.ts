@@ -1,0 +1,1027 @@
+import {
+  isValidOctalAddress,
+  parseDeviceAddress,
+  type DeviceFamily,
+  type ParsedDevice,
+} from './devices.js';
+import type { ContactCellNode, GridCellSymbol } from './grid-types.js';
+import type { OutputNode } from './types.js';
+
+export type LadderCommandCategory =
+  | 'CONTACT_SERIAL'
+  | 'CONTACT_PARALLEL'
+  | 'OUTPUT'
+  | 'APP';
+
+export interface LadderCommandCatalogEntry {
+  keyword: string;
+  insertText: string;
+  category: LadderCommandCategory;
+  symbol: string;
+  syntax: string;
+  example: string;
+  description: string;
+}
+
+export type SerialContactMnemonic =
+  | 'LD'
+  | 'LDI'
+  | 'AND'
+  | 'ANI'
+  | 'LDP'
+  | 'LDF'
+  | 'ANDP'
+  | 'ANDF'
+  | 'INV';
+
+export type ParallelContactMnemonic = 'OR' | 'ORI' | 'ORP' | 'ORF';
+
+export type OutputCommandMnemonic =
+  | 'OUT'
+  | 'TMR'
+  | 'CNT'
+  | 'SET'
+  | 'RST'
+  | 'PLS'
+  | 'PLF'
+  | 'ALTP'
+  | 'ZRST';
+
+export type ParsedCommandPlacement =
+  | {
+      kind: 'CONTACT_SERIAL';
+      mnemonic: SerialContactMnemonic;
+      node: ContactCellNode;
+    }
+  | {
+      kind: 'CONTACT_PARALLEL';
+      mnemonic: ParallelContactMnemonic;
+      node: ContactCellNode;
+    }
+  | {
+      kind: 'OUTPUT';
+      mnemonic: OutputCommandMnemonic;
+      node: OutputNode;
+    };
+
+export type LadderCommandErrorCode =
+  | 'EMPTY_INPUT'
+  | 'UNKNOWN_COMMAND'
+  | 'MISSING_OPERAND'
+  | 'TOO_MANY_OPERANDS'
+  | 'INVALID_OCTAL_ADDRESS'
+  | 'INVALID_ADDRESS'
+  | 'READONLY_OR_UNSUPPORTED_TARGET'
+  | 'INVALID_PRESET'
+  | 'INVALID_RANGE';
+
+export interface LadderCommandError {
+  code: LadderCommandErrorCode;
+  message: string;
+  badToken?: string;
+  suggestion?: string;
+}
+
+export type ParsedLadderCommandResult =
+  | { ok: true; command: ParsedCommandPlacement; normalizedText: string }
+  | { ok: false; error: LadderCommandError };
+
+const MAX_PRESET_K = 32767;
+
+/**
+ * GX Works2 指令直打自動補全完整目錄（共 24 筆：接點、並聯接點、線圈與應用指令）。
+ * 排序特意將 OUT / OUT T / OUT C 置於 OR 系列之前，使輸入 "o" 時優先呈現常用輸出與並聯清單。
+ */
+export const LADDER_COMMAND_CATALOG: ReadonlyArray<LadderCommandCatalogEntry> = [
+  // 串聯／載入接點
+  {
+    keyword: 'LD',
+    insertText: 'LD ',
+    category: 'CONTACT_SERIAL',
+    symbol: '┤ ├─',
+    syntax: 'LD <軟元件>',
+    example: 'LD X0',
+    description: '常開接點載入',
+  },
+  {
+    keyword: 'LDI',
+    insertText: 'LDI ',
+    category: 'CONTACT_SERIAL',
+    symbol: '┤/├─',
+    syntax: 'LDI <軟元件>',
+    example: 'LDI X1',
+    description: '常閉接點載入',
+  },
+  {
+    keyword: 'LDP',
+    insertText: 'LDP ',
+    category: 'CONTACT_SERIAL',
+    symbol: '┤↑├─',
+    syntax: 'LDP <軟元件>',
+    example: 'LDP X0',
+    description: '上升沿脈波接點載入',
+  },
+  {
+    keyword: 'LDF',
+    insertText: 'LDF ',
+    category: 'CONTACT_SERIAL',
+    symbol: '┤↓├─',
+    syntax: 'LDF <軟元件>',
+    example: 'LDF X0',
+    description: '下降沿脈波接點載入',
+  },
+  {
+    keyword: 'AND',
+    insertText: 'AND ',
+    category: 'CONTACT_SERIAL',
+    symbol: '┤ ├─',
+    syntax: 'AND <軟元件>',
+    example: 'AND M0',
+    description: '常開接點串聯',
+  },
+  {
+    keyword: 'ANI',
+    insertText: 'ANI ',
+    category: 'CONTACT_SERIAL',
+    symbol: '┤/├─',
+    syntax: 'ANI <軟元件>',
+    example: 'ANI X1',
+    description: '常閉接點串聯',
+  },
+  {
+    keyword: 'ANDP',
+    insertText: 'ANDP ',
+    category: 'CONTACT_SERIAL',
+    symbol: '┤↑├─',
+    syntax: 'ANDP <軟元件>',
+    example: 'ANDP M8012',
+    description: '上升沿脈波接點串聯',
+  },
+  {
+    keyword: 'ANDF',
+    insertText: 'ANDF ',
+    category: 'CONTACT_SERIAL',
+    symbol: '┤↓├─',
+    syntax: 'ANDF <軟元件>',
+    example: 'ANDF M0',
+    description: '下降沿脈波接點串聯',
+  },
+  {
+    keyword: 'INV',
+    insertText: 'INV',
+    category: 'CONTACT_SERIAL',
+    symbol: '─╱─',
+    syntax: 'INV',
+    example: 'INV',
+    description: '運算結果邏輯反相',
+  },
+
+  // 輸出線圈與計時器／計數器（GX Works2 原生 OUT 語法優先）
+  {
+    keyword: 'OUT',
+    insertText: 'OUT ',
+    category: 'OUTPUT',
+    symbol: '( )',
+    syntax: 'OUT <Y/M/S>',
+    example: 'OUT Y0',
+    description: '輸出線圈（Y / M / S）',
+  },
+  {
+    keyword: 'OUT T',
+    insertText: 'OUT T',
+    category: 'APP',
+    symbol: '[TMR]',
+    syntax: 'OUT T<n> K<val>',
+    example: 'OUT T0 K50',
+    description: '100ms 計時器（K50 = 5.0 秒）',
+  },
+  {
+    keyword: 'OUT C',
+    insertText: 'OUT C',
+    category: 'APP',
+    symbol: '[CNT]',
+    syntax: 'OUT C<n> K<val>',
+    example: 'OUT C0 K3',
+    description: '上升沿計數器（達設定值導通）',
+  },
+
+  // 並聯接點
+  {
+    keyword: 'OR',
+    insertText: 'OR ',
+    category: 'CONTACT_PARALLEL',
+    symbol: '└┤ ├─┘',
+    syntax: 'OR <軟元件>',
+    example: 'OR Y0',
+    description: '常開接點並聯分支',
+  },
+  {
+    keyword: 'ORI',
+    insertText: 'ORI ',
+    category: 'CONTACT_PARALLEL',
+    symbol: '└┤/├─┘',
+    syntax: 'ORI <軟元件>',
+    example: 'ORI M1',
+    description: '常閉接點並聯分支',
+  },
+  {
+    keyword: 'ORP',
+    insertText: 'ORP ',
+    category: 'CONTACT_PARALLEL',
+    symbol: '└┤↑├─┘',
+    syntax: 'ORP <軟元件>',
+    example: 'ORP X2',
+    description: '上升沿脈波接點並聯',
+  },
+  {
+    keyword: 'ORF',
+    insertText: 'ORF ',
+    category: 'CONTACT_PARALLEL',
+    symbol: '└┤↓├─┘',
+    syntax: 'ORF <軟元件>',
+    example: 'ORF X2',
+    description: '下降沿脈波接點並聯',
+  },
+
+  // 應用指令與別名
+  {
+    keyword: 'SET',
+    insertText: 'SET ',
+    category: 'APP',
+    symbol: '[SET]',
+    syntax: 'SET <Y/M/S>',
+    example: 'SET M10',
+    description: '鎖定置位（保持 ON）',
+  },
+  {
+    keyword: 'RST',
+    insertText: 'RST ',
+    category: 'APP',
+    symbol: '[RST]',
+    syntax: 'RST <Y/M/S/T/C/D>',
+    example: 'RST C0',
+    description: '復位清除（位元清 0 / T、C 歸零）',
+  },
+  {
+    keyword: 'PLS',
+    insertText: 'PLS ',
+    category: 'APP',
+    symbol: '[PLS]',
+    syntax: 'PLS <Y/M>',
+    example: 'PLS M10',
+    description: '上升沿單掃描週期脈波輸出',
+  },
+  {
+    keyword: 'PLF',
+    insertText: 'PLF ',
+    category: 'APP',
+    symbol: '[PLF]',
+    syntax: 'PLF <Y/M>',
+    example: 'PLF M11',
+    description: '下降沿單掃描週期脈波輸出',
+  },
+  {
+    keyword: 'ALTP',
+    insertText: 'ALTP ',
+    category: 'APP',
+    symbol: '[ALTP]',
+    syntax: 'ALTP <Y/M/S>',
+    example: 'ALTP M0',
+    description: '上升沿交替反轉輸出（單鈕啟停）',
+  },
+  {
+    keyword: 'ZRST',
+    insertText: 'ZRST ',
+    category: 'APP',
+    symbol: '[ZRST]',
+    syntax: 'ZRST <起始> <結束>',
+    example: 'ZRST M0 M20',
+    description: '區間批次復位清除',
+  },
+  {
+    keyword: 'TMR',
+    insertText: 'TMR ',
+    category: 'APP',
+    symbol: '[TMR]',
+    syntax: 'TMR T<n> K<val>',
+    example: 'TMR T0 K50',
+    description: '100ms 計時器（等同 OUT T）',
+  },
+  {
+    keyword: 'CNT',
+    insertText: 'CNT ',
+    category: 'APP',
+    symbol: '[CNT]',
+    syntax: 'CNT C<n> K<val>',
+    example: 'CNT C0 K3',
+    description: '上升沿計數器（等同 OUT C）',
+  },
+];
+
+const F8_APP_KEYWORDS: ReadonlyArray<string> = [
+  'SET',
+  'RST',
+  'OUT T',
+  'OUT C',
+  'PLS',
+  'PLF',
+  'ALTP',
+  'ZRST',
+];
+
+/**
+ * 針對含 8 或 9 之非法 X/Y 位址提供八進位換算建議（如 X8 -> X10、Y9 -> Y11）。
+ */
+export function suggestOctalCorrection(raw: string): string | null {
+  const m = /^([XY])0*([0-9]+)$/.exec(raw.trim().toUpperCase());
+  if (!m) return null;
+  const prefix = m[1];
+  const digits = m[2];
+  if (!prefix || !digits) return null;
+  if (digits.includes('8') || digits.includes('9')) {
+    const dec = Number.parseInt(digits, 10);
+    if (!Number.isNaN(dec) && dec >= 8 && dec <= 31) {
+      return `${prefix}${dec.toString(8)}`;
+    }
+    return `${prefix}10`;
+  }
+  return null;
+}
+
+export interface FilterCommandOptions {
+  /** F8 應用指令模式：輸入框空白時直接展示 8 個常用應用指令 */
+  appOnlyWhenEmpty?: boolean;
+}
+
+/**
+ * 依使用者即時鍵入文字篩選自動補全建議項目（大小寫不拘、容忍全形與多餘空白）。
+ */
+export function filterCommandSuggestions(
+  rawInput: string,
+  options?: FilterCommandOptions,
+): LadderCommandCatalogEntry[] {
+  const normalized = rawInput.replace(/\u3000/g, ' ').trimStart().toUpperCase();
+
+  if (normalized.trim() === '') {
+    if (options?.appOnlyWhenEmpty === true) {
+      return F8_APP_KEYWORDS.map((kw) =>
+        LADDER_COMMAND_CATALOG.find((e) => e.keyword === kw),
+      ).filter((e): e is LadderCommandCatalogEntry => e !== undefined);
+    }
+    return [...LADDER_COMMAND_CATALOG];
+  }
+
+  const hasSpace = /\s/.test(normalized);
+  const tokens = normalized.trim().split(/\s+/);
+  const firstToken = tokens[0] ?? '';
+
+  if (!hasSpace) {
+    return LADDER_COMMAND_CATALOG.filter((entry) => entry.keyword.startsWith(firstToken));
+  }
+
+  if (firstToken === 'OUT') {
+    const secondToken = tokens[1] ?? '';
+    if (secondToken === '') {
+      return LADDER_COMMAND_CATALOG.filter(
+        (e) => e.keyword === 'OUT' || e.keyword === 'OUT T' || e.keyword === 'OUT C',
+      );
+    }
+    if (secondToken.startsWith('T')) {
+      return LADDER_COMMAND_CATALOG.filter((e) => e.keyword === 'OUT T');
+    }
+    if (secondToken.startsWith('C')) {
+      return LADDER_COMMAND_CATALOG.filter((e) => e.keyword === 'OUT C');
+    }
+    return LADDER_COMMAND_CATALOG.filter((e) => e.keyword === 'OUT');
+  }
+
+  return LADDER_COMMAND_CATALOG.filter((entry) => entry.keyword === firstToken);
+}
+
+type AddressValidation =
+  | { ok: true; device: ParsedDevice }
+  | { ok: false; error: LadderCommandError };
+
+function validateOperandToken(rawToken: string): AddressValidation {
+  const upper = rawToken.toUpperCase();
+
+  if (/^[XY][0-9]+$/.test(upper)) {
+    if (!isValidOctalAddress(upper)) {
+      const suggestion = suggestOctalCorrection(upper);
+      if (suggestion !== null) {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_OCTAL_ADDRESS',
+            message: `非法八進位位址 ${upper}（三菱 FX 的 X/Y 不可含 8 或 9，建議改為 ${suggestion}）`,
+            badToken: rawToken,
+            suggestion,
+          },
+        };
+      }
+      const prefix = upper[0] ?? 'X';
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_OCTAL_ADDRESS',
+          message: `八進位位址 ${upper} 超出範圍（合法範圍：${prefix}0–${prefix}37）`,
+          badToken: rawToken,
+        },
+      };
+    }
+  }
+
+  const parsed = parseDeviceAddress(upper);
+  if (parsed === null) {
+    return {
+      ok: false,
+      error: {
+        code: 'INVALID_ADDRESS',
+        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M255、M8000–M8014、T0–T63、C0–C63、S0–S99、D0–D255）`,
+        badToken: rawToken,
+      },
+    };
+  }
+
+  return { ok: true, device: parsed };
+}
+
+function validateWritableDevice(
+  device: ParsedDevice,
+  rawToken: string,
+  allowedFamilies: ReadonlyArray<DeviceFamily>,
+  opName: string,
+): LadderCommandError | null {
+  if (device.family === 'X') {
+    return {
+      code: 'READONLY_OR_UNSUPPORTED_TARGET',
+      message: `輸入元件 ${device.normalized} 為外部唯讀接點，不可作為 ${opName} 輸出目標`,
+      badToken: rawToken,
+    };
+  }
+  if (device.isSpecial) {
+    return {
+      code: 'READONLY_OR_UNSUPPORTED_TARGET',
+      message: `系統特殊繼電器 ${device.normalized} 為唯讀元件，不可作為 ${opName} 寫入目標`,
+      badToken: rawToken,
+    };
+  }
+  if (!allowedFamilies.includes(device.family)) {
+    return {
+      code: 'READONLY_OR_UNSUPPORTED_TARGET',
+      message: `指令 ${opName} 僅支援寫入 ${allowedFamilies.join(' / ')}，不可使用 ${device.normalized}`,
+      badToken: rawToken,
+    };
+  }
+  return null;
+}
+
+type PresetValidation =
+  | { ok: true; preset: number }
+  | { ok: false; error: LadderCommandError };
+
+function parsePresetToken(rawToken: string, opName: 'TMR' | 'CNT'): PresetValidation {
+  const upper = rawToken.toUpperCase();
+  const match = /^K?(-?[0-9]+)$/.exec(upper);
+  if (!match || match[1] === undefined) {
+    return {
+      ok: false,
+      error: {
+        code: 'INVALID_PRESET',
+        message: `指令 ${opName} 的設定值 ${upper} 格式無效（請輸入如 K50 或 50，範圍 0–${MAX_PRESET_K}）`,
+        badToken: rawToken,
+      },
+    };
+  }
+  const value = Number.parseInt(match[1], 10);
+  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_PRESET_K) {
+    return {
+      ok: false,
+      error: {
+        code: 'INVALID_PRESET',
+        message: `指令 ${opName} 的常數設定值 ${upper} 超出範圍（必須為 K0–K${MAX_PRESET_K} 之整數）`,
+        badToken: rawToken,
+      },
+    };
+  }
+  return { ok: true, preset: value };
+}
+
+const SERIAL_CONTACT_TYPE_MAP: Record<
+  Exclude<SerialContactMnemonic, 'INV'>,
+  'CONTACT_NO' | 'CONTACT_NC' | 'CONTACT_PULSE_UP' | 'CONTACT_PULSE_DOWN'
+> = {
+  LD: 'CONTACT_NO',
+  AND: 'CONTACT_NO',
+  LDI: 'CONTACT_NC',
+  ANI: 'CONTACT_NC',
+  LDP: 'CONTACT_PULSE_UP',
+  ANDP: 'CONTACT_PULSE_UP',
+  LDF: 'CONTACT_PULSE_DOWN',
+  ANDF: 'CONTACT_PULSE_DOWN',
+};
+
+const PARALLEL_CONTACT_TYPE_MAP: Record<
+  ParallelContactMnemonic,
+  'CONTACT_NO' | 'CONTACT_NC' | 'CONTACT_PULSE_UP' | 'CONTACT_PULSE_DOWN'
+> = {
+  OR: 'CONTACT_NO',
+  ORI: 'CONTACT_NC',
+  ORP: 'CONTACT_PULSE_UP',
+  ORF: 'CONTACT_PULSE_DOWN',
+};
+
+/**
+ * 解析三菱 GX Works2 鍵盤直打指令文字（大小寫不拘、容忍多餘空白與全形空白）。
+ * 支援所有接點指令、並聯接點、INV、OUT/OUT T/OUT C、TMR/CNT、SET/RST/PLS/PLF/ALTP/ZRST。
+ */
+export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult {
+  const cleaned = rawInput.replace(/\u3000/g, ' ').trim();
+  if (cleaned === '') {
+    return {
+      ok: false,
+      error: {
+        code: 'EMPTY_INPUT',
+        message: '請輸入三菱階梯圖指令（例如 LD X0、OR Y0、OUT T0 K50）',
+      },
+    };
+  }
+
+  const rawTokens = cleaned.split(/\s+/);
+  const rawCmd = rawTokens[0]!;
+  const cmd = rawCmd.toUpperCase();
+
+  // 1. INV（無操作數）
+  if (cmd === 'INV') {
+    if (rawTokens.length > 1) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: '指令 INV 不需要操作數，請直接輸入 INV',
+          badToken: rawTokens[1]!,
+        },
+      };
+    }
+    return {
+      ok: true,
+      command: {
+        kind: 'CONTACT_SERIAL',
+        mnemonic: 'INV',
+        node: { type: 'INV' },
+      },
+      normalizedText: 'INV',
+    };
+  }
+
+  // 2. 串聯／載入接點（LD/LDI/AND/ANI/LDP/LDF/ANDP/ANDF）
+  if (cmd in SERIAL_CONTACT_TYPE_MAP) {
+    const mnemonic = cmd as Exclude<SerialContactMnemonic, 'INV'>;
+    if (rawTokens.length < 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: `指令 ${mnemonic} 缺少軟元件位址（例：${mnemonic} X0）`,
+        },
+      };
+    }
+    if (rawTokens.length > 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: `指令 ${mnemonic} 僅接受 1 個軟元件操作數`,
+          badToken: rawTokens[2]!,
+        },
+      };
+    }
+    const rawOp = rawTokens[1]!;
+    const addr = validateOperandToken(rawOp);
+    if (!addr.ok) return addr;
+    if (addr.device.family === 'D') {
+      return {
+        ok: false,
+        error: {
+          code: 'READONLY_OR_UNSUPPORTED_TARGET',
+          message: `資料暫存器 ${addr.device.normalized} 不可作為位元接點，請改用 X / Y / M / T / C / S`,
+          badToken: rawOp,
+        },
+      };
+    }
+    return {
+      ok: true,
+      command: {
+        kind: 'CONTACT_SERIAL',
+        mnemonic,
+        node: {
+          type: SERIAL_CONTACT_TYPE_MAP[mnemonic],
+          operand: addr.device.normalized,
+        },
+      },
+      normalizedText: `${mnemonic} ${addr.device.normalized}`,
+    };
+  }
+
+  // 3. 並聯接點（OR/ORI/ORP/ORF）
+  if (cmd in PARALLEL_CONTACT_TYPE_MAP) {
+    const mnemonic = cmd as ParallelContactMnemonic;
+    if (rawTokens.length < 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: `指令 ${mnemonic} 缺少軟元件位址（例：${mnemonic} Y0）`,
+        },
+      };
+    }
+    if (rawTokens.length > 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: `指令 ${mnemonic} 僅接受 1 個軟元件操作數`,
+          badToken: rawTokens[2]!,
+        },
+      };
+    }
+    const rawOp = rawTokens[1]!;
+    const addr = validateOperandToken(rawOp);
+    if (!addr.ok) return addr;
+    if (addr.device.family === 'D') {
+      return {
+        ok: false,
+        error: {
+          code: 'READONLY_OR_UNSUPPORTED_TARGET',
+          message: `資料暫存器 ${addr.device.normalized} 不可作為位元接點，請改用 X / Y / M / T / C / S`,
+          badToken: rawOp,
+        },
+      };
+    }
+    return {
+      ok: true,
+      command: {
+        kind: 'CONTACT_PARALLEL',
+        mnemonic,
+        node: {
+          type: PARALLEL_CONTACT_TYPE_MAP[mnemonic],
+          operand: addr.device.normalized,
+        },
+      },
+      normalizedText: `${mnemonic} ${addr.device.normalized}`,
+    };
+  }
+
+  // 4. OUT（智慧派發：OUT Y0/M1/S0 -> COIL_OUT；OUT T0 K50 -> COIL_TMR；OUT C0 K3 -> COIL_CNT）
+  if (cmd === 'OUT') {
+    if (rawTokens.length < 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: '指令 OUT 缺少目標軟元件（例：OUT Y0、OUT T0 K50、OUT C0 K3）',
+        },
+      };
+    }
+    const rawOp = rawTokens[1]!;
+    const addr = validateOperandToken(rawOp);
+    if (!addr.ok) return addr;
+
+    if (addr.device.family === 'T') {
+      if (rawTokens.length < 3) {
+        return {
+          ok: false,
+          error: {
+            code: 'MISSING_OPERAND',
+            message: `計時器指令 OUT ${addr.device.normalized} 缺少時間設定值（例：OUT ${addr.device.normalized} K50）`,
+          },
+        };
+      }
+      if (rawTokens.length > 3) {
+        return {
+          ok: false,
+          error: {
+            code: 'TOO_MANY_OPERANDS',
+            message: '計時器指令參數過多，標準格式為 OUT T0 K50',
+            badToken: rawTokens[3]!,
+          },
+        };
+      }
+      const preset = parsePresetToken(rawTokens[2]!, 'TMR');
+      if (!preset.ok) return preset;
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'TMR',
+          node: {
+            type: 'COIL_TMR',
+            operand: addr.device.normalized,
+            preset: preset.preset,
+          },
+        },
+        normalizedText: `OUT ${addr.device.normalized} K${preset.preset}`,
+      };
+    }
+
+    if (addr.device.family === 'C') {
+      if (rawTokens.length < 3) {
+        return {
+          ok: false,
+          error: {
+            code: 'MISSING_OPERAND',
+            message: `計數器指令 OUT ${addr.device.normalized} 缺少計數設定值（例：OUT ${addr.device.normalized} K3）`,
+          },
+        };
+      }
+      if (rawTokens.length > 3) {
+        return {
+          ok: false,
+          error: {
+            code: 'TOO_MANY_OPERANDS',
+            message: '計數器指令參數過多，標準格式為 OUT C0 K3',
+            badToken: rawTokens[3]!,
+          },
+        };
+      }
+      const preset = parsePresetToken(rawTokens[2]!, 'CNT');
+      if (!preset.ok) return preset;
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'CNT',
+          node: {
+            type: 'COIL_CNT',
+            operand: addr.device.normalized,
+            preset: preset.preset,
+          },
+        },
+        normalizedText: `OUT ${addr.device.normalized} K${preset.preset}`,
+      };
+    }
+
+    const writeErr = validateWritableDevice(addr.device, rawOp, ['Y', 'M', 'S'], 'OUT');
+    if (writeErr !== null) return { ok: false, error: writeErr };
+    if (rawTokens.length > 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: `線圈指令 OUT ${addr.device.normalized} 不需要設定值（僅 OUT T / OUT C 支援常數 K）`,
+          badToken: rawTokens[2]!,
+        },
+      };
+    }
+    return {
+      ok: true,
+      command: {
+        kind: 'OUTPUT',
+        mnemonic: 'OUT',
+        node: { type: 'COIL_OUT', operand: addr.device.normalized },
+      },
+      normalizedText: `OUT ${addr.device.normalized}`,
+    };
+  }
+
+  // 5. TMR / CNT 別名
+  if (cmd === 'TMR' || cmd === 'CNT') {
+    const isTmr = cmd === 'TMR';
+    const expectedFamily: DeviceFamily = isTmr ? 'T' : 'C';
+    const example = isTmr ? 'TMR T0 K50' : 'CNT C0 K3';
+
+    if (rawTokens.length < 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: `指令 ${cmd} 缺少軟元件與設定值（例：${example}）`,
+        },
+      };
+    }
+    const rawOp = rawTokens[1]!;
+    const addr = validateOperandToken(rawOp);
+    if (!addr.ok) return addr;
+    const writeErr = validateWritableDevice(addr.device, rawOp, [expectedFamily], cmd);
+    if (writeErr !== null) return { ok: false, error: writeErr };
+
+    if (rawTokens.length < 3) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: `指令 ${cmd} ${addr.device.normalized} 缺少常數設定值 K（例：${example}）`,
+        },
+      };
+    }
+    if (rawTokens.length > 3) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: `指令 ${cmd} 參數過多，標準格式為 ${example}`,
+          badToken: rawTokens[3]!,
+        },
+      };
+    }
+    const preset = parsePresetToken(rawTokens[2]!, cmd);
+    if (!preset.ok) return preset;
+
+    return {
+      ok: true,
+      command: {
+        kind: 'OUTPUT',
+        mnemonic: cmd,
+        node: isTmr
+          ? { type: 'COIL_TMR', operand: addr.device.normalized, preset: preset.preset }
+          : { type: 'COIL_CNT', operand: addr.device.normalized, preset: preset.preset },
+      },
+      normalizedText: `${cmd} ${addr.device.normalized} K${preset.preset}`,
+    };
+  }
+
+  // 6. 單操作數應用指令（SET / RST / PLS / PLF / ALTP）
+  if (
+    cmd === 'SET' ||
+    cmd === 'RST' ||
+    cmd === 'PLS' ||
+    cmd === 'PLF' ||
+    cmd === 'ALTP'
+  ) {
+    if (rawTokens.length < 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: `指令 ${cmd} 缺少目標軟元件（例：${cmd} ${cmd === 'RST' ? 'C0' : 'M0'}）`,
+        },
+      };
+    }
+    if (rawTokens.length > 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: `指令 ${cmd} 僅接受 1 個目標軟元件`,
+          badToken: rawTokens[2]!,
+        },
+      };
+    }
+    const rawOp = rawTokens[1]!;
+    const addr = validateOperandToken(rawOp);
+    if (!addr.ok) return addr;
+
+    const allowed: ReadonlyArray<DeviceFamily> =
+      cmd === 'RST'
+        ? ['Y', 'M', 'S', 'T', 'C', 'D']
+        : cmd === 'PLS' || cmd === 'PLF'
+          ? ['Y', 'M']
+          : ['Y', 'M', 'S'];
+
+    const writeErr = validateWritableDevice(addr.device, rawOp, allowed, cmd);
+    if (writeErr !== null) return { ok: false, error: writeErr };
+
+    const nodeTypeMap = {
+      SET: 'COIL_SET',
+      RST: 'COIL_RST',
+      PLS: 'COIL_PLS',
+      PLF: 'COIL_PLF',
+      ALTP: 'COIL_ALTP',
+    } as const;
+
+    return {
+      ok: true,
+      command: {
+        kind: 'OUTPUT',
+        mnemonic: cmd,
+        node: {
+          type: nodeTypeMap[cmd],
+          operand: addr.device.normalized,
+        },
+      },
+      normalizedText: `${cmd} ${addr.device.normalized}`,
+    };
+  }
+
+  // 7. 雙操作數區間復位（ZRST）
+  if (cmd === 'ZRST') {
+    if (rawTokens.length < 3) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: '指令 ZRST 需要起始與結束兩個同類型軟元件（例：ZRST M0 M20）',
+        },
+      };
+    }
+    if (rawTokens.length > 3) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: '指令 ZRST 僅接受 2 個操作數（起始與結束軟元件）',
+          badToken: rawTokens[3]!,
+        },
+      };
+    }
+    const rawStart = rawTokens[1]!;
+    const rawEnd = rawTokens[2]!;
+    const startAddr = validateOperandToken(rawStart);
+    if (!startAddr.ok) return startAddr;
+    const endAddr = validateOperandToken(rawEnd);
+    if (!endAddr.ok) return endAddr;
+
+    const allowedZrst: ReadonlyArray<DeviceFamily> = ['Y', 'M', 'S', 'T', 'C', 'D'];
+    const startErr = validateWritableDevice(startAddr.device, rawStart, allowedZrst, 'ZRST');
+    if (startErr !== null) return { ok: false, error: startErr };
+    const endErr = validateWritableDevice(endAddr.device, rawEnd, allowedZrst, 'ZRST');
+    if (endErr !== null) return { ok: false, error: endErr };
+
+    if (startAddr.device.family !== endAddr.device.family) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_RANGE',
+          message: `ZRST 起始元件 ${startAddr.device.normalized} 與結束元件 ${endAddr.device.normalized} 類型必須一致`,
+          badToken: rawEnd,
+        },
+      };
+    }
+    if (startAddr.device.value > endAddr.device.value) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_RANGE',
+          message: `ZRST 起始位址 ${startAddr.device.normalized} 不可大於結束位址 ${endAddr.device.normalized}`,
+          badToken: rawEnd,
+        },
+      };
+    }
+
+    return {
+      ok: true,
+      command: {
+        kind: 'OUTPUT',
+        mnemonic: 'ZRST',
+        node: {
+          type: 'COIL_ZRST',
+          start: startAddr.device.normalized,
+          end: endAddr.device.normalized,
+        },
+      },
+      normalizedText: `ZRST ${startAddr.device.normalized} ${endAddr.device.normalized}`,
+    };
+  }
+
+  return {
+    ok: false,
+    error: {
+      code: 'UNKNOWN_COMMAND',
+      message: `不支援的指令「${cmd}」（支援 LD/LDI/AND/ANI/OR/ORI/LDP/LDF/ANDP/ANDF/ORP/ORF/INV/OUT/TMR/CNT/SET/RST/PLS/PLF/ALTP/ZRST）`,
+      badToken: rawCmd,
+    },
+  };
+}
+
+/**
+ * 將既有柵格儲存格符號反轉格式化為 GX Works2 直打指令字串（供雙擊就地編輯預填）。
+ */
+export function formatCellSymbolToCommand(sym: GridCellSymbol, col: number): string {
+  if (sym.kind === 'CONTACT') {
+    const isFirst = col === 0;
+    switch (sym.node.type) {
+      case 'CONTACT_NO':
+        return `${isFirst ? 'LD' : 'AND'} ${sym.node.operand}`;
+      case 'CONTACT_NC':
+        return `${isFirst ? 'LDI' : 'ANI'} ${sym.node.operand}`;
+      case 'CONTACT_PULSE_UP':
+        return `${isFirst ? 'LDP' : 'ANDP'} ${sym.node.operand}`;
+      case 'CONTACT_PULSE_DOWN':
+        return `${isFirst ? 'LDF' : 'ANDF'} ${sym.node.operand}`;
+      case 'INV':
+        return 'INV';
+    }
+  }
+
+  const out = sym.node;
+  switch (out.type) {
+    case 'COIL_OUT':
+      return `OUT ${out.operand}`;
+    case 'COIL_TMR':
+      return `OUT ${out.operand} K${out.preset}`;
+    case 'COIL_CNT':
+      return `OUT ${out.operand} K${out.preset}`;
+    case 'COIL_SET':
+      return `SET ${out.operand}`;
+    case 'COIL_RST':
+      return `RST ${out.operand}`;
+    case 'COIL_PLS':
+      return `PLS ${out.operand}`;
+    case 'COIL_PLF':
+      return `PLF ${out.operand}`;
+    case 'COIL_ALTP':
+      return `ALTP ${out.operand}`;
+    case 'COIL_ZRST':
+      return `ZRST ${out.start} ${out.end}`;
+  }
+}

@@ -1204,6 +1204,189 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.ld-rung-blank-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #64748b;
+  font-size: 11px;
+  font-style: italic;
+}
+.gx-rung.is-blank-tail {
+  border-style: dashed;
+  border-color: #24324a;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+/* === Phase 2.6：GX Works2 風格游標浮動指令條與自動補全 === */
+.gx-command-popover {
+  position: fixed;
+  width: 420px;
+  max-width: calc(100vw - 24px);
+  z-index: 60;
+  background: #0f172a;
+  border: 1.5px solid #38bdf8;
+  border-radius: 8px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(56, 189, 248, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.gx-command-popover.is-above {
+  transform: translateY(-100%);
+}
+.gx-command-popover.has-error {
+  border-color: var(--red);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(239, 68, 68, 0.4);
+}
+.gx-cmd-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 9px;
+  background: #111c33;
+  border-bottom: 1px solid #1e293b;
+  font-size: 10px;
+  color: #94a3b8;
+}
+.gx-cmd-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #38bdf8;
+}
+.gx-cmd-keys kbd {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+.gx-cmd-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  background: #090f1d;
+}
+.gx-cmd-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid #334155;
+  background: #0b1222;
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  outline: none;
+}
+.gx-cmd-input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+}
+.gx-cmd-submit-btn {
+  padding: 6px 12px;
+  border-radius: 5px;
+  border: 1px solid #0284c7;
+  background: #0369a1;
+  color: #f0f9ff;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.gx-cmd-submit-btn:hover {
+  background: #0284c7;
+}
+.gx-cmd-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(239, 68, 68, 0.16);
+  border-top: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.gx-cmd-err-icon {
+  flex-shrink: 0;
+  color: #f87171;
+}
+.gx-cmd-err-text {
+  flex: 1;
+}
+.gx-cmd-fix-btn {
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.gx-cmd-fix-btn:hover {
+  background: rgba(245, 158, 11, 0.35);
+}
+.gx-cmd-dropdown {
+  display: flex;
+  flex-direction: column;
+  max-height: 224px;
+  overflow-y: auto;
+  border-top: 1px solid #1e293b;
+  background: #0b1120;
+}
+.gx-cmd-option {
+  display: grid;
+  grid-template-columns: 54px 56px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: none;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.65);
+  background: transparent;
+  color: #cbd5e1;
+  text-align: left;
+  font-size: 11px;
+}
+.gx-cmd-option:hover,
+.gx-cmd-option.is-active {
+  background: rgba(14, 165, 233, 0.22);
+  color: #f8fafc;
+}
+.gx-opt-kw {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #38bdf8;
+}
+.gx-opt-sym {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #94a3b8;
+  text-align: center;
+}
+.gx-opt-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gx-opt-ex {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
 
 .dsl-drawer {
   width: 240px;
