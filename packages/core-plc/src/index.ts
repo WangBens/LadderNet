@@ -27,10 +27,15 @@ export {
 } from './devices.js';
 export {
   applyLadderCommandToGrid,
+  backspaceAtGridCursor,
   createBlankGridProgram,
+  deleteAtGridCursorWithFallback,
   ensureTrailingBlankRung,
   isRungGridEmpty,
+  toggleCtrlArrowWire,
   type ApplyGridCommandResult,
+  type GridArrowDirection,
+  type GridCursorEditResult,
   type GridCursorPosition,
 } from './grid-command-apply.js';
 export { evaluateGridPowerFlow } from './grid-monitor.js';

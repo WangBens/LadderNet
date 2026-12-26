@@ -2,6 +2,8 @@
   "nodes": [
     { "id": "pwr_24v", "type": "POWER_POS" },
     { "id": "pwr_0v", "type": "POWER_GND" },
+    { "id": "pwr_24v_bot", "type": "POWER_POS" },
+    { "id": "pwr_0v_bot", "type": "POWER_GND" },
 
     { "id": "plc_ss", "type": "PLC_SS" },
     { "id": "plc_x0", "type": "PLC_IN", "address": "X0" },
@@ -11,39 +13,63 @@
     { "id": "plc_x4", "type": "PLC_IN", "address": "X4" },
     { "id": "plc_x5", "type": "PLC_IN", "address": "X5" },
     { "id": "plc_x6", "type": "PLC_IN", "address": "X6" },
-
-    { "id": "plc_com0", "type": "PLC_COM", "comGroup": "COM0" },
-    { "id": "plc_y0", "type": "PLC_OUT", "address": "Y0", "comGroup": "COM0" },
-    { "id": "plc_y1", "type": "PLC_OUT", "address": "Y1", "comGroup": "COM0" },
-    { "id": "plc_y2", "type": "PLC_OUT", "address": "Y2", "comGroup": "COM0" },
+    { "id": "plc_x7", "type": "PLC_IN", "address": "X7" },
+    { "id": "plc_x10", "type": "PLC_IN", "address": "X10" },
+    { "id": "plc_x11", "type": "PLC_IN", "address": "X11" },
+    { "id": "plc_x12", "type": "PLC_IN", "address": "X12" },
+    { "id": "plc_x13", "type": "PLC_IN", "address": "X13" },
+    { "id": "plc_x14", "type": "PLC_IN", "address": "X14" },
+    { "id": "plc_x15", "type": "PLC_IN", "address": "X15" },
+    { "id": "plc_x16", "type": "PLC_IN", "address": "X16" },
+    { "id": "plc_x17", "type": "PLC_IN", "address": "X17" },
+    { "id": "plc_x20", "type": "PLC_IN", "address": "X20" },
+    { "id": "plc_x21", "type": "PLC_IN", "address": "X21" },
+    { "id": "plc_x22", "type": "PLC_IN", "address": "X22" },
 
     { "id": "plc_com1", "type": "PLC_COM", "comGroup": "COM1" },
+    { "id": "plc_y0", "type": "PLC_OUT", "address": "Y0", "comGroup": "COM1" },
+    { "id": "plc_y1", "type": "PLC_OUT", "address": "Y1", "comGroup": "COM1" },
+    { "id": "plc_y2", "type": "PLC_OUT", "address": "Y2", "comGroup": "COM1" },
     { "id": "plc_y3", "type": "PLC_OUT", "address": "Y3", "comGroup": "COM1" },
-    { "id": "plc_y4", "type": "PLC_OUT", "address": "Y4", "comGroup": "COM1" },
-    { "id": "plc_y5", "type": "PLC_OUT", "address": "Y5", "comGroup": "COM1" },
-    { "id": "plc_y6", "type": "PLC_OUT", "address": "Y6", "comGroup": "COM1" },
-    { "id": "plc_y7", "type": "PLC_OUT", "address": "Y7", "comGroup": "COM1" },
-    { "id": "plc_y10", "type": "PLC_OUT", "address": "Y10", "comGroup": "COM1" },
 
-    { "id": "pb2_no_a", "type": "CONTACT_PIN", "componentId": "PB2", "contactType": "NO", "contactIndex": 0, "pin": "A" },
-    { "id": "pb2_no_b", "type": "CONTACT_PIN", "componentId": "PB2", "contactType": "NO", "contactIndex": 0, "pin": "B" },
-    { "id": "pb1_no_a", "type": "CONTACT_PIN", "componentId": "PB1", "contactType": "NO", "contactIndex": 0, "pin": "A" },
-    { "id": "pb1_no_b", "type": "CONTACT_PIN", "componentId": "PB1", "contactType": "NO", "contactIndex": 0, "pin": "B" },
+    { "id": "plc_com2", "type": "PLC_COM", "comGroup": "COM2" },
+    { "id": "plc_y4", "type": "PLC_OUT", "address": "Y4", "comGroup": "COM2" },
+    { "id": "plc_y5", "type": "PLC_OUT", "address": "Y5", "comGroup": "COM2" },
+    { "id": "plc_y6", "type": "PLC_OUT", "address": "Y6", "comGroup": "COM2" },
+    { "id": "plc_y7", "type": "PLC_OUT", "address": "Y7", "comGroup": "COM2" },
+
+    { "id": "plc_com3", "type": "PLC_COM", "comGroup": "COM3" },
+    { "id": "plc_y10", "type": "PLC_OUT", "address": "Y10", "comGroup": "COM3" },
+    { "id": "plc_y11", "type": "PLC_OUT", "address": "Y11", "comGroup": "COM3" },
+    { "id": "plc_y12", "type": "PLC_OUT", "address": "Y12", "comGroup": "COM3" },
+    { "id": "plc_y13", "type": "PLC_OUT", "address": "Y13", "comGroup": "COM3" },
+
+    { "id": "plc_com4", "type": "PLC_COM", "comGroup": "COM4" },
+    { "id": "plc_y14", "type": "PLC_OUT", "address": "Y14", "comGroup": "COM4" },
+    { "id": "plc_y15", "type": "PLC_OUT", "address": "Y15", "comGroup": "COM4" },
+    { "id": "plc_y16", "type": "PLC_OUT", "address": "Y16", "comGroup": "COM4" },
+    { "id": "plc_y17", "type": "PLC_OUT", "address": "Y17", "comGroup": "COM4" },
+
+    { "id": "pb2_sw_a", "type": "CONTACT_PIN", "componentId": "PB2", "contactType": "NO", "contactIndex": 0, "pin": "A" },
+    { "id": "pb2_sw_b", "type": "CONTACT_PIN", "componentId": "PB2", "contactType": "NO", "contactIndex": 0, "pin": "B" },
+    { "id": "pb1_sw_a", "type": "CONTACT_PIN", "componentId": "PB1", "contactType": "NO", "contactIndex": 0, "pin": "A" },
+    { "id": "pb1_sw_b", "type": "CONTACT_PIN", "componentId": "PB1", "contactType": "NO", "contactIndex": 0, "pin": "B" },
+    { "id": "cos_sw_a", "type": "CONTACT_PIN", "componentId": "COS", "contactType": "NO", "contactIndex": 0, "pin": "A" },
+    { "id": "cos_sw_b", "type": "CONTACT_PIN", "componentId": "COS", "contactType": "NO", "contactIndex": 0, "pin": "B" },
+
+    { "id": "th1_sw_a", "type": "CONTACT_PIN", "componentId": "TH1", "contactType": "NC", "contactIndex": 0, "pin": "A" },
+    { "id": "th1_sw_b", "type": "CONTACT_PIN", "componentId": "TH1", "contactType": "NC", "contactIndex": 0, "pin": "B" },
+    { "id": "th2_sw_a", "type": "CONTACT_PIN", "componentId": "TH2", "contactType": "NC", "contactIndex": 0, "pin": "A" },
+    { "id": "th2_sw_b", "type": "CONTACT_PIN", "componentId": "TH2", "contactType": "NC", "contactIndex": 0, "pin": "B" },
+    { "id": "th3_sw_a", "type": "CONTACT_PIN", "componentId": "TH3", "contactType": "NC", "contactIndex": 0, "pin": "A" },
+    { "id": "th3_sw_b", "type": "CONTACT_PIN", "componentId": "TH3", "contactType": "NC", "contactIndex": 0, "pin": "B" },
 
     { "id": "sr_no0_a", "type": "CONTACT_PIN", "componentId": "SR", "contactType": "NO", "contactIndex": 0, "pin": "A" },
     { "id": "sr_no0_b", "type": "CONTACT_PIN", "componentId": "SR", "contactType": "NO", "contactIndex": 0, "pin": "B" },
     { "id": "sr_no1_a", "type": "CONTACT_PIN", "componentId": "SR", "contactType": "NO", "contactIndex": 1, "pin": "A" },
     { "id": "sr_no1_b", "type": "CONTACT_PIN", "componentId": "SR", "contactType": "NO", "contactIndex": 1, "pin": "B" },
-
-    { "id": "th1_nc_a", "type": "CONTACT_PIN", "componentId": "TH1", "contactType": "NC", "contactIndex": 0, "pin": "A" },
-    { "id": "th1_nc_b", "type": "CONTACT_PIN", "componentId": "TH1", "contactType": "NC", "contactIndex": 0, "pin": "B" },
-    { "id": "th2_nc_a", "type": "CONTACT_PIN", "componentId": "TH2", "contactType": "NC", "contactIndex": 0, "pin": "A" },
-    { "id": "th2_nc_b", "type": "CONTACT_PIN", "componentId": "TH2", "contactType": "NC", "contactIndex": 0, "pin": "B" },
-    { "id": "th3_nc_a", "type": "CONTACT_PIN", "componentId": "TH3", "contactType": "NC", "contactIndex": 0, "pin": "A" },
-    { "id": "th3_nc_b", "type": "CONTACT_PIN", "componentId": "TH3", "contactType": "NC", "contactIndex": 0, "pin": "B" },
-
-    { "id": "cos_no_a", "type": "CONTACT_PIN", "componentId": "COS", "contactType": "NO", "contactIndex": 0, "pin": "A" },
-    { "id": "cos_no_b", "type": "CONTACT_PIN", "componentId": "COS", "contactType": "NO", "contactIndex": 0, "pin": "B" },
+    { "id": "sr_nc0_a", "type": "CONTACT_PIN", "componentId": "SR", "contactType": "NC", "contactIndex": 0, "pin": "A" },
+    { "id": "sr_nc0_b", "type": "CONTACT_PIN", "componentId": "SR", "contactType": "NC", "contactIndex": 0, "pin": "B" },
 
     { "id": "mc1_no0_a", "type": "CONTACT_PIN", "componentId": "MC1", "contactType": "NO", "contactIndex": 0, "pin": "A" },
     { "id": "mc1_no0_b", "type": "CONTACT_PIN", "componentId": "MC1", "contactType": "NO", "contactIndex": 0, "pin": "B" },
@@ -75,58 +101,60 @@
   "edges": [
     { "id": "e_ss", "from": "pwr_24v", "to": "plc_ss" },
 
-    { "id": "e_x0_a", "from": "plc_x0", "to": "pb2_no_a" },
-    { "id": "e_x0_b", "from": "pb2_no_b", "to": "pwr_0v" },
+    { "id": "e_x0_a", "from": "plc_x0", "to": "pb2_sw_a" },
+    { "id": "e_x0_b", "from": "pb2_sw_b", "to": "pwr_0v" },
 
-    { "id": "e_x1_a", "from": "plc_x1", "to": "pb1_no_a" },
-    { "id": "e_x1_b", "from": "pb1_no_b", "to": "pwr_0v" },
+    { "id": "e_x1_a", "from": "plc_x1", "to": "pb1_sw_a" },
+    { "id": "e_x1_b", "from": "pb1_sw_b", "to": "pwr_0v" },
 
     { "id": "e_x2_a", "from": "plc_x2", "to": "sr_no0_a" },
     { "id": "e_x2_b", "from": "sr_no0_b", "to": "pwr_0v" },
 
-    { "id": "e_x3_a", "from": "plc_x3", "to": "th1_nc_a" },
-    { "id": "e_x3_b", "from": "th1_nc_b", "to": "pwr_0v" },
+    { "id": "e_x3_a", "from": "plc_x3", "to": "th1_sw_a" },
+    { "id": "e_x3_b", "from": "th1_sw_b", "to": "pwr_0v" },
 
-    { "id": "e_x4_a", "from": "plc_x4", "to": "th2_nc_a" },
-    { "id": "e_x4_b", "from": "th2_nc_b", "to": "pwr_0v" },
+    { "id": "e_x4_a", "from": "plc_x4", "to": "th2_sw_a" },
+    { "id": "e_x4_b", "from": "th2_sw_b", "to": "pwr_0v" },
 
-    { "id": "e_x5_a", "from": "plc_x5", "to": "th3_nc_a" },
-    { "id": "e_x5_b", "from": "th3_nc_b", "to": "pwr_0v" },
+    { "id": "e_x5_a", "from": "plc_x5", "to": "th3_sw_a" },
+    { "id": "e_x5_b", "from": "th3_sw_b", "to": "pwr_0v" },
 
-    { "id": "e_x6_a", "from": "plc_x6", "to": "cos_no_a" },
-    { "id": "e_x6_b", "from": "cos_no_b", "to": "pwr_0v" },
+    { "id": "e_x6_a", "from": "plc_x6", "to": "cos_sw_a" },
+    { "id": "e_x6_b", "from": "cos_sw_b", "to": "pwr_0v" },
 
-    { "id": "e_com0_sr_a", "from": "pwr_24v", "to": "sr_no1_a" },
-    { "id": "e_com0_sr_b", "from": "sr_no1_b", "to": "plc_com0" },
+    { "id": "e_com1_sr_a", "from": "pwr_24v_bot", "to": "sr_no1_a" },
+    { "id": "e_com1_sr_b", "from": "sr_no1_b", "to": "plc_com1" },
 
     { "id": "e_y0_a", "from": "plc_y0", "to": "mc1_a" },
-    { "id": "e_y0_b", "from": "mc1_b", "to": "pwr_0v" },
+    { "id": "e_y0_b", "from": "mc1_b", "to": "pwr_0v_bot" },
     { "id": "e_y1_a", "from": "plc_y1", "to": "mc2_a" },
-    { "id": "e_y1_b", "from": "mc2_b", "to": "pwr_0v" },
+    { "id": "e_y1_b", "from": "mc2_b", "to": "pwr_0v_bot" },
     { "id": "e_y2_a", "from": "plc_y2", "to": "mc3_a" },
-    { "id": "e_y2_b", "from": "mc3_b", "to": "pwr_0v" },
+    { "id": "e_y2_b", "from": "mc3_b", "to": "pwr_0v_bot" },
 
-    { "id": "e_com1", "from": "pwr_24v", "to": "plc_com1" },
+    { "id": "e_com2", "from": "pwr_24v_bot", "to": "plc_com2" },
 
-    { "id": "e_y3_mc1_a", "from": "plc_y3", "to": "mc1_no0_a" },
+    { "id": "e_y4_mc1_a", "from": "plc_y4", "to": "mc1_no0_a" },
     { "id": "e_mc1_pl1_a", "from": "mc1_no0_b", "to": "pl1_a" },
-    { "id": "e_pl1_b", "from": "pl1_b", "to": "pwr_0v" },
+    { "id": "e_pl1_b", "from": "pl1_b", "to": "pwr_0v_bot" },
 
-    { "id": "e_y4_mc2_a", "from": "plc_y4", "to": "mc2_no0_a" },
+    { "id": "e_y5_mc2_a", "from": "plc_y5", "to": "mc2_no0_a" },
     { "id": "e_mc2_pl2_a", "from": "mc2_no0_b", "to": "pl2_a" },
-    { "id": "e_pl2_b", "from": "pl2_b", "to": "pwr_0v" },
+    { "id": "e_pl2_b", "from": "pl2_b", "to": "pwr_0v_bot" },
 
-    { "id": "e_y5_mc3_a", "from": "plc_y5", "to": "mc3_no0_a" },
+    { "id": "e_y6_mc3_a", "from": "plc_y6", "to": "mc3_no0_a" },
     { "id": "e_mc3_pl3_a", "from": "mc3_no0_b", "to": "pl3_a" },
-    { "id": "e_pl3_b", "from": "pl3_b", "to": "pwr_0v" },
+    { "id": "e_pl3_b", "from": "pl3_b", "to": "pwr_0v_bot" },
 
-    { "id": "e_y6_a", "from": "plc_y6", "to": "pl4_a" },
-    { "id": "e_y6_b", "from": "pl4_b", "to": "pwr_0v" },
+    { "id": "e_y7_a", "from": "plc_y7", "to": "pl4_a" },
+    { "id": "e_y7_b", "from": "pl4_b", "to": "pwr_0v_bot" },
 
-    { "id": "e_y7_a", "from": "plc_y7", "to": "pl5_a" },
-    { "id": "e_y7_b", "from": "pl5_b", "to": "pwr_0v" },
+    { "id": "e_com3", "from": "pwr_24v_bot", "to": "plc_com3" },
 
-    { "id": "e_y10_a", "from": "plc_y10", "to": "bz_a" },
-    { "id": "e_y10_b", "from": "bz_b", "to": "pwr_0v" }
+    { "id": "e_y10_a", "from": "plc_y10", "to": "pl5_a" },
+    { "id": "e_y10_b", "from": "pl5_b", "to": "pwr_0v_bot" },
+
+    { "id": "e_y11_a", "from": "plc_y11", "to": "bz_a" },
+    { "id": "e_y11_b", "from": "bz_b", "to": "pwr_0v_bot" }
   ]
 }

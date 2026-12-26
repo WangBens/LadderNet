@@ -1,11 +1,16 @@
 import {
   applyLadderCommandToGrid,
+  backspaceAtGridCursor,
   createBlankGridProgram,
+  deleteAtGridCursorWithFallback,
   ensureTrailingBlankRung,
   isRungGridEmpty,
   suggestOctalCorrection,
+  toggleCtrlArrowWire,
   type ApplyGridCommandResult,
   type ContactCellNode,
+  type GridArrowDirection,
+  type GridCursorEditResult,
   type GridCursorPosition,
   type LadderGridProgram,
   type OutputNode,
@@ -14,18 +19,22 @@ import {
 
 export {
   applyLadderCommandToGrid,
+  backspaceAtGridCursor,
   createBlankGridProgram,
+  deleteAtGridCursorWithFallback,
   ensureTrailingBlankRung,
   isRungGridEmpty,
   suggestOctalCorrection,
+  toggleCtrlArrowWire,
   type ApplyGridCommandResult,
+  type GridCursorEditResult,
 };
 
 export type GridCursor = GridCursorPosition;
 
 export type EditorToolMode = 'SELECT' | 'WIRE' | 'ERASE';
 
-export type ArrowDirection = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+export type ArrowDirection = GridArrowDirection;
 
 function cloneRung(rung: RungGrid): RungGrid {
   return {
@@ -335,76 +344,14 @@ export function setVWireAt(
 }
 
 /**
- * GX Works2 經典 Ctrl + 方向鍵連續畫線：
- * - Ctrl+→：於目前格畫橫線（若無接點）並右移 1 格
- * - Ctrl+←：左移 1 格並畫橫線
- * - Ctrl+↓：於目前游標左側畫往下縱線（自動補列）並下移 1 格
- * - Ctrl+↑：上移 1 格並於左側畫縱線
+ * GX Works2 Ctrl + 方向鍵拉線／收線雙向切換（委派至 core-plc 純函式）。
  */
 export function ctrlArrowDrawWire(
   grid: LadderGridProgram,
   cursor: GridCursor,
   dir: ArrowDirection,
-): { grid: LadderGridProgram; cursor: GridCursor } {
-  const rung = grid.rungs[cursor.rungIdx];
-  if (rung === undefined) return { grid, cursor };
-  const outCol = rung.cols - 1;
-
-  switch (dir) {
-    case 'RIGHT': {
-      const nextGrid =
-        cursor.col < outCol
-          ? setHWireAt(grid, cursor.rungIdx, cursor.row, cursor.col, true)
-          : grid;
-      return {
-        grid: nextGrid,
-        cursor: {
-          ...cursor,
-          col: Math.min(cursor.col + 1, outCol),
-        },
-      };
-    }
-
-    case 'LEFT': {
-      if (cursor.col <= 0) return { grid, cursor };
-      const targetCol = cursor.col - 1;
-      const nextGrid = setHWireAt(grid, cursor.rungIdx, cursor.row, targetCol, true);
-      return {
-        grid: nextGrid,
-        cursor: { ...cursor, col: targetCol },
-      };
-    }
-
-    case 'DOWN': {
-      if (cursor.col < 1) {
-        const nextGrid = updateRungAt(grid, cursor.rungIdx, (r) =>
-          ensureMinRows(r, cursor.row + 2),
-        );
-        return {
-          grid: nextGrid,
-          cursor: { ...cursor, row: cursor.row + 1 },
-        };
-      }
-      const nextGrid = setVWireAt(grid, cursor.rungIdx, cursor.row, cursor.col, true);
-      return {
-        grid: nextGrid,
-        cursor: { ...cursor, row: cursor.row + 1 },
-      };
-    }
-
-    case 'UP': {
-      if (cursor.row <= 0) return { grid, cursor };
-      const targetRow = cursor.row - 1;
-      const nextGrid =
-        cursor.col >= 1
-          ? setVWireAt(grid, cursor.rungIdx, targetRow, cursor.col, true)
-          : grid;
-      return {
-        grid: nextGrid,
-        cursor: { ...cursor, row: targetRow },
-      };
-    }
-  }
+): GridCursorEditResult {
+  return toggleCtrlArrowWire(grid, cursor, dir);
 }
 
 /**

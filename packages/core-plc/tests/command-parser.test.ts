@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyLadderCommandToGrid,
+  backspaceAtGridCursor,
   compileLadderToDsl,
   createBlankGridProgram,
+  deleteAtGridCursorWithFallback,
   filterCommandSuggestions,
   formatCellSymbolToCommand,
   gridToAst,
@@ -10,6 +12,7 @@ import {
   LADDER_COMMAND_CATALOG,
   parseLadderCommand,
   PlcVM,
+  toggleCtrlArrowWire,
   type GridCursorPosition,
   type LadderGridProgram,
 } from '../src/index.js';
@@ -376,5 +379,119 @@ describe('Phase 2.6: Smart Grid Command Application, Left-Rail Guard, 3+ Paralle
     const dsl = compileLadderToDsl(compiled.program!);
     expect(dsl).toHaveLength(1);
     expect(dsl[0]?.op).toBe('END');
+  });
+});
+
+describe('Phase 2.7: Ctrl+Arrow Wire Toggle (Draw/Retract) & Backspace/Delete Editing', () => {
+  it('toggles horizontal wires with Ctrl+Right and retracts them cleanly with Ctrl+Left without touching contacts', () => {
+    // 先於 (0,0) 放 X0，游標停在 (0,1)
+    let { grid, cursor } = runCommandSequence(['ld x0']);
+    expect(cursor).toEqual({ rungIdx: 0, row: 0, col: 1 });
+
+    // Ctrl+→ 連畫 (0,1) 與 (0,2)
+    let step = toggleCtrlArrowWire(grid, cursor, 'RIGHT');
+    grid = step.grid;
+    cursor = step.cursor;
+    expect(grid.rungs[0]!.hWires[0]![1]).toBe(true);
+    expect(cursor).toEqual({ rungIdx: 0, row: 0, col: 2 });
+
+    step = toggleCtrlArrowWire(grid, cursor, 'RIGHT');
+    grid = step.grid;
+    cursor = step.cursor;
+    expect(grid.rungs[0]!.hWires[0]![2]).toBe(true);
+    expect(cursor).toEqual({ rungIdx: 0, row: 0, col: 3 });
+
+    // Ctrl+← 收回 (0,2) 橫線
+    step = toggleCtrlArrowWire(grid, cursor, 'LEFT');
+    grid = step.grid;
+    cursor = step.cursor;
+    expect(grid.rungs[0]!.hWires[0]![2]).toBe(false);
+    expect(cursor).toEqual({ rungIdx: 0, row: 0, col: 2 });
+
+    // 再按 Ctrl+← 收回 (0,1) 橫線
+    step = toggleCtrlArrowWire(grid, cursor, 'LEFT');
+    grid = step.grid;
+    cursor = step.cursor;
+    expect(grid.rungs[0]!.hWires[0]![1]).toBe(false);
+    expect(cursor).toEqual({ rungIdx: 0, row: 0, col: 1 });
+
+    // 游標位於 (0,1) 按 Ctrl+← 經過已有接點 (0,0)：絕不覆蓋接點亦不寫入 hWires[0][0]
+    step = toggleCtrlArrowWire(grid, cursor, 'LEFT');
+    grid = step.grid;
+    cursor = step.cursor;
+    expect(step.modified).toBe(false);
+    expect(grid.rungs[0]!.cells[0]![0]).not.toBeNull();
+    expect(grid.rungs[0]!.hWires[0]![0]).toBe(false);
+    expect(cursor).toEqual({ rungIdx: 0, row: 0, col: 0 });
+  });
+
+  it('toggles vertical wires with Ctrl+Down/Up, ignores left rail col=0, does not add rows on retract, and leaves blank rows valid for gridToAst', () => {
+    let { grid } = runCommandSequence(['ld x0', 'out y0']);
+    // 移回 R00 (0, 1)
+    let cursor: GridCursorPosition = { rungIdx: 0, row: 0, col: 1 };
+
+    // 1. Ctrl+↓ 畫下縱線並自動補第 1 列
+    let step = toggleCtrlArrowWire(grid, cursor, 'DOWN');
+    grid = step.grid;
+    cursor = step.cursor;
+    expect(grid.rungs[0]!.rows).toBe(2);
+    expect(grid.rungs[0]!.vWires[0]![1]).toBe(true);
+    expect(cursor).toEqual({ rungIdx: 0, row: 1, col: 1 });
+
+    // 2. Ctrl+↑ 立即收回該縱線（不新增列），且殘留空白列經 gridToAst() 必須 0 錯誤通過
+    step = toggleCtrlArrowWire(grid, cursor, 'UP');
+    grid = step.grid;
+    cursor = step.cursor;
+    expect(grid.rungs[0]!.rows).toBe(2);
+    expect(grid.rungs[0]!.vWires[0]![1]).toBe(false);
+    expect(cursor).toEqual({ rungIdx: 0, row: 0, col: 1 });
+
+    const compiled = gridToAst(grid);
+    expect(compiled.ok).toBe(true);
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.program?.rungs).toHaveLength(1);
+
+    // 3. 在已有縱線狀態下再按 Ctrl+↓ 應收回縱線且絕不補空白列
+    step = toggleCtrlArrowWire(grid, cursor, 'DOWN'); // 畫回 vWires[0][1]=true
+    grid = step.grid;
+    const rowsBeforeRetract = grid.rungs[0]!.rows;
+    step = toggleCtrlArrowWire(grid, { rungIdx: 0, row: 0, col: 1 }, 'DOWN'); // 收回
+    expect(step.grid.rungs[0]!.vWires[0]![1]).toBe(false);
+    expect(step.grid.rungs[0]!.rows).toBe(rowsBeforeRetract);
+
+    // 4. 左母線 col === 0 按 Ctrl+↓ 必須忽略 vWires 且絕不新增空白列
+    const blank = createBlankGridProgram();
+    const leftRailRes = toggleCtrlArrowWire(blank, { rungIdx: 0, row: 0, col: 0 }, 'DOWN');
+    expect(leftRailRes.modified).toBe(false);
+    expect(leftRailRes.grid.rungs[0]!.rows).toBe(1);
+    expect(leftRailRes.grid.rungs[0]!.vWires[0]![0]).toBe(false);
+  });
+
+  it('supports Backspace deleting previous cell and Delete falling back to previous cell when current is empty', () => {
+    // 剛打完 ld x0 游標自動停於 (0, 1)
+    let { grid, cursor } = runCommandSequence(['ld x0']);
+    expect(cursor).toEqual({ rungIdx: 0, row: 0, col: 1 });
+
+    // Backspace：退回 (0, 0) 並立即刪掉剛輸入的 X0
+    let res = backspaceAtGridCursor(grid, cursor);
+    expect(res.modified).toBe(true);
+    expect(res.cursor).toEqual({ rungIdx: 0, row: 0, col: 0 });
+    expect(res.grid.rungs[0]!.cells[0]![0]).toBeNull();
+
+    // 空白第 1 列 col === 0 按 Backspace 應退回上一列 (0, 0)
+    const twoRows = toggleCtrlArrowWire(createBlankGridProgram(), { rungIdx: 0, row: 0, col: 1 }, 'DOWN');
+    const backRow = backspaceAtGridCursor(twoRows.grid, { rungIdx: 0, row: 1, col: 0 });
+    expect(backRow.cursor).toEqual({ rungIdx: 0, row: 0, col: 0 });
+
+    // Delete：先打 ld x0 與 and x1（游標於 (0, 2) 為空）
+    const seq = runCommandSequence(['ld x0', 'and x1']);
+    expect(seq.cursor).toEqual({ rungIdx: 0, row: 0, col: 2 });
+
+    // 目前格 (0, 2) 為空，按 Delete 應連貫退刪 (0, 1) 的 X1 並將游標退至 (0, 1)
+    res = deleteAtGridCursorWithFallback(seq.grid, seq.cursor);
+    expect(res.modified).toBe(true);
+    expect(res.cursor).toEqual({ rungIdx: 0, row: 0, col: 1 });
+    expect(res.grid.rungs[0]!.cells[0]![1]).toBeNull();
+    expect(res.grid.rungs[0]!.cells[0]![0]).not.toBeNull();
   });
 });

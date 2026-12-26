@@ -405,7 +405,7 @@
     },
     {
       "rungIndex": 21,
-      "comment": "PL1~PL3 閃爍控制輸出 Y3/Y4/Y5（外部已串接 MC1~MC3 輔助 NO 接點，合規 §4.1）",
+      "comment": "PL1~PL3 閃爍控制輸出 Y4/Y5/Y6（COM2 群組，外部已串接 MC1~MC3 輔助 NO 接點，合規 §4.1）",
       "condition": null,
       "outputs": [
         {
@@ -422,7 +422,7 @@
               }
             ]
           },
-          "output": { "type": "COIL_OUT", "operand": "Y3" }
+          "output": { "type": "COIL_OUT", "operand": "Y4" }
         },
         {
           "condition": {
@@ -438,7 +438,7 @@
               }
             ]
           },
-          "output": { "type": "COIL_OUT", "operand": "Y4" }
+          "output": { "type": "COIL_OUT", "operand": "Y5" }
         },
         {
           "condition": {
@@ -454,7 +454,7 @@
               }
             ]
           },
-          "output": { "type": "COIL_OUT", "operand": "Y5" }
+          "output": { "type": "COIL_OUT", "operand": "Y6" }
         }
       ]
     },
@@ -494,7 +494,7 @@
     },
     {
       "rungIndex": 23,
-      "comment": "PL4 輸出 Y6：啟動期 M8013 閃爍、清料期 !M8013 反相交互閃爍、其餘恆亮",
+      "comment": "PL4 輸出 Y7（COM2）：啟動期 M8013 閃爍、清料期 !M8013 反相交互閃爍、其餘恆亮",
       "condition": {
         "type": "PARALLEL",
         "children": [
@@ -522,12 +522,12 @@
         ]
       },
       "outputs": [
-        { "output": { "type": "COIL_OUT", "operand": "Y6" } }
+        { "output": { "type": "COIL_OUT", "operand": "Y7" } }
       ]
     },
     {
       "rungIndex": 24,
-      "comment": "PL5 過載指示燈 Y7：任一 TH 跳脫即恆亮，全部復歸即滅",
+      "comment": "PL5 過載指示燈 Y10（COM3 八進位）：任一 TH 跳脫即恆亮，全部復歸即滅",
       "condition": {
         "type": "PARALLEL",
         "children": [
@@ -537,12 +537,12 @@
         ]
       },
       "outputs": [
-        { "output": { "type": "COIL_OUT", "operand": "Y7" } }
+        { "output": { "type": "COIL_OUT", "operand": "Y10" } }
       ]
     },
     {
       "rungIndex": 25,
-      "comment": "BZ 蜂鳴器 Y10（八進位）：安全電驛斷開時 1Hz 斷續響；正常時為 M20 XOR COS(X6) 恆響（兼顧測試、消音與復歸提醒）",
+      "comment": "BZ 蜂鳴器 Y11（COM3 八進位）：安全電驛斷開時 1Hz 斷續響；正常時為 M20 XOR COS(X6) 恆響（兼顧測試、消音與復歸提醒）",
       "condition": {
         "type": "PARALLEL",
         "children": [
@@ -581,7 +581,7 @@
         ]
       },
       "outputs": [
-        { "output": { "type": "COIL_OUT", "operand": "Y10" } }
+        { "output": { "type": "COIL_OUT", "operand": "Y11" } }
       ]
     }
   ]

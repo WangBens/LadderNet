@@ -154,6 +154,7 @@ export function LadderEditor({
   const setHWire = useLadderStore((s) => s.setHWire);
   const setVWire = useLadderStore((s) => s.setVWire);
   const ctrlArrowDraw = useLadderStore((s) => s.ctrlArrowDraw);
+  const backspaceAtCursor = useLadderStore((s) => s.backspaceAtCursor);
   const deleteAtCursor = useLadderStore((s) => s.deleteAtCursor);
   const addRowToRung = useLadderStore((s) => s.addRowToRung);
   const addRung = useLadderStore((s) => s.addRung);
@@ -727,6 +728,9 @@ export function LadderEditor({
             col: Math.min(cursor.col, prevRung.cols - 1),
           });
         }
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        backspaceAtCursor();
       } else if (e.key === 'Delete') {
         e.preventDefault();
         deleteAtCursor();
@@ -746,6 +750,7 @@ export function LadderEditor({
     setVWire,
     setCursor,
     ctrlArrowDraw,
+    backspaceAtCursor,
     deleteAtCursor,
     triggerUndo,
     triggerRedo,

@@ -76,6 +76,49 @@ export interface WiringSolveResult {
 5. **輸出負載判定**：
    - 針對每個具 `LOAD_PIN`（`pin: 'A'` 與 `pin: 'B'`）的實體負載 `componentId`：若一腳連通 `POWER_POS (24V+)` 且另一腳連通 `POWER_GND (0V)`，則 `plantLoads[componentId] = true`，否則為 `false`。
 
+### 1.4 接線拓樸 I/O 反推契約（Phase 2.7 `extractIoMapping`）
+```ts
+export type InputPolarity = 'SINK' | 'SOURCE' | 'UNWIRED' | 'CONFLICT';
+
+export interface IoContactRef {
+  componentId: string;
+  contactType: 'NO' | 'NC';
+  contactIndex: number;
+}
+
+export interface IoInputMappingEntry {
+  address: string;            // 正規化八進位位址，例如 "X0", "X10"
+  wired: boolean;             // 是否連通至外部開關並形成完整輸入迴路
+  contacts: IoContactRef[];   // 串接開關鏈，例如 [{ componentId: "TH1", contactType: "NC", contactIndex: 0 }]
+  chainLabel: string;         // 精簡顯示字串，例如 "PB2 (NO)"、"TH1 (NC)"
+}
+
+export interface ComGroupMappingEntry {
+  comGroup: string;           // 例如 "COM1", "COM2", "COM3", "COM4"
+  powerSource: 'POWER_POS' | 'POWER_GND' | 'NONE';
+  seriesContacts: IoContactRef[]; // 串於電源與 COM 間的接點（如 SR NO）
+  label: string;              // 例如 "24V+ 經 SR(NO)"、"24V+"、"未接電源"
+}
+
+export interface IoOutputMappingEntry {
+  address: string;            // 正規化八進位位址，例如 "Y0", "Y4", "Y11"
+  comGroup: string;           // 所屬共用端群組，例如 "COM1"
+  wired: boolean;
+  loadIds: string[];          // 驅動的實體負載 ID，例如 ["MC1"]、["PL1"]
+  seriesContacts: IoContactRef[]; // 串於 Y 與負載間的輔助接點（如 MC1 NO）
+  comContacts: IoContactRef[];    // 串於 COM 電源側之安全接點（如 SR NO）
+  chainLabel: string;         // 例如 "MC1"、"MC1(NO) → PL1"、"BZ"
+}
+
+export interface IoMappingReport {
+  polarity: InputPolarity;
+  polarityLabel: string;
+  inputs: IoInputMappingEntry[];
+  comGroups: ComGroupMappingEntry[];
+  outputs: IoOutputMappingEntry[];
+}
+```
+
 ---
 
 ## 2. 結構化階梯圖 AST 與編譯契約（`packages/core-plc`）
@@ -441,6 +484,23 @@ export interface GradeReport {
   simulatedVirtualMs: number;
   caseResults: CaseGradeResult[];
   failures: FailureReportItem[];
+}
+
+// Phase 2.7：第 1 關外部接線審核結果契約（validateWiringStage）
+export interface WiringStageCheckItem {
+  id: string;
+  title: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface WiringStageValidationResult {
+  questionId: string;
+  passed: boolean;
+  passedCount: number;
+  totalCount: number;
+  checks: WiringStageCheckItem[];
+  ioMapping: IoMappingReport;
 }
 ```
 

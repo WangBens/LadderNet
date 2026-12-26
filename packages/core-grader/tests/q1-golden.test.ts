@@ -91,9 +91,9 @@ describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance 
   it('Mutation D: catches PL1 directly driven by PLC bypassing MC1 auxiliary contact (§4.1)', () => {
     const brokenNetlist = cloneJson<Netlist>(q1GoldenNetlist);
     brokenNetlist.edges = brokenNetlist.edges.filter(
-      (e) => e.id !== 'e_y3_mc1_a' && e.id !== 'e_mc1_pl1_a',
+      (e) => e.id !== 'e_y4_mc1_a' && e.id !== 'e_mc1_pl1_a',
     );
-    brokenNetlist.edges.push({ id: 'e_direct_pl1', from: 'plc_y3', to: 'pl1_a' });
+    brokenNetlist.edges.push({ id: 'e_direct_pl1', from: 'plc_y4', to: 'pl1_a' });
 
     const compliance = runComplianceChecks(brokenNetlist, q1TestbenchSuite.complianceChecks);
     expect(compliance.failures.some((f) => f.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' && f.failedComponent === 'PL1')).toBe(true);

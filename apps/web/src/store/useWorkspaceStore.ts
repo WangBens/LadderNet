@@ -1,4 +1,8 @@
 import {
+  validateWiringStage,
+  type WiringStageValidationResult,
+} from '@laddernet/core-grader';
+import {
   astToGrid,
   createEmptyRungGrid,
   DEFAULT_GRID_COLS,
@@ -17,11 +21,13 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import {
   applyLadderCommandToGrid,
+  backspaceAtGridCursor,
   cloneGridProgram,
   createBlankGridProgram,
   createParallelBranchByDrag,
   ctrlArrowDrawWire,
   deleteAtGridCursor,
+  deleteAtGridCursorWithFallback,
   ensureMinRows,
   ensureTrailingBlankRung,
   insertParallelContactBelow,
@@ -34,52 +40,28 @@ import {
   type EditorToolMode,
   type GridCursor,
 } from './gridEditOps.js';
+import {
+  createDefaultPlacedComponents,
+  createNodesForComponent,
+  createPlcAndPowerBaseNodes,
+  Q1_COMPONENT_BY_ID,
+  type PlacedComponentState,
+  type Q1ComponentId,
+} from './wiringCatalog.js';
 
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-export function createQ1WorkbenchBaseNodes(): Netlist['nodes'] {
-  const baseNodes = cloneJson(q1GoldenNetlist.nodes);
-  const existingIds = new Set(baseNodes.map((n) => n.id));
-  const extras: Netlist['nodes'] = [
-    { id: 'plc_x7', type: 'PLC_IN', address: 'X7' },
-    { id: 'plc_x10', type: 'PLC_IN', address: 'X10' },
-    { id: 'plc_x11', type: 'PLC_IN', address: 'X11' },
-    { id: 'plc_x12', type: 'PLC_IN', address: 'X12' },
-    { id: 'plc_x13', type: 'PLC_IN', address: 'X13' },
-    { id: 'plc_y11', type: 'PLC_OUT', address: 'Y11', comGroup: 'COM1' },
-    { id: 'plc_y12', type: 'PLC_OUT', address: 'Y12', comGroup: 'COM1' },
-    { id: 'plc_y13', type: 'PLC_OUT', address: 'Y13', comGroup: 'COM1' },
-    { id: 'sr_no2_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 2, pin: 'A' },
-    { id: 'sr_no2_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 2, pin: 'B' },
-    { id: 'sr_nc0_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NC', contactIndex: 0, pin: 'A' },
-    { id: 'sr_nc0_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NC', contactIndex: 0, pin: 'B' },
-    { id: 'pb1_nc_a', type: 'CONTACT_PIN', componentId: 'PB1', contactType: 'NC', contactIndex: 0, pin: 'A' },
-    { id: 'pb1_nc_b', type: 'CONTACT_PIN', componentId: 'PB1', contactType: 'NC', contactIndex: 0, pin: 'B' },
-    { id: 'pb2_nc_a', type: 'CONTACT_PIN', componentId: 'PB2', contactType: 'NC', contactIndex: 0, pin: 'A' },
-    { id: 'pb2_nc_b', type: 'CONTACT_PIN', componentId: 'PB2', contactType: 'NC', contactIndex: 0, pin: 'B' },
-  ];
-  for (const extra of extras) {
-    if (!existingIds.has(extra.id)) {
-      baseNodes.push(extra);
-    }
-  }
-  return baseNodes;
+export function createEmptyExamNetlist(): Netlist {
+  return {
+    nodes: createPlcAndPowerBaseNodes(),
+    edges: [],
+  };
 }
 
 export function createGoldenDemoNetlist(): Netlist {
-  return {
-    nodes: createQ1WorkbenchBaseNodes(),
-    edges: cloneJson(q1GoldenNetlist.edges),
-  };
-}
-
-export function createEmptyNetlist(): Netlist {
-  return {
-    nodes: createQ1WorkbenchBaseNodes(),
-    edges: [],
-  };
+  return cloneJson(q1GoldenNetlist);
 }
 
 function addDirty(list: number[], rungIdx: number): number[] {
@@ -87,20 +69,15 @@ function addDirty(list: number[], rungIdx: number): number[] {
 }
 
 interface LadderStoreState {
-  /** 可編輯 2D 柵格程式（納入 zundo 50 步 Undo/Redo；最底部常駐 1 條空白編輯階梯） */
   grid: LadderGridProgram;
-  /** 最近一次 F4 轉換成功並生效之標準 AST（送往 VM 與自動批改） */
   compiledProgram: LadderProgram;
-  /** 尚未執行 F4 轉換之灰底 Rung 索引清單 */
   dirtyRungIndices: number[];
-  /** F4 轉換失敗時之結構化錯誤定位清單 */
   gridErrors: GridCompileError[];
   cursor: GridCursor;
   toolMode: EditorToolMode;
 
   setCursor: (cursor: GridCursor) => void;
   setToolMode: (mode: EditorToolMode) => void;
-  /** Phase 2.6：GX Works2 指令直打統一寫入入口（自動連線＋智慧游標＋底部補空階梯） */
   applyCommand: (
     command: ParsedCommandPlacement,
     at?: GridCursor,
@@ -118,13 +95,12 @@ interface LadderStoreState {
   setHWire: (rungIdx: number, row: number, col: number, enabled: boolean) => void;
   setVWire: (rungIdx: number, row: number, col: number, enabled: boolean) => void;
   ctrlArrowDraw: (dir: ArrowDirection) => void;
+  backspaceAtCursor: () => void;
   deleteAtCursor: (at?: GridCursor) => void;
   addRowToRung: (rungIdx: number) => void;
   addRung: (afterRungIdx?: number) => void;
   deleteRung: (rungIdx: number) => void;
-  /** GX Works2 F4 轉換：呼叫 gridToAst()，成功消除灰底並同步 compiledProgram */
   convertF4: () => boolean;
-  /** 復原／重做後標記非空白 Rung 為未轉換 */
   markAllDirtyAfterHistory: () => void;
   loadGoldenProgram: () => void;
   clearProgram: () => void;
@@ -270,19 +246,34 @@ export const useLadderStore = create<LadderStoreState>()(
           const res = ctrlArrowDrawWire(state.grid, state.cursor, dir);
           state.grid = ensureTrailingBlankRung(res.grid, DEFAULT_GRID_COLS);
           state.cursor = res.cursor;
-          state.dirtyRungIndices = addDirty(state.dirtyRungIndices, res.cursor.rungIdx);
+          if (res.modified) {
+            state.dirtyRungIndices = addDirty(state.dirtyRungIndices, res.cursor.rungIdx);
+          }
+        }),
+
+      backspaceAtCursor: () =>
+        set((state) => {
+          const res = backspaceAtGridCursor(state.grid, state.cursor);
+          state.grid = res.grid;
+          state.cursor = res.cursor;
+          if (res.modified) {
+            state.dirtyRungIndices = addDirty(state.dirtyRungIndices, res.cursor.rungIdx);
+          }
         }),
 
       deleteAtCursor: (at) =>
         set((state) => {
-          const target = at ?? state.cursor;
-          state.grid = deleteAtGridCursor(
-            state.grid,
-            target.rungIdx,
-            target.row,
-            target.col,
-          );
-          state.dirtyRungIndices = addDirty(state.dirtyRungIndices, target.rungIdx);
+          if (at !== undefined) {
+            state.grid = deleteAtGridCursor(state.grid, at.rungIdx, at.row, at.col);
+            state.dirtyRungIndices = addDirty(state.dirtyRungIndices, at.rungIdx);
+            return;
+          }
+          const res = deleteAtGridCursorWithFallback(state.grid, state.cursor);
+          state.grid = res.grid;
+          state.cursor = res.cursor;
+          if (res.modified) {
+            state.dirtyRungIndices = addDirty(state.dirtyRungIndices, res.cursor.rungIdx);
+          }
         }),
 
       addRowToRung: (rungIdx) =>
@@ -379,7 +370,6 @@ export const useLadderStore = create<LadderStoreState>()(
 
       clearProgram: () =>
         set((state) => {
-          // Phase 2.6：重置為乾淨單列空白階梯（直接按 F4 亦回傳合法空程式）
           const blank = createBlankGridProgram(DEFAULT_GRID_COLS);
           state.grid = blank;
           state.compiledProgram = { rungs: [] };
@@ -408,18 +398,109 @@ export const useLadderStore = create<LadderStoreState>()(
   ),
 );
 
+export type ExamStage = 1 | 2;
+
 interface WiringStoreState {
+  stage: ExamStage;
+  wiringStagePassed: boolean;
+  wiringAuditResult: WiringStageValidationResult | null;
+  placedComponents: PlacedComponentState[];
   netlist: Netlist;
+
+  setStage: (stage: ExamStage) => void;
+  placeComponent: (id: Q1ComponentId, pos?: { x: number; y: number }) => void;
+  moveComponent: (id: Q1ComponentId, pos: { x: number; y: number }) => void;
+  removeComponent: (id: Q1ComponentId) => void;
+  toggleComponentContactType: (id: Q1ComponentId) => void;
   addWire: (from: string, to: string) => void;
   removeWire: (edgeId: string) => void;
+  runWiringAudit: () => WiringStageValidationResult;
   loadGoldenWiring: () => void;
   clearWires: () => void;
   importNetlist: (netlist: Netlist) => void;
 }
 
+function syncAuditAfterMutation(state: WiringStoreState): void {
+  if (state.wiringStagePassed || state.wiringAuditResult !== null) {
+    const res = validateWiringStage(cloneJson(state.netlist), 'q1');
+    state.wiringAuditResult = res;
+    if (!res.passed) {
+      state.wiringStagePassed = false;
+    }
+  }
+}
+
 export const useWiringStore = create<WiringStoreState>()(
-  immer((set) => ({
-    netlist: createGoldenDemoNetlist(),
+  immer((set, get) => ({
+    // Phase 2.7：預設從關卡 1（空白考場＋元件託盤）出發，關卡 2 預設鎖定
+    stage: 1,
+    wiringStagePassed: false,
+    wiringAuditResult: null,
+    placedComponents: [],
+    netlist: createEmptyExamNetlist(),
+
+    setStage: (stage) =>
+      set((state) => {
+        if (stage === 2 && !state.wiringStagePassed) return;
+        state.stage = stage;
+      }),
+
+    placeComponent: (id, pos) =>
+      set((state) => {
+        if (state.placedComponents.some((c) => c.id === id)) return;
+        const spec = Q1_COMPONENT_BY_ID[id];
+        const nextPos = pos ?? { ...spec.defaultPos };
+        state.placedComponents.push({
+          id,
+          position: nextPos,
+          ...(spec.defaultContactType !== undefined
+            ? { contactType: spec.defaultContactType }
+            : {}),
+        });
+        const existingIds = new Set(state.netlist.nodes.map((n) => n.id));
+        for (const node of createNodesForComponent(id, spec.defaultContactType)) {
+          if (!existingIds.has(node.id)) {
+            state.netlist.nodes.push(node);
+          }
+        }
+        syncAuditAfterMutation(state);
+      }),
+
+    moveComponent: (id, pos) =>
+      set((state) => {
+        const comp = state.placedComponents.find((c) => c.id === id);
+        if (comp) {
+          comp.position = { x: Math.round(pos.x), y: Math.round(pos.y) };
+        }
+      }),
+
+    removeComponent: (id) =>
+      set((state) => {
+        const spec = Q1_COMPONENT_BY_ID[id];
+        const pinSet = new Set(spec.pinIds);
+        state.placedComponents = state.placedComponents.filter((c) => c.id !== id);
+        state.netlist.edges = state.netlist.edges.filter(
+          (e) => !pinSet.has(e.from) && !pinSet.has(e.to),
+        );
+        state.netlist.nodes = state.netlist.nodes.filter((n) => !pinSet.has(n.id));
+        syncAuditAfterMutation(state);
+      }),
+
+    // 邊界防呆 #3：原地切換 NO / NC，保留 pin A/B 節點 ID 與已連導線不斷開
+    toggleComponentContactType: (id) =>
+      set((state) => {
+        const comp = state.placedComponents.find((c) => c.id === id);
+        const spec = Q1_COMPONENT_BY_ID[id];
+        if (!comp || spec.kind !== 'SWITCH') return;
+        const nextType: 'NO' | 'NC' = comp.contactType === 'NC' ? 'NO' : 'NC';
+        comp.contactType = nextType;
+        for (const node of state.netlist.nodes) {
+          if (node.componentId === id && node.type === 'CONTACT_PIN') {
+            node.contactType = nextType;
+          }
+        }
+        syncAuditAfterMutation(state);
+      }),
 
     addWire: (from, to) =>
       set((state) => {
@@ -430,31 +511,53 @@ export const useWiringStore = create<WiringStoreState>()(
         );
         if (dup) return;
         const edge: WiringEdge = {
-          id: `w_${from}_${to}_${state.netlist.edges.length}`,
+          id: `w_${from}_${to}_${Date.now()}_${state.netlist.edges.length}`,
           from,
           to,
         };
         state.netlist.edges.push(edge);
+        syncAuditAfterMutation(state);
       }),
 
     removeWire: (edgeId) =>
       set((state) => {
         state.netlist.edges = state.netlist.edges.filter((e) => e.id !== edgeId);
+        syncAuditAfterMutation(state);
       }),
+
+    runWiringAudit: () => {
+      const result = validateWiringStage(cloneJson(get().netlist), 'q1');
+      set((state) => {
+        state.wiringAuditResult = result;
+        state.wiringStagePassed = result.passed;
+      });
+      return result;
+    },
 
     loadGoldenWiring: () =>
       set((state) => {
+        state.placedComponents = createDefaultPlacedComponents();
         state.netlist = createGoldenDemoNetlist();
+        // 載入示範接線後重置審核結果，讓使用者按下「審核外部接線」即可一鍵過關
+        state.wiringAuditResult = null;
+        state.wiringStagePassed = false;
       }),
 
     clearWires: () =>
       set((state) => {
-        state.netlist = createEmptyNetlist();
+        state.placedComponents = [];
+        state.netlist = createEmptyExamNetlist();
+        state.wiringAuditResult = null;
+        state.wiringStagePassed = false;
+        state.stage = 1;
       }),
 
     importNetlist: (netlist) =>
       set((state) => {
         state.netlist = cloneJson(netlist);
+        state.placedComponents = createDefaultPlacedComponents();
+        state.wiringAuditResult = null;
+        state.wiringStagePassed = false;
       }),
   })),
 );

@@ -16,6 +16,30 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.42);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.7);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 html,
@@ -47,11 +71,83 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
+  gap: 10px;
+  padding: 7px 14px;
   background: #0f172a;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+}
+
+/* === 兩關卡闖關式 Stepper === */
+.stage-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: #090f1d;
+  border: 1px solid #1e293b;
+}
+.stage-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  transition: 140ms ease;
+}
+.stage-step:hover:not(:disabled) {
+  background: #162238;
+  color: var(--text);
+}
+.stage-step.is-active {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+.stage-step.is-passed .step-num {
+  background: #059669;
+  color: #ecfdf5;
+}
+.stage-step.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  display: inline-grid;
+  place-items: center;
+}
+.stepper-arrow {
+  color: #475569;
+}
+.stage1-status-pill .pill-ok {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+  font-size: 11px;
+  font-weight: 600;
+}
+.stage1-status-pill .pill-pending {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 11px;
 }
 
 .brand-block {
@@ -196,8 +292,22 @@ button {
 
 .workspace-main {
   display: grid;
-  grid-template-rows: minmax(340px, 50%) minmax(260px, 50%);
+  grid-template-rows: auto minmax(260px, 1fr);
   min-height: 0;
+  border-right: 1px solid var(--border);
+}
+
+.stage-1-layout {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.stage-2-layout {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.stage1-canvas-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
   border-right: 1px solid var(--border);
 }
 
@@ -206,6 +316,11 @@ button {
   flex-direction: column;
   min-height: 0;
   border-bottom: 1px solid var(--border);
+}
+.stage2-plant-pane {
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: 46vh;
 }
 
 .pane-tabs {
@@ -1694,6 +1809,968 @@ button {
   gap: 2px;
   font-size: 10px;
   color: var(--muted);
+}
+
+/* ============================================================
+   Phase 2.7：真實三菱 FX PLC 外部接線圖、元件託盤、第 1 關審核與第 2 關 I/O 表
+   ============================================================ */
+
+/* 元件託盤 */
+.comp-tray {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  background: #0b1222;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.comp-tray-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.comp-tray-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.comp-tray-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.comp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  border: 1px solid #334155;
+  background: #141e33;
+  color: #e2e8f0;
+  cursor: grab;
+  transition: 120ms ease;
+}
+.comp-pill.zone-in:hover:not(:disabled) {
+  border-color: var(--emerald);
+  background: rgba(16, 185, 129, 0.16);
+}
+.comp-pill.zone-out:hover:not(:disabled) {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.16);
+}
+.comp-pill.is-placed {
+  opacity: 0.52;
+  cursor: default;
+  border-color: #1e293b;
+  background: #0f172a;
+  color: #6ee7b7;
+}
+
+/* 十字螺絲端子擬真視覺 */
+.fx-screw {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f1f5f9 0%, #94a3b8 55%, #475569 100%);
+  border: 1px solid #334155;
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.fx-screw::before,
+.fx-screw::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: #1e293b;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.fx-screw::before {
+  width: 8px;
+  height: 1.6px;
+}
+.fx-screw::after {
+  width: 1.6px;
+  height: 8px;
+}
+.fx-screw.is-short {
+  border-color: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+}
+
+/* React Flow 端子 Handle */
+.fx-handle {
+  width: 9px !important;
+  height: 9px !important;
+  background: #38bdf8 !important;
+  border: 2px solid #0b1120 !important;
+  transition: transform 100ms ease;
+}
+.fx-handle:hover {
+  transform: scale(1.35);
+  background: #22d3ee !important;
+}
+.fx-handle.is-active {
+  background: #34d399 !important;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.9);
+}
+.fx-handle.is-short {
+  background: #ef4444 !important;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 1);
+}
+
+/* 擬真三菱 FX PLC 主體節點 */
+.fx-plc-chassis {
+  display: flex;
+  background: linear-gradient(180deg, #1e293b 0%, #111827 50%, #1b2538 100%);
+  border: 2px solid #475569;
+  border-radius: 10px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: visible;
+  user-select: none;
+}
+.fx-ac-strip {
+  width: 68px;
+  padding: 10px 6px;
+  border-right: 2px solid #334155;
+  background: #0d1424;
+  border-radius: 8px 0 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.fx-ac-title {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #f59e0b;
+  text-align: center;
+}
+.fx-ac-terminals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-ac-term {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.fx-ac-sub {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: #64748b;
+}
+
+.fx-plc-main {
+  display: flex;
+  flex-direction: column;
+}
+.fx-rail-row {
+  display: flex;
+  align-items: stretch;
+  background: #0f172a;
+}
+.fx-top-rail {
+  border-bottom: 2px solid #334155;
+  border-radius: 0 8px 0 0;
+  padding: 0 4px;
+}
+.fx-bottom-rail {
+  border-top: 2px solid #334155;
+  border-radius: 0 0 8px 0;
+  padding: 0 4px;
+  gap: 6px;
+}
+
+.fx-term-cell {
+  position: relative;
+  width: 47px;
+  padding: 7px 2px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  border-right: 1px solid #1e293b;
+  font-family: var(--font-mono);
+}
+.fx-term-cell:last-child {
+  border-right: none;
+}
+.fx-term-cell.term-pwr-pos {
+  background: rgba(245, 158, 11, 0.14);
+}
+.fx-term-cell.term-pwr-pos .fx-term-lbl {
+  color: #fbbf24;
+}
+.fx-term-cell.term-pwr-gnd {
+  background: rgba(56, 189, 248, 0.12);
+}
+.fx-term-cell.term-pwr-gnd .fx-term-lbl {
+  color: #38bdf8;
+}
+.fx-term-cell.term-ss {
+  background: rgba(167, 139, 250, 0.14);
+  border-right: 2px solid #475569;
+}
+.fx-term-cell.term-ss .fx-term-lbl {
+  color: #c4b5fd;
+}
+.fx-term-cell.is-on {
+  background: rgba(16, 185, 129, 0.12);
+}
+.fx-term-cell.is-short {
+  background: rgba(239, 68, 68, 0.25);
+}
+.fx-term-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+.fx-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #1e293b;
+  border: 1px solid #334155;
+}
+.fx-led.on {
+  background: #34d399;
+  border-color: #6ee7b7;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.9);
+}
+.fx-led.out.on {
+  background: #f59e0b;
+  border-color: #fde68a;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.9);
+}
+
+.fx-plc-body-center {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  min-height: 58px;
+  background: linear-gradient(90deg, #172033 0%, #1e293b 50%, #172033 100%);
+}
+.fx-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fx-model {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #f8fafc;
+}
+.fx-desc {
+  font-size: 10px;
+  color: #94a3b8;
+}
+.fx-status-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fx-status-dot {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #34d399;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+.fx-polarity-pill {
+  font-size: 10px;
+  font-weight: 600;
+  color: #bae6fd;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+/* 4 點共用端 COM1~COM4 分組框 */
+.fx-com-group {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid #334155;
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+  background: #0c1324;
+  margin-bottom: 3px;
+}
+.fx-term-cell.term-com {
+  width: 52px;
+  background: rgba(245, 158, 11, 0.12);
+  border-right: 1px solid #475569;
+  padding-top: 6px;
+}
+.fx-com-tag {
+  font-size: 9px;
+  font-weight: 800;
+  color: #fbbf24;
+}
+
+/* 下方輸出電源匯流排 */
+.fx-power-bus {
+  width: 1020px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #0f172a;
+  border: 1.5px solid #334155;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.fx-bus-term {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-weight: 700;
+}
+.fx-bus-term.pos {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+.fx-bus-term.gnd {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
+}
+.fx-bus-mid {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: #64748b;
+}
+
+/* 畫布外部元件卡片 */
+.dev-card {
+  background: #111827;
+  border: 1.5px solid #334155;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  overflow: visible;
+  min-width: 126px;
+}
+.dev-card.kind-switch { border-top: 3px solid var(--emerald); }
+.dev-card.kind-sr { border-top: 3px solid #f43f5e; width: 196px; }
+.dev-card.kind-mc { border-top: 3px solid #a78bfa; width: 162px; }
+.dev-card.kind-load { border-top: 3px solid var(--amber); min-width: 96px; }
+.dev-card.is-live {
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.3);
+}
+
+.dev-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  background: #0f172a;
+  border-bottom: 1px solid #1e293b;
+  border-radius: 6px 6px 0 0;
+}
+.dev-card-title {
+  display: flex;
+  flex-direction: column;
+}
+.dev-card-title strong {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #f8fafc;
+}
+.dev-card-title span {
+  font-size: 9px;
+  color: var(--muted);
+}
+.dev-remove-btn {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748b;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+.dev-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fecaca;
+}
+
+.dev-switch-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+}
+.dev-sym-preview {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #94a3b8;
+}
+.dev-contact-toggle {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  border: 1px solid;
+}
+.dev-contact-toggle.is-no {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #6ee7b7;
+}
+.dev-contact-toggle.is-nc {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+}
+
+.dev-pin-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid #1e293b;
+}
+.dev-pin-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 7px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: #cbd5e1;
+}
+.dev-pin-slot:first-child {
+  border-right: 1px solid #1e293b;
+}
+
+/* SR 雙分區接點 */
+.dev-sr-section {
+  padding: 5px 8px;
+  border-bottom: 1px solid #1e293b;
+}
+.dev-sr-section:last-child {
+  border-bottom: none;
+}
+.dev-sr-section.is-cutoff {
+  background: rgba(244, 63, 94, 0.08);
+}
+.dev-sr-sec-title {
+  font-size: 9px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+.dev-sr-section.is-cutoff .dev-sr-sec-title {
+  color: #fda4af;
+}
+.dev-sr-pin-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dev-sr-pin {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-right: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #e2e8f0;
+}
+
+/* MC 接觸器雙分區：線圈 A1/A2 vs 常開輔助接點 NO 13/14 */
+.dev-mc-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.dev-mc-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 4px;
+}
+.dev-mc-zone.coil {
+  border-right: 1px dashed #334155;
+  background: rgba(167, 139, 250, 0.08);
+}
+.dev-mc-zone.aux {
+  background: rgba(16, 185, 129, 0.08);
+}
+.dev-mc-zone-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.dev-mc-zone.coil .dev-mc-zone-lbl {
+  color: #c4b5fd;
+}
+.dev-mc-zone.aux .dev-mc-zone-lbl {
+  color: #6ee7b7;
+}
+.dev-mc-pins-vert {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.dev-pin-top-slot,
+.dev-pin-bot-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #cbd5e1;
+  width: 100%;
+}
+
+/* 指示燈 / 蜂鳴器精簡卡片 */
+.dev-load-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-top: 1px solid #1e293b;
+  border-bottom: 1px solid #1e293b;
+  background: #0f172a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.dev-lamp-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid #475569;
+  background: #1e293b;
+}
+.dev-lamp-dot.color-green.on { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+.dev-lamp-dot.color-cyan.on { background: #22d3ee; box-shadow: 0 0 8px #22d3ee; }
+.dev-lamp-dot.color-amber.on { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+.dev-lamp-dot.color-red.on { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+
+/* 關卡 1 右側外部接線審核面板 */
+.wiring-audit-panel {
+  display: flex;
+  flex-direction: column;
+  background: #0d1424;
+  min-height: 0;
+  overflow: hidden;
+}
+.audit-header {
+  padding: 10px 12px;
+  background: #0f172a;
+  border-bottom: 1px solid var(--border);
+}
+.audit-header h2 {
+  margin: 0;
+  font-size: 14px;
+}
+.audit-live-summary {
+  padding: 8px 12px;
+  background: #0a101d;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+.audit-summary-row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.audit-summary-row strong {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.audit-summary-row strong.is-ok { color: #34d399; }
+.audit-summary-row strong.is-warn { color: #fbbf24; }
+
+.audit-actions {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.btn-audit-primary {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid #0ea5e9;
+  background: #0284c7;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.btn-audit-primary:hover {
+  background: #0ea5e9;
+}
+.btn-enter-stage2 {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid #10b981;
+  background: #059669;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.btn-enter-stage2:hover {
+  background: #10b981;
+}
+.stage2-locked-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(100, 116, 139, 0.14);
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.audit-checklist-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+}
+.audit-guide {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.audit-guide ul {
+  padding-left: 16px;
+  margin: 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.audit-guide code {
+  font-family: var(--font-mono);
+  color: #7dd3fc;
+  background: #141e33;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.audit-tip {
+  margin-top: 10px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: rgba(14, 165, 233, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #bae6fd;
+}
+.audit-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.audit-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.audit-check-item {
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #0f172a;
+}
+.audit-check-item.is-pass {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+.audit-check-item.is-fail {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+}
+.audit-check-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.audit-check-icon {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.audit-check-icon.ok { background: rgba(16, 185, 129, 0.22); color: #34d399; }
+.audit-check-icon.bad { background: rgba(239, 68, 68, 0.22); color: #f87171; }
+.audit-check-detail {
+  margin: 4px 0 0 23px;
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.audit-check-item.is-fail .audit-check-detail {
+  color: #fecaca;
+}
+
+/* 關卡 2 右側雙分頁 ＋ 免捲動即時 I/O 對照表 */
+.grader-header.compact {
+  padding: 8px 10px;
+}
+.grader-status-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.grader-panel-title {
+  font-size: 13px;
+  color: #f8fafc;
+}
+.mini-grade-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  width: fit-content;
+}
+.mini-grade-pill.pass {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+.mini-grade-pill.fail {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+.mini-grade-pill.idle {
+  background: #1e293b;
+  color: #94a3b8;
+}
+
+.right-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #0a101d;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.right-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 6px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.right-tab:hover {
+  color: var(--text);
+}
+.right-tab.is-active {
+  color: var(--cyan);
+  border-bottom-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.08);
+}
+.tab-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+.io-reference-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.io-meta-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  font-size: 10px;
+}
+.io-polarity-tag {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #34d399;
+}
+.io-polarity-tag.unwired,
+.io-polarity-tag.conflict {
+  color: #fbbf24;
+}
+.io-com-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.io-com-chip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #172554;
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.io-section {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0a101d;
+}
+.io-section-title {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #111c33;
+  border-bottom: 1px solid #1e293b;
+  font-size: 10px;
+  font-weight: 700;
+  color: #93c5fd;
+}
+.io-empty-note {
+  padding: 8px;
+  text-align: center;
+  font-size: 11px;
+  color: #64748b;
+}
+.io-map-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.io-map-table tr {
+  border-bottom: 1px solid rgba(30, 41, 59, 0.7);
+}
+.io-map-table tr:last-child {
+  border-bottom: none;
+}
+.io-map-table tr.is-on {
+  background: rgba(34, 211, 238, 0.08);
+}
+.io-map-table td {
+  padding: 3.5px 7px;
+  vertical-align: middle;
+}
+.io-map-table .col-addr {
+  width: 68px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #38bdf8;
+  white-space: nowrap;
+}
+.col-com-sub {
+  margin-left: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  color: #64748b;
+}
+.io-map-table .col-chain {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #e2e8f0;
+}
+.col-sr-tag {
+  margin-left: 5px;
+  font-size: 9px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(244, 63, 94, 0.16);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.35);
+}
+.io-map-table .col-state {
+  width: 44px;
+  text-align: right;
+}
+.io-led-pill {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.io-led-pill.on {
+  background: rgba(16, 185, 129, 0.22);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.5);
+}
+.io-led-pill.off {
+  background: #1e293b;
+  color: #64748b;
 }
 
 @media (max-width: 1100px) {

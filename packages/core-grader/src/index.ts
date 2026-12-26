@@ -11,6 +11,11 @@ export {
   type SignalCheckContext,
   type SignalMetrics,
 } from './signal-analyzer.js';
+export {
+  validateWiringStage,
+  type WiringStageCheckItem,
+  type WiringStageValidationResult,
+} from './wiring-validator.js';
 export type {
   CaseGradeResult,
   ComplianceCheckConfig,

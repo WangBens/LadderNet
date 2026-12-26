@@ -425,3 +425,245 @@ export function applyLadderCommandToGrid(
       return applyOutputToGrid(grid, cursor, command.node);
   }
 }
+
+export type GridArrowDirection = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+
+export interface GridCursorEditResult {
+  grid: LadderGridProgram;
+  cursor: GridCursorPosition;
+  modified: boolean;
+}
+
+function clearSingleSlot(rung: RungGrid, row: number, col: number): boolean {
+  if (row < 0 || row >= rung.rows || col < 0 || col >= rung.cols) return false;
+  if (rung.cells[row]![col] !== null) {
+    rung.cells[row]![col] = null;
+    return true;
+  }
+  if (col < rung.cols - 1 && rung.hWires[row]![col] === true) {
+    rung.hWires[row]![col] = false;
+    return true;
+  }
+  if (col >= 1 && row < rung.rows - 1 && rung.vWires[row]![col] === true) {
+    rung.vWires[row]![col] = false;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Phase 2.7：GX Works2 Ctrl + 方向鍵雙向「拉線 / 收線（Toggle）」：
+ * - Ctrl+→：切換游標格 hWires[r][c]（無線畫線、有線收回；不覆蓋接點）並右移 1 格
+ * - Ctrl+←：左移 1 格並切換 hWires[r][c - 1]
+ * - Ctrl+↓：切換游標左側 vWires[r][c]（僅拉線且在最底列時自動補列，收線不補空列；c===0 左母線忽略）並下移 1 格
+ * - Ctrl+↑：上移 1 格並切換左側 vWires[r - 1][c]（不新增列）
+ */
+export function toggleCtrlArrowWire(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+  dir: GridArrowDirection,
+): GridCursorEditResult {
+  const rung = grid.rungs[cursor.rungIdx];
+  if (rung === undefined) return { grid, cursor, modified: false };
+  const outCol = rung.cols - 1;
+  const r = Math.max(0, Math.min(cursor.row, rung.rows - 1));
+  const c = Math.max(0, Math.min(cursor.col, outCol));
+
+  switch (dir) {
+    case 'RIGHT': {
+      let modified = false;
+      const nextGrid =
+        c < outCol && rung.cells[r]![c] === null
+          ? updateRung(grid, cursor.rungIdx, (orig) => {
+              const next = cloneRungGrid(orig);
+              next.hWires[r]![c] = !next.hWires[r]![c];
+              modified = true;
+              return next;
+            })
+          : grid;
+      return {
+        grid: nextGrid,
+        cursor: { ...cursor, row: r, col: Math.min(c + 1, outCol) },
+        modified,
+      };
+    }
+
+    case 'LEFT': {
+      if (c <= 0) return { grid, cursor: { ...cursor, row: r, col: 0 }, modified: false };
+      const targetCol = c - 1;
+      let modified = false;
+      const nextGrid =
+        rung.cells[r]![targetCol] === null
+          ? updateRung(grid, cursor.rungIdx, (orig) => {
+              const next = cloneRungGrid(orig);
+              next.hWires[r]![targetCol] = !next.hWires[r]![targetCol];
+              modified = true;
+              return next;
+            })
+          : grid;
+      return {
+        grid: nextGrid,
+        cursor: { ...cursor, row: r, col: targetCol },
+        modified,
+      };
+    }
+
+    case 'DOWN': {
+      // col === 0 為永久左母線：忽略 vWires，僅於既有列範圍內下移（絕不自動新增空白列）
+      if (c < 1) {
+        return {
+          grid,
+          cursor: { ...cursor, row: Math.min(r + 1, rung.rows - 1), col: 0 },
+          modified: false,
+        };
+      }
+      const hadVWire = r < rung.rows - 1 && rung.vWires[r]![c] === true;
+      if (hadVWire) {
+        // 收線：清除縱線，不補空白列，下移 1 格
+        const nextGrid = updateRung(grid, cursor.rungIdx, (orig) => {
+          const next = cloneRungGrid(orig);
+          next.vWires[r]![c] = false;
+          return next;
+        });
+        return {
+          grid: nextGrid,
+          cursor: { ...cursor, row: Math.min(r + 1, rung.rows - 1), col: c },
+          modified: true,
+        };
+      }
+      // 拉線：若在最底列自動補列，設定縱線並下移至 r + 1
+      const nextGrid = updateRung(grid, cursor.rungIdx, (orig) => {
+        const next = ensureMinRowsInRung(orig, r + 2);
+        next.vWires[r]![c] = true;
+        return next;
+      });
+      return {
+        grid: nextGrid,
+        cursor: { ...cursor, row: r + 1, col: c },
+        modified: true,
+      };
+    }
+
+    case 'UP': {
+      if (r <= 0) return { grid, cursor: { ...cursor, row: 0, col: c }, modified: false };
+      const targetRow = r - 1;
+      if (c < 1) {
+        return {
+          grid,
+          cursor: { ...cursor, row: targetRow, col: 0 },
+          modified: false,
+        };
+      }
+      const nextGrid = updateRung(grid, cursor.rungIdx, (orig) => {
+        const next = cloneRungGrid(orig);
+        next.vWires[targetRow]![c] = !next.vWires[targetRow]![c];
+        return next;
+      });
+      return {
+        grid: nextGrid,
+        cursor: { ...cursor, row: targetRow, col: c },
+        modified: true,
+      };
+    }
+  }
+}
+
+/**
+ * Phase 2.7：Backspace 退格刪除前一格：
+ * - col > 0：左移至 (r, col - 1) 並刪除該格之元件／橫線／縱線；
+ * - col === 0：若該格有元件／橫線則就地刪除，否則若 r > 0 則退回上一列 (r - 1, 0)。
+ */
+export function backspaceAtGridCursor(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+): GridCursorEditResult {
+  const rung = grid.rungs[cursor.rungIdx];
+  if (rung === undefined) return { grid, cursor, modified: false };
+  const r = Math.max(0, Math.min(cursor.row, rung.rows - 1));
+  const c = Math.max(0, Math.min(cursor.col, rung.cols - 1));
+
+  if (c > 0) {
+    const prevCol = c - 1;
+    let modified = false;
+    const nextGrid = updateRung(grid, cursor.rungIdx, (orig) => {
+      const next = cloneRungGrid(orig);
+      modified = clearSingleSlot(next, r, prevCol);
+      return modified ? next : orig;
+    });
+    return {
+      grid: nextGrid,
+      cursor: { ...cursor, row: r, col: prevCol },
+      modified,
+    };
+  }
+
+  let modified = false;
+  const nextGrid = updateRung(grid, cursor.rungIdx, (orig) => {
+    const next = cloneRungGrid(orig);
+    modified = clearSingleSlot(next, r, 0);
+    return modified ? next : orig;
+  });
+  if (modified) {
+    return {
+      grid: nextGrid,
+      cursor: { ...cursor, row: r, col: 0 },
+      modified: true,
+    };
+  }
+
+  if (r > 0) {
+    return {
+      grid,
+      cursor: { ...cursor, row: r - 1, col: 0 },
+      modified: false,
+    };
+  }
+  return { grid, cursor: { ...cursor, row: 0, col: 0 }, modified: false };
+}
+
+/**
+ * Phase 2.7：Delete 連貫刪除：
+ * - 優先刪除目前游標格 (r, col) 元件／橫線／左側縱線；
+ * - 若目前游標格已空且 col > 0，自動退回 (r, col - 1) 並刪除前一格元件或線段。
+ */
+export function deleteAtGridCursorWithFallback(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+): GridCursorEditResult {
+  const rung = grid.rungs[cursor.rungIdx];
+  if (rung === undefined) return { grid, cursor, modified: false };
+  const r = Math.max(0, Math.min(cursor.row, rung.rows - 1));
+  const c = Math.max(0, Math.min(cursor.col, rung.cols - 1));
+
+  let modifiedCurrent = false;
+  const afterCurrent = updateRung(grid, cursor.rungIdx, (orig) => {
+    const next = cloneRungGrid(orig);
+    modifiedCurrent = clearSingleSlot(next, r, c);
+    return modifiedCurrent ? next : orig;
+  });
+
+  if (modifiedCurrent) {
+    return {
+      grid: afterCurrent,
+      cursor: { ...cursor, row: r, col: c },
+      modified: true,
+    };
+  }
+
+  if (c > 0) {
+    const prevCol = c - 1;
+    let modifiedPrev = false;
+    const afterPrev = updateRung(grid, cursor.rungIdx, (orig) => {
+      const next = cloneRungGrid(orig);
+      modifiedPrev = clearSingleSlot(next, r, prevCol);
+      return modifiedPrev ? next : orig;
+    });
+    return {
+      grid: afterPrev,
+      cursor: { ...cursor, row: r, col: prevCol },
+      modified: modifiedPrev,
+    };
+  }
+
+  return { grid, cursor: { ...cursor, row: r, col: c }, modified: false };
+}
