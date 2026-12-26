@@ -30,13 +30,21 @@ export function IoReferenceTable({
           {ioMapping.comGroups
             .filter((g) => g.powerSource !== 'NONE')
             .map((g) => (
-              <span key={g.comGroup} className="io-com-chip" title={g.label}>
+              <span
+                key={g.comGroup}
+                className={`io-com-chip ${g.powerDomain === 'AC' ? 'is-ac' : ''}`}
+                title={g.label}
+              >
                 {g.comGroup}:{' '}
                 {g.seriesContacts.length > 0
                   ? `經${g.seriesContacts[0]!.componentId}`
-                  : g.powerSource === 'POWER_POS'
-                    ? '24V+'
-                    : '0V'}
+                  : g.powerSource === 'POWER_AC_L'
+                    ? 'AC L'
+                    : g.powerSource === 'POWER_AC_N'
+                      ? 'AC N'
+                      : g.powerSource === 'POWER_POS'
+                        ? '24V+'
+                        : '0V'}
               </span>
             ))}
         </div>

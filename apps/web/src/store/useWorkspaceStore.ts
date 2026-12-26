@@ -14,7 +14,7 @@ import {
   type OutputNode,
   type ParsedCommandPlacement,
 } from '@laddernet/core-plc';
-import type { Netlist, WiringEdge } from '@laddernet/core-wiring';
+import type { Netlist, WireColor, WiringEdge } from '@laddernet/core-wiring';
 import { q1GoldenLadder, q1GoldenNetlist } from '@laddernet/questions';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
@@ -443,15 +443,23 @@ interface WiringStoreState {
   /** 目前外部接線即時審核狀態 */
   wiringStagePassed: boolean;
   wiringAuditResult: WiringStageValidationResult | null;
+  /** 目前選取之畫線顏色（直流藍線 / 交流黃線） */
+  activeWireColor: WireColor;
   placedComponents: PlacedComponentState[];
   netlist: Netlist;
 
   setStage: (stage: ExamStage) => void;
-  placeComponent: (id: Q1ComponentId, pos?: { x: number; y: number }) => void;
+  setActiveWireColor: (color: WireColor) => void;
+  placeComponent: (
+    id: Q1ComponentId,
+    pos?: { x: number; y: number },
+    contactType?: 'NO' | 'NC',
+  ) => void;
   moveComponent: (id: Q1ComponentId, pos: { x: number; y: number }) => void;
   removeComponent: (id: Q1ComponentId) => void;
   toggleComponentContactType: (id: Q1ComponentId) => void;
-  addWire: (from: string, to: string) => void;
+  addWire: (from: string, to: string, wireColor?: WireColor) => void;
+  updateWireColor: (edgeId: string, wireColor: WireColor) => void;
   removeWire: (edgeId: string) => void;
   runWiringAudit: () => WiringStageValidationResult;
   loadGoldenWiring: () => void;
@@ -473,6 +481,7 @@ export const useWiringStore = create<WiringStoreState>()(
     stage2Unlocked: false,
     wiringStagePassed: false,
     wiringAuditResult: null,
+    activeWireColor: 'DC_BLUE',
     placedComponents: [],
     netlist: createEmptyExamNetlist(),
 
@@ -482,20 +491,47 @@ export const useWiringStore = create<WiringStoreState>()(
         state.stage = stage;
       }),
 
-    placeComponent: (id, pos) =>
+    setActiveWireColor: (color) =>
       set((state) => {
-        if (state.placedComponents.some((c) => c.id === id)) return;
+        state.activeWireColor = color;
+      }),
+
+    placeComponent: (id, pos, contactTypeOverride) =>
+      set((state) => {
         const spec = Q1_COMPONENT_BY_ID[id];
+        const existing = state.placedComponents.find((c) => c.id === id);
+        if (existing) {
+          // 若已置於畫布且使用者從託盤改點另一種 a/b 接點符號，原地更新型態保留導線
+          if (
+            contactTypeOverride !== undefined &&
+            (spec.kind === 'PB' || spec.kind === 'TH') &&
+            existing.contactType !== contactTypeOverride
+          ) {
+            existing.contactType = contactTypeOverride;
+            for (const node of state.netlist.nodes) {
+              if (
+                node.componentId === spec.physicalComponentId &&
+                node.type === 'CONTACT_PIN'
+              ) {
+                node.contactType = contactTypeOverride;
+              }
+            }
+            syncAuditAfterMutation(state);
+          }
+          return;
+        }
         const nextPos = pos ?? { ...spec.defaultPos };
+        const resolvedContactType =
+          spec.kind === 'PB' || spec.kind === 'TH'
+            ? (contactTypeOverride ?? spec.goldenContactType ?? 'NO')
+            : undefined;
         state.placedComponents.push({
           id,
           position: nextPos,
-          ...(spec.defaultContactType !== undefined
-            ? { contactType: spec.defaultContactType }
-            : {}),
+          ...(resolvedContactType !== undefined ? { contactType: resolvedContactType } : {}),
         });
         const existingIds = new Set(state.netlist.nodes.map((n) => n.id));
-        for (const node of createNodesForComponent(id, spec.defaultContactType)) {
+        for (const node of createNodesForComponent(id, resolvedContactType)) {
           if (!existingIds.has(node.id)) {
             state.netlist.nodes.push(node);
           }
@@ -527,18 +563,21 @@ export const useWiringStore = create<WiringStoreState>()(
       set((state) => {
         const comp = state.placedComponents.find((c) => c.id === id);
         const spec = Q1_COMPONENT_BY_ID[id];
-        if (!comp || spec.kind !== 'SWITCH') return;
+        if (!comp || (spec.kind !== 'PB' && spec.kind !== 'TH')) return;
         const nextType: 'NO' | 'NC' = comp.contactType === 'NC' ? 'NO' : 'NC';
         comp.contactType = nextType;
         for (const node of state.netlist.nodes) {
-          if (node.componentId === id && node.type === 'CONTACT_PIN') {
+          if (
+            node.componentId === spec.physicalComponentId &&
+            node.type === 'CONTACT_PIN'
+          ) {
             node.contactType = nextType;
           }
         }
         syncAuditAfterMutation(state);
       }),
 
-    addWire: (from, to) =>
+    addWire: (from, to, wireColor) =>
       set((state) => {
         if (from === to) return;
         const dup = state.netlist.edges.some(
@@ -550,8 +589,17 @@ export const useWiringStore = create<WiringStoreState>()(
           id: `w_${from}_${to}_${Date.now()}_${state.netlist.edges.length}`,
           from,
           to,
+          wireColor: wireColor ?? state.activeWireColor,
         };
         state.netlist.edges.push(edge);
+        syncAuditAfterMutation(state);
+      }),
+
+    updateWireColor: (edgeId, wireColor) =>
+      set((state) => {
+        const target = state.netlist.edges.find((e) => e.id === edgeId);
+        if (!target || target.wireColor === wireColor) return;
+        target.wireColor = wireColor;
         syncAuditAfterMutation(state);
       }),
 

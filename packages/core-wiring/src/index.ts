@@ -2,15 +2,24 @@ export { isValidOctalAddress, normalizeOctalAddress } from './address.js';
 export {
   extractIoMapping,
   type ComGroupMappingEntry,
+  type ComPowerSource,
   type InputPolarity,
   type IoContactRef,
   type IoInputMappingEntry,
   type IoMappingReport,
   type IoOutputMappingEntry,
 } from './io-mapping.js';
-export { createWiringSolver, solveWiring, type WiringSolver } from './solver.js';
+export {
+  analyzeWireColors,
+  createWiringSolver,
+  solveWiring,
+  type WireColorAnalysisOptions,
+  type WiringSolver,
+} from './solver.js';
 export type {
   Netlist,
+  PowerDomain,
+  WireColor,
   WiringDiagnostic,
   WiringDiagnosticCode,
   WiringEdge,

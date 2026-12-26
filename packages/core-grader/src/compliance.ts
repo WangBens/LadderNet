@@ -111,7 +111,13 @@ export function runComplianceChecks(
       const adj = new Map<string, string[]>();
       const powerIds = new Set(
         netlist.nodes
-          .filter((n) => n.type === 'POWER_POS' || n.type === 'POWER_GND')
+          .filter(
+            (n) =>
+              n.type === 'POWER_POS' ||
+              n.type === 'POWER_GND' ||
+              n.type === 'POWER_AC_L' ||
+              n.type === 'POWER_AC_N',
+          )
           .map((n) => n.id),
       );
       for (const edge of netlist.edges) {

@@ -47,15 +47,18 @@ export function App() {
   const stage2Unlocked = useWiringStore((s) => s.stage2Unlocked);
   const wiringStagePassed = useWiringStore((s) => s.wiringStagePassed);
   const wiringAuditResult = useWiringStore((s) => s.wiringAuditResult);
+  const activeWireColor = useWiringStore((s) => s.activeWireColor);
   const placedComponents = useWiringStore((s) => s.placedComponents);
   const netlist = useWiringStore((s) => s.netlist);
 
   const setStage = useWiringStore((s) => s.setStage);
+  const setActiveWireColor = useWiringStore((s) => s.setActiveWireColor);
   const placeComponent = useWiringStore((s) => s.placeComponent);
   const moveComponent = useWiringStore((s) => s.moveComponent);
   const removeComponent = useWiringStore((s) => s.removeComponent);
   const toggleComponentContactType = useWiringStore((s) => s.toggleComponentContactType);
   const addWire = useWiringStore((s) => s.addWire);
+  const updateWireColor = useWiringStore((s) => s.updateWireColor);
   const removeWire = useWiringStore((s) => s.removeWire);
   const runWiringAudit = useWiringStore((s) => s.runWiringAudit);
   const loadGoldenWiring = useWiringStore((s) => s.loadGoldenWiring);
@@ -306,9 +309,13 @@ export function App() {
       {sim.wiringResult.shortCircuit && (
         <div className="short-circuit-banner" role="alert">
           <IconAlertOctagon size={17} />
-          <strong>電源短路鎖定警報：</strong>
+          <strong>
+            {sim.wiringResult.diagnostics[0]?.code === 'AC_DC_MIXED'
+              ? '交直流混接鎖定警報：'
+              : '電源短路鎖定警報：'}
+          </strong>
           <span>
-            {sim.wiringResult.diagnostics[0]?.message}（請回關卡 1 移除閃爍紅色短路導線）
+            {sim.wiringResult.diagnostics[0]?.message}（請於關卡 1 點選閃爍紅色異常導線刪除）
           </span>
         </div>
       )}
@@ -320,15 +327,19 @@ export function App() {
             <WiringBoard
               netlist={netlist}
               placedComponents={placedComponents}
+              activeWireColor={activeWireColor}
               wiringResult={sim.wiringResult}
               polarityLabel={ioMapping.polarityLabel}
+              plcAcPowered={ioMapping.plcAcPowered}
               plcMemory={sim.plcMemory}
               plantSnapshot={sim.plantSnapshot}
+              onSetActiveWireColor={setActiveWireColor}
               onPlaceComponent={placeComponent}
               onMoveComponent={moveComponent}
               onRemoveComponent={removeComponent}
               onToggleContactType={toggleComponentContactType}
               onAddWire={addWire}
+              onUpdateWireColor={updateWireColor}
               onRemoveWire={removeWire}
               onLoadGolden={loadGoldenWiring}
               onClearWires={clearWires}

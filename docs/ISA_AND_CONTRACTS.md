@@ -6,33 +6,42 @@
 
 ## 1. 動態接線層契約（`packages/core-wiring`）
 
-### 1.1 資料型別定義
+### 1.1 資料型別定義（Phase 2.9 雙電源域與線色擴充）
 ```ts
+export type WireColor = 'DC_BLUE' | 'AC_YELLOW';
+export type PowerDomain = 'DC' | 'AC' | 'NONE';
+
 export type WiringNodeType =
   | 'POWER_POS'   // DC 24V+
   | 'POWER_GND'   // DC 0V
+  | 'POWER_AC_L'  // AC 220V 相線 L
+  | 'POWER_AC_N'  // AC 220V 中性線 N
+  | 'PLC_AC_L'    // PLC 交流受電端 L（內部具電源阻抗，不可直短接 N/G）
+  | 'PLC_AC_N'    // PLC 交流受電端 N
+  | 'PLC_AC_G'    // PLC 保護接地端 G
   | 'PLC_SS'      // PLC 輸入共用端 S/S
   | 'PLC_IN'      // PLC 輸入點 X0~X37（八進位）
-  | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM0, COM1）
+  | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM1~COM4）
   | 'PLC_OUT'     // PLC 輸出點 Y0~Y37（八進位，綁定所屬 comGroup）
-  | 'CONTACT_PIN' // 外部實體開關接點接腳（NO 或 NC，每組接點有 A/B 兩腳）
+  | 'CONTACT_PIN' // 外部實體開關接點接腳（2 腳 A/B，或 3 腳 SPDT 共用腳 COM 配 NO/NC 之 B 腳）
   | 'LOAD_PIN';   // 外部實體負載線圈接腳（MC, PL, BZ, SV，每個負載有 A/B 兩腳）
 
 export interface WiringNode {
   id: string;
   type: WiringNodeType;
   address?: string;          // PLC_IN / PLC_OUT 用，例如 "X0", "Y10"
-  comGroup?: string;         // PLC_COM / PLC_OUT 用，例如 "COM0"（預設 "COM0"）
-  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "MC1", "PL1"
-  contactType?: 'NO' | 'NC'; // CONTACT_PIN 用
-  contactIndex?: number;     // CONTACT_PIN 用，同元件多組同類接點索引（預設 0，例如 EMO 2b / MC 2a2b）
-  pin?: 'A' | 'B';           // 元件雙端接腳標識
+  comGroup?: string;         // PLC_COM / PLC_OUT 用，例如 "COM1"（預設 "COM0"）
+  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "COS", "MC1", "PL1"
+  contactType?: 'NO' | 'NC'; // CONTACT_PIN 用（pin === 'COM' 共用腳時可省略）
+  contactIndex?: number;     // CONTACT_PIN 用，同元件多組獨立乾接點索引（預設 0）
+  pin?: 'A' | 'B' | 'COM';   // 雙端 A/B 或 3 腳切換開關共用腳 COM
 }
 
 export interface WiringEdge {
   id: string;
-  from: string; // WiringNode.id
-  to: string;   // WiringNode.id
+  from: string;          // WiringNode.id
+  to: string;            // WiringNode.id
+  wireColor?: WireColor; // Phase 2.9：'DC_BLUE'（直流藍線）或 'AC_YELLOW'（交流黃線）
 }
 
 export interface Netlist {
@@ -40,10 +49,21 @@ export interface Netlist {
   edges: WiringEdge[];
 }
 
+export type WiringDiagnosticCode =
+  | 'SHORT_CIRCUIT'
+  | 'AC_SHORT_CIRCUIT'
+  | 'AC_DC_MIXED'
+  | 'MISSING_PLC_AC_POWER'
+  | 'MISSING_SS_POWER'
+  | 'POLARITY_MISMATCH'
+  | 'WIRE_COLOR_MISMATCH'
+  | 'INVALID_ADDRESS';
+
 export interface WiringDiagnostic {
-  code: 'SHORT_CIRCUIT' | 'MISSING_SS_POWER' | 'POLARITY_MISMATCH' | 'INVALID_ADDRESS';
+  code: WiringDiagnosticCode;
   message: string;
   involvedNodeIds?: string[];
+  involvedEdgeIds?: string[];
 }
 
 export interface WiringSolveResult {
@@ -55,28 +75,29 @@ export interface WiringSolveResult {
 }
 ```
 
-### 1.2 電路求解與防呆演算法（Graphology 無向圖）
-提供純函式 `solveWiring(netlist, physicalInputs, plcOutputs): WiringSolveResult`，每次狀態更新時依序執行：
+### 1.2 電路求解與防呆演算法（Graphology 雙電源域無向圖）
+提供純函式 `solveWiring(netlist, physicalInputs, plcOutputs): WiringSolveResult` 與 `analyzeWireColors(netlist): WiringDiagnostic[]`，每次狀態更新時依序執行：
 
 1. **靜態位址驗證**：
    - 檢查所有 `PLC_IN` 與 `PLC_OUT` 的 `address` 是否為合法八進位（`X0–X37`、`Y0–Y37`）。若非法，記錄 `INVALID_ADDRESS` 並回傳 `ok: false`。
-2. **建立動態開關子圖（不含實體負載線圈內部邊）**：
-   - 加入所有使用者導線 `edges` 作為無向邊。
-   - 針對每個外部開關接點群組（相同 `(componentId, contactType, contactIndex ?? 0)` 的 `pin: 'A'` 與 `pin: 'B'`，依 `physicalInputs[componentId] ?? false` 判斷是否被觸發）：
-     - `NO`（常開）：當 `isActuated === true` 時，在 `A` 與 `B` 間加入連通邊。
-     - `NC`（常閉）：當 `isActuated === false` 時，在 `A` 與 `B` 間加入連通邊。
-   - 針對每個 `PLC_OUT` 節點：當 `plcOutputs[address] === true` 時，在該 `PLC_OUT` 節點與對應相同 `comGroup` 的 `PLC_COM` 節點間加入連通邊。
-3. **短路偵測（最高優先權）**：
-   - 在上述**不含負載阻抗**的無向圖中，從所有 `POWER_POS (24V+)` 執行 BFS；若能到達任一 `POWER_GND (0V)` 節點，立即判定電源短路，回傳 `{ ok: false, shortCircuit: true, diagnostics: [{ code: 'SHORT_CIRCUIT', ... }], plcInputs: {}, plantLoads: {} }`。
-4. **輸入迴路判定（支援 Sink 漏型 / Source 源型）**：
-   - 檢查 `PLC_SS` 連通至哪一電源極：
-     - **漏型（Sink，對應 NPN）**：`PLC_SS` 連通 `POWER_POS (24V+)`。任一 `PLC_IN (X)` 若連通 `POWER_GND (0V)`，則 `plcInputs[X] = true`；若誤連 `POWER_POS` 則為 `false`。
-     - **源型（Source，對應 PNP）**：`PLC_SS` 連通 `POWER_GND (0V)`。任一 `PLC_IN (X)` 若連通 `POWER_POS (24V+)`，則 `plcInputs[X] = true`。
-     - 若 `PLC_SS` 未連通任何電源極，所有 `X` 皆為 `false`，並於 `diagnostics` 加入 `MISSING_SS_POWER`。
-5. **輸出負載判定**：
-   - 針對每個具 `LOAD_PIN`（`pin: 'A'` 與 `pin: 'B'`）的實體負載 `componentId`：若一腳連通 `POWER_POS (24V+)` 且另一腳連通 `POWER_GND (0V)`，則 `plantLoads[componentId] = true`，否則為 `false`。
+2. **建立動態開關子圖（嚴格阻抗邊界）**：
+   - 加入所有使用者導線 `edges` 作為無向邊；`LOAD_PIN`、`PLC_SS`、`PLC_IN`、`PLC_AC_L`、`PLC_AC_N`、`PLC_AC_G` 內部彼此不建立無阻抗邊，且 `SR` 各乾接點群組（`a1`/`a2`/`b1`）完全電氣隔離。
+   - 針對每個外部開關接點群組（相同 `(componentId, contactType, contactIndex ?? 0)` 之 `A`［或同 `(componentId, contactIndex)` 之 `COM` 共用腳］與 `B`）：
+     - `NO`（常開）：`isActuated === true` 時閉合（例：3 腳 `COS` 位置 2 閉合 `COM ↔ 2`）。
+     - `NC`（常閉）：`isActuated === false` 時閉合（例：3 腳 `COS` 位置 1 閉合 `COM ↔ 1`）。
+   - 針對每個 `PLC_OUT` 節點：當 `plcOutputs[address] === true` 時，在該 `PLC_OUT` 與對應同 `comGroup` 之 `PLC_COM` 間加入閉合邊。
+3. **交直流短路與混接偵測（最高優先權）**：
+   - `SHORT_CIRCUIT`：DC `24V+` 直接連通 DC `0V` → `shortCircuit: true` 鎖定中止。
+   - `AC_SHORT_CIRCUIT`：AC `L` 直接連通 AC `N` → `shortCircuit: true` 鎖定中止。
+   - `AC_DC_MIXED`：AC 電源極連通 DC 電源極、DC 誤接 `PLC_AC_L`/`N`、AC 誤接 `PLC_SS`/`PLC_IN`，或單一負載兩端跨接 AC 與 DC → `shortCircuit: true` 鎖定中止。
+4. **PLC 交流受電檢核（僅於 Netlist 含 `PLC_AC_L`/`PLC_AC_N` 時啟用，確保舊純 DC 測試向下相容）**：
+   - 須確認 `PLC_AC_L` 與 `PLC_AC_N` 分別連通至 `POWER_AC_L` 與 `POWER_AC_N`；否則回傳 `MISSING_PLC_AC_POWER` 且輸入與負載歸零。
+5. **輸入迴路判定（DC 24V Sink 漏型 / Source 源型）**與**雙電源域輸出負載判定**：
+   - 每個具 `LOAD_PIN (A, B)` 之實體負載，只要跨接於 AC 域（`POWER_AC_L ↔ POWER_AC_N`）或向下相容之 DC 域（`POWER_POS ↔ POWER_GND`），即判定導通 `true`。
+6. **串聯中段線色驗證（`analyzeWireColors`）**：
+   - 建立「全開關接點＋全 `COM ↔ Y` 繼電器＋全負載閉合」之拓樸電源域傳播圖（不跨接獨立乾接點，故 `SR a1` 走 DC、`SR a2` 走 AC 互不干擾），判定每條具 `wireColor` 導線（包含 `Y4 → MC1-a` 等靜態浮空之串聯中段導線）所屬電源域，檢核 DC 須為 `DC_BLUE`、AC 須為 `AC_YELLOW`。
 
-### 1.4 接線拓樸 I/O 反推契約（Phase 2.7 `extractIoMapping`）
+### 1.4 接線拓樸 I/O 反推契約（Phase 2.7 / 2.9 `extractIoMapping`）
 ```ts
 export type InputPolarity = 'SINK' | 'SOURCE' | 'UNWIRED' | 'CONFLICT';
 
@@ -84,25 +105,29 @@ export interface IoContactRef {
   componentId: string;
   contactType: 'NO' | 'NC';
   contactIndex: number;
+  isSpdt?: boolean; // 3 腳切換開關（如 COS：位置1/NC、位置2/NO）
 }
 
 export interface IoInputMappingEntry {
   address: string;            // 正規化八進位位址，例如 "X0", "X10"
   wired: boolean;             // 是否連通至外部開關並形成完整輸入迴路
-  contacts: IoContactRef[];   // 串接開關鏈，例如 [{ componentId: "TH1", contactType: "NC", contactIndex: 0 }]
-  chainLabel: string;         // 精簡顯示字串，例如 "PB2 (NO)"、"TH1 (NC)"
+  contacts: IoContactRef[];   // 串接開關鏈
+  chainLabel: string;         // 例如 "PB2 (NO)"、"TH1 (NC)"、"COS (位置2/NO)"
 }
 
 export interface ComGroupMappingEntry {
   comGroup: string;           // 例如 "COM1", "COM2", "COM3", "COM4"
-  powerSource: 'POWER_POS' | 'POWER_GND' | 'NONE';
+  powerSource: 'POWER_POS' | 'POWER_GND' | 'POWER_AC_L' | 'POWER_AC_N' | 'NONE';
+  powerDomain: PowerDomain;   // 'AC' | 'DC' | 'NONE'
   seriesContacts: IoContactRef[]; // 串於電源與 COM 間的接點（如 SR NO）
-  label: string;              // 例如 "24V+ 經 SR(NO)"、"24V+"、"未接電源"
+  label: string;              // 例如 "AC L 經 SR(NO)"、"AC L"、"未接電源"
 }
 
 export interface IoOutputMappingEntry {
   address: string;            // 正規化八進位位址，例如 "Y0", "Y4", "Y11"
   comGroup: string;           // 所屬共用端群組，例如 "COM1"
+  powerDomain: PowerDomain;   // 'AC' | 'DC' | 'NONE'
+  wireColors: WireColor[];    // 該輸出迴路實際使用之線色
   wired: boolean;
   loadIds: string[];          // 驅動的實體負載 ID，例如 ["MC1"]、["PL1"]
   seriesContacts: IoContactRef[]; // 串於 Y 與負載間的輔助接點（如 MC1 NO）
@@ -113,6 +138,7 @@ export interface IoOutputMappingEntry {
 export interface IoMappingReport {
   polarity: InputPolarity;
   polarityLabel: string;
+  plcAcPowered: boolean;
   inputs: IoInputMappingEntry[];
   comGroups: ComGroupMappingEntry[];
   outputs: IoOutputMappingEntry[];

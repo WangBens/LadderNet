@@ -106,4 +106,52 @@ describe('Phase 2.7: extractIoMapping() topology analyzer', () => {
     expect(emptyReport.inputs.every((i) => !i.wired)).toBe(true);
     expect(emptyReport.outputs.every((o) => !o.wired)).toBe(true);
   });
+
+  it('extracts 3-pin COS (位置1/NC & 位置2/NO), AC output powerDomain, wireColors, and plcAcPowered', () => {
+    const nl: Netlist = {
+      nodes: [
+        { id: 'pwr_24v', type: 'POWER_POS' },
+        { id: 'pwr_0v', type: 'POWER_GND' },
+        { id: 'pwr_ac_l', type: 'POWER_AC_L' },
+        { id: 'pwr_ac_n', type: 'POWER_AC_N' },
+        { id: 'plc_ac_l', type: 'PLC_AC_L' },
+        { id: 'plc_ac_n', type: 'PLC_AC_N' },
+        { id: 'plc_ss', type: 'PLC_SS' },
+        { id: 'plc_x0', type: 'PLC_IN', address: 'X0' },
+        { id: 'plc_x1', type: 'PLC_IN', address: 'X1' },
+        { id: 'plc_com1', type: 'PLC_COM', comGroup: 'COM1' },
+        { id: 'plc_y0', type: 'PLC_OUT', address: 'Y0', comGroup: 'COM1' },
+        { id: 'cos_com', type: 'CONTACT_PIN', componentId: 'COS', contactIndex: 0, pin: 'COM' },
+        { id: 'cos_1', type: 'CONTACT_PIN', componentId: 'COS', contactType: 'NC', contactIndex: 0, pin: 'B' },
+        { id: 'cos_2', type: 'CONTACT_PIN', componentId: 'COS', contactType: 'NO', contactIndex: 0, pin: 'B' },
+        { id: 'mc1_a', type: 'LOAD_PIN', componentId: 'MC1', pin: 'A' },
+        { id: 'mc1_b', type: 'LOAD_PIN', componentId: 'MC1', pin: 'B' },
+      ],
+      edges: [
+        { id: 'e_l', from: 'pwr_ac_l', to: 'plc_ac_l', wireColor: 'AC_YELLOW' },
+        { id: 'e_n', from: 'pwr_ac_n', to: 'plc_ac_n', wireColor: 'AC_YELLOW' },
+        { id: 'e_ss', from: 'pwr_24v', to: 'plc_ss', wireColor: 'DC_BLUE' },
+        { id: 'e_c', from: 'cos_com', to: 'pwr_0v', wireColor: 'DC_BLUE' },
+        { id: 'e_x0', from: 'plc_x0', to: 'cos_1', wireColor: 'DC_BLUE' },
+        { id: 'e_x1', from: 'plc_x1', to: 'cos_2', wireColor: 'DC_BLUE' },
+        { id: 'e_com1', from: 'pwr_ac_l', to: 'plc_com1', wireColor: 'AC_YELLOW' },
+        { id: 'e_y0', from: 'plc_y0', to: 'mc1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_mc1', from: 'mc1_b', to: 'pwr_ac_n', wireColor: 'AC_YELLOW' },
+      ],
+    };
+
+    const report = extractIoMapping(nl);
+    expect(report.plcAcPowered).toBe(true);
+    expect(report.inputs.find((i) => i.address === 'X0')?.chainLabel).toBe('COS (位置1/NC)');
+    expect(report.inputs.find((i) => i.address === 'X1')?.chainLabel).toBe('COS (位置2/NO)');
+
+    const com1 = report.comGroups.find((g) => g.comGroup === 'COM1');
+    expect(com1?.powerDomain).toBe('AC');
+    expect(com1?.powerSource).toBe('POWER_AC_L');
+
+    const y0 = report.outputs.find((o) => o.address === 'Y0');
+    expect(y0?.powerDomain).toBe('AC');
+    expect(y0?.wireColors).toEqual(['AC_YELLOW']);
+    expect(y0?.chainLabel).toBe('MC1');
+  });
 });

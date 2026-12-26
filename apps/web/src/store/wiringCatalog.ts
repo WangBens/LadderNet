@@ -11,6 +11,9 @@ export type Q1ComponentId =
   | 'MC1'
   | 'MC2'
   | 'MC3'
+  | 'MC1_AUX'
+  | 'MC2_AUX'
+  | 'MC3_AUX'
   | 'PL1'
   | 'PL2'
   | 'PL3'
@@ -18,17 +21,20 @@ export type Q1ComponentId =
   | 'PL5'
   | 'BZ';
 
-export type Q1DeviceKind = 'SWITCH' | 'SR' | 'MC' | 'LOAD';
+export type Q1DeviceKind = 'PB' | 'TH' | 'COS' | 'SR' | 'MC_COIL' | 'MC_AUX' | 'PL' | 'BZ';
 
 export interface Q1ComponentCatalogItem {
   id: Q1ComponentId;
+  /** 畫布與託盤顯示代號（例：MC1、MC1-a、PL1） */
   shortLabel: string;
+  /** 無劇透元件名稱（絕不提示該選 NO 或 NC，亦不劇透串接關係） */
   title: string;
-  subtitle: string;
   zone: 'input' | 'output';
   kind: Q1DeviceKind;
-  defaultContactType?: 'NO' | 'NC';
-  lampColor?: 'green' | 'amber' | 'red' | 'cyan';
+  /** 所對應之實體元件 ID（例如 MC1_AUX 對應 MC1） */
+  physicalComponentId: string;
+  /** 示範接線預載接點型態（僅供載入示範接線用，託盤由考生自行選擇 a/b） */
+  goldenContactType?: 'NO' | 'NC';
   defaultPos: { x: number; y: number };
   pinIds: string[];
 }
@@ -58,182 +64,205 @@ export const PLC_COM_GROUPS: ReadonlyArray<{
 ];
 
 /**
- * 工乙 01300 第 1 題完整 16 器具元件託盤目錄與教科書級預設佈局座標。
+ * 工乙 01300 第 1 題完整 19 顆標準電氣符號目錄（無劇透標籤，MC 線圈與 MC-a 輔點完全拆分）。
  */
 export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
-  // 輸入區（PLC 上方與左側）
+  // === 輸入控制符號（PLC 上方與左側） ===
   {
     id: 'PB2',
     shortLabel: 'PB2',
-    title: 'PB2 啟動鈕',
-    subtitle: '自復式按鈕',
+    title: 'PB2 按鈕',
     zone: 'input',
-    kind: 'SWITCH',
-    defaultContactType: 'NO',
-    defaultPos: { x: 200, y: 20 },
+    kind: 'PB',
+    physicalComponentId: 'PB2',
+    goldenContactType: 'NO',
+    defaultPos: { x: 255, y: 46 },
     pinIds: ['pb2_sw_a', 'pb2_sw_b'],
   },
   {
     id: 'PB1',
     shortLabel: 'PB1',
-    title: 'PB1 停止鈕',
-    subtitle: '自復式清料鈕',
+    title: 'PB1 按鈕',
     zone: 'input',
-    kind: 'SWITCH',
-    defaultContactType: 'NO',
-    defaultPos: { x: 350, y: 20 },
+    kind: 'PB',
+    physicalComponentId: 'PB1',
+    goldenContactType: 'NO',
+    defaultPos: { x: 375, y: 46 },
     pinIds: ['pb1_sw_a', 'pb1_sw_b'],
-  },
-  {
-    id: 'SR',
-    shortLabel: 'SR',
-    title: '安全電驛模組 (SR)',
-    subtitle: 'EMO 雙通道保護',
-    zone: 'input',
-    kind: 'SR',
-    defaultPos: { x: -165, y: 215 },
-    pinIds: ['sr_no0_a', 'sr_no0_b', 'sr_no1_a', 'sr_no1_b', 'sr_nc0_a', 'sr_nc0_b'],
   },
   {
     id: 'TH1',
     shortLabel: 'TH1',
     title: 'TH1 積熱電驛',
-    subtitle: 'M1 過載（須 NC）',
     zone: 'input',
-    kind: 'SWITCH',
-    defaultContactType: 'NC',
-    defaultPos: { x: 500, y: 20 },
+    kind: 'TH',
+    physicalComponentId: 'TH1',
+    goldenContactType: 'NC',
+    defaultPos: { x: 505, y: 46 },
     pinIds: ['th1_sw_a', 'th1_sw_b'],
   },
   {
     id: 'TH2',
     shortLabel: 'TH2',
     title: 'TH2 積熱電驛',
-    subtitle: 'M2 過載（須 NC）',
     zone: 'input',
-    kind: 'SWITCH',
-    defaultContactType: 'NC',
-    defaultPos: { x: 650, y: 20 },
+    kind: 'TH',
+    physicalComponentId: 'TH2',
+    goldenContactType: 'NC',
+    defaultPos: { x: 635, y: 46 },
     pinIds: ['th2_sw_a', 'th2_sw_b'],
   },
   {
     id: 'TH3',
     shortLabel: 'TH3',
     title: 'TH3 積熱電驛',
-    subtitle: 'M3 過載（須 NC）',
     zone: 'input',
-    kind: 'SWITCH',
-    defaultContactType: 'NC',
-    defaultPos: { x: 800, y: 20 },
+    kind: 'TH',
+    physicalComponentId: 'TH3',
+    goldenContactType: 'NC',
+    defaultPos: { x: 765, y: 46 },
     pinIds: ['th3_sw_a', 'th3_sw_b'],
   },
   {
     id: 'COS',
     shortLabel: 'COS',
-    title: 'COS 選擇開關',
-    subtitle: '1 正常 / 2 測試消音',
+    title: 'COS 切換開關',
     zone: 'input',
-    kind: 'SWITCH',
-    defaultContactType: 'NO',
-    defaultPos: { x: 950, y: 20 },
-    pinIds: ['cos_sw_a', 'cos_sw_b'],
+    kind: 'COS',
+    physicalComponentId: 'COS',
+    defaultPos: { x: 900, y: 34 },
+    pinIds: ['cos_com', 'cos_1', 'cos_2'],
+  },
+  {
+    id: 'SR',
+    shortLabel: 'SR',
+    title: 'SR 安全電驛',
+    zone: 'input',
+    kind: 'SR',
+    physicalComponentId: 'SR',
+    defaultPos: { x: -115, y: 392 },
+    pinIds: ['sr_no0_a', 'sr_no0_b', 'sr_no1_a', 'sr_no1_b', 'sr_nc0_a', 'sr_nc0_b'],
   },
 
-  // 輸出與負載區（PLC 下方）
+  // === 輸出負載與獨立接觸器輔助接點符號（PLC 下方） ===
   {
     id: 'MC1',
     shortLabel: 'MC1',
-    title: 'MC1 電磁接觸器',
-    subtitle: 'M1 輸送帶',
+    title: 'MC1 線圈',
     zone: 'output',
-    kind: 'MC',
-    defaultPos: { x: 40, y: 495 },
-    pinIds: ['mc1_a', 'mc1_b', 'mc1_no0_a', 'mc1_no0_b'],
+    kind: 'MC_COIL',
+    physicalComponentId: 'MC1',
+    defaultPos: { x: 205, y: 505 },
+    pinIds: ['mc1_a', 'mc1_b'],
   },
   {
     id: 'MC2',
     shortLabel: 'MC2',
-    title: 'MC2 電磁接觸器',
-    subtitle: 'M2 輸送帶',
+    title: 'MC2 線圈',
     zone: 'output',
-    kind: 'MC',
-    defaultPos: { x: 225, y: 495 },
-    pinIds: ['mc2_a', 'mc2_b', 'mc2_no0_a', 'mc2_no0_b'],
+    kind: 'MC_COIL',
+    physicalComponentId: 'MC2',
+    defaultPos: { x: 295, y: 505 },
+    pinIds: ['mc2_a', 'mc2_b'],
   },
   {
     id: 'MC3',
     shortLabel: 'MC3',
-    title: 'MC3 電磁接觸器',
-    subtitle: 'M3 輸送帶',
+    title: 'MC3 線圈',
     zone: 'output',
-    kind: 'MC',
-    defaultPos: { x: 410, y: 495 },
-    pinIds: ['mc3_a', 'mc3_b', 'mc3_no0_a', 'mc3_no0_b'],
+    kind: 'MC_COIL',
+    physicalComponentId: 'MC3',
+    defaultPos: { x: 385, y: 505 },
+    pinIds: ['mc3_a', 'mc3_b'],
+  },
+  {
+    id: 'MC1_AUX',
+    shortLabel: 'MC1-a',
+    title: 'MC1 常開輔點',
+    zone: 'output',
+    kind: 'MC_AUX',
+    physicalComponentId: 'MC1',
+    defaultPos: { x: 522, y: 422 },
+    pinIds: ['mc1_no0_a', 'mc1_no0_b'],
+  },
+  {
+    id: 'MC2_AUX',
+    shortLabel: 'MC2-a',
+    title: 'MC2 常開輔點',
+    zone: 'output',
+    kind: 'MC_AUX',
+    physicalComponentId: 'MC2',
+    defaultPos: { x: 616, y: 422 },
+    pinIds: ['mc2_no0_a', 'mc2_no0_b'],
+  },
+  {
+    id: 'MC3_AUX',
+    shortLabel: 'MC3-a',
+    title: 'MC3 常開輔點',
+    zone: 'output',
+    kind: 'MC_AUX',
+    physicalComponentId: 'MC3',
+    defaultPos: { x: 710, y: 422 },
+    pinIds: ['mc3_no0_a', 'mc3_no0_b'],
   },
   {
     id: 'PL1',
     shortLabel: 'PL1',
     title: 'PL1 指示燈',
-    subtitle: 'M1 運轉（須串 MC1）',
     zone: 'output',
-    kind: 'LOAD',
-    lampColor: 'green',
-    defaultPos: { x: 600, y: 505 },
+    kind: 'PL',
+    physicalComponentId: 'PL1',
+    defaultPos: { x: 515, y: 525 },
     pinIds: ['pl1_a', 'pl1_b'],
   },
   {
     id: 'PL2',
     shortLabel: 'PL2',
     title: 'PL2 指示燈',
-    subtitle: 'M2 運轉（須串 MC2）',
     zone: 'output',
-    kind: 'LOAD',
-    lampColor: 'green',
-    defaultPos: { x: 715, y: 505 },
+    kind: 'PL',
+    physicalComponentId: 'PL2',
+    defaultPos: { x: 609, y: 525 },
     pinIds: ['pl2_a', 'pl2_b'],
   },
   {
     id: 'PL3',
     shortLabel: 'PL3',
     title: 'PL3 指示燈',
-    subtitle: 'M3 運轉（須串 MC3）',
     zone: 'output',
-    kind: 'LOAD',
-    lampColor: 'green',
-    defaultPos: { x: 830, y: 505 },
+    kind: 'PL',
+    physicalComponentId: 'PL3',
+    defaultPos: { x: 703, y: 525 },
     pinIds: ['pl3_a', 'pl3_b'],
   },
   {
     id: 'PL4',
     shortLabel: 'PL4',
     title: 'PL4 指示燈',
-    subtitle: '電源／啟動清料指示',
     zone: 'output',
-    kind: 'LOAD',
-    lampColor: 'cyan',
-    defaultPos: { x: 945, y: 505 },
+    kind: 'PL',
+    physicalComponentId: 'PL4',
+    defaultPos: { x: 805, y: 525 },
     pinIds: ['pl4_a', 'pl4_b'],
   },
   {
     id: 'PL5',
     shortLabel: 'PL5',
     title: 'PL5 指示燈',
-    subtitle: '過載異常指示',
     zone: 'output',
-    kind: 'LOAD',
-    lampColor: 'amber',
-    defaultPos: { x: 1060, y: 505 },
+    kind: 'PL',
+    physicalComponentId: 'PL5',
+    defaultPos: { x: 928, y: 525 },
     pinIds: ['pl5_a', 'pl5_b'],
   },
   {
     id: 'BZ',
     shortLabel: 'BZ',
     title: 'BZ 蜂鳴器',
-    subtitle: '異常／安全電驛警報',
     zone: 'output',
-    kind: 'LOAD',
-    lampColor: 'red',
-    defaultPos: { x: 1175, y: 505 },
+    kind: 'BZ',
+    physicalComponentId: 'BZ',
+    defaultPos: { x: 1022, y: 525 },
     pinIds: ['bz_a', 'bz_b'],
   },
 ];
@@ -246,18 +275,26 @@ export function createDefaultPlacedComponents(): PlacedComponentState[] {
   return Q1_COMPONENT_CATALOG.map((item) => ({
     id: item.id,
     position: { ...item.defaultPos },
-    ...(item.defaultContactType !== undefined
-      ? { contactType: item.defaultContactType }
+    ...(item.goldenContactType !== undefined
+      ? { contactType: item.goldenContactType }
       : {}),
   }));
 }
 
+/**
+ * 建立 PLC 本體、DC 24V/0V 與 AC 220V L/N 基礎電源節點。
+ */
 export function createPlcAndPowerBaseNodes(): WiringNode[] {
   const nodes: WiringNode[] = [
     { id: 'pwr_24v', type: 'POWER_POS' },
     { id: 'pwr_0v', type: 'POWER_GND' },
-    { id: 'pwr_24v_bot', type: 'POWER_POS' },
-    { id: 'pwr_0v_bot', type: 'POWER_GND' },
+    { id: 'pwr_ac_l', type: 'POWER_AC_L' },
+    { id: 'pwr_ac_n', type: 'POWER_AC_N' },
+    { id: 'pwr_ac_l_bot', type: 'POWER_AC_L' },
+    { id: 'pwr_ac_n_bot', type: 'POWER_AC_N' },
+    { id: 'plc_ac_l', type: 'PLC_AC_L' },
+    { id: 'plc_ac_n', type: 'PLC_AC_N' },
+    { id: 'plc_ac_g', type: 'PLC_AC_G' },
     { id: 'plc_ss', type: 'PLC_SS' },
   ];
 
@@ -283,12 +320,33 @@ export function createNodesForComponent(
   contactTypeOverride?: 'NO' | 'NC',
 ): WiringNode[] {
   const item = Q1_COMPONENT_BY_ID[id];
-  if (item.kind === 'SWITCH') {
-    const cType = contactTypeOverride ?? item.defaultContactType ?? 'NO';
-    const prefix = id.toLowerCase();
+  if (item.kind === 'PB' || item.kind === 'TH') {
+    const cType = contactTypeOverride ?? item.goldenContactType ?? 'NO';
+    const prefix = item.physicalComponentId.toLowerCase();
     return [
-      { id: `${prefix}_sw_a`, type: 'CONTACT_PIN', componentId: id, contactType: cType, contactIndex: 0, pin: 'A' },
-      { id: `${prefix}_sw_b`, type: 'CONTACT_PIN', componentId: id, contactType: cType, contactIndex: 0, pin: 'B' },
+      {
+        id: `${prefix}_sw_a`,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: cType,
+        contactIndex: 0,
+        pin: 'A',
+      },
+      {
+        id: `${prefix}_sw_b`,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: cType,
+        contactIndex: 0,
+        pin: 'B',
+      },
+    ];
+  }
+  if (item.kind === 'COS') {
+    return [
+      { id: 'cos_com', type: 'CONTACT_PIN', componentId: 'COS', contactIndex: 0, pin: 'COM' },
+      { id: 'cos_1', type: 'CONTACT_PIN', componentId: 'COS', contactType: 'NC', contactIndex: 0, pin: 'B' },
+      { id: 'cos_2', type: 'CONTACT_PIN', componentId: 'COS', contactType: 'NO', contactIndex: 0, pin: 'B' },
     ];
   }
   if (item.kind === 'SR') {
@@ -301,19 +359,31 @@ export function createNodesForComponent(
       { id: 'sr_nc0_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NC', contactIndex: 0, pin: 'B' },
     ];
   }
-  if (item.kind === 'MC') {
-    const p = id.toLowerCase();
+  if (item.kind === 'MC_AUX') {
+    const p = item.physicalComponentId.toLowerCase();
     return [
-      { id: `${p}_a`, type: 'LOAD_PIN', componentId: id, pin: 'A' },
-      { id: `${p}_b`, type: 'LOAD_PIN', componentId: id, pin: 'B' },
-      { id: `${p}_no0_a`, type: 'CONTACT_PIN', componentId: id, contactType: 'NO', contactIndex: 0, pin: 'A' },
-      { id: `${p}_no0_b`, type: 'CONTACT_PIN', componentId: id, contactType: 'NO', contactIndex: 0, pin: 'B' },
+      {
+        id: `${p}_no0_a`,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: 'NO',
+        contactIndex: 0,
+        pin: 'A',
+      },
+      {
+        id: `${p}_no0_b`,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: 'NO',
+        contactIndex: 0,
+        pin: 'B',
+      },
     ];
   }
-  // LOAD (PL1~PL5, BZ)
-  const p = id.toLowerCase();
+  // MC_COIL / PL / BZ
+  const p = item.physicalComponentId.toLowerCase();
   return [
-    { id: `${p}_a`, type: 'LOAD_PIN', componentId: id, pin: 'A' },
-    { id: `${p}_b`, type: 'LOAD_PIN', componentId: id, pin: 'B' },
+    { id: `${p}_a`, type: 'LOAD_PIN', componentId: item.physicalComponentId, pin: 'A' },
+    { id: `${p}_b`, type: 'LOAD_PIN', componentId: item.physicalComponentId, pin: 'B' },
   ];
 }

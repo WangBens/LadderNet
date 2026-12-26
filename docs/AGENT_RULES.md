@@ -14,7 +14,7 @@
    - 內部元件 `M`, `T`, `C`, `S`, `D` 採十進位；十進位常數在文字 DSL 中以 `K` 開頭（如 `K50`）。
 2. **三層解耦不可破壞**：
    - **實體面板層（Plant / Testbench）** 只認實體器具名稱（如 `PB1`, `PB2`, `EMS`, `MC1`, `PL1`, `BZ`），嚴禁在 Testbench 或物理模型中寫死 `X0`、`Y0`。
-   - **動態接線層（Wiring）** 透過 Graphology 計算實體開關與電源迴路，將結果映射為 `X` 狀態，並將 `Y` 狀態映射為實體負載狀態。
+   - **動態接線層（Wiring）** 透過 Graphology 獨立求解 DC 24V 與 AC 220V 雙電源域（嚴格隔離 `PLC_AC_L`/`N`/`G` 阻抗與 `SR` 各乾接點、偵測交直流短路／混接與串聯中段線色誤用），將結果映射為 `X` 狀態，並將 `Y` 狀態映射為實體負載狀態。
    - **PLC 邏輯層（VM）** 只讀寫自身記憶體（`X/Y/M/T/C/S`），不感知外部實體元件種類。
 3. **雙層結構化階梯圖規範（GX Works2 2D 柵格 ＋ 嚴格 AST 防線 ＋ F4 自動壓縮）**：
    - 前端提供 GX Works2 風格 2D 柵格拉線畫布（`LadderGridProgram`，含 `cells`、`hWires`、`vWires` 及步進 `[STL S0–S99]` / `[RET]`），任何編輯結果進入 `PlcVM` 前，**必須經由 `F4` 轉換（`gridToAst()`）通過嚴格串並聯圖論驗證並轉譯為標準樹狀 AST（`SERIES` / `PARALLEL`）**。

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { solveWiring } from '../src/solver.js';
+import { analyzeWireColors, solveWiring } from '../src/solver.js';
 import type { Netlist } from '../src/types.js';
 
 describe('core-wiring solveWiring', () => {
@@ -288,5 +288,148 @@ describe('core-wiring solveWiring', () => {
     expect(res.ok).toBe(true);
     expect(res.plantLoads.PL1).toBe(true);
     expect(res.plantLoads.PL2).toBe(false);
+  });
+});
+
+describe('Phase 2.9: Dual AC/DC Power Domains, PLC L/N Impedance, SR Isolation, 3-Pin COS & Wire Color Analysis', () => {
+  function createDualDomainNetlist(): Netlist {
+    return {
+      nodes: [
+        { id: 'pwr_24v', type: 'POWER_POS' },
+        { id: 'pwr_0v', type: 'POWER_GND' },
+        { id: 'pwr_ac_l', type: 'POWER_AC_L' },
+        { id: 'pwr_ac_n', type: 'POWER_AC_N' },
+        { id: 'plc_ac_l', type: 'PLC_AC_L' },
+        { id: 'plc_ac_n', type: 'PLC_AC_N' },
+        { id: 'plc_ac_g', type: 'PLC_AC_G' },
+        { id: 'plc_ss', type: 'PLC_SS' },
+        { id: 'plc_x0', type: 'PLC_IN', address: 'X0' },
+        { id: 'plc_x1', type: 'PLC_IN', address: 'X1' },
+        { id: 'plc_x2', type: 'PLC_IN', address: 'X2' },
+        { id: 'plc_com1', type: 'PLC_COM', comGroup: 'COM1' },
+        { id: 'plc_y0', type: 'PLC_OUT', address: 'Y0', comGroup: 'COM1' },
+        { id: 'plc_com2', type: 'PLC_COM', comGroup: 'COM2' },
+        { id: 'plc_y4', type: 'PLC_OUT', address: 'Y4', comGroup: 'COM2' },
+        // 3 腳 COS（COM / 1[NC] / 2[NO]）
+        { id: 'cos_com', type: 'CONTACT_PIN', componentId: 'COS', contactIndex: 0, pin: 'COM' },
+        { id: 'cos_1', type: 'CONTACT_PIN', componentId: 'COS', contactType: 'NC', contactIndex: 0, pin: 'B' },
+        { id: 'cos_2', type: 'CONTACT_PIN', componentId: 'COS', contactType: 'NO', contactIndex: 0, pin: 'B' },
+        // 安全電驛 SR 獨立乾接點 a1 (DC) 與 a2 (AC)
+        { id: 'sr_no0_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 0, pin: 'A' },
+        { id: 'sr_no0_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 0, pin: 'B' },
+        { id: 'sr_no1_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 1, pin: 'A' },
+        { id: 'sr_no1_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 1, pin: 'B' },
+        // MC1 線圈與獨立 MC1-a 常開輔點
+        { id: 'mc1_a', type: 'LOAD_PIN', componentId: 'MC1', pin: 'A' },
+        { id: 'mc1_b', type: 'LOAD_PIN', componentId: 'MC1', pin: 'B' },
+        { id: 'mc1_no0_a', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NO', contactIndex: 0, pin: 'A' },
+        { id: 'mc1_no0_b', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NO', contactIndex: 0, pin: 'B' },
+        { id: 'pl1_a', type: 'LOAD_PIN', componentId: 'PL1', pin: 'A' },
+        { id: 'pl1_b', type: 'LOAD_PIN', componentId: 'PL1', pin: 'B' },
+      ],
+      edges: [
+        // PLC AC 受電（黃線）
+        { id: 'e_ac_l', from: 'pwr_ac_l', to: 'plc_ac_l', wireColor: 'AC_YELLOW' },
+        { id: 'e_ac_n', from: 'pwr_ac_n', to: 'plc_ac_n', wireColor: 'AC_YELLOW' },
+        // DC 24V 輸入（藍線）：SR a1 走 DC、3 腳 COS 雙投接 X0(位置1/NC) 與 X1(位置2/NO)
+        { id: 'e_ss', from: 'pwr_24v', to: 'plc_ss', wireColor: 'DC_BLUE' },
+        { id: 'e_cos_com', from: 'cos_com', to: 'pwr_0v', wireColor: 'DC_BLUE' },
+        { id: 'e_cos_1', from: 'plc_x0', to: 'cos_1', wireColor: 'DC_BLUE' },
+        { id: 'e_cos_2', from: 'plc_x1', to: 'cos_2', wireColor: 'DC_BLUE' },
+        { id: 'e_sr_dc_a', from: 'plc_x2', to: 'sr_no0_a', wireColor: 'DC_BLUE' },
+        { id: 'e_sr_dc_b', from: 'sr_no0_b', to: 'pwr_0v', wireColor: 'DC_BLUE' },
+        // AC 220V 輸出（黃線）：SR a2 走 AC 切斷 COM1、COM2 驅動 Y4 -> MC1-a -> PL1
+        { id: 'e_sr_ac_a', from: 'pwr_ac_l', to: 'sr_no1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_sr_ac_b', from: 'sr_no1_b', to: 'plc_com1', wireColor: 'AC_YELLOW' },
+        { id: 'e_y0_mc1', from: 'plc_y0', to: 'mc1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_mc1_n', from: 'mc1_b', to: 'pwr_ac_n', wireColor: 'AC_YELLOW' },
+        { id: 'e_com2', from: 'pwr_ac_l', to: 'plc_com2', wireColor: 'AC_YELLOW' },
+        { id: 'e_y4_mc1a', from: 'plc_y4', to: 'mc1_no0_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_mc1a_pl1', from: 'mc1_no0_b', to: 'pl1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_pl1_n', from: 'pl1_b', to: 'pwr_ac_n', wireColor: 'AC_YELLOW' },
+      ],
+    };
+  }
+
+  it('solves isolated AC/DC domains cleanly without false AC_SHORT_CIRCUIT or AC_DC_MIXED, and toggles 3-pin COS', () => {
+    const nl = createDualDomainNetlist();
+
+    // COS 位置 1 (false)：X0 (NC) = true, X1 (NO) = false；SR a1 走 DC 與 a2 走 AC 互不干擾
+    const pos1 = solveWiring(nl, { COS: false, SR: true, MC1: true }, { Y0: true, Y4: true });
+    expect(pos1.ok).toBe(true);
+    expect(pos1.shortCircuit).toBe(false);
+    expect(pos1.plcInputs.X0).toBe(true);
+    expect(pos1.plcInputs.X1).toBe(false);
+    expect(pos1.plcInputs.X2).toBe(true);
+    expect(pos1.plantLoads.MC1).toBe(true);
+    expect(pos1.plantLoads.PL1).toBe(true);
+
+    // COS 位置 2 (true)：X0 (NC) = false, X1 (NO) = true；SR=false 同時切斷 DC X2 與 AC MC1
+    const pos2 = solveWiring(nl, { COS: true, SR: false, MC1: false }, { Y0: true, Y4: true });
+    expect(pos2.ok).toBe(true);
+    expect(pos2.plcInputs.X0).toBe(false);
+    expect(pos2.plcInputs.X1).toBe(true);
+    expect(pos2.plcInputs.X2).toBe(false);
+    expect(pos2.plantLoads.MC1).toBe(false);
+    expect(pos2.plantLoads.PL1).toBe(false);
+
+    // 全部線色正確 -> 0 錯誤
+    expect(analyzeWireColors(nl, { requireExplicitColor: true })).toEqual([]);
+  });
+
+  it('detects AC_SHORT_CIRCUIT, AC_DC_MIXED (direct & cross-load), and MISSING_PLC_AC_POWER', () => {
+    // 1. AC L 直接短接 AC N
+    const acShort = createDualDomainNetlist();
+    acShort.edges.push({ id: 'e_ac_short', from: 'pwr_ac_l', to: 'pwr_ac_n', wireColor: 'AC_YELLOW' });
+    const acShortRes = solveWiring(acShort, { SR: true }, {});
+    expect(acShortRes.ok).toBe(false);
+    expect(acShortRes.shortCircuit).toBe(true);
+    expect(acShortRes.diagnostics[0]?.code).toBe('AC_SHORT_CIRCUIT');
+
+    // 2. DC 24V 直接連通 AC L
+    const mixedDirect = createDualDomainNetlist();
+    mixedDirect.edges.push({ id: 'e_mix', from: 'pwr_24v', to: 'pwr_ac_l', wireColor: 'AC_YELLOW' });
+    const mixedRes = solveWiring(mixedDirect, { SR: true }, {});
+    expect(mixedRes.ok).toBe(false);
+    expect(mixedRes.shortCircuit).toBe(true);
+    expect(mixedRes.diagnostics[0]?.code).toBe('AC_DC_MIXED');
+
+    // 3. 單一負載跨接 AC (Y0) 與 DC (0V)
+    const mixedLoad = createDualDomainNetlist();
+    mixedLoad.edges = mixedLoad.edges.map((e) =>
+      e.id === 'e_mc1_n' ? { ...e, to: 'pwr_0v' } : e,
+    );
+    const mixedLoadRes = solveWiring(mixedLoad, { SR: true }, { Y0: true });
+    expect(mixedLoadRes.ok).toBe(false);
+    expect(mixedLoadRes.shortCircuit).toBe(true);
+    expect(mixedLoadRes.diagnostics[0]?.code).toBe('AC_DC_MIXED');
+
+    // 4. PLC 缺少交流受電（拔掉 L 線）
+    const noAcPower = createDualDomainNetlist();
+    noAcPower.edges = noAcPower.edges.filter((e) => e.id !== 'e_ac_l');
+    const noAcRes = solveWiring(noAcPower, { SR: true }, { Y0: true });
+    expect(noAcRes.ok).toBe(false);
+    expect(noAcRes.shortCircuit).toBe(false);
+    expect(noAcRes.diagnostics[0]?.code).toBe('MISSING_PLC_AC_POWER');
+    expect(noAcRes.plcInputs.X2).toBe(false);
+    expect(noAcRes.plantLoads.MC1).toBe(false);
+  });
+
+  it('catches wrong wire color even on statically floating series mid-segments like Y4 -> MC1-a', () => {
+    const nl = createDualDomainNetlist();
+    // 邊界防呆 #1：把串聯中段 Y4 -> MC1-a（靜態 OFF 時兩端皆斷開）誤改成 DC 藍線，仍必須精準檢出
+    nl.edges = nl.edges.map((e) =>
+      e.id === 'e_y4_mc1a' ? { ...e, wireColor: 'DC_BLUE' } : e,
+    );
+    // 同時把 DC 輸入線誤改成 AC 黃線
+    nl.edges = nl.edges.map((e) =>
+      e.id === 'e_sr_dc_a' ? { ...e, wireColor: 'AC_YELLOW' } : e,
+    );
+
+    const colorDiags = analyzeWireColors(nl, { requireExplicitColor: true });
+    expect(colorDiags).toHaveLength(2);
+    expect(colorDiags.every((d) => d.code === 'WIRE_COLOR_MISMATCH')).toBe(true);
+    expect(colorDiags.some((d) => d.involvedEdgeIds?.includes('e_y4_mc1a'))).toBe(true);
+    expect(colorDiags.some((d) => d.involvedEdgeIds?.includes('e_sr_dc_a'))).toBe(true);
   });
 });

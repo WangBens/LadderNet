@@ -1,6 +1,6 @@
 import Graph from 'graphology';
 import { normalizeOctalAddress } from './address.js';
-import type { Netlist, WiringNode } from './types.js';
+import type { Netlist, PowerDomain, WireColor, WiringNode } from './types.js';
 
 export type InputPolarity = 'SINK' | 'SOURCE' | 'UNWIRED' | 'CONFLICT';
 
@@ -8,6 +8,8 @@ export interface IoContactRef {
   componentId: string;
   contactType: 'NO' | 'NC';
   contactIndex: number;
+  /** 3 腳單刀雙擲開關（如 COS：位置1/NC、位置2/NO） */
+  isSpdt?: boolean;
 }
 
 export interface IoInputMappingEntry {
@@ -17,9 +19,17 @@ export interface IoInputMappingEntry {
   chainLabel: string;
 }
 
+export type ComPowerSource =
+  | 'POWER_POS'
+  | 'POWER_GND'
+  | 'POWER_AC_L'
+  | 'POWER_AC_N'
+  | 'NONE';
+
 export interface ComGroupMappingEntry {
   comGroup: string;
-  powerSource: 'POWER_POS' | 'POWER_GND' | 'NONE';
+  powerSource: ComPowerSource;
+  powerDomain: PowerDomain;
   seriesContacts: IoContactRef[];
   label: string;
 }
@@ -27,6 +37,8 @@ export interface ComGroupMappingEntry {
 export interface IoOutputMappingEntry {
   address: string;
   comGroup: string;
+  powerDomain: PowerDomain;
+  wireColors: WireColor[];
   wired: boolean;
   loadIds: string[];
   seriesContacts: IoContactRef[];
@@ -37,6 +49,7 @@ export interface IoOutputMappingEntry {
 export interface IoMappingReport {
   polarity: InputPolarity;
   polarityLabel: string;
+  plcAcPowered: boolean;
   inputs: IoInputMappingEntry[];
   comGroups: ComGroupMappingEntry[];
   outputs: IoOutputMappingEntry[];
@@ -47,6 +60,7 @@ const DEFAULT_COM_GROUP = 'COM0';
 interface TraceEdge {
   to: string;
   contact?: IoContactRef;
+  wireColor?: WireColor;
 }
 
 interface LoadEntry {
@@ -60,10 +74,20 @@ function octalValue(addr: string): number {
 }
 
 function formatContactRef(ref: IoContactRef): string {
+  if (ref.isSpdt === true) {
+    return ref.contactType === 'NC'
+      ? `${ref.componentId} (位置1/NC)`
+      : `${ref.componentId} (位置2/NO)`;
+  }
   return `${ref.componentId} (${ref.contactType})`;
 }
 
 function formatCompactContactRef(ref: IoContactRef): string {
+  if (ref.isSpdt === true) {
+    return ref.contactType === 'NC'
+      ? `${ref.componentId}(1/NC)`
+      : `${ref.componentId}(2/NO)`;
+  }
   return `${ref.componentId}(${ref.contactType})`;
 }
 
@@ -76,6 +100,14 @@ function dedupeContacts(list: ReadonlyArray<IoContactRef>): IoContactRef[] {
       seen.add(k);
       out.push(c);
     }
+  }
+  return out;
+}
+
+function dedupeColors(list: ReadonlyArray<WireColor>): WireColor[] {
+  const out: WireColor[] = [];
+  for (const c of list) {
+    if (!out.includes(c)) out.push(c);
   }
   return out;
 }
@@ -106,6 +138,7 @@ function bfsReachable(graph: Graph, starts: ReadonlyArray<string>): Set<string> 
 interface PathResult {
   reachedNode: string;
   contacts: IoContactRef[];
+  colors: WireColor[];
 }
 
 /**
@@ -121,10 +154,10 @@ function findShortestContactPath(
   interface QueueNode {
     nodeId: string;
     contacts: IoContactRef[];
+    colors: WireColor[];
   }
-  // 狀態鍵區分 (nodeId, hasContact) 以支援 requireContact 優先避開 0-接點直短路
   const visited = new Set<string>();
-  const queue: QueueNode[] = [{ nodeId: startId, contacts: [] }];
+  const queue: QueueNode[] = [{ nodeId: startId, contacts: [], colors: [] }];
   visited.add(`${startId}|0`);
 
   let head = 0;
@@ -134,7 +167,11 @@ function findShortestContactPath(
 
     if (cur.nodeId !== startId && targetIds.has(cur.nodeId)) {
       if (!requireContact || cur.contacts.length > 0) {
-        return { reachedNode: cur.nodeId, contacts: cur.contacts };
+        return {
+          reachedNode: cur.nodeId,
+          contacts: cur.contacts,
+          colors: cur.colors,
+        };
       }
       continue;
     }
@@ -146,10 +183,12 @@ function findShortestContactPath(
       }
       const nextContacts =
         edge.contact !== undefined ? [...cur.contacts, edge.contact] : cur.contacts;
+      const nextColors =
+        edge.wireColor !== undefined ? [...cur.colors, edge.wireColor] : cur.colors;
       const stateKey = `${edge.to}|${nextContacts.length > 0 ? '1' : '0'}`;
       if (visited.has(stateKey)) continue;
       visited.add(stateKey);
-      queue.push({ nodeId: edge.to, contacts: nextContacts });
+      queue.push({ nodeId: edge.to, contacts: nextContacts, colors: nextColors });
     }
   }
 
@@ -158,23 +197,36 @@ function findShortestContactPath(
 
 /**
  * 不綁定固定 X/Y 位址，透過無向圖拓樸自動反推：
- * 1. S/S 極性（Sink 漏型 / Source 源型 / 未接 S/S / 極性衝突）；
- * 2. 每個 PLC 輸入點 X0–X22 實際串接之外部開關與接點型態（NO/NC）；
- * 3. 每個 PLC 輸出共用端 COM 與輸出點 Y0–Y17 實際驅動之負載與串接鏈（如 MC1(NO) → PL1）。
+ * 1. S/S 極性（Sink 漏型 / Source 源型 / 未接 S/S / 極性衝突）與 PLC 交流受電狀態；
+ * 2. 每個 PLC 輸入點 X0–X22 實際串接之外部開關與接點型態（含 3 腳 COS 位置1/NC、位置2/NO）；
+ * 3. 每個 PLC 輸出共用端 COM 與輸出點 Y0–Y17 實際驅動之負載、電源域（AC / DC）、線色與串接鏈。
  */
 export function extractIoMapping(netlist: Netlist): IoMappingReport {
   const nodeById = new Map<string, WiringNode>();
   const powerPosIds = new Set<string>();
   const powerGndIds = new Set<string>();
+  const powerAcLIds = new Set<string>();
+  const powerAcNIds = new Set<string>();
+  const allDcPowerIds = new Set<string>();
   const allPowerIds = new Set<string>();
+  const plcAcLIds: string[] = [];
+  const plcAcNIds: string[] = [];
+  const plcAcGIds: string[] = [];
   const plcSsIds: string[] = [];
   const plcInNodes: Array<{ id: string; address: string }> = [];
   const plcOutNodes: Array<{ id: string; address: string; comGroup: string }> = [];
   const plcComGroups = new Map<string, string[]>();
 
+  const comPinByGroup = new Map<string, string>();
   const contactPairs = new Map<
     string,
-    { componentId: string; contactType: 'NO' | 'NC'; contactIndex: number; pinA?: string; pinB?: string }
+    {
+      componentId: string;
+      contactType: 'NO' | 'NC';
+      contactIndex: number;
+      pinA?: string;
+      pinB?: string;
+    }
   >();
   const loadPairs = new Map<string, { componentId: string; pinA?: string; pinB?: string }>();
 
@@ -189,11 +241,30 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     switch (node.type) {
       case 'POWER_POS':
         powerPosIds.add(node.id);
+        allDcPowerIds.add(node.id);
         allPowerIds.add(node.id);
         break;
       case 'POWER_GND':
         powerGndIds.add(node.id);
+        allDcPowerIds.add(node.id);
         allPowerIds.add(node.id);
+        break;
+      case 'POWER_AC_L':
+        powerAcLIds.add(node.id);
+        allPowerIds.add(node.id);
+        break;
+      case 'POWER_AC_N':
+        powerAcNIds.add(node.id);
+        allPowerIds.add(node.id);
+        break;
+      case 'PLC_AC_L':
+        plcAcLIds.push(node.id);
+        break;
+      case 'PLC_AC_N':
+        plcAcNIds.push(node.id);
+        break;
+      case 'PLC_AC_G':
+        plcAcGIds.push(node.id);
         break;
       case 'PLC_SS':
         plcSsIds.push(node.id);
@@ -226,17 +297,21 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
         break;
       }
       case 'CONTACT_PIN': {
-        if (node.componentId !== undefined && node.contactType !== undefined) {
+        if (node.componentId !== undefined) {
           const idx = node.contactIndex ?? 0;
-          const key = `${node.componentId}::${node.contactType}::${idx}`;
-          const pair = contactPairs.get(key) ?? {
-            componentId: node.componentId,
-            contactType: node.contactType,
-            contactIndex: idx,
-          };
-          if (node.pin === 'A') pair.pinA = node.id;
-          else if (node.pin === 'B') pair.pinB = node.id;
-          contactPairs.set(key, pair);
+          if (node.pin === 'COM') {
+            comPinByGroup.set(`${node.componentId}::${idx}`, node.id);
+          } else if (node.contactType !== undefined) {
+            const key = `${node.componentId}::${node.contactType}::${idx}`;
+            const pair = contactPairs.get(key) ?? {
+              componentId: node.componentId,
+              contactType: node.contactType,
+              contactIndex: idx,
+            };
+            if (node.pin === 'A') pair.pinA = node.id;
+            else if (node.pin === 'B') pair.pinB = node.id;
+            contactPairs.set(key, pair);
+          }
         }
         break;
       }
@@ -252,14 +327,22 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     }
   }
 
-  // 建立純導線無向圖（判斷 S/S 接至何極）與導線＋開關接點鄰接表（不跨負載）
+  // 建立純導線無向圖與導線＋開關接點鄰接表（不跨負載）
   const adj = new Map<string, TraceEdge[]>();
-  const addAdj = (u: string, v: string, contact?: IoContactRef): void => {
+  const addAdj = (u: string, v: string, contact?: IoContactRef, wireColor?: WireColor): void => {
     const listU = adj.get(u) ?? [];
-    listU.push(contact !== undefined ? { to: v, contact } : { to: v });
+    listU.push({
+      to: v,
+      ...(contact !== undefined ? { contact } : {}),
+      ...(wireColor !== undefined ? { wireColor } : {}),
+    });
     adj.set(u, listU);
     const listV = adj.get(v) ?? [];
-    listV.push(contact !== undefined ? { to: u, contact } : { to: u });
+    listV.push({
+      to: u,
+      ...(contact !== undefined ? { contact } : {}),
+      ...(wireColor !== undefined ? { wireColor } : {}),
+    });
     adj.set(v, listV);
   };
 
@@ -270,15 +353,19 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     if (!wireGraph.hasEdge(edge.from, edge.to)) {
       wireGraph.addEdge(edge.from, edge.to);
     }
-    addAdj(edge.from, edge.to);
+    addAdj(edge.from, edge.to, undefined, edge.wireColor);
   }
 
   for (const pair of contactPairs.values()) {
-    if (pair.pinA !== undefined && pair.pinB !== undefined) {
-      addAdj(pair.pinA, pair.pinB, {
+    const comPinId = comPinByGroup.get(`${pair.componentId}::${pair.contactIndex}`);
+    const resolvedPinA = pair.pinA ?? comPinId;
+    const isSpdt = pair.pinA === undefined && comPinId !== undefined;
+    if (resolvedPinA !== undefined && pair.pinB !== undefined) {
+      addAdj(resolvedPinA, pair.pinB, {
         componentId: pair.componentId,
         contactType: pair.contactType,
         contactIndex: pair.contactIndex,
+        ...(isSpdt ? { isSpdt: true } : {}),
       });
     }
   }
@@ -290,9 +377,20 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     }
   }
 
-  // 1. 偵測 S/S 極性（純導線直連）
+  // 1. 偵測 S/S 極性與 PLC 交流受電狀態
   const posWireReach = bfsReachable(wireGraph, [...powerPosIds]);
   const gndWireReach = bfsReachable(wireGraph, [...powerGndIds]);
+  const acLWireReach = bfsReachable(wireGraph, [...powerAcLIds]);
+  const acNWireReach = bfsReachable(wireGraph, [...powerAcNIds]);
+
+  const plcAcPowered =
+    plcAcLIds.length === 0 || plcAcNIds.length === 0
+      ? true
+      : (plcAcLIds.some((id) => acLWireReach.has(id)) &&
+          plcAcNIds.some((id) => acNWireReach.has(id))) ||
+        (plcAcLIds.some((id) => acNWireReach.has(id)) &&
+          plcAcNIds.some((id) => acLWireReach.has(id)));
+
   const ssOnPos = plcSsIds.some((id) => posWireReach.has(id));
   const ssOnGnd = plcSsIds.some((id) => gndWireReach.has(id));
 
@@ -315,6 +413,9 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
   // 通用阻隔節點：不允許路徑穿越 PLC 內部端子與其他電源端
   const allPlcTerminalIds = new Set<string>([
     ...plcSsIds,
+    ...plcAcLIds,
+    ...plcAcNIds,
+    ...plcAcGIds,
     ...plcInNodes.map((n) => n.id),
     ...plcOutNodes.map((n) => n.id),
     ...[...plcComGroups.values()].flat(),
@@ -327,7 +428,7 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
       ? powerGndIds
       : polarity === 'SOURCE'
         ? powerPosIds
-        : allPowerIds;
+        : allDcPowerIds;
 
   const sortedInputs = [...plcInNodes].sort(
     (a, b) => octalValue(a.address) - octalValue(b.address),
@@ -373,37 +474,63 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     };
   });
 
-  // 3. 反推每個 COM 共用端群組之供電來源與串聯安全接點
+  // 3. 反推每個 COM 共用端群組之供電來源（AC 優先，向下相容 DC）與串聯安全接點
   const sortedComNames = [...plcComGroups.keys()].sort((a, b) => a.localeCompare(b));
-  const comInfoMap = new Map<string, ComGroupMappingEntry>();
+  const comInfoMap = new Map<string, ComGroupMappingEntry & { colors: WireColor[] }>();
   const comGroups: ComGroupMappingEntry[] = [];
 
   for (const comGroup of sortedComNames) {
     const comNodeIds = plcComGroups.get(comGroup) ?? [];
-    let powerSource: 'POWER_POS' | 'POWER_GND' | 'NONE' = 'NONE';
+    let powerSource: ComPowerSource = 'NONE';
+    let powerDomain: PowerDomain = 'NONE';
     let seriesContacts: IoContactRef[] = [];
+    let comColors: WireColor[] = [];
 
     for (const comId of comNodeIds) {
+      const toAcL = findShortestContactPath(adj, comId, powerAcLIds, allPlcTerminalIds, false);
+      if (toAcL !== null) {
+        powerSource = 'POWER_AC_L';
+        powerDomain = 'AC';
+        seriesContacts = dedupeContacts(toAcL.contacts);
+        comColors = dedupeColors(toAcL.colors);
+        break;
+      }
+      const toAcN = findShortestContactPath(adj, comId, powerAcNIds, allPlcTerminalIds, false);
+      if (toAcN !== null) {
+        powerSource = 'POWER_AC_N';
+        powerDomain = 'AC';
+        seriesContacts = dedupeContacts(toAcN.contacts);
+        comColors = dedupeColors(toAcN.colors);
+        break;
+      }
       const toPos = findShortestContactPath(adj, comId, powerPosIds, allPlcTerminalIds, false);
       if (toPos !== null) {
         powerSource = 'POWER_POS';
+        powerDomain = 'DC';
         seriesContacts = dedupeContacts(toPos.contacts);
+        comColors = dedupeColors(toPos.colors);
         break;
       }
       const toGnd = findShortestContactPath(adj, comId, powerGndIds, allPlcTerminalIds, false);
       if (toGnd !== null) {
         powerSource = 'POWER_GND';
+        powerDomain = 'DC';
         seriesContacts = dedupeContacts(toGnd.contacts);
+        comColors = dedupeColors(toGnd.colors);
         break;
       }
     }
 
     const powerText =
-      powerSource === 'POWER_POS'
-        ? '24V+'
-        : powerSource === 'POWER_GND'
-          ? '0V'
-          : '未接電源';
+      powerSource === 'POWER_AC_L'
+        ? 'AC L'
+        : powerSource === 'POWER_AC_N'
+          ? 'AC N'
+          : powerSource === 'POWER_POS'
+            ? '24V+'
+            : powerSource === 'POWER_GND'
+              ? '0V'
+              : '未接電源';
     const label =
       powerSource === 'NONE'
         ? '未接電源'
@@ -414,14 +541,15 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     const info: ComGroupMappingEntry = {
       comGroup,
       powerSource,
+      powerDomain,
       seriesContacts,
       label,
     };
-    comInfoMap.set(comGroup, info);
+    comInfoMap.set(comGroup, { ...info, colors: comColors });
     comGroups.push(info);
   }
 
-  // 4. 反推所有 Y 輸出點驅動的實體負載與串接輔助接點鏈（嚴格跨 LOAD 邊判定，免疫共地串線誤判）
+  // 4. 反推所有 Y 輸出點驅動的實體負載、所屬電源域、線色與串接輔助接點鏈
   const sortedOutputs = [...plcOutNodes].sort(
     (a, b) => octalValue(a.address) - octalValue(b.address),
   );
@@ -429,19 +557,24 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
   const outputs: IoOutputMappingEntry[] = sortedOutputs.map((entry) => {
     const comInfo = comInfoMap.get(entry.comGroup);
     const comContacts = comInfo?.seriesContacts ?? [];
+    const powerDomain: PowerDomain = comInfo?.powerDomain ?? 'NONE';
     const loadReturnRail =
-      comInfo?.powerSource === 'POWER_POS'
-        ? powerGndIds
-        : comInfo?.powerSource === 'POWER_GND'
-          ? powerPosIds
-          : allPowerIds;
+      comInfo?.powerSource === 'POWER_AC_L'
+        ? powerAcNIds
+        : comInfo?.powerSource === 'POWER_AC_N'
+          ? powerAcLIds
+          : comInfo?.powerSource === 'POWER_POS'
+            ? powerGndIds
+            : comInfo?.powerSource === 'POWER_GND'
+              ? powerPosIds
+              : allPowerIds;
 
     const drivenLoadIds: string[] = [];
     const collectedSeriesContacts: IoContactRef[] = [];
+    const collectedColors: WireColor[] = [...(comInfo?.colors ?? [])];
     const perLoadSegments: string[] = [];
 
     for (const load of loads) {
-      // 嘗試 A 進 B 出，或 B 進 A 出
       const fromYtoA = findShortestContactPath(
         adj,
         entry.id,
@@ -457,6 +590,7 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
       let matchedContacts: IoContactRef[] | null = null;
       if (fromYtoA !== null && fromBtoRail !== null) {
         matchedContacts = dedupeContacts([...fromYtoA.contacts, ...fromBtoRail.contacts]);
+        collectedColors.push(...fromYtoA.colors, ...fromBtoRail.colors);
       } else {
         const fromYtoB = findShortestContactPath(
           adj,
@@ -471,6 +605,7 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
             : null;
         if (fromYtoB !== null && fromAtoRail !== null) {
           matchedContacts = dedupeContacts([...fromYtoB.contacts, ...fromAtoRail.contacts]);
+          collectedColors.push(...fromYtoB.colors, ...fromAtoRail.colors);
         }
       }
 
@@ -486,12 +621,15 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     }
 
     const seriesContacts = dedupeContacts(collectedSeriesContacts);
+    const wireColors = dedupeColors(collectedColors);
     const wired = drivenLoadIds.length > 0;
     const chainLabel = wired ? perLoadSegments.join(' / ') : '未接線';
 
     return {
       address: entry.address,
       comGroup: entry.comGroup,
+      powerDomain: wired ? powerDomain : 'NONE',
+      wireColors,
       wired,
       loadIds: drivenLoadIds,
       seriesContacts,
@@ -503,6 +641,7 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
   return {
     polarity,
     polarityLabel,
+    plcAcPowered,
     inputs,
     comGroups,
     outputs,

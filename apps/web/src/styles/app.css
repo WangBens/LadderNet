@@ -2717,25 +2717,530 @@ button {
   box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
 }
 
-/* React Flow 端子 Handle */
+/* === Phase 2.9：交直流選線工具、無劇透電氣符號託盤、標準電氣符號直連與同色實心接點圓點 === */
+.wire-color-picker {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  background: #090f1d;
+  border: 1px solid #334155;
+  padding: 2px;
+  gap: 2px;
+}
+.wire-color-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: 120ms ease;
+}
+.wire-color-btn kbd {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: inherit;
+}
+.wire-color-btn.is-dc.is-active {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+}
+.wire-color-btn.is-ac.is-active {
+  background: rgba(250, 204, 21, 0.2);
+  border-color: #facc15;
+  color: #fef9c3;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.25);
+}
+.wire-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 4px;
+  border-radius: 999px;
+}
+.wire-swatch.blue {
+  background: #38bdf8;
+  box-shadow: 0 0 5px rgba(56, 189, 248, 0.8);
+}
+.wire-swatch.yellow {
+  background: #facc15;
+  box-shadow: 0 0 5px rgba(250, 204, 21, 0.8);
+}
+
+/* 無劇透 a / b 成對電氣符號託盤鈕 */
+.comp-pair-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px 2px 6px;
+  border-radius: 6px;
+  background: #121b2e;
+  border: 1px solid #334155;
+}
+.comp-pair-chip.is-placed {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.08);
+}
+.comp-pair-name {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  color: #e2e8f0;
+  margin-right: 2px;
+}
+.comp-ab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #0b1120;
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: grab;
+  transition: 110ms ease;
+}
+.comp-ab-btn:hover {
+  border-color: #38bdf8;
+  color: #f8fafc;
+  background: rgba(56, 189, 248, 0.16);
+}
+.comp-ab-btn.is-selected {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.25);
+  color: #e0f2fe;
+}
+.mini-elec-icon {
+  width: 24px;
+  height: 14px;
+  display: block;
+}
+
+.comp-pill.is-aux-chip {
+  border-style: dashed;
+  border-color: #64748b;
+}
+
+/* 十字螺絲端子 */
+.fx-screw.is-ac {
+  border-color: #ca8a04;
+}
+
+/* React Flow 端子 Handle ＋ 同色實心接點小圓點（Junction Dot） */
 .fx-handle {
-  width: 9px !important;
-  height: 9px !important;
-  background: #38bdf8 !important;
-  border: 2px solid #0b1120 !important;
-  transition: transform 100ms ease;
+  width: 10px !important;
+  height: 10px !important;
+  background: #0b1120 !important;
+  border: 2px solid #94a3b8 !important;
+  cursor: crosshair !important;
+  transition: transform 100ms ease, background 100ms ease, box-shadow 100ms ease;
+}
+.fx-handle.is-dc-pin {
+  border-color: #38bdf8 !important;
+}
+.fx-handle.is-ac-pin {
+  border-color: #facc15 !important;
 }
 .fx-handle:hover {
   transform: scale(1.35);
-  background: #22d3ee !important;
+  border-color: #f8fafc !important;
 }
 .fx-handle.is-active {
-  background: #34d399 !important;
+  border-color: #34d399 !important;
   box-shadow: 0 0 6px rgba(52, 211, 153, 0.9);
+}
+.fx-handle.is-pending {
+  transform: scale(1.45);
+  background: #f8fafc !important;
+  border-color: #22d3ee !important;
+  box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.35), 0 0 12px #22d3ee !important;
+}
+/* ≥ 2 條導線交會：同色實心小圓點 */
+.fx-handle.is-jdot-blue {
+  width: 11px !important;
+  height: 11px !important;
+  background: #38bdf8 !important;
+  border: 2px solid #0b1120 !important;
+  box-shadow: 0 0 0 1.5px #38bdf8, 0 0 8px rgba(56, 189, 248, 0.85) !important;
+}
+.fx-handle.is-jdot-yellow {
+  width: 11px !important;
+  height: 11px !important;
+  background: #facc15 !important;
+  border: 2px solid #0b1120 !important;
+  box-shadow: 0 0 0 1.5px #facc15, 0 0 8px rgba(250, 204, 21, 0.85) !important;
+}
+.fx-handle.is-jdot-mixed {
+  width: 12px !important;
+  height: 12px !important;
+  background: #ef4444 !important;
+  border: 2px solid #fef2f2 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.45), 0 0 12px #ef4444 !important;
+  animation: jdot-mix-pulse 0.8s ease-in-out infinite;
+}
+@keyframes jdot-mix-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.3); }
 }
 .fx-handle.is-short {
   background: #ef4444 !important;
-  box-shadow: 0 0 8px rgba(239, 68, 68, 1);
+  border-color: #fecaca !important;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 1) !important;
+}
+
+/* 左側 AC 220V 控制電源座 */
+.ac-source-box {
+  width: 82px;
+  padding: 8px 8px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #1e1b10 0%, #12151f 100%);
+  border: 1.5px solid #ca8a04;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+}
+.ac-source-head {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fde047;
+  text-align: center;
+  border-bottom: 1px solid rgba(250, 204, 21, 0.25);
+  padding-bottom: 4px;
+}
+.ac-source-pins {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ac-source-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 2px 4px;
+  border-radius: 4px;
+  background: rgba(250, 204, 21, 0.1);
+}
+.ac-source-row.is-short {
+  background: rgba(239, 68, 68, 0.28);
+}
+.ac-pin-lbl {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  color: #fef08a;
+}
+.ac-source-foot {
+  font-size: 9px;
+  color: #a16207;
+  text-align: center;
+  font-weight: 700;
+}
+
+/* PLC 左側 AC 端子改為相對定位支援 Handle */
+.fx-ac-term {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+}
+.fx-ac-term.is-short {
+  background: rgba(239, 68, 68, 0.28);
+}
+.fx-status-dot.off {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+/* 下方 AC 220V 匯流排樣式 */
+.fx-power-bus.is-ac-bus {
+  border-color: rgba(250, 204, 21, 0.45);
+}
+.fx-bus-term.ac-l {
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fde047;
+}
+.fx-bus-term.ac-n {
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  color: #fef08a;
+}
+
+/* 標準無黑底透明電氣符號畫布節點 */
+.elec-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+  user-select: none;
+  cursor: grab;
+}
+.elec-node:hover {
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.35));
+}
+.elec-svg {
+  display: block;
+  overflow: visible;
+}
+.elec-svg-switch {
+  width: 84px;
+  height: 52px;
+}
+.elec-svg-cos {
+  width: 92px;
+  height: 74px;
+}
+.elec-svg-coil {
+  width: 68px;
+  height: 72px;
+}
+.elec-svg-aux {
+  width: 74px;
+  height: 64px;
+}
+.elec-svg-lamp {
+  width: 72px;
+  height: 72px;
+}
+
+/* 符號懸停微工具列（切換 a/b 與移除，平時完全隱形不破壞符號純淨感） */
+.elec-hover-tools {
+  position: absolute;
+  top: -19px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+  z-index: 10;
+}
+.elec-node:hover .elec-hover-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+.elec-micro-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid #475569;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+}
+.elec-micro-tool:hover {
+  border-color: #38bdf8;
+  color: #fff;
+}
+.elec-micro-tool.is-del:hover {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.25);
+  color: #fecaca;
+}
+
+/* SR 安全電驛精簡 CAD 電氣符號模組框（無劇透） */
+.elec-node.kind-sr {
+  width: 116px;
+  padding: 5px 8px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px dashed #f59e0b;
+  gap: 5px;
+}
+.elec-node.kind-sr.is-live {
+  border-color: #fbbf24;
+}
+.elec-sr-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+  padding-bottom: 3px;
+}
+.elec-sr-header strong {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #fde68a;
+}
+.elec-sr-header span {
+  font-size: 9.5px;
+  color: #cbd5e1;
+}
+.elec-sr-contacts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.elec-sr-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+}
+.elec-sr-code {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.elec-sr-mini-svg {
+  width: 78px;
+  height: 22px;
+  display: block;
+}
+
+/* Click-to-Connect 預覽虛線層與選中導線改色浮動條 */
+.rf-canvas {
+  position: relative;
+}
+.rf-canvas.is-click-wiring {
+  cursor: crosshair;
+}
+.click-wire-preview-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 25;
+}
+.click-wire-banner {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(11, 17, 32, 0.92);
+  border: 1px solid #38bdf8;
+  color: #e2e8f0;
+  font-size: 11px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.click-wire-banner code,
+.click-wire-banner kbd {
+  font-family: var(--font-mono);
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #1e293b;
+  color: #7dd3fc;
+}
+
+.wire-selected-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  font-size: 11px;
+}
+.wire-sel-label {
+  color: #cbd5e1;
+  font-weight: 700;
+  margin-right: 2px;
+}
+.wire-sel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #334155;
+  background: #141e33;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+}
+.wire-sel-btn.is-dc:hover,
+.wire-sel-btn.is-dc.is-cur {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.2);
+}
+.wire-sel-btn.is-ac:hover,
+.wire-sel-btn.is-ac.is-cur {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.2);
+}
+.wire-sel-btn.is-del {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+.wire-sel-btn.is-del:hover {
+  background: #dc2626;
+  color: #fff;
+}
+.wire-sel-close {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  padding: 2px;
+  display: inline-grid;
+  place-items: center;
+}
+.wire-sel-close:hover {
+  color: #fff;
+}
+
+.io-com-chip.is-ac {
+  border-color: rgba(250, 204, 21, 0.45);
+  color: #fef08a;
+  background: rgba(250, 204, 21, 0.12);
 }
 
 /* 擬真三菱 FX PLC 主體節點 */
@@ -2770,15 +3275,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.fx-ac-term {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: #cbd5e1;
+  width: 100%;
 }
 .fx-ac-sub {
   font-family: var(--font-mono);

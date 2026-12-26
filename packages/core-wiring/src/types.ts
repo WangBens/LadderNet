@@ -1,28 +1,38 @@
+export type WireColor = 'DC_BLUE' | 'AC_YELLOW';
+
+export type PowerDomain = 'DC' | 'AC' | 'NONE';
+
 export type WiringNodeType =
   | 'POWER_POS'   // DC 24V+
   | 'POWER_GND'   // DC 0V
+  | 'POWER_AC_L'  // AC 220V 相線 L
+  | 'POWER_AC_N'  // AC 220V 中性線 N
+  | 'PLC_AC_L'    // PLC 左側交流受電端 L（具電源阻抗，與 N/G 絕緣）
+  | 'PLC_AC_N'    // PLC 左側交流受電端 N
+  | 'PLC_AC_G'    // PLC 左側保護接地端 G
   | 'PLC_SS'      // PLC 輸入共用端 S/S
   | 'PLC_IN'      // PLC 輸入點 X0~X37（八進位）
-  | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM0, COM1）
+  | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM0, COM1~COM4）
   | 'PLC_OUT'     // PLC 輸出點 Y0~Y37（八進位，綁定所屬 comGroup）
-  | 'CONTACT_PIN' // 外部實體開關接點接腳（NO 或 NC，每組接點有 A/B 兩腳）
+  | 'CONTACT_PIN' // 外部實體開關接點接腳（2 腳 A/B 或 3 腳 SPDT 共用腳 COM 配 NO/NC 之 B 腳）
   | 'LOAD_PIN';   // 外部實體負載線圈接腳（MC, PL, BZ, SV，每個負載有 A/B 兩腳）
 
 export interface WiringNode {
   id: string;
   type: WiringNodeType;
   address?: string;          // PLC_IN / PLC_OUT 用，例如 "X0", "Y10"
-  comGroup?: string;         // PLC_COM / PLC_OUT 用，例如 "COM0"（預設 "COM0"）
-  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "MC1", "PL1"
-  contactType?: 'NO' | 'NC'; // CONTACT_PIN 用
-  contactIndex?: number;     // CONTACT_PIN 用，同元件多組同類接點索引（預設 0）
-  pin?: 'A' | 'B';           // 元件雙端接腳標識
+  comGroup?: string;         // PLC_COM / PLC_OUT 用，例如 "COM1"（預設 "COM0"）
+  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "COS", "MC1", "PL1"
+  contactType?: 'NO' | 'NC'; // CONTACT_PIN 用（pin === 'COM' 時可省略）
+  contactIndex?: number;     // CONTACT_PIN 用，同元件多組獨立乾接點索引（預設 0）
+  pin?: 'A' | 'B' | 'COM';   // 雙端 A/B 或 3 腳切換開關共用腳 COM
 }
 
 export interface WiringEdge {
   id: string;
-  from: string; // WiringNode.id
-  to: string;   // WiringNode.id
+  from: string;          // WiringNode.id
+  to: string;            // WiringNode.id
+  wireColor?: WireColor; // Phase 2.9：'DC_BLUE'（直流藍線）或 'AC_YELLOW'（交流黃線）
 }
 
 export interface Netlist {
@@ -32,14 +42,19 @@ export interface Netlist {
 
 export type WiringDiagnosticCode =
   | 'SHORT_CIRCUIT'
+  | 'AC_SHORT_CIRCUIT'
+  | 'AC_DC_MIXED'
+  | 'MISSING_PLC_AC_POWER'
   | 'MISSING_SS_POWER'
   | 'POLARITY_MISMATCH'
+  | 'WIRE_COLOR_MISMATCH'
   | 'INVALID_ADDRESS';
 
 export interface WiringDiagnostic {
   code: WiringDiagnosticCode;
   message: string;
   involvedNodeIds?: string[];
+  involvedEdgeIds?: string[];
 }
 
 export interface WiringSolveResult {
