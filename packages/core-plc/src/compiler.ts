@@ -238,17 +238,55 @@ function compileOutput(
 export function compileLadderToDsl(program: LadderProgram): PlcInstruction[] {
   const raw: RawInstruction[] = [];
   let maxRungIndex = 0;
+  let inStl = false;
+  let lastStlRungIndex = 0;
 
   for (const rung of program.rungs) {
-    if (rung.outputs.length === 0) {
+    maxRungIndex = Math.max(maxRungIndex, rung.rungIndex);
+
+    // 獨立 [RET] 階梯：結束步進區間並返回主母線
+    if (rung.isRet === true) {
+      if (!inStl) {
+        throw new CompileError(
+          'RET 指令不可置於尚未開啟步進狀態（STL）的主母線區間',
+          rung.rungIndex,
+        );
+      }
+      if (rung.stlState !== undefined || rung.condition !== null || rung.outputs.length > 0) {
+        throw new CompileError(
+          'RET 必須位於獨立階梯，不可與 STL、接點條件或輸出線圈共用同一階梯',
+          rung.rungIndex,
+        );
+      }
+      raw.push({ rungIndex: rung.rungIndex, op: 'RET' });
+      inStl = false;
+      continue;
+    }
+
+    // 步進狀態階梯 [STL Sx]（允許單獨成標題列，或於同階梯直接串接條件／多輸出）
+    if (rung.stlState !== undefined) {
+      const stlDev = assertWritableCoilOperand(rung.stlState, ['S'], 'STL', rung.rungIndex);
+      raw.push({ rungIndex: rung.rungIndex, op: 'STL', operand: stlDev.normalized });
+      inStl = true;
+      lastStlRungIndex = rung.rungIndex;
+
+      if (rung.outputs.length === 0) {
+        if (rung.condition !== null) {
+          throw new CompileError(
+            `步進階梯 [STL ${stlDev.normalized}] 有前置接點條件但缺少輸出線圈`,
+            rung.rungIndex,
+          );
+        }
+        continue;
+      }
+    } else if (rung.outputs.length === 0) {
       throw new CompileError(
         `第 ${rung.rungIndex} 條階梯（Rung）缺少任何輸出分支`,
         rung.rungIndex,
       );
     }
 
-    maxRungIndex = Math.max(maxRungIndex, rung.rungIndex);
-
+    // 省略接點直連左母線或步進副母線時，一律補 LD M8000（確保多輸出 MPS/MPP 堆疊非空）
     if (rung.condition === null) {
       raw.push({ rungIndex: rung.rungIndex, op: 'LD', operand: 'M8000' });
     } else {
@@ -284,6 +322,13 @@ export function compileLadderToDsl(program: LadderProgram): PlcInstruction[] {
         compileOutput(branch.output, rung.rungIndex, raw);
       }
     }
+  }
+
+  if (inStl) {
+    throw new CompileError(
+      '已開啟步進階梯圖區間（STL），請於步進流程末尾補上 RET 指令返回主母線',
+      lastStlRungIndex,
+    );
   }
 
   raw.push({

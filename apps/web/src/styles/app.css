@@ -78,27 +78,30 @@ button {
   flex-shrink: 0;
 }
 
-/* === 兩關卡闖關式 Stepper === */
+/* === 三關卡闖關式 Stepper === */
 .stage-stepper {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 6px;
+  gap: 4px;
+  padding: 3px 5px;
   border-radius: 8px;
   background: #090f1d;
   border: 1px solid #1e293b;
+  flex-shrink: 0;
 }
 .stage-step {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: 5px;
+  padding: 5px 9px;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: 140ms ease;
 }
 .stage-step:hover:not(:disabled) {
@@ -153,7 +156,8 @@ button {
 .brand-block {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  min-width: 0;
 }
 
 .brand-logo {
@@ -164,24 +168,30 @@ button {
   color: #0b1120;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
 }
 
 .brand-block h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   letter-spacing: 0.4px;
+  white-space: nowrap;
 }
 
 .brand-sub {
   font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .top-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 7px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .sim-clock {
@@ -191,8 +201,10 @@ button {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--muted);
-  padding: 2px 10px;
+  padding: 2px 8px;
   border-right: 1px solid var(--border);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn-run,
@@ -203,12 +215,14 @@ button {
 .btn-danger-outline {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 5px;
+  padding: 5px 10px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
   border: 1px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: 120ms ease;
 }
 
@@ -2771,6 +2785,206 @@ button {
 .io-led-pill.off {
   background: #1e293b;
   color: #64748b;
+}
+
+/* ============================================================
+   Phase 2.8：STL / RET 步進視覺 ＋ 三關卡全連通專用版面
+   ============================================================ */
+
+.stage-2-coding-layout,
+.stage-3-layout {
+  grid-template-columns: minmax(0, 1fr) 365px;
+}
+
+.stage2-full-ladder {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+
+.stage2-gate-box {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: #0a101d;
+  flex-shrink: 0;
+}
+
+.btn-enter-stage3 {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid #10b981;
+  background: #059669;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.btn-enter-stage3:hover {
+  background: #10b981;
+}
+
+.mini-grade-pill.warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+/* 關卡 3 主視圖與頁籤 */
+.stage3-main-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+
+.stage3-sync-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(245, 158, 11, 0.16);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.stage3-sync-banner .sync-msg {
+  flex: 1;
+}
+.btn-sync-jump {
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.25);
+  color: #fffbeb;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.btn-sync-jump:hover {
+  background: #d97706;
+}
+
+.stage3-view-tabs {
+  display: flex;
+  background: #0f172a;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.stage3-view-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.ladder-toolbar.readonly-bar {
+  background: #0d1629;
+  padding: 6px 10px;
+}
+.readonly-monitor-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+
+/* 三菱 FX 步進階梯圖 STL / RET 柵格視覺 */
+.badge-stl {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+.badge-stl-sub {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #7dd3fc;
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+.badge-ret {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(167, 139, 250, 0.18);
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  color: #ddd6fe;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.gx-rung.is-stl-header {
+  border-left: 3px solid #f59e0b;
+}
+.gx-rung.is-stl-member {
+  border-left: 3px dashed rgba(245, 158, 11, 0.55);
+}
+.gx-rung.is-ret-rung {
+  border-left: 3px solid #a78bfa;
+  background: rgba(167, 139, 250, 0.05);
+}
+
+.gx-stl-cell {
+  width: 96%;
+  height: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1.5px double #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fef3c7;
+  font-family: var(--font-mono);
+  line-height: 1.05;
+}
+.gx-stl-cell.is-live {
+  background: rgba(34, 211, 238, 0.28);
+  border-color: var(--cyan);
+  color: #ecfeff;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
+}
+.gx-stl-tag {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #fbbf24;
+}
+.gx-stl-cell.is-live .gx-stl-tag {
+  color: #67e8f9;
+}
+.gx-stl-op {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.gx-ret-cell {
+  width: 96%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid #a78bfa;
+  background: rgba(167, 139, 250, 0.16);
+  color: #ede9fe;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
 }
 
 @media (max-width: 1100px) {

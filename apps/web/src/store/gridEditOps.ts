@@ -36,14 +36,20 @@ export type EditorToolMode = 'SELECT' | 'WIRE' | 'ERASE';
 
 export type ArrowDirection = GridArrowDirection;
 
+function cloneCellSymbol(
+  cell: RungGrid['cells'][number][number],
+): RungGrid['cells'][number][number] {
+  if (cell === null) return null;
+  if (cell.kind === 'CONTACT') return { kind: 'CONTACT', node: { ...cell.node } };
+  if (cell.kind === 'OUTPUT') return { kind: 'OUTPUT', node: { ...cell.node } };
+  if (cell.kind === 'STL') return { kind: 'STL', operand: cell.operand };
+  return { kind: 'RET' };
+}
+
 function cloneRung(rung: RungGrid): RungGrid {
   return {
     ...rung,
-    cells: rung.cells.map((row) =>
-      row.map((cell) =>
-        cell === null ? null : ({ ...cell, node: { ...cell.node } } as typeof cell),
-      ),
-    ),
+    cells: rung.cells.map((row) => row.map(cloneCellSymbol)),
     hWires: rung.hWires.map((row) => [...row]),
     vWires: rung.vWires.map((row) => [...row]),
   };

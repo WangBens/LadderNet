@@ -11,6 +11,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useState } from 'react';
+import { IoReferenceTable } from './IoReferenceTable.js';
 
 interface GraderPanelProps {
   report: GradeReport | null;
@@ -20,6 +21,7 @@ interface GraderPanelProps {
   plcInputs: Record<string, boolean>;
   ioMapping: IoMappingReport;
   canGrade: boolean;
+  defaultTab?: 'io' | 'grade';
 }
 
 type RightTab = 'io' | 'grade';
@@ -32,13 +34,14 @@ export function GraderPanel({
   plcInputs,
   ioMapping,
   canGrade,
+  defaultTab = 'grade',
 }: GraderPanelProps) {
-  // Phase 2.7：進入關卡 2 預設開啟「I/O 接線對照」，按交卷後自動切至「黑箱自動批改」
-  const [activeTab, setActiveTab] = useState<RightTab>('io');
+  const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
-  const wiredInputs = ioMapping.inputs.filter((i) => i.wired);
-  const wiredOutputs = ioMapping.outputs.filter((o) => o.wired);
+  const wiredCount =
+    ioMapping.inputs.filter((i) => i.wired).length +
+    ioMapping.outputs.filter((o) => o.wired).length;
 
   const toggleExpand = (id: string): void => {
     setExpandedIds((prev) => {
@@ -59,7 +62,7 @@ export function GraderPanel({
       {/* 頂部常駐交卷批改與合格摘要 */}
       <div className="grader-header compact">
         <div className="grader-status-summary">
-          <strong className="grader-panel-title">控制監控與驗收</strong>
+          <strong className="grader-panel-title">關卡 3：黑箱批改與監控</strong>
           {report !== null ? (
             <span className={`mini-grade-pill ${report.passed ? 'pass' : 'fail'}`}>
               {report.passed
@@ -75,25 +78,15 @@ export function GraderPanel({
           className="btn-grade"
           onClick={handleGradeClick}
           disabled={isGrading || !canGrade}
-          title={canGrade ? '以 dt=20ms 無頭加速執行 11 大項評分' : '請先通過關卡 1 外部接線審核'}
+          title={canGrade ? '以 dt=20ms 無頭加速執行 11 大項評分' : '請先通過接線審核與階梯圖 F4 轉換'}
         >
           <IconPlayerPlay size={14} />
           {isGrading ? '批改中...' : '交卷批改'}
         </button>
       </div>
 
-      {/* 雙分頁切換：I/O 接線對照（預設） / 黑箱自動批改 (11 大項) */}
+      {/* 雙分頁切換：黑箱自動批改 (11 大項) / 即時 I/O 燈號對照 */}
       <div className="right-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'io'}
-          className={`right-tab ${activeTab === 'io' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('io')}
-        >
-          <IconTable size={14} /> I/O 接線對照
-          <span className="tab-count">{wiredInputs.length + wiredOutputs.length}</span>
-        </button>
         <button
           type="button"
           role="tab"
@@ -103,98 +96,24 @@ export function GraderPanel({
         >
           <IconClipboardList size={14} /> 黑箱自動批改 (11 大項)
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'io'}
+          className={`right-tab ${activeTab === 'io' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('io')}
+        >
+          <IconTable size={14} /> 即時 I/O 對照
+          <span className="tab-count">{wiredCount}</span>
+        </button>
       </div>
 
       {activeTab === 'io' ? (
-        <div className="io-reference-pane">
-          {/* 極性與 COM 共用端摘要 */}
-          <div className="io-meta-strip">
-            <span className={`io-polarity-tag ${ioMapping.polarity.toLowerCase()}`}>
-              {ioMapping.polarity === 'SINK'
-                ? 'Sink 漏型 (S/S→24V)'
-                : ioMapping.polarity === 'SOURCE'
-                  ? 'Source 源型 (S/S→0V)'
-                  : '未接 S/S'}
-            </span>
-            <div className="io-com-tags">
-              {ioMapping.comGroups
-                .filter((g) => g.powerSource !== 'NONE')
-                .map((g) => (
-                  <span key={g.comGroup} className="io-com-chip" title={g.label}>
-                    {g.comGroup}: {g.seriesContacts.length > 0 ? `經${g.seriesContacts[0]!.componentId}` : g.powerSource === 'POWER_POS' ? '24V+' : '0V'}
-                  </span>
-                ))}
-            </div>
-          </div>
-
-          {/* X 輸入對照表（緊湊免捲動） */}
-          <div className="io-section">
-            <div className="io-section-title">
-              <span>X 輸入對照（已接 {wiredInputs.length} 點）</span>
-              <span>即時狀態</span>
-            </div>
-            {wiredInputs.length === 0 ? (
-              <div className="io-empty-note">尚未接任何外部輸入開關</div>
-            ) : (
-              <table className="io-map-table">
-                <tbody>
-                  {wiredInputs.map((item) => {
-                    const isOn = Boolean(plcInputs[item.address]);
-                    return (
-                      <tr key={item.address} className={isOn ? 'is-on' : ''}>
-                        <td className="col-addr">{item.address}</td>
-                        <td className="col-chain">{item.chainLabel}</td>
-                        <td className="col-state">
-                          <span className={`io-led-pill ${isOn ? 'on' : 'off'}`}>
-                            {isOn ? 'ON' : 'OFF'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          {/* Y 輸出對照表（緊湊免捲動） */}
-          <div className="io-section">
-            <div className="io-section-title">
-              <span>Y 輸出與串接鏈（已接 {wiredOutputs.length} 點）</span>
-              <span>即時狀態</span>
-            </div>
-            {wiredOutputs.length === 0 ? (
-              <div className="io-empty-note">尚未接任何外部輸出負載</div>
-            ) : (
-              <table className="io-map-table">
-                <tbody>
-                  {wiredOutputs.map((item) => {
-                    const isOn = Boolean(plcMemory?.Y[item.address]);
-                    return (
-                      <tr key={item.address} className={isOn ? 'is-on' : ''}>
-                        <td className="col-addr">
-                          <span>{item.address}</span>
-                          <small className="col-com-sub">{item.comGroup}</small>
-                        </td>
-                        <td className="col-chain">
-                          <span>{item.chainLabel}</span>
-                          {item.comContacts.length > 0 && (
-                            <span className="col-sr-tag">SR切斷</span>
-                          )}
-                        </td>
-                        <td className="col-state">
-                          <span className={`io-led-pill ${isOn ? 'on' : 'off'}`}>
-                            {isOn ? 'ON' : 'OFF'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
+        <IoReferenceTable
+          ioMapping={ioMapping}
+          plcInputs={plcInputs}
+          plcMemory={plcMemory}
+        />
       ) : report === null ? (
         <div className="grader-empty">
           <p>點擊上方「交卷批改」將於瀏覽器內以無頭虛擬時間（固定步長 `dt = 20ms`）高速執行：</p>

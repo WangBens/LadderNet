@@ -26,14 +26,20 @@ export type ApplyGridCommandResult =
       error: string;
     };
 
+function cloneCellSymbol(
+  cell: RungGrid['cells'][number][number],
+): RungGrid['cells'][number][number] {
+  if (cell === null) return null;
+  if (cell.kind === 'CONTACT') return { kind: 'CONTACT', node: { ...cell.node } };
+  if (cell.kind === 'OUTPUT') return { kind: 'OUTPUT', node: { ...cell.node } };
+  if (cell.kind === 'STL') return { kind: 'STL', operand: cell.operand };
+  return { kind: 'RET' };
+}
+
 function cloneRungGrid(rung: RungGrid): RungGrid {
   return {
     ...rung,
-    cells: rung.cells.map((row) =>
-      row.map((cell) =>
-        cell === null ? null : ({ ...cell, node: { ...cell.node } } as typeof cell),
-      ),
-    ),
+    cells: rung.cells.map((row) => row.map(cloneCellSymbol)),
     hWires: rung.hWires.map((row) => [...row]),
     vWires: rung.vWires.map((row) => [...row]),
   };
@@ -408,6 +414,61 @@ function applyOutputToGrid(
   };
 }
 
+function applyStlHeaderToGrid(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+  operand: string,
+): ApplyGridCommandResult {
+  const orig = grid.rungs[cursor.rungIdx];
+  if (orig === undefined) {
+    return { ok: false, error: '游標所在階梯不存在' };
+  }
+  const updated = updateRung(grid, cursor.rungIdx, (r) => {
+    const next = ensureMinRowsInRung(r, 1);
+    next.cells[0]![0] = { kind: 'STL', operand };
+    next.hWires[0]![0] = false;
+    return next;
+  });
+  const withBlank = ensureTrailingBlankRung(updated);
+  return {
+    ok: true,
+    grid: withBlank,
+    nextCursor: {
+      rungIdx: cursor.rungIdx,
+      row: 0,
+      col: Math.min(1, orig.cols - 1),
+    },
+    modifiedRungIdx: cursor.rungIdx,
+  };
+}
+
+function applyStlRetToGrid(
+  grid: LadderGridProgram,
+  cursor: GridCursorPosition,
+): ApplyGridCommandResult {
+  const orig = grid.rungs[cursor.rungIdx];
+  if (orig === undefined) {
+    return { ok: false, error: '游標所在階梯不存在' };
+  }
+  const updated = updateRung(grid, cursor.rungIdx, (r) => {
+    const clean = createEmptyRungGrid(r.rungIndex, 1, r.cols, r.comment);
+    clean.cells[0]![0] = { kind: 'RET' };
+    return clean;
+  });
+  const withBlank = ensureTrailingBlankRung(updated);
+  const nextRungIdx = Math.min(cursor.rungIdx + 1, withBlank.rungs.length - 1);
+  return {
+    ok: true,
+    grid: withBlank,
+    nextCursor: {
+      rungIdx: nextRungIdx,
+      row: 0,
+      col: 0,
+    },
+    modifiedRungIdx: cursor.rungIdx,
+  };
+}
+
 /**
  * 統一將解析後之 GX Works2 直打指令套用至 2D 柵格並回傳更新後柵格與智慧下一步游標。
  */
@@ -423,6 +484,10 @@ export function applyLadderCommandToGrid(
       return applyParallelContactToGrid(grid, cursor, command.node);
     case 'OUTPUT':
       return applyOutputToGrid(grid, cursor, command.node);
+    case 'STL_HEADER':
+      return applyStlHeaderToGrid(grid, cursor, command.operand);
+    case 'STL_RET':
+      return applyStlRetToGrid(grid, cursor);
   }
 }
 

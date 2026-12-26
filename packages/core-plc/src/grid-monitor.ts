@@ -92,21 +92,51 @@ function createBlankRungFlow(rows: number, cols: number): RungPowerFlow {
   };
 }
 
-function evaluateRungPowerFlow(rung: RungGrid, mem: PlcMemory): RungPowerFlow {
+function evaluateRungPowerFlow(
+  rung: RungGrid,
+  mem: PlcMemory,
+  inheritedStlState: string | null,
+): { flow: RungPowerFlow; nextStlState: string | null } {
   const { rows, cols, cells, hWires, vWires } = rung;
   const outCol = cols - 1;
   const flow = createBlankRungFlow(rows, cols);
 
+  const headSym = cells[0]?.[0] ?? null;
+  if (headSym?.kind === 'RET') {
+    return { flow, nextStlState: null };
+  }
+
+  const isStlHeader = headSym?.kind === 'STL';
+  const effectiveStlState = isStlHeader ? headSym.operand : inheritedStlState;
+  const railLive =
+    effectiveStlState === null ? true : readBit(mem, effectiveStlState);
+
+  if (isStlHeader) {
+    flow.energizedCells[0]![0] = railLive;
+  }
+
+  // 非活躍 STL 區間內全部元件、橫線、縱線與線圈維持熄滅，避免與活躍區間之同名 OUT 視覺混淆
+  if (!railLive) {
+    return { flow, nextStlState: effectiveStlState };
+  }
+
+  const startCol = isStlHeader ? 1 : 0;
   const uf = new MonitorUnionFind();
   uf.find(LEFT_RAIL_ID);
 
+  if (isStlHeader) {
+    uf.union(LEFT_RAIL_ID, 1); // (0, 1) 步進副母線起點
+  }
+
   for (let r = 0; r < rows; r += 1) {
-    const c0 = cells[r]?.[0] ?? null;
-    const hw0 = hWires[r]?.[0] ?? false;
-    if (c0 !== null || hw0) {
-      uf.union(LEFT_RAIL_ID, r * cols);
+    if (!isStlHeader) {
+      const c0 = cells[r]?.[0] ?? null;
+      const hw0 = hWires[r]?.[0] ?? false;
+      if (c0 !== null || hw0) {
+        uf.union(LEFT_RAIL_ID, r * cols);
+      }
     }
-    for (let c = 0; c < outCol; c += 1) {
+    for (let c = startCol; c < outCol; c += 1) {
       if (cells[r]?.[c] === null && hWires[r]?.[c] === true) {
         uf.union(r * cols + c, r * cols + c + 1);
       }
@@ -128,13 +158,12 @@ function evaluateRungPowerFlow(rung: RungGrid, mem: PlcMemory): RungPowerFlow {
     node: ContactCellNode;
   }
 
-  const edges: EvalEdge[] = [];
   const allNets = new Set<number>([LEFT_RAIL_ID]);
   const outEdges = new Map<number, EvalEdge[]>();
   const inDeg = new Map<number, number>();
 
   for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < outCol; c += 1) {
+    for (let c = startCol; c < outCol; c += 1) {
       const sym = cells[r]?.[c];
       if (sym?.kind === 'CONTACT') {
         const u = uf.find(r * cols + c);
@@ -142,7 +171,6 @@ function evaluateRungPowerFlow(rung: RungGrid, mem: PlcMemory): RungPowerFlow {
         allNets.add(u);
         allNets.add(v);
         const edge: EvalEdge = { u, v, row: r, col: c, node: sym.node };
-        edges.push(edge);
         const list = outEdges.get(u) ?? [];
         list.push(edge);
         outEdges.set(u, list);
@@ -152,7 +180,7 @@ function evaluateRungPowerFlow(rung: RungGrid, mem: PlcMemory): RungPowerFlow {
     }
   }
 
-  // 標記結構上自左母線可達的節點，避免孤立懸空的 INV 憑空亮起
+  // 標記結構上自左母線／步進副母線可達的節點，避免孤立懸空的 INV 憑空亮起
   const structurallyReachable = new Set<number>([LEFT_RAIL_ID]);
   const rQueue: number[] = [LEFT_RAIL_ID];
   for (let i = 0; i < rQueue.length; i += 1) {
@@ -190,7 +218,6 @@ function evaluateRungPowerFlow(rung: RungGrid, mem: PlcMemory): RungPowerFlow {
       } else if (e.node.type === 'CONTACT_NC') {
         edgeConducts = uLive && !readBit(mem, e.node.operand);
       } else {
-        // 脈波接點於監控顯示時反映左端有電且元件目前為 ON（單週期亮閃）
         edgeConducts = uLive && readBit(mem, e.node.operand);
       }
 
@@ -217,7 +244,7 @@ function evaluateRungPowerFlow(rung: RungGrid, mem: PlcMemory): RungPowerFlow {
 
   // Pass 2：回填橫線、縱線與輸出線圈之即時導通狀態
   for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < outCol; c += 1) {
+    for (let c = startCol; c < outCol; c += 1) {
       if (cells[r]?.[c] === null && hWires[r]?.[c] === true) {
         flow.energizedHWires[r]![c] =
           flow.energizedJunctions[r]![c] === true &&
@@ -243,11 +270,11 @@ function evaluateRungPowerFlow(rung: RungGrid, mem: PlcMemory): RungPowerFlow {
     }
   }
 
-  return flow;
+  return { flow, nextStlState: effectiveStlState };
 }
 
 /**
- * 依據 PLC 即時記憶體快照，依拓樸順序計算 2D 柵格內每一條橫線、縱線、接點與線圈的即時導通狀態。
+ * 依據 PLC 即時記憶體快照，依拓樸順序計算 2D 柵格內每一條橫線、縱線、接點、STL 步進區間與線圈的即時導通狀態。
  * 若傳入 dirtyRungIndices，對尚未 F4 轉換之灰底 Rung 暫停電力流高亮，避免與執行中 VM 狀態錯位。
  */
 export function evaluateGridPowerFlow(
@@ -255,12 +282,25 @@ export function evaluateGridPowerFlow(
   memory: PlcMemory | null,
   dirtyRungIndices?: ReadonlySet<number>,
 ): GridPowerFlow {
-  return {
-    rungs: grid.rungs.map((rung, idx) => {
-      if (memory === null || dirtyRungIndices?.has(idx)) {
-        return createBlankRungFlow(rung.rows, rung.cols);
-      }
-      return evaluateRungPowerFlow(rung, memory);
-    }),
-  };
+  let activeStlState: string | null = null;
+  const rungs: RungPowerFlow[] = [];
+
+  for (let idx = 0; idx < grid.rungs.length; idx += 1) {
+    const rung = grid.rungs[idx]!;
+    const headSym = rung.cells[0]?.[0] ?? null;
+
+    if (memory === null || dirtyRungIndices?.has(idx)) {
+      // 即使該列暫停高亮，仍同步追蹤 STL/RET 邊界以免影響後續階梯狀態歸屬
+      if (headSym?.kind === 'RET') activeStlState = null;
+      else if (headSym?.kind === 'STL') activeStlState = headSym.operand;
+      rungs.push(createBlankRungFlow(rung.rows, rung.cols));
+      continue;
+    }
+
+    const res = evaluateRungPowerFlow(rung, memory, activeStlState);
+    activeStlState = res.nextStlState;
+    rungs.push(res.flow);
+  }
+
+  return { rungs };
 }

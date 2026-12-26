@@ -26,7 +26,11 @@ export interface OutputBranch {
 export interface LadderRung {
   rungIndex: number;
   comment?: string;
-  condition: ConditionNode | null; // null 表示直接連接左母線（等同恆通 M8000 / true）
+  /** Phase 2.8：若設定（例如 "S0"），表示於左母線掛載步進接點 [STL Sx] 開啟步進狀態區間 */
+  stlState?: string;
+  /** Phase 2.8：若為 true，表示獨立的 [RET] 步進結束階梯（返回主母線） */
+  isRet?: boolean;
+  condition: ConditionNode | null; // null 表示直接連接左母線／步進副母線（等同恆通 M8000 / true）
   outputs: OutputBranch[];
 }
 
@@ -43,7 +47,9 @@ export type Opcode =
   // 編譯器與工乙實戰必備延伸指令
   | 'MPS' | 'MRD' | 'MPP'
   | 'LDP' | 'LDF' | 'ANDP' | 'ANDF' | 'ORP' | 'ORF'
-  | 'INV' | 'ALTP' | 'ZRST';
+  | 'INV' | 'ALTP' | 'ZRST'
+  // Phase 2.8：三菱 FX 步進階梯圖指令
+  | 'STL' | 'RET';
 
 export interface PlcInstruction {
   step: number;        // 指令步序（0-based）

@@ -153,7 +153,9 @@ export interface OutputBranch {
 export interface LadderRung {
   rungIndex: number;
   comment?: string;
-  condition: ConditionNode | null; // null 表示直接連接左母線（等同恆通 M8000 / true）
+  stlState?: string;               // Phase 2.8：若設定（如 "S0"），表示於左母線掛載 [STL Sx] 開啟步進狀態區間
+  isRet?: boolean;                 // Phase 2.8：若為 true，表示獨立之 [RET] 步進結束列（返回主母線）
+  condition: ConditionNode | null; // null 表示直接連接左母線／步進副母線（等同恆通 M8000 / true）
   outputs: OutputBranch[];
 }
 
@@ -175,7 +177,9 @@ export type ContactCellNode =
 
 export type GridCellSymbol =
   | { kind: 'CONTACT'; node: ContactCellNode }
-  | { kind: 'OUTPUT'; node: OutputNode };
+  | { kind: 'OUTPUT'; node: OutputNode }
+  | { kind: 'STL'; operand: string } // 僅置於 (0, 0) 左母線，形成步進副母線
+  | { kind: 'RET' };                 // 獨立 [RET] 步進結束列（置於 (0, 0)）
 
 export interface RungGrid {
   rungIndex: number;
@@ -202,7 +206,9 @@ export type GridCompileErrorCode =
   | 'SHORTED_CONTACT'
   | 'BACKFEED_LOOP'
   | 'UNSUPPORTED_BRIDGE_TOPOLOGY'
-  | 'INVALID_INV_PLACEMENT';
+  | 'INVALID_INV_PLACEMENT'
+  | 'INVALID_STL_PLACEMENT'
+  | 'MISSING_RET';
 
 export interface GridCompileError {
   rungIndex: number;

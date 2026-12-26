@@ -62,6 +62,15 @@ export type ParsedCommandPlacement =
       kind: 'OUTPUT';
       mnemonic: OutputCommandMnemonic;
       node: OutputNode;
+    }
+  | {
+      kind: 'STL_HEADER';
+      mnemonic: 'STL';
+      operand: string;
+    }
+  | {
+      kind: 'STL_RET';
+      mnemonic: 'RET';
     };
 
 export type LadderCommandErrorCode =
@@ -315,6 +324,24 @@ export const LADDER_COMMAND_CATALOG: ReadonlyArray<LadderCommandCatalogEntry> = 
     syntax: 'CNT C<n> K<val>',
     example: 'CNT C0 K3',
     description: '上升沿計數器（等同 OUT C）',
+  },
+  {
+    keyword: 'STL',
+    insertText: 'STL ',
+    category: 'APP',
+    symbol: '[STL]',
+    syntax: 'STL S<0–99>',
+    example: 'STL S0',
+    description: '步進階梯圖狀態接點（開啟 Sx 步進區間）',
+  },
+  {
+    keyword: 'RET',
+    insertText: 'RET',
+    category: 'APP',
+    symbol: '[RET]',
+    syntax: 'RET',
+    example: 'RET',
+    description: '步進階梯圖結束（返回主母線）',
   },
 ];
 
@@ -571,6 +598,64 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
         node: { type: 'INV' },
       },
       normalizedText: 'INV',
+    };
+  }
+
+  // 1b. STL / RET（三菱 FX 步進階梯圖指令）
+  if (cmd === 'STL') {
+    if (rawTokens.length < 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: '指令 STL 缺少步進狀態元件位址（僅支援 S0–S99，例：STL S0）',
+        },
+      };
+    }
+    if (rawTokens.length > 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: '指令 STL 僅接受 1 個步進狀態元件（例：STL S20）',
+          badToken: rawTokens[2]!,
+        },
+      };
+    }
+    const rawOp = rawTokens[1]!;
+    const addr = validateOperandToken(rawOp);
+    if (!addr.ok) return addr;
+    const writeErr = validateWritableDevice(addr.device, rawOp, ['S'], 'STL');
+    if (writeErr !== null) return { ok: false, error: writeErr };
+    return {
+      ok: true,
+      command: {
+        kind: 'STL_HEADER',
+        mnemonic: 'STL',
+        operand: addr.device.normalized,
+      },
+      normalizedText: `STL ${addr.device.normalized}`,
+    };
+  }
+
+  if (cmd === 'RET') {
+    if (rawTokens.length > 1) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: '指令 RET 不需要操作數，請直接輸入 RET',
+          badToken: rawTokens[1]!,
+        },
+      };
+    }
+    return {
+      ok: true,
+      command: {
+        kind: 'STL_RET',
+        mnemonic: 'RET',
+      },
+      normalizedText: 'RET',
     };
   }
 
@@ -977,7 +1062,7 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     ok: false,
     error: {
       code: 'UNKNOWN_COMMAND',
-      message: `不支援的指令「${cmd}」（支援 LD/LDI/AND/ANI/OR/ORI/LDP/LDF/ANDP/ANDF/ORP/ORF/INV/OUT/TMR/CNT/SET/RST/PLS/PLF/ALTP/ZRST）`,
+      message: `不支援的指令「${cmd}」（支援 LD/LDI/AND/ANI/OR/ORI/LDP/LDF/ANDP/ANDF/ORP/ORF/INV/OUT/TMR/CNT/SET/RST/PLS/PLF/ALTP/ZRST/STL/RET）`,
       badToken: rawCmd,
     },
   };
@@ -987,6 +1072,12 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
  * 將既有柵格儲存格符號反轉格式化為 GX Works2 直打指令字串（供雙擊就地編輯預填）。
  */
 export function formatCellSymbolToCommand(sym: GridCellSymbol, col: number): string {
+  if (sym.kind === 'STL') {
+    return `STL ${sym.operand}`;
+  }
+  if (sym.kind === 'RET') {
+    return 'RET';
+  }
   if (sym.kind === 'CONTACT') {
     const isFirst = col === 0;
     switch (sym.node.type) {

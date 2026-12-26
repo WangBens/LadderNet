@@ -198,6 +198,16 @@ function placeCondition(
 }
 
 function layoutRung(rung: LadderRung, minCols: number): RungGrid {
+  // 獨立 [RET] 步進結束階梯
+  if (rung.isRet === true) {
+    const grid = createEmptyRungGrid(rung.rungIndex, 1, minCols, rung.comment);
+    grid.cells[0]![0] = { kind: 'RET' };
+    return grid;
+  }
+
+  const hasStlHeader = rung.stlState !== undefined;
+  const baseCol = hasStlHeader ? 1 : 0;
+
   const trunkBox =
     rung.condition !== null ? measureCondition(rung.condition) : { width: 0, height: 1 };
 
@@ -214,27 +224,32 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
     branchBoxes.reduce((acc, b) => acc + b.height, 0),
   );
 
-  const requiredCols = trunkBox.width + maxBranchWidth + 1;
+  const requiredCols = baseCol + trunkBox.width + maxBranchWidth + 1;
   const cols = Math.max(minCols, requiredCols);
   const rows = Math.max(trunkBox.height, totalBranchHeight);
   const outCol = cols - 1;
 
   const grid = createEmptyRungGrid(rung.rungIndex, rows, cols, rung.comment);
 
+  if (hasStlHeader && rung.stlState !== undefined) {
+    grid.cells[0]![0] = { kind: 'STL', operand: rung.stlState };
+    grid.hWires[0]![0] = false;
+  }
+
   if (rung.outputs.length === 0) {
     if (rung.condition !== null) {
-      placeCondition(grid, rung.condition, 0, 0, trunkBox.width);
+      placeCondition(grid, rung.condition, 0, baseCol, baseCol + trunkBox.width);
     }
     return grid;
   }
 
-  // GX Works2 右對齊多線圈排版：主幹先於 trunkBox.width 就近閉合併聯縱線，再以單條橫線延伸至 col 10 左側扇出
+  // GX Works2 右對齊多線圈排版：主幹先於 baseCol + trunkBox.width 就近閉合併聯縱線，再延伸至 col 10 左側扇出
   if (!hasAnyBranchCondition) {
     if (rung.condition !== null) {
-      placeCondition(grid, rung.condition, 0, 0, trunkBox.width);
-      fillHorizontalSpan(grid, 0, trunkBox.width, outCol);
+      placeCondition(grid, rung.condition, 0, baseCol, baseCol + trunkBox.width);
+      fillHorizontalSpan(grid, 0, baseCol + trunkBox.width, outCol);
     } else {
-      fillHorizontalSpan(grid, 0, 0, outCol);
+      fillHorizontalSpan(grid, 0, baseCol, outCol);
     }
 
     for (let i = 0; i < rung.outputs.length; i += 1) {
@@ -251,10 +266,10 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
     return grid;
   }
 
-  // 含獨立分支條件之多輸出排版（如 Q1 Rung 19 / 21 / 22）
-  const splitCol = trunkBox.width;
+  // 含獨立分支條件之多輸出排版（如 Q1 Rung 19 / 21 / 22 或 STL 步進副母線多分支）
+  const splitCol = baseCol + trunkBox.width;
   if (rung.condition !== null) {
-    placeCondition(grid, rung.condition, 0, 0, splitCol);
+    placeCondition(grid, rung.condition, 0, baseCol, splitCol);
   }
 
   const branchStartRows: number[] = [];

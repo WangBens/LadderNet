@@ -3,9 +3,12 @@ import { extractIoMapping } from '@laddernet/core-wiring';
 import { q1TestbenchSuite } from '@laddernet/questions';
 import {
   IconAlertOctagon,
+  IconAlertTriangle,
   IconCheck,
   IconChevronRight,
   IconCpu,
+  IconDeviceDesktopAnalytics,
+  IconEye,
   IconLock,
   IconPlayerPlay,
   IconPlayerStop,
@@ -17,16 +20,31 @@ import { useCallback, useMemo, useState } from 'react';
 import { GraderPanel } from './components/GraderPanel.js';
 import { LadderEditor } from './components/LadderEditor.js';
 import { PlantPanel } from './components/PlantPanel.js';
+import { Stage2Sidebar } from './components/Stage2Sidebar.js';
 import { WiringAuditPanel } from './components/WiringAuditPanel.js';
 import { WiringBoard } from './components/WiringBoard.js';
 import { useSimulationLoop } from './hooks/useSimulationLoop.js';
-import { useLadderStore, useWiringStore } from './store/useWorkspaceStore.js';
+import {
+  useLadderStore,
+  useWiringStore,
+  type ExamStage,
+} from './store/useWorkspaceStore.js';
+
+type Stage3ViewMode = 'plant' | 'monitor';
+
+interface Stage3SyncIssue {
+  kind: 'WIRING' | 'LADDER';
+  message: string;
+}
 
 export function App() {
   const [gradeReport, setGradeReport] = useState<GradeReport | null>(null);
   const [isGrading, setIsGrading] = useState(false);
+  const [stage3View, setStage3View] = useState<Stage3ViewMode>('plant');
+  const [stage3SyncIssue, setStage3SyncIssue] = useState<Stage3SyncIssue | null>(null);
 
   const stage = useWiringStore((s) => s.stage);
+  const stage2Unlocked = useWiringStore((s) => s.stage2Unlocked);
   const wiringStagePassed = useWiringStore((s) => s.wiringStagePassed);
   const wiringAuditResult = useWiringStore((s) => s.wiringAuditResult);
   const placedComponents = useWiringStore((s) => s.placedComponents);
@@ -45,45 +63,115 @@ export function App() {
 
   const compiledProgram = useLadderStore((s) => s.compiledProgram);
   const dirtyRungIndices = useLadderStore((s) => s.dirtyRungIndices);
+  const gridErrors = useLadderStore((s) => s.gridErrors);
+  const stage3Unlocked = useLadderStore((s) => s.stage3Unlocked);
+  const ladderStagePassed = useLadderStore((s) => s.ladderStagePassed);
   const convertF4 = useLadderStore((s) => s.convertF4);
 
   const sim = useSimulationLoop(netlist, compiledProgram);
 
   const ioMapping = useMemo(() => extractIoMapping(netlist), [netlist]);
 
-  const handleStartRun = useCallback(() => {
-    if (!wiringStagePassed) return;
-    if (dirtyRungIndices.length > 0) {
-      const ok = convertF4();
-      if (!ok) return;
-      window.setTimeout(() => sim.startRun(), 0);
-      return;
+  /**
+   * 進入關卡 3、啟動模擬或交卷前自動複驗外部接線與階梯圖 F4 轉換：
+   * 通過即無縫套用最新接線與壓縮後程式；失敗則產出明確阻擋提示與一鍵跳回修正鈕。
+   */
+  const syncAndVerifyForStage3 = useCallback((): boolean => {
+    const audit = runWiringAudit();
+    if (!audit.passed) {
+      setStage3SyncIssue({
+        kind: 'WIRING',
+        message: `外部接線修改後尚未通過審核（${audit.passedCount}/${audit.totalCount} 項通過），請跳回關卡 1 修正後再啟動模擬或批改。`,
+      });
+      return false;
     }
-    sim.startRun();
-  }, [wiringStagePassed, dirtyRungIndices.length, convertF4, sim]);
+
+    const ladderState = useLadderStore.getState();
+    if (
+      ladderState.dirtyRungIndices.length > 0 ||
+      ladderState.gridErrors.length > 0 ||
+      ladderState.compiledProgram.rungs.length === 0
+    ) {
+      const f4 = convertF4();
+      if (!f4.ok) {
+        setStage3SyncIssue({
+          kind: 'LADDER',
+          message: '階梯圖自動 F4 轉換失敗（尚有拓樸或語法錯誤），請跳回關卡 2 修正錯誤格。',
+        });
+        return false;
+      }
+      if (f4.isEmpty) {
+        setStage3SyncIssue({
+          kind: 'LADDER',
+          message: '階梯圖目前為空程式，請跳回關卡 2 撰寫至少 1 條階梯並按 F4 轉換。',
+        });
+        return false;
+      }
+    }
+
+    setStage3SyncIssue(null);
+    return true;
+  }, [runWiringAudit, convertF4]);
+
+  /**
+   * 全關卡切換入口（邊界防呆 #4：從關卡 3 切回關卡 1/2 時自動先 STOP 模擬）。
+   */
+  const navigateToStage = useCallback(
+    (target: ExamStage) => {
+      if (sim.isRunning && target !== 3) {
+        sim.stopRun();
+      }
+      if (target === 1) {
+        setStage3SyncIssue(null);
+        setStage(1);
+        return;
+      }
+      if (target === 2) {
+        if (!stage2Unlocked && !wiringStagePassed) return;
+        setStage3SyncIssue(null);
+        setStage(2);
+        return;
+      }
+      // target === 3
+      if (!stage3Unlocked && !(wiringStagePassed && ladderStagePassed)) return;
+      syncAndVerifyForStage3();
+      setStage(3);
+    },
+    [
+      sim,
+      stage2Unlocked,
+      wiringStagePassed,
+      stage3Unlocked,
+      ladderStagePassed,
+      setStage,
+      syncAndVerifyForStage3,
+    ],
+  );
+
+  const handleStartRun = useCallback(() => {
+    const ok = syncAndVerifyForStage3();
+    if (!ok) return;
+    window.setTimeout(() => sim.startRun(), 0);
+  }, [syncAndVerifyForStage3, sim]);
 
   const handleRunGrade = useCallback(() => {
-    if (!wiringStagePassed) return;
-    if (dirtyRungIndices.length > 0) {
-      const ok = convertF4();
-      if (!ok) return;
-    }
+    const ok = syncAndVerifyForStage3();
+    if (!ok) return;
     setIsGrading(true);
     window.setTimeout(() => {
+      const latestNetlist = useWiringStore.getState().netlist;
       const latestProgram = useLadderStore.getState().compiledProgram;
-      const report = runTestbench(netlist, latestProgram, q1TestbenchSuite, {
+      const report = runTestbench(latestNetlist, latestProgram, q1TestbenchSuite, {
         nowMs: () => performance.now(),
       });
       setGradeReport(report);
       setIsGrading(false);
     }, 16);
-  }, [wiringStagePassed, dirtyRungIndices.length, convertF4, netlist]);
+  }, [syncAndVerifyForStage3]);
 
-  const handleEnterStage2 = useCallback(() => {
-    if (wiringStagePassed) {
-      setStage(2);
-    }
-  }, [wiringStagePassed, setStage]);
+  const stage2Ready = ladderStagePassed && dirtyRungIndices.length === 0 && gridErrors.length === 0;
+  const stage3Accessible = stage3Unlocked || (wiringStagePassed && stage2Ready);
+  const canRunOrGrade = stage3SyncIssue === null && !sim.wiringResult.shortCircuit;
 
   return (
     <div className="app-shell">
@@ -98,15 +186,12 @@ export function App() {
           </div>
         </div>
 
-        {/* 兩關卡闖關式 Stepper */}
-        <nav className="stage-stepper" aria-label="闖關進度">
+        {/* Phase 2.8：三關卡全連通 Stepper */}
+        <nav className="stage-stepper" aria-label="三關卡闖關進度">
           <button
             type="button"
             className={`stage-step ${stage === 1 ? 'is-active' : ''} ${wiringStagePassed ? 'is-passed' : ''}`}
-            onClick={() => {
-              if (sim.isRunning) sim.stopRun();
-              setStage(1);
-            }}
+            onClick={() => navigateToStage(1)}
           >
             <span className="step-num">
               {wiringStagePassed ? <IconCheck size={12} /> : '1'}
@@ -115,32 +200,64 @@ export function App() {
             <span>關卡 1：外部接線</span>
           </button>
 
-          <IconChevronRight size={15} className="stepper-arrow" />
+          <IconChevronRight size={14} className="stepper-arrow" />
 
           <button
             type="button"
-            className={`stage-step ${stage === 2 ? 'is-active' : ''} ${!wiringStagePassed ? 'is-locked' : ''}`}
-            disabled={!wiringStagePassed}
+            className={`stage-step ${stage === 2 ? 'is-active' : ''} ${stage2Ready ? 'is-passed' : ''} ${!stage2Unlocked && !wiringStagePassed ? 'is-locked' : ''}`}
+            disabled={!stage2Unlocked && !wiringStagePassed}
             title={
-              wiringStagePassed
-                ? '前往關卡 2：撰寫階梯圖與模擬驗收'
+              stage2Unlocked || wiringStagePassed
+                ? '前往關卡 2：全畫面撰寫階梯圖'
                 : '通過關卡 1 外部接線審核後解鎖'
             }
-            onClick={() => setStage(2)}
+            onClick={() => navigateToStage(2)}
           >
             <span className="step-num">
-              {wiringStagePassed ? '2' : <IconLock size={11} />}
+              {stage2Ready ? (
+                <IconCheck size={12} />
+              ) : stage2Unlocked || wiringStagePassed ? (
+                '2'
+              ) : (
+                <IconLock size={11} />
+              )}
             </span>
             <IconTopologyStar3 size={14} />
-            <span>關卡 2：撰寫階梯圖與模擬驗收</span>
+            <span>關卡 2：撰寫階梯圖</span>
+          </button>
+
+          <IconChevronRight size={14} className="stepper-arrow" />
+
+          <button
+            type="button"
+            className={`stage-step ${stage === 3 ? 'is-active' : ''} ${gradeReport?.passed ? 'is-passed' : ''} ${!stage3Accessible ? 'is-locked' : ''}`}
+            disabled={!stage3Accessible}
+            title={
+              stage3Accessible
+                ? '前往關卡 3：機台模擬與 11 大項自動批改'
+                : '於關卡 2 按 F4 轉換通過（非空程式）後解鎖'
+            }
+            onClick={() => navigateToStage(3)}
+          >
+            <span className="step-num">
+              {gradeReport?.passed ? (
+                <IconCheck size={12} />
+              ) : stage3Accessible ? (
+                '3'
+              ) : (
+                <IconLock size={11} />
+              )}
+            </span>
+            <IconDeviceDesktopAnalytics size={14} />
+            <span>關卡 3：機台模擬與批改</span>
           </button>
         </nav>
 
         <div className="top-actions">
-          {stage === 2 ? (
+          {stage === 3 ? (
             <>
               <div className="sim-clock">
-                <span>{sim.isRunning ? 'RUN 監控中' : 'STOP 編輯模式'}</span>
+                <span>{sim.isRunning ? 'RUN 監控中' : 'STOP 待機'}</span>
                 <span>
                   t = {((sim.plcMemory?.elapsedMs ?? 0) / 1000).toFixed(1)}s · Scan #
                   {sim.plcMemory?.scanCount ?? 0}
@@ -152,11 +269,7 @@ export function App() {
                   type="button"
                   className="btn-run"
                   onClick={handleStartRun}
-                  disabled={
-                    !wiringStagePassed ||
-                    sim.wiringResult.shortCircuit ||
-                    sim.compileError !== null
-                  }
+                  disabled={!canRunOrGrade}
                 >
                   <IconPlayerPlay size={15} /> 啟動模擬 (RUN)
                 </button>
@@ -170,12 +283,20 @@ export function App() {
                 <IconRotateClockwise size={14} /> 機台復歸
               </button>
             </>
+          ) : stage === 2 ? (
+            <div className="stage1-status-pill">
+              {stage2Ready ? (
+                <span className="pill-ok">✓ F4 轉換通過 · 關卡 3 已解鎖</span>
+              ) : (
+                <span className="pill-pending">編輯後按 F4 轉換（自動緊縮排版）</span>
+              )}
+            </div>
           ) : (
             <div className="stage1-status-pill">
               {wiringStagePassed ? (
                 <span className="pill-ok">✓ 外部接線已通過審核</span>
               ) : (
-                <span className="pill-pending">請完成接線並按右側「審核外部接線」</span>
+                <span className="pill-pending">完成接線後按右側「審核外部接線」</span>
               )}
             </div>
           )}
@@ -187,12 +308,13 @@ export function App() {
           <IconAlertOctagon size={17} />
           <strong>電源短路鎖定警報：</strong>
           <span>
-            {sim.wiringResult.diagnostics[0]?.message}（請移除畫布上閃爍紅色短路導線）
+            {sim.wiringResult.diagnostics[0]?.message}（請回關卡 1 移除閃爍紅色短路導線）
           </span>
         </div>
       )}
 
-      {stage === 1 ? (
+      {/* === 關卡 1：外部接線 === */}
+      {stage === 1 && (
         <main className="workbench-layout stage-1-layout">
           <section className="stage1-canvas-pane">
             <WiringBoard
@@ -218,37 +340,108 @@ export function App() {
             liveIoMapping={ioMapping}
             wiringStagePassed={wiringStagePassed}
             onRunAudit={runWiringAudit}
-            onEnterStage2={handleEnterStage2}
+            onEnterStage2={() => navigateToStage(2)}
           />
         </main>
-      ) : (
-        <main className="workbench-layout stage-2-layout">
-          <div className="workspace-main">
-            <section className="upper-pane stage2-plant-pane">
-              <PlantPanel
-                snapshot={sim.plantSnapshot}
-                isRunning={sim.isRunning}
-                buzzerSoundEnabled={sim.buzzerSoundEnabled}
-                onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
-                onAction={sim.dispatchAction}
-              />
-            </section>
+      )}
 
-            <section className="lower-pane">
-              <div className="lower-pane-header">
-                <strong>GX Works2 2D 柵格階梯圖（11 欄 · 指令直打 · 50 步復原）</strong>
-                <span className="shortcut-hint">
-                  直接打字（ld x0 / or y0 / out t0 k10）· F4 轉換 · ⌃方向鍵 拉收線 · Backspace/Del 刪格
-                </span>
+      {/* === 關卡 2：全畫面專心撰寫階梯圖 ＋ 右側即時 I/O 對照表 === */}
+      {stage === 2 && (
+        <main className="workbench-layout stage-2-coding-layout">
+          <section className="stage2-full-ladder">
+            <div className="lower-pane-header">
+              <strong>GX Works2 2D 柵格階梯圖（全畫面編程 · 支援 STL/RET 步進 · F4 自動緊縮）</strong>
+              <span className="shortcut-hint">
+                直接打字（ld x0 / or y0 / stl s0 / out t0 k10 / ret）· F4 轉換壓縮 · ⌃方向鍵 拉收線 · Backspace/Del 刪格
+              </span>
+            </div>
+            <LadderEditor
+              plcMemory={sim.plcMemory}
+              isRunning={false}
+              dslText={sim.dslText}
+              compileError={sim.compileError}
+            />
+          </section>
+
+          <Stage2Sidebar
+            ioMapping={ioMapping}
+            plcInputs={sim.wiringResult.plcInputs}
+            plcMemory={sim.plcMemory}
+            compiledRungCount={compiledProgram.rungs.length}
+            dirtyCount={dirtyRungIndices.length}
+            errorCount={gridErrors.length}
+            ladderStagePassed={ladderStagePassed}
+            onConvertF4={() => {
+              convertF4();
+            }}
+            onEnterStage3={() => navigateToStage(3)}
+          />
+        </main>
+      )}
+
+      {/* === 關卡 3：全幅機台模擬動畫 ＋ 唯讀電力流監控切換 ＋ 11 大項自動批改 === */}
+      {stage === 3 && (
+        <main className="workbench-layout stage-3-layout">
+          <section className="stage3-main-pane">
+            {stage3SyncIssue !== null && (
+              <div className="stage3-sync-banner" role="alert">
+                <IconAlertTriangle size={17} />
+                <span className="sync-msg">{stage3SyncIssue.message}</span>
+                <button
+                  type="button"
+                  className="btn-sync-jump"
+                  onClick={() =>
+                    navigateToStage(stage3SyncIssue.kind === 'WIRING' ? 1 : 2)
+                  }
+                >
+                  {stage3SyncIssue.kind === 'WIRING'
+                    ? '跳回關卡 1 修正接線'
+                    : '跳回關卡 2 修正階梯圖'}
+                </button>
               </div>
-              <LadderEditor
-                plcMemory={sim.plcMemory}
-                isRunning={sim.isRunning}
-                dslText={sim.dslText}
-                compileError={sim.compileError}
-              />
-            </section>
-          </div>
+            )}
+
+            <div className="stage3-view-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={stage3View === 'plant'}
+                className={`pane-tab ${stage3View === 'plant' ? 'is-active' : ''}`}
+                onClick={() => setStage3View('plant')}
+              >
+                <IconDeviceDesktopAnalytics size={15} /> 機台操作盤與三段輸送帶動畫
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={stage3View === 'monitor'}
+                className={`pane-tab ${stage3View === 'monitor' ? 'is-active' : ''}`}
+                onClick={() => setStage3View('monitor')}
+              >
+                <IconEye size={15} /> 唯讀階梯圖即時電力流監控（{compiledProgram.rungs.length} 階梯）
+              </button>
+            </div>
+
+            <div className="stage3-view-body">
+              {stage3View === 'plant' ? (
+                <PlantPanel
+                  snapshot={sim.plantSnapshot}
+                  isRunning={sim.isRunning}
+                  buzzerSoundEnabled={sim.buzzerSoundEnabled}
+                  onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+                  onAction={sim.dispatchAction}
+                />
+              ) : (
+                <LadderEditor
+                  plcMemory={sim.plcMemory}
+                  isRunning={sim.isRunning}
+                  dslText={sim.dslText}
+                  compileError={sim.compileError}
+                  readOnly
+                />
+              )}
+            </div>
+          </section>
 
           <GraderPanel
             report={gradeReport}
@@ -257,7 +450,8 @@ export function App() {
             plcMemory={sim.plcMemory}
             plcInputs={sim.wiringResult.plcInputs}
             ioMapping={ioMapping}
-            canGrade={wiringStagePassed}
+            canGrade={canRunOrGrade}
+            defaultTab="grade"
           />
         </main>
       )}

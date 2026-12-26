@@ -12,7 +12,9 @@ export type ContactCellNode =
 
 export type GridCellSymbol =
   | { kind: 'CONTACT'; node: ContactCellNode }
-  | { kind: 'OUTPUT'; node: OutputNode };
+  | { kind: 'OUTPUT'; node: OutputNode }
+  | { kind: 'STL'; operand: string }
+  | { kind: 'RET' };
 
 export interface RungGrid {
   rungIndex: number;
@@ -42,7 +44,9 @@ export type GridCompileErrorCode =
   | 'SHORTED_CONTACT'
   | 'BACKFEED_LOOP'
   | 'UNSUPPORTED_BRIDGE_TOPOLOGY'
-  | 'INVALID_INV_PLACEMENT';
+  | 'INVALID_INV_PLACEMENT'
+  | 'INVALID_STL_PLACEMENT'
+  | 'MISSING_RET';
 
 export interface GridCompileError {
   rungIndex: number;

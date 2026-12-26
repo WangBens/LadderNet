@@ -22,7 +22,6 @@ import { immer } from 'zustand/middleware/immer';
 import {
   applyLadderCommandToGrid,
   backspaceAtGridCursor,
-  cloneGridProgram,
   createBlankGridProgram,
   createParallelBranchByDrag,
   ctrlArrowDrawWire,
@@ -73,6 +72,10 @@ interface LadderStoreState {
   compiledProgram: LadderProgram;
   dirtyRungIndices: number[];
   gridErrors: GridCompileError[];
+  /** 是否曾經通過 F4 非空轉換（解鎖關卡 3） */
+  stage3Unlocked: boolean;
+  /** 目前已編譯程式是否非空且無未轉換錯誤 */
+  ladderStagePassed: boolean;
   cursor: GridCursor;
   toolMode: EditorToolMode;
 
@@ -100,25 +103,24 @@ interface LadderStoreState {
   addRowToRung: (rungIdx: number) => void;
   addRung: (afterRungIdx?: number) => void;
   deleteRung: (rungIdx: number) => void;
-  convertF4: () => boolean;
+  /** Phase 2.8：F4 轉換驗證通過後自動以最省空間排版重構回寫（納入 zundo 復原） */
+  convertF4: () => { ok: boolean; isEmpty: boolean };
   markAllDirtyAfterHistory: () => void;
   loadGoldenProgram: () => void;
   clearProgram: () => void;
   importAstProgram: (program: LadderProgram) => void;
 }
 
-const initialGoldenGrid = ensureTrailingBlankRung(
-  astToGrid(q1GoldenLadder, DEFAULT_GRID_COLS),
-  DEFAULT_GRID_COLS,
-);
-
 export const useLadderStore = create<LadderStoreState>()(
   temporal(
     immer((set, get) => ({
-      grid: cloneGridProgram(initialGoldenGrid),
-      compiledProgram: cloneJson(q1GoldenLadder),
+      // Phase 2.8：關卡 2 預設由乾淨空白階梯出發，寫完或載入示範程式並按 F4 轉換後解鎖關卡 3
+      grid: createBlankGridProgram(DEFAULT_GRID_COLS),
+      compiledProgram: { rungs: [] },
       dirtyRungIndices: [],
       gridErrors: [],
+      stage3Unlocked: false,
+      ladderStagePassed: false,
       cursor: { rungIdx: 0, row: 0, col: 0 },
       toolMode: 'SELECT',
 
@@ -317,15 +319,40 @@ export const useLadderStore = create<LadderStoreState>()(
       convertF4: () => {
         const result = gridToAst(get().grid);
         if (result.ok && result.program !== null) {
+          const isEmpty = result.program.rungs.length === 0;
+          // 自動以最緊湊省空間排版重構回寫至編輯器柵格（同時納入 zundo 50 步復原歷程）
+          const compacted = isEmpty
+            ? createBlankGridProgram(DEFAULT_GRID_COLS)
+            : ensureTrailingBlankRung(
+                astToGrid(result.program, DEFAULT_GRID_COLS),
+                DEFAULT_GRID_COLS,
+              );
+
           set((state) => {
+            state.grid = compacted;
             state.compiledProgram = result.program!;
             state.dirtyRungIndices = [];
             state.gridErrors = [];
+            state.ladderStagePassed = !isEmpty;
+            if (!isEmpty) {
+              state.stage3Unlocked = true;
+            }
+            const safeRung = Math.min(state.cursor.rungIdx, compacted.rungs.length - 1);
+            const r = compacted.rungs[safeRung];
+            if (r) {
+              state.cursor = {
+                rungIdx: safeRung,
+                row: Math.min(state.cursor.row, r.rows - 1),
+                col: Math.min(state.cursor.col, r.cols - 1),
+              };
+            }
           });
-          return true;
+          return { ok: true, isEmpty };
         }
+
         set((state) => {
           state.gridErrors = result.errors;
+          state.ladderStagePassed = false;
           const firstErr = result.errors[0];
           if (firstErr !== undefined) {
             state.cursor = {
@@ -335,7 +362,7 @@ export const useLadderStore = create<LadderStoreState>()(
             };
           }
         });
-        return false;
+        return { ok: false, isEmpty: false };
       },
 
       markAllDirtyAfterHistory: () =>
@@ -358,12 +385,16 @@ export const useLadderStore = create<LadderStoreState>()(
 
       loadGoldenProgram: () =>
         set((state) => {
-          state.grid = ensureTrailingBlankRung(
+          const loaded = ensureTrailingBlankRung(
             astToGrid(q1GoldenLadder, DEFAULT_GRID_COLS),
             DEFAULT_GRID_COLS,
           );
+          state.grid = loaded;
           state.compiledProgram = cloneJson(q1GoldenLadder);
-          state.dirtyRungIndices = [];
+          // 載入示範程式後標記待按 F4 轉換以確認解鎖關卡 3（與關卡 1 示範接線一致）
+          state.dirtyRungIndices = loaded.rungs
+            .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
+            .filter((i) => i >= 0);
           state.gridErrors = [];
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
@@ -375,6 +406,7 @@ export const useLadderStore = create<LadderStoreState>()(
           state.compiledProgram = { rungs: [] };
           state.dirtyRungIndices = [];
           state.gridErrors = [];
+          state.ladderStagePassed = false;
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
 
@@ -388,6 +420,10 @@ export const useLadderStore = create<LadderStoreState>()(
           state.compiledProgram = cloneJson(program);
           state.dirtyRungIndices = [];
           state.gridErrors = [];
+          state.ladderStagePassed = program.rungs.length > 0;
+          if (program.rungs.length > 0) {
+            state.stage3Unlocked = true;
+          }
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
     })),
@@ -398,10 +434,13 @@ export const useLadderStore = create<LadderStoreState>()(
   ),
 );
 
-export type ExamStage = 1 | 2;
+export type ExamStage = 1 | 2 | 3;
 
 interface WiringStoreState {
   stage: ExamStage;
+  /** 是否曾通過關卡 1 審核（解鎖關卡 2 自由導覽） */
+  stage2Unlocked: boolean;
+  /** 目前外部接線即時審核狀態 */
   wiringStagePassed: boolean;
   wiringAuditResult: WiringStageValidationResult | null;
   placedComponents: PlacedComponentState[];
@@ -424,16 +463,14 @@ function syncAuditAfterMutation(state: WiringStoreState): void {
   if (state.wiringStagePassed || state.wiringAuditResult !== null) {
     const res = validateWiringStage(cloneJson(state.netlist), 'q1');
     state.wiringAuditResult = res;
-    if (!res.passed) {
-      state.wiringStagePassed = false;
-    }
+    state.wiringStagePassed = res.passed;
   }
 }
 
 export const useWiringStore = create<WiringStoreState>()(
   immer((set, get) => ({
-    // Phase 2.7：預設從關卡 1（空白考場＋元件託盤）出發，關卡 2 預設鎖定
     stage: 1,
+    stage2Unlocked: false,
     wiringStagePassed: false,
     wiringAuditResult: null,
     placedComponents: [],
@@ -441,7 +478,7 @@ export const useWiringStore = create<WiringStoreState>()(
 
     setStage: (stage) =>
       set((state) => {
-        if (stage === 2 && !state.wiringStagePassed) return;
+        if (stage === 2 && !state.stage2Unlocked && !state.wiringStagePassed) return;
         state.stage = stage;
       }),
 
@@ -486,7 +523,6 @@ export const useWiringStore = create<WiringStoreState>()(
         syncAuditAfterMutation(state);
       }),
 
-    // 邊界防呆 #3：原地切換 NO / NC，保留 pin A/B 節點 ID 與已連導線不斷開
     toggleComponentContactType: (id) =>
       set((state) => {
         const comp = state.placedComponents.find((c) => c.id === id);
@@ -530,6 +566,9 @@ export const useWiringStore = create<WiringStoreState>()(
       set((state) => {
         state.wiringAuditResult = result;
         state.wiringStagePassed = result.passed;
+        if (result.passed) {
+          state.stage2Unlocked = true;
+        }
       });
       return result;
     },
@@ -538,7 +577,6 @@ export const useWiringStore = create<WiringStoreState>()(
       set((state) => {
         state.placedComponents = createDefaultPlacedComponents();
         state.netlist = createGoldenDemoNetlist();
-        // 載入示範接線後重置審核結果，讓使用者按下「審核外部接線」即可一鍵過關
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
       }),

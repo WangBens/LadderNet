@@ -39,6 +39,8 @@ interface LadderEditorProps {
   isRunning: boolean;
   dslText: string;
   compileError: string | null;
+  /** Phase 2.8：唯讀電力流監控模式（供關卡 3 即時監控用） */
+  readOnly?: boolean;
 }
 
 type StampTool = 'NONE' | 'NO' | 'NC' | 'PU' | 'PD' | 'OUT' | 'APP';
@@ -140,6 +142,7 @@ export function LadderEditor({
   isRunning,
   dslText,
   compileError,
+  readOnly = false,
 }: LadderEditorProps) {
   const grid = useLadderStore((s) => s.grid);
   const dirtyRungIndices = useLadderStore((s) => s.dirtyRungIndices);
@@ -317,13 +320,17 @@ export function LadderEditor({
 
   const triggerF4Convert = useCallback(() => {
     setCmdBar(null);
-    const ok = convertF4();
+    const res = convertF4();
     if (convertTimerRef.current !== null) {
       window.clearTimeout(convertTimerRef.current);
       convertTimerRef.current = null;
     }
-    if (ok) {
-      setConvertNotice('Convert OK / 轉換完成（階梯圖已驗證並寫入模擬引擎）');
+    if (res.ok) {
+      setConvertNotice(
+        res.isEmpty
+          ? 'Convert OK / 空程式轉換完成（請撰寫至少 1 條階梯並按 F4 解鎖關卡 3）'
+          : 'Convert OK / 轉換完成（已自動壓縮為最省空間排版，按 Ctrl+Z 可還原）',
+      );
       convertTimerRef.current = window.setTimeout(() => {
         setConvertNotice(null);
         convertTimerRef.current = null;
@@ -542,8 +549,9 @@ export function LadderEditor({
     }
   };
 
-  // GX Works2 全域快捷鍵＋游標直打英文字母 A-Z（全面防呆 F4–F10 與 Ctrl+方向鍵，禁用 Alt+方向鍵）
+  // GX Works2 全域快捷鍵＋游標直打英文字母 A-Z（唯讀模式下完全停用編輯鍵盤事件）
   useEffect(() => {
+    if (readOnly) return undefined;
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.isComposing || e.keyCode === 229) return;
 
@@ -754,6 +762,7 @@ export function LadderEditor({
     deleteAtCursor,
     triggerUndo,
     triggerRedo,
+    readOnly,
   ]);
 
   const handleCellPointerDown = (
@@ -910,8 +919,26 @@ export function LadderEditor({
   const toolbarLeftExists = hasLeftElementOnRow(curRungForToolbar, cursor.row, cursor.col);
 
   return (
-    <div className="ladder-editor" ref={editorRef} tabIndex={0}>
-      {/* 工具列：F4 轉換 + 游標/劃線筆/橡皮擦模式 + 符號工具 + 鍵盤直打提示 */}
+    <div className={`ladder-editor ${readOnly ? 'is-readonly' : ''}`} ref={editorRef} tabIndex={readOnly ? -1 : 0}>
+      {/* 工具列：唯讀監控模式隱藏編輯鈕，僅保留監控提示與 DSL 指令表切換 */}
+      {readOnly ? (
+        <div className="ladder-toolbar readonly-bar">
+          <div className="ladder-tool-group">
+            <span className="readonly-monitor-pill">
+              唯讀階梯圖電力流監控（{isRunning ? 'RUN 即時更新中' : 'STOP 待機中'} · 編輯請切回關卡 2）
+            </span>
+          </div>
+          <div className="ladder-tool-group">
+            <button
+              type="button"
+              className={`btn-secondary ${showDslDrawer ? 'btn-active' : ''}`}
+              onClick={() => setShowDslDrawer(!showDslDrawer)}
+            >
+              <IconCode size={13} /> DSL
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="ladder-toolbar">
         <div className="ladder-tool-group">
           <button
@@ -1021,6 +1048,25 @@ export function LadderEditor({
           >
             <kbd>F8</kbd> 應用
           </button>
+          <button
+            type="button"
+            className="btn-tool"
+            onClick={() => openCommandBar('STL ')}
+            title="插入三菱 FX 步進狀態接點 [STL S0–S99]"
+          >
+            [STL]
+          </button>
+          <button
+            type="button"
+            className="btn-tool"
+            onClick={() => {
+              const parsed = parseLadderCommand('RET');
+              if (parsed.ok) applyCommand(parsed.command);
+            }}
+            title="插入步進結束指令 [RET]（返回主母線）"
+          >
+            [RET]
+          </button>
         </div>
 
         <div className="ladder-tool-group">
@@ -1103,6 +1149,7 @@ export function LadderEditor({
           </button>
         </div>
       </div>
+      )}
 
       {/* 狀態提示列 */}
       {isRunning && dirtyRungIndices.length > 0 && (
@@ -1117,13 +1164,26 @@ export function LadderEditor({
 
       {/* 2D GX Works2 點狀柵格主畫布 */}
       <div className="ladder-body">
-        <div className={`ladder-rungs mode-${toolMode.toLowerCase()}`}>
-          {grid.rungs.map((rung, rungIdx) => {
+        <div className={`ladder-rungs mode-${readOnly ? 'select' : toolMode.toLowerCase()}`}>
+          {(() => {
+            let activeStlZone: string | null = null;
+            return grid.rungs.map((rung, rungIdx) => {
+            const headSym = rung.cells[0]?.[0] ?? null;
+            const isRetRung = headSym?.kind === 'RET';
+            const isStlHeaderRung = headSym?.kind === 'STL';
+            if (isRetRung) {
+              activeStlZone = null;
+            } else if (isStlHeaderRung) {
+              activeStlZone = headSym.operand;
+            }
+            const belongingStl = !isRetRung && !isStlHeaderRung ? activeStlZone : null;
+
             const isDirty = dirtySet.has(rungIdx);
             const rungHasError = gridErrors.some((e) => e.rungIndex === rungIdx);
             const rungFlow = powerFlow?.rungs[rungIdx] ?? null;
             const isTrailingBlank =
               rungIdx === grid.rungs.length - 1 && isRungGridEmpty(rung);
+            if (readOnly && isTrailingBlank) return null;
 
             return (
               <div
@@ -1133,6 +1193,9 @@ export function LadderEditor({
                   isDirty ? 'is-dirty' : '',
                   rungHasError ? 'has-error' : '',
                   isTrailingBlank ? 'is-blank-tail' : '',
+                  isStlHeaderRung ? 'is-stl-header' : '',
+                  belongingStl !== null ? 'is-stl-member' : '',
+                  isRetRung ? 'is-ret-rung' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -1140,40 +1203,58 @@ export function LadderEditor({
                 <div className="gx-rung-header">
                   <div className="gx-rung-title">
                     <span className="ld-rung-num">R{String(rungIdx).padStart(2, '0')}</span>
+                    {isStlHeaderRung && (
+                      <span className="badge-stl">STL {headSym.operand} 步進起點</span>
+                    )}
+                    {belongingStl !== null && !isTrailingBlank && (
+                      <span className="badge-stl-sub">STL {belongingStl} 區間</span>
+                    )}
+                    {isRetRung && <span className="badge-ret">RET 結束步進</span>}
                     {isDirty && <span className="badge-dirty">未轉換 · 按 F4</span>}
                     {rungHasError && <span className="badge-err">轉換錯誤</span>}
                     {isTrailingBlank ? (
                       <span className="ld-rung-blank-tip">
-                        <IconKeyboard size={12} /> 空白編輯階梯 · 直接輸入指令（如 ld x0、or y0、out t0 k10）或按 F5–F8
+                        <IconKeyboard size={12} /> 空白編輯階梯 · 直接輸入指令（如 ld x0、stl s0、out t0 k10、ret）或按 F5–F8
                       </span>
                     ) : (
                       rung.comment && <span className="ld-rung-comment">// {rung.comment}</span>
                     )}
                   </div>
-                  <div className="gx-rung-actions">
-                    <button
-                      type="button"
-                      className="btn-mini"
-                      onClick={() => addRowToRung(rungIdx)}
-                      title="於本階梯底部新增 1 列"
-                    >
-                      + 補列
-                    </button>
-                    {grid.rungs.length > 1 && !isTrailingBlank && (
+                  {!readOnly && (
+                    <div className="gx-rung-actions">
                       <button
                         type="button"
                         className="btn-mini"
-                        onClick={() => deleteRung(rungIdx)}
-                        title="刪除此階梯"
+                        onClick={() => addRowToRung(rungIdx)}
+                        title="於本階梯底部新增 1 列"
                       >
-                        刪除
+                        + 補列
                       </button>
-                    )}
-                  </div>
+                      {grid.rungs.length > 1 && !isTrailingBlank && (
+                        <button
+                          type="button"
+                          className="btn-mini"
+                          onClick={() => deleteRung(rungIdx)}
+                          title="刪除此階梯"
+                        >
+                          刪除
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="gx-rung-canvas">
-                  <div className={`gx-rail left ${isRunning && !isDirty ? 'is-live' : ''}`} />
+                  <div
+                    className={`gx-rail left ${
+                      isRunning &&
+                      !isDirty &&
+                      !isRetRung &&
+                      (belongingStl === null || rungFlow?.energizedJunctions[0]?.[0] === true)
+                        ? 'is-live'
+                        : ''
+                    }`}
+                  />
 
                   <div
                     className="gx-grid-matrix"
@@ -1187,6 +1268,7 @@ export function LadderEditor({
                           c >= 1 && r < rung.rows - 1 && rung.vWires[r]?.[c] === true;
                         const isOutCol = c === rung.cols - 1;
                         const isCursor =
+                          !readOnly &&
                           cursor.rungIdx === rungIdx &&
                           cursor.row === r &&
                           cursor.col === c;
@@ -1198,6 +1280,7 @@ export function LadderEditor({
                         const leftJLive = rungFlow?.energizedJunctions[r]?.[c] === true;
 
                         const inBranchPreview =
+                          !readOnly &&
                           dragState !== null &&
                           dragState.kind === 'BRANCH' &&
                           dragState.rungIdx === rungIdx &&
@@ -1229,15 +1312,19 @@ export function LadderEditor({
                             title={
                               cellError
                                 ? `${cellError.code}: ${cellError.message}`
-                                : `R${rungIdx} (${r}, ${c}) · 直接鍵盤打字或雙擊編輯`
+                                : readOnly
+                                  ? `R${rungIdx} (${r}, ${c})`
+                                  : `R${rungIdx} (${r}, ${c}) · 直接鍵盤打字或雙擊編輯`
                             }
-                            onPointerDown={() =>
-                              handleCellPointerDown(rungIdx, r, c, sym, hasHWire)
-                            }
-                            onPointerEnter={() => handleCellPointerEnter(rungIdx, r, c)}
-                            onDoubleClick={() =>
-                              handleCellDoubleClick(rungIdx, r, c, sym, isOutCol)
-                            }
+                            onPointerDown={() => {
+                              if (!readOnly) handleCellPointerDown(rungIdx, r, c, sym, hasHWire);
+                            }}
+                            onPointerEnter={() => {
+                              if (!readOnly) handleCellPointerEnter(rungIdx, r, c);
+                            }}
+                            onDoubleClick={() => {
+                              if (!readOnly) handleCellDoubleClick(rungIdx, r, c, sym, isOutCol);
+                            }}
                           >
                             {hasVWire && (
                               <span
@@ -1251,6 +1338,19 @@ export function LadderEditor({
                                 className={`gx-hwire ${hLive ? 'is-live' : ''}`}
                                 aria-hidden="true"
                               />
+                            )}
+
+                            {sym?.kind === 'STL' && (
+                              <div className={`gx-stl-cell ${cellLive ? 'is-live' : ''}`}>
+                                <span className="gx-stl-tag">STL</span>
+                                <span className="gx-stl-op">{sym.operand}</span>
+                              </div>
+                            )}
+
+                            {sym?.kind === 'RET' && (
+                              <div className="gx-ret-cell">
+                                <span>[ RET ]</span>
+                              </div>
                             )}
 
                             {sym?.kind === 'CONTACT' && (() => {
@@ -1288,11 +1388,12 @@ export function LadderEditor({
                     )}
                   </div>
 
-                  <div className={`gx-rail right ${isRunning && !isDirty ? 'is-live' : ''}`} />
+                  <div className={`gx-rail right ${isRunning && !isDirty && !isRetRung ? 'is-live' : ''}`} />
                 </div>
               </div>
             );
-          })}
+            });
+          })()}
         </div>
 
         {showDslDrawer && (

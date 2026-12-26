@@ -24,11 +24,28 @@ interface CompiledVmInstruction {
   zrstTargets?: ParsedDevice[];
 }
 
+interface StlBlockOwned {
+  outTargets: ParsedDevice[];
+  timerIndices: number[];
+  pulseSteps: Array<{ step: number; target: ParsedDevice }>;
+}
+
+function deviceBitKey(dev: ParsedDevice): string {
+  return `${dev.family}:${dev.normalized}`;
+}
+
 function createInitialMemory(): PlcMemory {
   return {
     X: {},
     Y: {},
-    M: {},
+    M: {
+      8000: true,
+      8002: false,
+      8011: false,
+      8012: false,
+      8013: false,
+      8014: false,
+    },
     S: {},
     T: {},
     C: {},
@@ -76,6 +93,14 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
       return base;
     }
 
+    case 'STL': {
+      if (inst.operand === undefined) {
+        throw new InvalidAddressError('', '指令 STL 缺少步進狀態元件（S0–S99）', inst.rungIndex);
+      }
+      base.target = assertWritableCoilOperand(inst.operand, ['S'], 'STL', inst.rungIndex);
+      return base;
+    }
+
     case 'PLS':
     case 'PLF': {
       if (inst.operand === undefined) {
@@ -100,7 +125,11 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
 
     case 'TMR': {
       if (inst.operand === undefined || inst.preset === undefined) {
-        throw new VmRuntimeError('指令 TMR 缺少操作數或常數 K', inst.step, inst.rungIndex);
+        throw new InvalidAddressError(
+          inst.operand ?? '',
+          '指令 TMR 缺少元件或設定值 K',
+          inst.rungIndex,
+        );
       }
       base.target = assertWritableCoilOperand(inst.operand, ['T'], 'TMR', inst.rungIndex);
       base.preset = assertValidPreset(inst.preset, 'TMR', inst.rungIndex);
@@ -109,7 +138,11 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
 
     case 'CNT': {
       if (inst.operand === undefined || inst.preset === undefined) {
-        throw new VmRuntimeError('指令 CNT 缺少操作數或常數 K', inst.step, inst.rungIndex);
+        throw new InvalidAddressError(
+          inst.operand ?? '',
+          '指令 CNT 缺少元件或設定值 K',
+          inst.rungIndex,
+        );
       }
       base.target = assertWritableCoilOperand(inst.operand, ['C'], 'CNT', inst.rungIndex);
       base.preset = assertValidPreset(inst.preset, 'CNT', inst.rungIndex);
@@ -118,7 +151,11 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
 
     case 'ZRST': {
       if (inst.operand === undefined || inst.endOperand === undefined) {
-        throw new VmRuntimeError('指令 ZRST 缺少起始或結束操作數', inst.step, inst.rungIndex);
+        throw new InvalidAddressError(
+          inst.operand ?? '',
+          '指令 ZRST 缺少起始或結束元件',
+          inst.rungIndex,
+        );
       }
       base.zrstTargets = expandZrstRange(inst.operand, inst.endOperand, inst.rungIndex);
       return base;
@@ -126,32 +163,71 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
 
     case 'ANB':
     case 'ORB':
-    case 'INV':
     case 'MPS':
     case 'MRD':
     case 'MPP':
+    case 'INV':
+    case 'RET':
     case 'END':
       return base;
   }
 }
 
 /**
- * 確定性三菱 FX 堆疊式 PLC 虛擬機。
+ * 確定性三菱 FX 堆疊式 PLC 虛擬機（支援雙環境 Node.js / Browser 及完整 STL/RET 步進階梯圖語意）。
  * 嚴格遵守三階段掃描週期，外部注入 dtMs（禁止任何系統時鐘依賴）。
  */
 export class PlcVM {
   private readonly program: CompiledVmInstruction[];
+  private readonly stlBlocks: Map<number, StlBlockOwned>;
+  private prevStlActive: Set<number>;
   private mem: PlcMemory;
 
   constructor(instructions: ReadonlyArray<PlcInstruction>) {
     this.program = instructions.map(validateAndPrepareInstruction);
+    this.stlBlocks = this.indexStlBlocks();
+    this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
     this.seedProgramOutputs();
   }
 
   public reset(): void {
+    this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
     this.seedProgramOutputs();
+  }
+
+  private indexStlBlocks(): Map<number, StlBlockOwned> {
+    const map = new Map<number, StlBlockOwned>();
+    let curStl: number | null = null;
+
+    for (const inst of this.program) {
+      if (inst.op === 'STL' && inst.target !== undefined) {
+        curStl = inst.target.value;
+        if (!map.has(curStl)) {
+          map.set(curStl, { outTargets: [], timerIndices: [], pulseSteps: [] });
+        }
+        continue;
+      }
+      if (inst.op === 'RET' || inst.op === 'END') {
+        curStl = null;
+        continue;
+      }
+      if (curStl === null) continue;
+
+      const owned = map.get(curStl)!;
+      if (inst.op === 'OUT' && inst.target !== undefined && inst.target.family !== 'S') {
+        owned.outTargets.push(inst.target);
+      } else if (inst.op === 'TMR' && inst.target !== undefined) {
+        if (!owned.timerIndices.includes(inst.target.value)) {
+          owned.timerIndices.push(inst.target.value);
+        }
+      } else if ((inst.op === 'PLS' || inst.op === 'PLF') && inst.target !== undefined) {
+        owned.pulseSteps.push({ step: inst.step, target: inst.target });
+      }
+    }
+
+    return map;
   }
 
   private seedProgramOutputs(): void {
@@ -324,7 +400,7 @@ export class PlcVM {
   /**
    * 執行單次嚴格三階段 PLC 掃描週期：
    * 1. 輸入取樣（含八進位正規化）與系統特殊繼電器更新
-   * 2. 指令逐行執行（跨 Rung 切換自動清空運算堆疊）
+   * 2. 指令逐行執行（跨 Rung 清空堆疊；完整支援三菱 FX STL/RET 延遲復位與離開 Off-Cleanup）
    * 3. 輸出映象區刷新回傳
    */
   public step(
@@ -363,11 +439,84 @@ export class PlcVM {
     // === 階段 2：指令執行 ===
     const stack: boolean[] = [];
     let activeRungIndex: number | null = null;
+    let activeStl: number | null = null;
+    let stlZoneActive = true;
+
+    const pendingStlReset = new Set<number>();
+    const enteredActiveStlThisScan = new Set<number>();
+    const mainBusOutWritten = new Set<string>();
+    const mainBusTimersDriven = new Set<number>();
+    const stlOutWritten = new Map<number, Set<string>>();
+    const stlTimersDriven = new Map<number, Set<number>>();
+
+    const recordOutWritten = (dev: ParsedDevice): void => {
+      const key = deviceBitKey(dev);
+      if (activeStl === null) {
+        mainBusOutWritten.add(key);
+      } else {
+        let set = stlOutWritten.get(activeStl);
+        if (set === undefined) {
+          set = new Set<string>();
+          stlOutWritten.set(activeStl, set);
+        }
+        set.add(key);
+      }
+    };
+
+    const recordTimerDriven = (timerIndex: number): void => {
+      if (activeStl === null) {
+        mainBusTimersDriven.add(timerIndex);
+      } else {
+        let set = stlTimersDriven.get(activeStl);
+        if (set === undefined) {
+          set = new Set<number>();
+          stlTimersDriven.set(activeStl, set);
+        }
+        set.add(timerIndex);
+      }
+    };
+
+    // 邊界防呆 #1：離開活躍 STL Sa 區間時才執行延遲復位，確保同區間後續階梯當週期完整執行
+    const flushExitingStl = (): void => {
+      if (activeStl !== null && pendingStlReset.has(activeStl)) {
+        this.mem.S[activeStl] = false;
+        pendingStlReset.delete(activeStl);
+      }
+    };
 
     for (const inst of this.program) {
       if (inst.op === 'END') {
+        flushExitingStl();
         stack.length = 0;
+        activeStl = null;
+        stlZoneActive = true;
         break;
+      }
+
+      if (inst.op === 'STL') {
+        flushExitingStl();
+        stack.length = 0;
+        activeRungIndex = inst.rungIndex;
+        activeStl = inst.target!.value;
+        stlZoneActive = this.mem.S[activeStl] === true;
+        if (stlZoneActive) {
+          enteredActiveStlThisScan.add(activeStl);
+        }
+        continue;
+      }
+
+      if (inst.op === 'RET') {
+        flushExitingStl();
+        stack.length = 0;
+        activeRungIndex = inst.rungIndex;
+        activeStl = null;
+        stlZoneActive = true;
+        continue;
+      }
+
+      // 處於非活躍 STL 區間內時跳過指令（不覆蓋其他活躍區間之同名 OUT 線圈）
+      if (activeStl !== null && !stlZoneActive) {
+        continue;
       }
 
       // 跨 Rung 切換時強制清空堆疊，確保各階梯運算完全隔離
@@ -466,13 +615,31 @@ export class PlcVM {
         }
         case 'OUT': {
           const top = this.peekStack(stack, inst);
-          this.writeBit(inst.target!, top);
+          if (activeStl !== null && inst.target!.family === 'S') {
+            // 三菱 FX 步進區間內 OUT Sb 為狀態轉移（等同 SET Sb 並延遲復位來源 Sa）
+            if (top) {
+              this.writeBit(inst.target!, true);
+              if (inst.target!.value !== activeStl) {
+                pendingStlReset.add(activeStl);
+              }
+            }
+          } else {
+            this.writeBit(inst.target!, top);
+            recordOutWritten(inst.target!);
+          }
           break;
         }
         case 'SET': {
           const top = this.peekStack(stack, inst);
           if (top) {
             this.writeBit(inst.target!, true);
+            if (
+              activeStl !== null &&
+              inst.target!.family === 'S' &&
+              inst.target!.value !== activeStl
+            ) {
+              pendingStlReset.add(activeStl);
+            }
           }
           break;
         }
@@ -487,6 +654,7 @@ export class PlcVM {
           const top = this.peekStack(stack, inst);
           const presetMs = (inst.preset ?? 0) * 100;
           const timer = this.getOrCreateTimer(inst.target!.value, presetMs);
+          recordTimerDriven(inst.target!.value);
           if (top) {
             timer.en = true;
             if (presetMs === 0) {
@@ -523,6 +691,7 @@ export class PlcVM {
           const edge = inst.op === 'PLS' ? !prev && top : prev && !top;
           this.mem.edgePrev[inst.step] = top;
           this.writeBit(inst.target!, edge);
+          recordOutWritten(inst.target!);
           break;
         }
         case 'ALTP': {
@@ -544,6 +713,59 @@ export class PlcVM {
           break;
         }
       }
+    }
+
+    // === 階段 2 收尾：已關閉 STL 狀態區間之普通 OUT / TMR / PLS / PLF 自動清除（保留 SET 與 CNT） ===
+    if (this.stlBlocks.size > 0) {
+      const stillActiveOutKeys = new Set<string>(mainBusOutWritten);
+      const stillActiveTimers = new Set<number>(mainBusTimersDriven);
+
+      for (const s of this.stlBlocks.keys()) {
+        if (this.mem.S[s] === true) {
+          for (const k of stlOutWritten.get(s) ?? []) {
+            stillActiveOutKeys.add(k);
+          }
+          for (const t of stlTimersDriven.get(s) ?? []) {
+            stillActiveTimers.add(t);
+          }
+        }
+      }
+
+      for (const [s, owned] of this.stlBlocks.entries()) {
+        const isActiveNow = this.mem.S[s] === true;
+        if (!isActiveNow && (this.prevStlActive.has(s) || enteredActiveStlThisScan.has(s))) {
+          for (const dev of owned.outTargets) {
+            if (!stillActiveOutKeys.has(deviceBitKey(dev))) {
+              this.writeBit(dev, false);
+            }
+          }
+          for (const tIdx of owned.timerIndices) {
+            if (!stillActiveTimers.has(tIdx)) {
+              const existing = this.mem.T[tIdx];
+              this.mem.T[tIdx] = {
+                en: false,
+                accMs: 0,
+                presetMs: existing?.presetMs ?? 0,
+                done: false,
+              };
+            }
+          }
+          for (const pulse of owned.pulseSteps) {
+            this.mem.edgePrev[pulse.step] = false;
+            if (!stillActiveOutKeys.has(deviceBitKey(pulse.target))) {
+              this.writeBit(pulse.target, false);
+            }
+          }
+        }
+      }
+
+      const nextPrevActive = new Set<number>();
+      for (const s of this.stlBlocks.keys()) {
+        if (this.mem.S[s] === true) {
+          nextPrevActive.add(s);
+        }
+      }
+      this.prevStlActive = nextPrevActive;
     }
 
     // === 階段 3：輸出刷新 ===

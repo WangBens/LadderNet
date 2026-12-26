@@ -458,6 +458,10 @@ function compileSingleRungGrid(
 
   // === 階段 1：欄位合法性與軟元件位址校驗 ===
   let hasAnyContent = false;
+  let hasNonHeaderContent = false;
+  let stlState: string | undefined;
+  let isRetRung = false;
+
   const rawContacts: Array<{ row: number; col: number; ast: ConditionNode }> = [];
   const rawOutputs: Array<{ row: number; col: number; output: OutputNode }> = [];
 
@@ -465,9 +469,54 @@ function compileSingleRungGrid(
     for (let c = 0; c < cols; c += 1) {
       const sym = cells[r]?.[c] ?? null;
       const hw = hWires[r]?.[c] ?? false;
-      const vw = vWires[r]?.[c] ?? false;
+      const vw = r < rows - 1 ? (vWires[r]?.[c] ?? false) : false;
       if (sym !== null || hw || vw) {
         hasAnyContent = true;
+      }
+
+      if (sym?.kind === 'RET') {
+        if (r !== 0 || c !== 0) {
+          errors.push({
+            rungIndex,
+            row: r,
+            col: c,
+            code: 'INVALID_STL_PLACEMENT',
+            message: '步進結束指令 RET 必須獨立置於該階梯最左側 (0, 0)',
+          });
+          continue;
+        }
+        isRetRung = true;
+        continue;
+      }
+
+      if (sym?.kind === 'STL') {
+        if (r !== 0 || c !== 0) {
+          errors.push({
+            rungIndex,
+            row: r,
+            col: c,
+            code: 'INVALID_STL_PLACEMENT',
+            message: '步進狀態接點 STL 必須掛載於階梯左母線首位 (0, 0)',
+          });
+          continue;
+        }
+        try {
+          const parsedStl = assertWritableCoilOperand(sym.operand, ['S'], 'STL', rungIndex);
+          stlState = parsedStl.normalized;
+        } catch (err) {
+          errors.push({
+            rungIndex,
+            row: r,
+            col: c,
+            code: 'INVALID_ADDRESS',
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+        continue;
+      }
+
+      if (sym !== null || hw || vw) {
+        hasNonHeaderContent = true;
       }
 
       if (sym === null) continue;
@@ -480,6 +529,16 @@ function compileSingleRungGrid(
             col: c,
             code: 'INVALID_CELL_PLACEMENT',
             message: `接點不可放置於最右側輸出欄（col ${outCol}）`,
+          });
+          continue;
+        }
+        if (hw) {
+          errors.push({
+            rungIndex,
+            row: r,
+            col: c,
+            code: 'SHORTED_CONTACT',
+            message: `儲存格 (${r}, ${c}) 同時包含接點與水平導線（接點被自身橫線短接）`,
           });
           continue;
         }
@@ -514,6 +573,58 @@ function compileSingleRungGrid(
     return null;
   }
 
+  // 獨立 [RET] 階梯驗證
+  if (isRetRung) {
+    if (hasNonHeaderContent) {
+      errors.push({
+        rungIndex,
+        row: 0,
+        col: 1,
+        code: 'INVALID_STL_PLACEMENT',
+        message: 'RET 必須為獨立結束列，不可於同一階梯混放其他接點、導線或輸出線圈',
+      });
+      return null;
+    }
+    const retRung: LadderRung = {
+      rungIndex,
+      isRet: true,
+      condition: null,
+      outputs: [],
+    };
+    if (grid.comment !== undefined) retRung.comment = grid.comment;
+    return retRung;
+  }
+
+  // 標題式 [STL Sx] 單獨開啟步進狀態區間（無其他接點／導線／輸出）
+  if (stlState !== undefined && !hasNonHeaderContent) {
+    const headerRung: LadderRung = {
+      rungIndex,
+      stlState,
+      condition: null,
+      outputs: [],
+    };
+    if (grid.comment !== undefined) headerRung.comment = grid.comment;
+    return headerRung;
+  }
+
+  // 合併式 [STL Sx] 階梯：驗證 col 0（列 >= 1）不可偷塞元件或橫線繞過步進接點
+  if (stlState !== undefined) {
+    for (let r = 1; r < rows; r += 1) {
+      if (cells[r]?.[0] !== null || hWires[r]?.[0] === true) {
+        errors.push({
+          rungIndex,
+          row: r,
+          col: 0,
+          code: 'INVALID_STL_PLACEMENT',
+          message: `步進階梯 [STL ${stlState}] 的並列條件須接於欄 1 步進副母線，不可於欄 0 繞過步進接點`,
+        });
+      }
+    }
+    if (errors.length > beforeErrors) {
+      return null;
+    }
+  }
+
   if (rawOutputs.length === 0) {
     const anchor = rawContacts[0];
     errors.push({
@@ -529,15 +640,23 @@ function compileSingleRungGrid(
   // === 階段 2：Union-Find 合併等位導線節點 ===
   const uf = new UnionFind();
   uf.find(LEFT_RAIL_ID);
+  const startCol = stlState !== undefined ? 1 : 0;
+
+  if (stlState !== undefined) {
+    // [STL Sx] 右端交點 (0, 1) 即為本階梯之步進副母線起點
+    uf.union(LEFT_RAIL_ID, junctionKey(0, 1, cols));
+  }
 
   for (let r = 0; r < rows; r += 1) {
-    const c0 = cells[r]?.[0] ?? null;
-    const hw0 = hWires[r]?.[0] ?? false;
-    if (c0 !== null || hw0) {
-      uf.union(LEFT_RAIL_ID, junctionKey(r, 0, cols));
+    if (stlState === undefined) {
+      const c0 = cells[r]?.[0] ?? null;
+      const hw0 = hWires[r]?.[0] ?? false;
+      if (c0 !== null || hw0) {
+        uf.union(LEFT_RAIL_ID, junctionKey(r, 0, cols));
+      }
     }
 
-    for (let c = 0; c < outCol; c += 1) {
+    for (let c = startCol; c < outCol; c += 1) {
       const sym = cells[r]?.[c] ?? null;
       const hw = hWires[r]?.[c] ?? false;
       if (sym === null && hw) {
@@ -664,7 +783,7 @@ function compileSingleRungGrid(
     junctionDeg[ro.row]![ro.col]! += 1; // 輸出線圈接向右母線
   }
   for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < outCol; c += 1) {
+    for (let c = startCol; c < outCol; c += 1) {
       const hasContact = cells[r]?.[c]?.kind === 'CONTACT';
       const hasWire = !hasContact && (hWires[r]?.[c] ?? false);
       if (hasContact || hasWire) {
@@ -683,13 +802,16 @@ function compileSingleRungGrid(
   }
 
   const isDeadEndJunction = (r: number, j: number): boolean => {
-    if (j === 0) return false; // 左母線為合法起點
+    if (stlState === undefined && j === 0) return false; // 主左母線為合法起點
+    if (stlState !== undefined && r === 0 && j === 1) return false; // STL 步進副母線起點
     if (hasOutputAt[r]?.[j] === true) return false; // 輸出端點
     return (junctionDeg[r]?.[j] ?? 0) === 1;
   };
 
+  // 邊界防呆 #2：位於有效 LEFT_RAIL->Output 連通分量內且無死胡同之同電位 U 型空導線繞路放行（於 F4 壓縮消除）；
+  // 完全孤立之封閉矩形導線框因 activeNet === false，仍嚴格報 DANGLING_WIRE！
   for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < outCol; c += 1) {
+    for (let c = startCol; c < outCol; c += 1) {
       if (cells[r]?.[c] === null && hWires[r]?.[c] === true) {
         const net = uf.find(junctionKey(r, c, cols));
         const activeNet = fwdReachable.has(net) && canReachAnyOutput.has(net);
@@ -700,7 +822,7 @@ function compileSingleRungGrid(
             row: r,
             col: c,
             code: 'DANGLING_WIRE',
-            message: `懸空水平導線 (${r}, ${c})：導線未閉合或存在死胡同線尾`,
+            message: `懸空水平導線 (${r}, ${c})：導線未閉合、孤立於主迴路或存在死胡同線尾`,
           });
         }
       }
@@ -717,7 +839,7 @@ function compileSingleRungGrid(
               row: r,
               col: c,
               code: 'DANGLING_WIRE',
-              message: `懸空垂直導線 (${r}, ${c})：縱線未連接至有效分支或存在死胡同線尾`,
+              message: `懸空垂直導線 (${r}, ${c})：縱線未連接至有效分支、孤立於主迴路或存在死胡同線尾`,
             });
           }
         }
@@ -817,13 +939,20 @@ function compileSingleRungGrid(
     condition: rungCondition,
     outputs: outputBranches,
   };
+  if (stlState !== undefined) {
+    builtRung.stlState = stlState;
+  }
   if (grid.comment !== undefined) {
     builtRung.comment = grid.comment;
   }
 
-  // === 階段 5：最終編譯期複驗（攔截如 INV 位於 SERIES 首位等語意錯誤） ===
+  // === 階段 5：單階梯語意複驗（攔截如 INV 位於 SERIES 首位等語意錯誤；若含 STL 則臨時配對 RET） ===
   try {
-    compileLadderToDsl({ rungs: [builtRung] });
+    const checkRungs: LadderRung[] =
+      stlState !== undefined
+        ? [builtRung, { rungIndex: rungIndex + 1, isRet: true, condition: null, outputs: [] }]
+        : [builtRung];
+    compileLadderToDsl({ rungs: checkRungs });
   } catch (err) {
     const invContact = rawContacts.find((c) => c.ast.type === 'INV') ?? rawContacts[0];
     errors.push({
@@ -853,6 +982,41 @@ export function gridToAst(grid: LadderGridProgram): GridCompileResult {
     const rung = compileSingleRungGrid(rungGrid, errors);
     if (rung !== null) {
       compiledRungs.push(rung);
+    }
+  }
+
+  // 跨階梯 STL / RET 配對驗證（僅於單階梯皆無語法錯誤時執行）
+  if (errors.length === 0) {
+    let inStl = false;
+    let lastStlRungIndex = 0;
+
+    for (const r of compiledRungs) {
+      if (r.isRet === true) {
+        if (!inStl) {
+          errors.push({
+            rungIndex: r.rungIndex,
+            row: 0,
+            col: 0,
+            code: 'INVALID_STL_PLACEMENT',
+            message: 'RET 指令不可置於尚未開啟步進狀態（STL）的主母線區間',
+          });
+        } else {
+          inStl = false;
+        }
+      } else if (r.stlState !== undefined) {
+        inStl = true;
+        lastStlRungIndex = r.rungIndex;
+      }
+    }
+
+    if (inStl) {
+      errors.push({
+        rungIndex: lastStlRungIndex,
+        row: 0,
+        col: 0,
+        code: 'MISSING_RET',
+        message: '已開啟步進階梯圖區間（STL），請於步進流程末尾補上 RET 指令返回主母線',
+      });
     }
   }
 
