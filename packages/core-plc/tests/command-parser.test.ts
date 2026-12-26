@@ -5,6 +5,7 @@ import {
   compileLadderToDsl,
   createBlankGridProgram,
   deleteAtGridCursorWithFallback,
+  describeCommandPreview,
   filterCommandSuggestions,
   formatCellSymbolToCommand,
   gridToAst,
@@ -493,5 +494,121 @@ describe('Phase 2.7: Ctrl+Arrow Wire Toggle (Draw/Retract) & Backspace/Delete Ed
     expect(res.cursor).toEqual({ rungIdx: 0, row: 0, col: 1 });
     expect(res.grid.rungs[0]!.cells[0]![1]).toBeNull();
     expect(res.grid.rungs[0]!.cells[0]![0]).not.toBeNull();
+  });
+});
+
+describe('Phase 2.8.5: Shorthand Direct-Entry Rules, Anti-Hijack Autocomplete & Live Preview', () => {
+  it('parses single-token contact shorthands (X/T/C/M/M8013/S), single-token Y coil, and two-token T/C coils', () => {
+    const cases: Array<[string, string, unknown]> = [
+      ['x0', 'LD X0', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'X0' } }],
+      ['X10', 'LD X10', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'X10' } }],
+      ['c0', 'LD C0', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'C0' } }],
+      ['C1', 'LD C1', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'C1' } }],
+      ['t0', 'LD T0', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'T0' } }],
+      ['T1', 'LD T1', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'T1' } }],
+      ['m0', 'LD M0', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'M0' } }],
+      ['M8013', 'LD M8013', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'M8013' } }],
+      ['s0', 'LD S0', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'S0' } }],
+      ['y0', 'OUT Y0', { kind: 'OUTPUT', mnemonic: 'OUT', node: { type: 'COIL_OUT', operand: 'Y0' } }],
+      ['Y11', 'OUT Y11', { kind: 'OUTPUT', mnemonic: 'OUT', node: { type: 'COIL_OUT', operand: 'Y11' } }],
+      ['t0 k50', 'OUT T0 K50', { kind: 'OUTPUT', mnemonic: 'TMR', node: { type: 'COIL_TMR', operand: 'T0', preset: 50 } }],
+      ['t0 50', 'OUT T0 K50', { kind: 'OUTPUT', mnemonic: 'TMR', node: { type: 'COIL_TMR', operand: 'T0', preset: 50 } }],
+      ['c0 k3', 'OUT C0 K3', { kind: 'OUTPUT', mnemonic: 'CNT', node: { type: 'COIL_CNT', operand: 'C0', preset: 3 } }],
+      ['c0 3', 'OUT C0 K3', { kind: 'OUTPUT', mnemonic: 'CNT', node: { type: 'COIL_CNT', operand: 'C0', preset: 3 } }],
+      // 顯式指令依然完整共存
+      ['ld y0', 'LD Y0', { kind: 'CONTACT_SERIAL', mnemonic: 'LD', node: { type: 'CONTACT_NO', operand: 'Y0' } }],
+      ['or y0', 'OR Y0', { kind: 'CONTACT_PARALLEL', mnemonic: 'OR', node: { type: 'CONTACT_NO', operand: 'Y0' } }],
+      ['out m0', 'OUT M0', { kind: 'OUTPUT', mnemonic: 'OUT', node: { type: 'COIL_OUT', operand: 'M0' } }],
+      ['set s0', 'SET S0', { kind: 'OUTPUT', mnemonic: 'SET', node: { type: 'COIL_SET', operand: 'S0' } }],
+    ];
+
+    for (const [raw, expectedNorm, expectedCmd] of cases) {
+      const res = parseLadderCommand(raw);
+      expect(res.ok, `Shorthand "${raw}" should parse cleanly`).toBe(true);
+      if (res.ok) {
+        expect(res.normalizedText).toBe(expectedNorm);
+        expect(res.command).toEqual(expectedCmd);
+      }
+    }
+  });
+
+  it('rejects invalid octal shorthands (x8/y9/y18), D0, and extra shorthand args with exact suggestions', () => {
+    const rX8 = parseLadderCommand('x8');
+    expect(rX8.ok).toBe(false);
+    if (!rX8.ok) {
+      expect(rX8.error.code).toBe('INVALID_OCTAL_ADDRESS');
+      expect(rX8.error.badToken).toBe('x8');
+      expect(rX8.error.suggestion).toBe('X10');
+    }
+
+    const rY9 = parseLadderCommand('y9');
+    expect(rY9.ok).toBe(false);
+    if (!rY9.ok) {
+      expect(rY9.error.code).toBe('INVALID_OCTAL_ADDRESS');
+      expect(rY9.error.badToken).toBe('y9');
+      expect(rY9.error.suggestion).toBe('Y11');
+    }
+
+    const rY18 = parseLadderCommand('y18');
+    expect(rY18.ok).toBe(false);
+    if (!rY18.ok) {
+      expect(rY18.error.code).toBe('INVALID_OCTAL_ADDRESS');
+      expect(rY18.error.badToken).toBe('y18');
+      expect(rY18.error.suggestion).toBeTruthy();
+    }
+
+    const rD0 = parseLadderCommand('d0');
+    expect(rD0.ok).toBe(false);
+    if (!rD0.ok) {
+      expect(rD0.error.code).toBe('READONLY_OR_UNSUPPORTED_TARGET');
+    }
+
+    const rExtra = parseLadderCommand('y0 k5');
+    expect(rExtra.ok).toBe(false);
+    if (!rExtra.ok) {
+      expect(rExtra.error.code).toBe('TOO_MANY_OPERANDS');
+    }
+
+    const rNegT = parseLadderCommand('t0 k-5');
+    expect(rNegT.ok).toBe(false);
+    if (!rNegT.ok) {
+      expect(rNegT.error.code).toBe('INVALID_PRESET');
+    }
+  });
+
+  it('hides keyword autocomplete on device+digit shorthand and renders accurate live preview hints', () => {
+    // 細節防呆 #1：輸入 s0 / c0 / t0 / x0 / y0 / t0 k10 時不回傳關鍵字補全（防 Enter 誤搶）
+    expect(filterCommandSuggestions('s0')).toEqual([]);
+    expect(filterCommandSuggestions('c0')).toEqual([]);
+    expect(filterCommandSuggestions('t0')).toEqual([]);
+    expect(filterCommandSuggestions('t0 k10')).toEqual([]);
+    expect(filterCommandSuggestions('x0')).toEqual([]);
+    expect(filterCommandSuggestions('y0')).toEqual([]);
+
+    // 動態預覽文字驗證
+    expect(describeCommandPreview('x0')?.text).toContain('常開接點 X0');
+    expect(describeCommandPreview('y0')?.text).toContain('輸出線圈 (Y0)');
+    expect(describeCommandPreview('t0 k10')?.text).toContain('[TMR T0 K10]');
+    expect(describeCommandPreview('c0 k3')?.text).toContain('[CNT C0 K3]');
+    expect(describeCommandPreview('t0')?.text).toContain('常開接點 T0');
+    expect(describeCommandPreview('x')?.kind).toBe('HINT');
+    expect(describeCommandPreview('x8')).toBeNull();
+  });
+
+  it('executes an end-to-end shorthand blind-typing ladder (x0 -> t0 k10 -> t0 -> y0) through gridToAst and PlcVM', () => {
+    const { grid } = runCommandSequence(['x0', 't0 k10', 't0', 'y0']);
+    const compiled = gridToAst(grid);
+    expect(compiled.ok).toBe(true);
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.program?.rungs).toHaveLength(2);
+
+    const vm = new PlcVM(compileLadderToDsl(compiled.program!));
+    for (let i = 0; i < 49; i += 1) {
+      vm.step({ X0: true }, 20);
+    }
+    expect(vm.getMemorySnapshot().Y['Y0']).toBe(false);
+    vm.step({ X0: true }, 20); // 達 1000ms (K10)
+    expect(vm.getMemorySnapshot().T[0]?.done).toBe(true);
+    expect(vm.getMemorySnapshot().Y['Y0']).toBe(true);
   });
 });

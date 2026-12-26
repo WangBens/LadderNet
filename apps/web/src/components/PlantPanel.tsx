@@ -4,13 +4,12 @@ import type {
   VoltmeterSelector,
 } from '@laddernet/core-plant';
 import {
-  IconAlertTriangle,
-  IconBolt,
   IconShieldCheck,
   IconShieldX,
   IconVolume,
   IconVolumeOff,
 } from '@tabler/icons-react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ConveyorSvg } from './ConveyorSvg.js';
 
 interface PlantPanelProps {
@@ -27,18 +26,33 @@ interface PlantPanelProps {
 
 const LAMP_ITEMS: ReadonlyArray<{
   id: 'PL1' | 'PL2' | 'PL3' | 'PL4' | 'PL5';
-  title: string;
-  tone: 'white' | 'amber' | 'red';
+  nameplate: string;
+  tone: 'run' | 'pwr' | 'ovl';
+  tooltip: string;
 }> = [
-  { id: 'PL1', title: 'M1 運轉/清料', tone: 'white' },
-  { id: 'PL2', title: 'M2 運轉/清料', tone: 'white' },
-  { id: 'PL3', title: 'M3 運轉/清料', tone: 'white' },
-  { id: 'PL4', title: '電源/狀態指示', tone: 'amber' },
-  { id: 'PL5', title: '過載異常指示', tone: 'red' },
+  { id: 'PL1', nameplate: 'M1運轉', tone: 'run', tooltip: 'M1 運轉／清料指示燈（白）' },
+  { id: 'PL2', nameplate: 'M2運轉', tone: 'run', tooltip: 'M2 運轉／清料指示燈（白）' },
+  { id: 'PL3', nameplate: 'M3運轉', tone: 'run', tooltip: 'M3 運轉／清料指示燈（白）' },
+  { id: 'PL4', nameplate: '電源指示', tone: 'pwr', tooltip: '電源／運轉狀態指示燈（白）' },
+  { id: 'PL5', nameplate: '過載指示', tone: 'ovl', tooltip: '積熱電驛過載指示燈（白＋警示光暈）' },
 ];
 
-const VS_OPTIONS: ReadonlyArray<VoltmeterSelector> = ['OFF', 'VRS', 'VST', 'VTR'];
+const VS_OPTIONS: ReadonlyArray<{
+  value: VoltmeterSelector;
+  angleDeg: number;
+  label: string;
+}> = [
+  { value: 'OFF', angleDeg: -56, label: 'OFF' },
+  { value: 'VRS', angleDeg: -19, label: 'VRS' },
+  { value: 'VST', angleDeg: 19, label: 'VST' },
+  { value: 'VTR', angleDeg: 56, label: 'VTR' },
+];
 
+type BuzzerVisualMode = 'SILENT' | 'STEADY' | 'INTERMITTENT';
+
+/**
+ * 考題 1:1 擬真控制箱操作門板（60mm / 100mm 官方對齊比例）＋ 盤內 DIN 鋁軌器具板。
+ */
 export function PlantPanel({
   snapshot,
   isRunning,
@@ -48,217 +62,602 @@ export function PlantPanel({
 }: PlantPanelProps) {
   const { controls, loads, safetyRelay } = snapshot;
 
+  // UI 層追蹤近期 BZ 狀態邊緣，用以視覺區分「恆響」vs「1Hz 斷續響」
+  const [bzVisualMode, setBzVisualMode] = useState<BuzzerVisualMode>('SILENT');
+  const prevBzRef = useRef<boolean>(loads.BZ);
+  const edgeTimesRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    const now = performance.now();
+    if (loads.BZ !== prevBzRef.current) {
+      prevBzRef.current = loads.BZ;
+      edgeTimesRef.current.push(now);
+    }
+    // 僅保留最近 1600ms 內的切換邊緣
+    edgeTimesRef.current = edgeTimesRef.current.filter((t) => now - t <= 1600);
+
+    if (edgeTimesRef.current.length >= 2) {
+      setBzVisualMode('INTERMITTENT');
+    } else if (loads.BZ) {
+      setBzVisualMode('STEADY');
+    } else {
+      setBzVisualMode('SILENT');
+    }
+  }, [loads.BZ, snapshot]);
+
+  useEffect(() => {
+    if (!isRunning) {
+      edgeTimesRef.current = [];
+      prevBzRef.current = loads.BZ;
+      setBzVisualMode(loads.BZ ? 'STEADY' : 'SILENT');
+    }
+  }, [isRunning, loads.BZ]);
+
+  // 細節防呆 #3：立體自復押扣 PB1 / PB2 綁定 setPointerCapture + 多重釋放防卡鍵
+  const makeMomentaryHandlers = (target: 'PB1' | 'PB2', isPressed: boolean) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // 某些合成測試環境無實質 pointerId，由下方多重事件保底釋放
+      }
+      if (!isPressed) onAction('PRESS', target);
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+      if (isPressed) onAction('RELEASE', target);
+    },
+    onPointerCancel: () => {
+      if (isPressed) onAction('RELEASE', target);
+    },
+    onLostPointerCapture: () => {
+      if (isPressed) onAction('RELEASE', target);
+    },
+    onPointerLeave: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      let hasCapture = false;
+      try {
+        hasCapture = e.currentTarget.hasPointerCapture(e.pointerId);
+      } catch {
+        hasCapture = false;
+      }
+      if (!hasCapture && isPressed) onAction('RELEASE', target);
+    },
+    onBlur: () => {
+      if (isPressed) onAction('RELEASE', target);
+    },
+  });
+
+  // 模擬 AC 0–300V 電壓表指針角度（0V = -56deg，300V = +56deg）
+  const clampedV = Math.max(0, Math.min(300, snapshot.voltageReadoutV));
+  const vmNeedleAngle = -56 + (clampedV / 300) * 112;
+
+  const activeVsIndex = Math.max(
+    0,
+    VS_OPTIONS.findIndex((opt) => opt.value === controls.vsPosition),
+  );
+  const activeVsOpt = VS_OPTIONS[activeVsIndex] ?? VS_OPTIONS[0]!;
+  const cycleVsSwitch = () => {
+    const next = VS_OPTIONS[(activeVsIndex + 1) % VS_OPTIONS.length]!;
+    onAction('SET_SWITCH', 'VS', next.value);
+  };
+
+  const cosAngleDeg = controls.cosPosition === '1' ? -40 : 40;
+
   return (
     <div className="plant-panel">
+      {/* 上方精簡三段輸送帶 SVG 動態動畫 */}
       <ConveyorSvg snapshot={snapshot} />
 
-      <div className="panel-grid">
-        {/* 指示燈與蜂鳴器 */}
-        <section className="panel-card">
-          <div className="panel-card-header">
-            <span>指示燈與聲響警報（PL1–PL5 / BZ）</span>
+      {/* 下方考題 1:1 雙區實體盤面：左為控制箱操作門板、右為盤內 DIN 鋁軌器具板 */}
+      <div className="plant-hardware-bay">
+        {/* === 左區：1:1 金屬控制箱操作門板（依官方 60mm / 100mm 配置圖精準對齊） === */}
+        <section
+          className="control-door-panel"
+          aria-label="01300 第一題控制箱操作門板（1:1 配置）"
+        >
+          <span className="enclosure-screw tl" aria-hidden="true" />
+          <span className="enclosure-screw tr" aria-hidden="true" />
+          <span className="enclosure-screw bl" aria-hidden="true" />
+          <span className="enclosure-screw br" aria-hidden="true" />
+
+          <header className="door-plate-header">
+            <div className="door-title-group">
+              <span className="door-plate-title">操作門板 · 1:1 考場配置</span>
+              <span className="door-pitch-badge">上 60mm · 下 100mm</span>
+              {!isRunning && <span className="tag-warn">STOP 待機</span>}
+            </div>
             <button
               type="button"
               className={`btn-mini ${buzzerSoundEnabled ? 'btn-active' : ''}`}
               onClick={() => onToggleBuzzerSound(!buzzerSoundEnabled)}
               title="切換瀏覽器蜂鳴音效"
             >
-              {buzzerSoundEnabled ? <IconVolume size={14} /> : <IconVolumeOff size={14} />}
-              {buzzerSoundEnabled ? '音效開' : '靜音'}
+              {buzzerSoundEnabled ? <IconVolume size={13} /> : <IconVolumeOff size={13} />}
+              {buzzerSoundEnabled ? '蜂鳴音效開' : '靜音'}
             </button>
+          </header>
+
+          {/* 中軸頂部：AC 0-300V 指針式電壓表 VM ＋ 電壓切換開關 VS */}
+          <div className="door-meter-zone">
+            <div className="hw-voltmeter" title={`交流電壓表 VM：${snapshot.voltageReadoutV}V AC`}>
+              <svg viewBox="0 0 116 68" className="vm-dial-svg" aria-hidden="true">
+                {/* 錶盤白底 */}
+                <rect x="4" y="4" width="108" height="60" rx="5" fill="#e2e8f0" stroke="#334155" strokeWidth="2" />
+                {/* 刻度弧線 */}
+                <path
+                  d="M 18 46 A 46 46 0 0 1 98 46"
+                  fill="none"
+                  stroke="#334155"
+                  strokeWidth="1.5"
+                />
+                {/* 刻度線 0 / 100 / 200 / 300 */}
+                {[
+                  { deg: -56, lbl: '0' },
+                  { deg: -18.7, lbl: '100' },
+                  { deg: 18.7, lbl: '200' },
+                  { deg: 56, lbl: '300' },
+                ].map((tick) => {
+                  const rad = ((tick.deg - 90) * Math.PI) / 180;
+                  const x1 = 58 + Math.cos(rad) * 38;
+                  const y1 = 56 + Math.sin(rad) * 38;
+                  const x2 = 58 + Math.cos(rad) * 45;
+                  const y2 = 56 + Math.sin(rad) * 45;
+                  const tx = 58 + Math.cos(rad) * 30;
+                  const ty = 56 + Math.sin(rad) * 30;
+                  return (
+                    <g key={tick.lbl}>
+                      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#0f172a" strokeWidth="1.5" />
+                      <text
+                        x={tx}
+                        y={ty + 2.5}
+                        textAnchor="middle"
+                        fontSize="7.5"
+                        fontWeight="700"
+                        fill="#0f172a"
+                        fontFamily="monospace"
+                      >
+                        {tick.lbl}
+                      </text>
+                    </g>
+                  );
+                })}
+                <text x="58" y="46" textAnchor="middle" fontSize="8" fontWeight="800" fill="#475569">
+                  AC V~
+                </text>
+                {/* 動態偏轉紅色指針 */}
+                <g transform={`translate(58, 56) rotate(${vmNeedleAngle})`} className="vm-needle-group">
+                  <line x1="0" y1="2" x2="0" y2="-40" stroke="#dc2626" strokeWidth="2" strokeLinecap="round" />
+                </g>
+                <circle cx="58" cy="56" r="4.2" fill="#0f172a" stroke="#94a3b8" strokeWidth="1.2" />
+              </svg>
+              <div className="vm-caption-row">
+                <span className="vm-tag">VM</span>
+                <span className="vm-digital">{snapshot.voltageReadoutV}V</span>
+              </div>
+            </div>
+
+            {/* VS 電壓切換旋鈕（OFF / VRS / VST / VTR） */}
+            <div className="hw-vs-assembly">
+              <span className="hw-nameplate-top">電壓切換</span>
+              <div className="hw-vs-body">
+                <div className="vs-positions-arc" role="radiogroup" aria-label="VS 電壓切換開關">
+                  {VS_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`vs-pos-pill ${controls.vsPosition === opt.value ? 'is-selected' : ''}`}
+                      onClick={() => onAction('SET_SWITCH', 'VS', opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="hw-rotary-knob is-vs"
+                  onClick={cycleVsSwitch}
+                  title={`VS 電壓切換旋鈕（目前：${controls.vsPosition}，點擊循環切換）`}
+                  aria-label={`VS 旋鈕，目前 ${controls.vsPosition}`}
+                >
+                  <span className="knob-bezel">
+                    <span
+                      className="knob-handle"
+                      style={{ transform: `rotate(${activeVsOpt.angleDeg}deg)` }}
+                    >
+                      <span className="knob-pointer" />
+                    </span>
+                  </span>
+                </button>
+                <span className="hw-vs-code">VS</span>
+              </div>
+            </div>
           </div>
-          <div className="lamp-row">
+
+          {/* 中排（60mm 等距 6 孔）：PL1 | PL2 | PL3 | PL4 | PL5 | BZ */}
+          <div className="door-row-60mm" aria-label="上排指示燈與蜂鳴器（60mm 等距）">
             {LAMP_ITEMS.map((lamp) => {
               const lit = loads[lamp.id];
               return (
-                <div key={lamp.id} className="lamp-unit" title={lamp.title}>
-                  <div className={`lamp-bulb tone-${lamp.tone} ${lit ? 'is-lit' : ''}`} />
-                  <span className="lamp-code">{lamp.id}</span>
-                  <span className="lamp-sub">{lamp.title}</span>
+                <div key={lamp.id} className="door-slot" title={lamp.tooltip}>
+                  <span className="hw-nameplate-top">{lamp.nameplate}</span>
+                  <div className={`hw-shield ${lit ? 'is-lit-frame' : ''}`}>
+                    <span className="hw-shield-code">{lamp.id}</span>
+                    <div className={`hw-dome-lamp tone-${lamp.tone} ${lit ? 'is-lit' : ''}`}>
+                      <span className="dome-fresnel" aria-hidden="true" />
+                      <span className="dome-specular" aria-hidden="true" />
+                    </div>
+                  </div>
                 </div>
               );
             })}
-            <div className="lamp-unit" title="過載 / EMO 警報蜂鳴器">
-              <div className={`buzzer-disc ${loads.BZ ? 'is-sounding' : ''}`}>
-                <IconVolume size={18} />
+
+            {/* BZ 過載／急停警報蜂鳴器（百葉孔外觀 ＋ 恆響／1Hz 斷續視覺） */}
+            <div className="door-slot" title="過載恆響 / EMO 1Hz 斷續響警報蜂鳴器">
+              <span className="hw-nameplate-top">過載警報</span>
+              <div
+                className={`hw-shield ${loads.BZ ? 'is-bz-active' : ''}`}
+                data-bz-mode={bzVisualMode}
+              >
+                <span className="hw-shield-code">BZ</span>
+                <div
+                  className={[
+                    'hw-buzzer-grille',
+                    loads.BZ ? 'is-sounding' : '',
+                    bzVisualMode === 'INTERMITTENT' ? 'is-pulse' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <span className="bz-wave wave-1" aria-hidden="true" />
+                  <span className="bz-wave wave-2" aria-hidden="true" />
+                  <span className="bz-louver-ring" aria-hidden="true" />
+                  <span className="bz-cross-h" aria-hidden="true" />
+                  <span className="bz-cross-v" aria-hidden="true" />
+                </div>
               </div>
-              <span className="lamp-code">BZ</span>
-              <span className="lamp-sub">{loads.BZ ? '鳴響中' : '靜音'}</span>
+              <span className={`bz-mode-chip mode-${bzVisualMode.toLowerCase()}`}>
+                {bzVisualMode === 'INTERMITTENT'
+                  ? '1Hz 斷續'
+                  : bzVisualMode === 'STEADY'
+                    ? '恆響'
+                    : '靜音'}
+              </span>
+            </div>
+          </div>
+
+          {/* 下排（100mm 等距 4 孔，與上排總寬 300mm 精準對齊）：COS | PB1 | PB2 | PB6 */}
+          <div className="door-row-100mm" aria-label="下排控制開關與押扣（100mm 等距）">
+            {/* COS 警報測試／復歸二段旋鈕（正對 PL1 正下方） */}
+            <div className="door-slot">
+              <span className="hw-nameplate-top">警報測試/復歸</span>
+              <div className="hw-shield is-control-shield">
+                <div className="cos-top-marks">
+                  <button
+                    type="button"
+                    className={`cos-mark-btn ${controls.cosPosition === '1' ? 'is-selected' : ''}`}
+                    onClick={() => onAction('SET_SWITCH', 'COS', '1')}
+                    title="COS 切至位置 1（正常運轉）"
+                  >
+                    1
+                  </button>
+                  <span className="hw-shield-code">COS</span>
+                  <button
+                    type="button"
+                    className={`cos-mark-btn ${controls.cosPosition === '2' ? 'is-selected' : ''}`}
+                    onClick={() => onAction('SET_SWITCH', 'COS', '2')}
+                    title="COS 切至位置 2（警報測試／消音）"
+                  >
+                    2
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="hw-rotary-knob is-cos"
+                  onClick={() =>
+                    onAction('SET_SWITCH', 'COS', controls.cosPosition === '1' ? '2' : '1')
+                  }
+                  title={`COS 選擇開關（目前位置 ${controls.cosPosition}：${controls.cosPosition === '1' ? '正常' : '測試/消音'}，點擊旋轉切換）`}
+                  aria-label={`COS 選擇開關，目前位置 ${controls.cosPosition}`}
+                >
+                  <span className="knob-bezel">
+                    <span
+                      className="knob-handle"
+                      style={{ transform: `rotate(${cosAngleDeg}deg)` }}
+                    >
+                      <span className="knob-pointer" />
+                    </span>
+                  </span>
+                </button>
+              </div>
+              <span className="hw-sub-state">
+                {controls.cosPosition === '1' ? '1 正常' : '2 測試/消音'}
+              </span>
+            </div>
+
+            {/* PB1 停止（黃色圓形金屬外環立體自復押扣，位於 PL2/PL3 正下方） */}
+            <div className="door-slot">
+              <span className="hw-nameplate-top">停止</span>
+              <div className="hw-shield is-control-shield">
+                <span className="hw-shield-code">PB1</span>
+                <button
+                  type="button"
+                  className={`hw-push-bezel is-yellow ${controls.pb1Pressed ? 'is-pressed' : ''}`}
+                  title="PB1 停止／依序清料（按住押下、放開自復）"
+                  aria-label="PB1 停止按鈕"
+                  aria-pressed={controls.pb1Pressed}
+                  {...makeMomentaryHandlers('PB1', controls.pb1Pressed)}
+                >
+                  <span className="hw-push-cap">
+                    <span className="push-gloss" aria-hidden="true" />
+                  </span>
+                </button>
+              </div>
+              <span className="hw-sub-state">{controls.pb1Pressed ? '按下中' : '停止/清料'}</span>
+            </div>
+
+            {/* PB2 啟動（黃色圓形金屬外環立體自復押扣，位於 PL4/PL5 正下方） */}
+            <div className="door-slot">
+              <span className="hw-nameplate-top">啟動</span>
+              <div className="hw-shield is-control-shield">
+                <span className="hw-shield-code">PB2</span>
+                <button
+                  type="button"
+                  className={`hw-push-bezel is-yellow ${controls.pb2Pressed ? 'is-pressed' : ''}`}
+                  title="PB2 啟動／恢復延續計時（按住押下、放開自復）"
+                  aria-label="PB2 啟動按鈕"
+                  aria-pressed={controls.pb2Pressed}
+                  {...makeMomentaryHandlers('PB2', controls.pb2Pressed)}
+                >
+                  <span className="hw-push-cap">
+                    <span className="push-gloss" aria-hidden="true" />
+                  </span>
+                </button>
+              </div>
+              <span className="hw-sub-state">{controls.pb2Pressed ? '按下中' : '啟動/恢復'}</span>
+            </div>
+
+            {/* PB6 緊急停止（黃色底座＋紅色凸面旋轉釋放蘑菇頭，正對 BZ 正下方） */}
+            <div className="door-slot">
+              <span className="hw-nameplate-top">緊急停止</span>
+              <div className={`hw-shield is-control-shield ${controls.emoLatched ? 'is-emo-latched-frame' : ''}`}>
+                <span className="hw-shield-code">PB6</span>
+                <button
+                  type="button"
+                  className={`hw-emo-base ${controls.emoLatched ? 'is-latched' : ''}`}
+                  onClick={() =>
+                    onAction(controls.emoLatched ? 'RELEASE' : 'PRESS', 'PB6')
+                  }
+                  title="PB6 (EMO 2b) 自鎖式緊急停止：點擊壓下栓鎖，再點擊順時針旋開彈起"
+                  aria-label="PB6 緊急停止開關"
+                  aria-pressed={controls.emoLatched}
+                >
+                  <span className="hw-emo-mushroom">
+                    <svg viewBox="0 0 36 36" className="emo-arrows-svg" aria-hidden="true">
+                      <path
+                        d="M 10 18 A 8 8 0 0 1 25 14"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.88)"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                      <polygon points="26.5,11 26.8,16.5 22,14.8" fill="rgba(255,255,255,0.9)" />
+                      <path
+                        d="M 26 19 A 8 8 0 0 1 11 22"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.88)"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                      <polygon points="9.5,25 9.2,19.5 14,21.2" fill="rgba(255,255,255,0.9)" />
+                    </svg>
+                  </span>
+                </button>
+              </div>
+              <span className={`hw-sub-state ${controls.emoLatched ? 'is-danger-text' : ''}`}>
+                {controls.emoLatched ? '已栓鎖·點旋開' : 'EMO 2b 復歸'}
+              </span>
             </div>
           </div>
         </section>
 
-        {/* 操作按鈕與選擇開關 */}
-        <section className="panel-card">
-          <div className="panel-card-header">
-            <span>操作盤按鈕（PB2 / PB1 / PB6 EMO / COS）</span>
-            {!isRunning && <span className="tag-warn">目前為 STOP</span>}
-          </div>
-          <div className="controls-row">
-            <button
-              type="button"
-              className={`push-btn btn-start ${controls.pb2Pressed ? 'is-pressed' : ''}`}
-              onPointerDown={() => onAction('PRESS', 'PB2')}
-              onPointerUp={() => onAction('RELEASE', 'PB2')}
-              onPointerLeave={() => {
-                if (controls.pb2Pressed) onAction('RELEASE', 'PB2');
-              }}
-            >
-              <strong>PB2</strong>
-              <span>啟動 / 恢復</span>
-            </button>
-
-            <button
-              type="button"
-              className={`push-btn btn-stop ${controls.pb1Pressed ? 'is-pressed' : ''}`}
-              onPointerDown={() => onAction('PRESS', 'PB1')}
-              onPointerUp={() => onAction('RELEASE', 'PB1')}
-              onPointerLeave={() => {
-                if (controls.pb1Pressed) onAction('RELEASE', 'PB1');
-              }}
-            >
-              <strong>PB1</strong>
-              <span>停止 / 清料</span>
-            </button>
-
-            <button
-              type="button"
-              className={`push-btn btn-emo ${controls.emoLatched ? 'is-latched' : ''}`}
-              onClick={() =>
-                onAction(controls.emoLatched ? 'RELEASE' : 'PRESS', 'PB6')
-              }
-              title="自鎖式緊急停止開關：點擊栓鎖，再次點擊旋開解除"
-            >
-              <strong>PB6 (EMO)</strong>
-              <span>{controls.emoLatched ? '已栓鎖（點擊旋開）' : '緊急停止 2b'}</span>
-            </button>
-
-            <div className="selector-box">
-              <span className="selector-label">COS 選擇開關</span>
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={controls.cosPosition === '1' ? 'is-selected' : ''}
-                  onClick={() => onAction('SET_SWITCH', 'COS', '1')}
-                >
-                  1 (正常)
-                </button>
-                <button
-                  type="button"
-                  className={controls.cosPosition === '2' ? 'is-selected' : ''}
-                  onClick={() => onAction('SET_SWITCH', 'COS', '2')}
-                >
-                  2 (測試/消音)
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 安全電驛與斷路器 / 電壓表 */}
-        <section className="panel-card">
-          <div className="panel-card-header">
-            <span>安全電驛（SR）、斷路器（NFB / CB1 / CB2）與電壓表</span>
+        {/* === 右區：盤內 DIN 鋁軌器具板（上軌：NFB / CB1 / CB2 / SR；下軌：MC1–MC3 + TH1–TH3） === */}
+        <section
+          className="din-apparatus-panel"
+          aria-label="盤內 DIN 鋁軌器具測試板"
+        >
+          <header className="door-plate-header">
+            <span className="door-plate-title">盤內器具板 · DIN 鋁軌測試</span>
             <span className={`sr-pill ${safetyRelay.safeReady ? 'ok' : 'fault'}`}>
               {safetyRelay.safeReady ? (
                 <>
-                  <IconShieldCheck size={14} /> SAFE READY
+                  <IconShieldCheck size={13} /> SAFE READY
                 </>
               ) : (
                 <>
-                  <IconShieldX size={14} />{' '}
+                  <IconShieldX size={13} />{' '}
                   {safetyRelay.faultLatched ? 'FAULT LATCHED' : 'SAFE CUTOFF'}
                 </>
               )}
             </span>
-          </div>
-          <div className="breaker-row">
+          </header>
+
+          {/* 上層 DIN 鋁軌：NFB / CB1 / CB2 撥桿斷路器 ＋ 安全電驛模組 SR */}
+          <div className="din-rail-row">
+            <span className="din-rail-bar" aria-hidden="true" />
+
+            {/* NFB 3P 主斷路器 */}
             <button
               type="button"
-              className={`toggle-chip ${controls.nfbOn ? 'is-on' : 'is-off'}`}
+              className={`din-breaker is-3p ${controls.nfbOn ? 'is-on' : 'is-off'}`}
               onClick={() => onAction('SET_SWITCH', 'NFB', !controls.nfbOn)}
+              title="NFB 3P 50A 無熔線斷路器（正常應為 ON）"
+              aria-label={`NFB 主斷路器：${controls.nfbOn ? 'ON' : 'OFF'}`}
             >
-              <IconBolt size={14} /> NFB: {controls.nfbOn ? 'ON' : 'OFF'}
+              <span className="din-dev-code">NFB</span>
+              <span className="din-dev-spec">3P 50A</span>
+              <span className={`breaker-flag ${controls.nfbOn ? 'flag-on' : 'flag-off'}`}>
+                {controls.nfbOn ? 'I ON' : 'O OFF'}
+              </span>
+              <span className="breaker-lever-slot">
+                <span className="breaker-lever" />
+              </span>
             </button>
 
+            {/* CB1 1P（並接 EMO CH1：正常 OFF） */}
             <button
               type="button"
-              className={`toggle-chip ${controls.cb1On ? 'is-fault' : 'is-normal'}`}
+              className={`din-breaker is-1p ${controls.cb1On ? 'is-on is-fault-state' : 'is-off'}`}
               onClick={() => onAction('SET_SWITCH', 'CB1', !controls.cb1On)}
-              title="並接 EMO 通道 1：正常為 OFF；切 ON 模擬 CH1 接點黏著"
+              title="CB1（並接 EMO 通道 1）：正常為 OFF；切 ON 模擬 CH1 接點黏著故障"
+              aria-label={`CB1 斷路器：${controls.cb1On ? 'ON 故障' : 'OFF 正常'}`}
             >
-              CB1 (CH1並): {controls.cb1On ? 'ON 故障' : 'OFF 正常'}
+              <span className="din-dev-code">CB1</span>
+              <span className="din-dev-spec">CH1並</span>
+              <span className={`breaker-flag ${controls.cb1On ? 'flag-on' : 'flag-off'}`}>
+                {controls.cb1On ? 'ON 故障' : 'OFF 正常'}
+              </span>
+              <span className="breaker-lever-slot">
+                <span className="breaker-lever" />
+              </span>
             </button>
 
+            {/* CB2 1P（串接 EMO CH2：正常 ON） */}
             <button
               type="button"
-              className={`toggle-chip ${controls.cb2On ? 'is-normal' : 'is-fault'}`}
+              className={`din-breaker is-1p ${controls.cb2On ? 'is-on' : 'is-off is-fault-state'}`}
               onClick={() => onAction('SET_SWITCH', 'CB2', !controls.cb2On)}
-              title="串接 EMO 通道 2：正常為 ON；切 OFF 模擬 CH2 斷路"
+              title="CB2（串接 EMO 通道 2）：正常為 ON；切 OFF 模擬 CH2 斷路故障"
+              aria-label={`CB2 斷路器：${controls.cb2On ? 'ON 正常' : 'OFF 斷路'}`}
             >
-              CB2 (CH2串): {controls.cb2On ? 'ON 正常' : 'OFF 斷路'}
+              <span className="din-dev-code">CB2</span>
+              <span className="din-dev-spec">CH2串</span>
+              <span className={`breaker-flag ${controls.cb2On ? 'flag-on' : 'flag-off'}`}>
+                {controls.cb2On ? 'ON 正常' : 'OFF 斷路'}
+              </span>
+              <span className="breaker-lever-slot">
+                <span className="breaker-lever" />
+              </span>
             </button>
 
-            <div className="sr-channels">
-              <span className={safetyRelay.ch1Closed ? 'ch-ok' : 'ch-open'}>
-                CH1:{safetyRelay.ch1Closed ? '閉' : '開'}
-              </span>
-              <span className={safetyRelay.ch2Closed ? 'ch-ok' : 'ch-open'}>
-                CH2:{safetyRelay.ch2Closed ? '閉' : '開'}
-              </span>
-            </div>
-
-            <div className="vm-box">
-              <span className="vm-readout">{snapshot.voltageReadoutV}V</span>
-              <div className="segmented compact">
-                {VS_OPTIONS.map((vs) => (
-                  <button
-                    key={vs}
-                    type="button"
-                    className={controls.vsPosition === vs ? 'is-selected' : ''}
-                    onClick={() => onAction('SET_SWITCH', 'VS', vs)}
-                  >
-                    {vs}
-                  </button>
-                ))}
+            {/* SR 安全電驛模組（DIN 機殼 ＋ 實體 LED） */}
+            <div className="din-sr-module" title="ISO 13849-1 Cat.4 雙通道安全電驛模組">
+              <div className="din-sr-head">
+                <span className="din-dev-code">SR</span>
+                <span className="din-dev-spec">SAFETY</span>
+              </div>
+              <div className="sr-led-grid">
+                <span className={`sr-led ${controls.nfbOn ? 'led-green' : ''}`}>
+                  <i /> PWR
+                </span>
+                <span className={`sr-led ${safetyRelay.ch1Closed ? 'led-green' : 'led-red'}`}>
+                  <i /> CH1
+                </span>
+                <span className={`sr-led ${safetyRelay.ch2Closed ? 'led-green' : 'led-red'}`}>
+                  <i /> CH2
+                </span>
+                <span
+                  className={`sr-led ${
+                    safetyRelay.faultLatched
+                      ? 'led-red'
+                      : safetyRelay.safeReady
+                        ? 'led-cyan'
+                        : 'led-amber'
+                  }`}
+                >
+                  <i /> {safetyRelay.faultLatched ? 'FLT' : 'K1K2'}
+                </span>
               </div>
             </div>
           </div>
-        </section>
 
-        {/* 積熱電驛 TH1~TH3 獨立跳脫/復歸 */}
-        <section className="panel-card">
-          <div className="panel-card-header">
-            <span>積熱電驛過載測試（TH1 / TH2 / TH3 獨立跳脫與復歸）</span>
-          </div>
-          <div className="th-row">
+          {/* 下層 DIN 鋁軌：MC1+TH1 / MC2+TH2 / MC3+TH3 接觸器與積熱電驛組合 */}
+          <div className="din-rail-row is-lower-rail">
+            <span className="din-rail-bar" aria-hidden="true" />
+
             {(
               [
-                { id: 'TH1', label: 'TH1 (M1 15A)', tripped: controls.th1Tripped },
-                { id: 'TH2', label: 'TH2 (M2 9A)', tripped: controls.th2Tripped },
-                { id: 'TH3', label: 'TH3 (M3 9A)', tripped: controls.th3Tripped },
+                {
+                  mc: 'MC1',
+                  th: 'TH1',
+                  motor: 'M1 15A',
+                  energized: loads.MC1,
+                  tripped: controls.th1Tripped,
+                },
+                {
+                  mc: 'MC2',
+                  th: 'TH2',
+                  motor: 'M2 9A',
+                  energized: loads.MC2,
+                  tripped: controls.th2Tripped,
+                },
+                {
+                  mc: 'MC3',
+                  th: 'TH3',
+                  motor: 'M3 9A',
+                  energized: loads.MC3,
+                  tripped: controls.th3Tripped,
+                },
               ] as const
-            ).map((th) => (
-              <div key={th.id} className={`th-unit ${th.tripped ? 'is-tripped' : ''}`}>
-                <span className="th-name">
-                  {th.tripped && <IconAlertTriangle size={14} />}
-                  {th.label}
-                </span>
-                <div className="th-actions">
-                  <button
-                    type="button"
-                    className={`btn-mini ${th.tripped ? 'btn-danger' : ''}`}
-                    onClick={() => onAction('TRIP', th.id)}
+            ).map((unit) => (
+              <div
+                key={unit.th}
+                className={[
+                  'din-mcth-stack',
+                  unit.energized ? 'is-mc-active' : '',
+                  unit.tripped ? 'is-th-tripped' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                {/* 上半：MC 接觸器機械吸合視窗 */}
+                <div className="din-mc-top">
+                  <div className="din-mc-title-row">
+                    <span className="din-dev-code">{unit.mc}</span>
+                    <span className="din-dev-spec">{unit.motor}</span>
+                  </div>
+                  <div
+                    className={`mc-armature-window ${unit.energized ? 'is-pulled-in' : ''}`}
+                    title={`${unit.mc} 機械吸合狀態：${unit.energized ? '吸合 ON' : '釋放 OFF'}`}
                   >
-                    跳脫 Trip
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn-mini ${!th.tripped ? 'btn-ok' : ''}`}
-                    onClick={() => onAction('RESET', th.id)}
-                  >
-                    復歸 Reset
-                  </button>
+                    <span className="armature-bar" />
+                    <span className="armature-txt">{unit.energized ? '吸合 ON' : 'OFF'}</span>
+                  </div>
+                </div>
+
+                {/* 下半：TH 積熱電驛（紅 TEST 跳脫撥片 ＋ 藍 RESET 復歸鈕） */}
+                <div className="din-th-bottom">
+                  <div className="din-th-head">
+                    <span className="din-th-code">{unit.th}</span>
+                    <span className={`th-trip-flag ${unit.tripped ? 'is-tripped' : ''}`}>
+                      {unit.tripped ? 'TRIP' : 'OK'}
+                    </span>
+                  </div>
+                  <div className="din-th-controls">
+                    <button
+                      type="button"
+                      className={`hw-th-btn is-test ${unit.tripped ? 'is-active' : ''}`}
+                      onClick={() => onAction('TRIP', unit.th)}
+                      title={`模擬 ${unit.th} 過載跳脫 (TEST)`}
+                    >
+                      TEST
+                    </button>
+                    <button
+                      type="button"
+                      className={`hw-th-btn is-reset ${!unit.tripped ? 'is-active' : ''}`}
+                      onClick={() => onAction('RESET', unit.th)}
+                      title={`復歸 ${unit.th} (RESET)`}
+                    >
+                      RESET
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}

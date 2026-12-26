@@ -1,10 +1,12 @@
 export { astToGrid, createEmptyRungGrid } from './ast-to-grid.js';
 export {
+  describeCommandPreview,
   filterCommandSuggestions,
   formatCellSymbolToCommand,
   LADDER_COMMAND_CATALOG,
   parseLadderCommand,
   suggestOctalCorrection,
+  type CommandPreviewHint,
   type FilterCommandOptions,
   type LadderCommandCatalogEntry,
   type LadderCommandCategory,

@@ -236,7 +236,20 @@ export interface GridPowerFlow {
 }
 ```
 
-### 2.1.2 鍵盤指令直打解析契約（Phase 2.6 `parseLadderCommand`）
+### 2.1.2 鍵盤指令直打解析契約（Phase 2.6 / 2.8.5 `parseLadderCommand` 與 `describeCommandPreview`）
+> **Phase 2.8.5 簡寫直打規則**：`parseLadderCommand()` 除支援全部顯式指令外，亦支援省略指令名前綴之軟元件簡寫：
+> - 單一 `X`/`T`/`C`/`M`（含 `M8000–M8014`）/`S` → 串聯常開接點（`CONTACT_SERIAL`, `CONTACT_NO`）；
+> - 單一 `Y` → 輸出線圈（`OUTPUT`, `COIL_OUT`）；
+> - 兩詞元 `T<n> [K]<val>` / `C<n> [K]<val>` → 計時器 `COIL_TMR` / 計數器 `COIL_CNT`；
+> - `filterCommandSuggestions()` 於偵測到「軟元件字首＋數字」（如 `s0`/`t0`/`c0`/`x0`/`y0`）時回傳空陣列以防關鍵字補全誤搶 `Enter`；`describeCommandPreview(rawInput)` 回傳即時中文預覽提示。
+
+```ts
+export interface CommandPreviewHint {
+  kind: 'READY' | 'HINT';
+  badge: string; // 例如 "接點"、"線圈"、"計時器"、"計數器"、"步進"、"簡寫提示"
+  text: string;  // 例如 "Enter → 常開接點 X0"、"Enter → 輸出線圈 (Y0)"
+}
+```
 ```ts
 export type LadderCommandCategory =
   | 'CONTACT_SERIAL'

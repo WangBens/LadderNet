@@ -1,9 +1,11 @@
 import {
+  describeCommandPreview,
   evaluateGridPowerFlow,
   filterCommandSuggestions,
   formatCellSymbolToCommand,
   isRungGridEmpty,
   parseLadderCommand,
+  type CommandPreviewHint,
   type ContactCellNode,
   type GridCellSymbol,
   type GridCompileError,
@@ -25,8 +27,16 @@ import {
   IconPointer,
   IconRefresh,
   IconTrash,
+  IconX,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import {
   hasLeftElementOnRow,
   type EditorToolMode,
@@ -130,6 +140,25 @@ function outputGraphic(
   }
 }
 
+/** Phase 2.8.5：8 色高對比 STL 步進區間左邊框循環色盤（區隔青色電力流與紅色錯誤框） */
+const STL_ZONE_PALETTE: ReadonlyArray<string> = [
+  '#f59e0b', // 琥珀橘
+  '#10b981', // 翠綠
+  '#38bdf8', // 天藍
+  '#a855f7', // 紫羅蘭
+  '#f43f5e', // 玫紅
+  '#14b8a6', // 青綠
+  '#eab308', // 金黃
+  '#fb7185', // 珊瑚粉
+];
+
+interface RungZoneMeta {
+  zoneKind: 'MAIN' | 'STL_START' | 'STL_BODY' | 'RET';
+  stlState: string | null;
+  stlColor: string | null;
+  isTrailingBlank: boolean;
+}
+
 function findTokenRangeInValue(value: string, token: string): [number, number] | null {
   if (!token) return null;
   const idx = value.toLowerCase().lastIndexOf(token.toLowerCase());
@@ -203,6 +232,53 @@ export function LadderEditor({
       appOnlyWhenEmpty: cmdBar.appOnlyWhenEmpty,
     }).slice(0, 10);
   }, [cmdBar?.value, cmdBar?.appOnlyWhenEmpty]);
+
+  const commandPreview = useMemo<CommandPreviewHint | null>(() => {
+    if (cmdBar === null || cmdBar.error !== null) return null;
+    return describeCommandPreview(cmdBar.value);
+  }, [cmdBar?.value, cmdBar?.error]);
+
+  // Phase 2.8.5：計算每條階梯所屬 STL 區間與專屬循環左邊框顏色
+  const rungZoneMeta = useMemo<RungZoneMeta[]>(() => {
+    const colorMap = new Map<string, string>();
+    let nextColorIdx = 0;
+    let activeStl: string | null = null;
+
+    return grid.rungs.map((rung, idx) => {
+      const headSym = rung.cells[0]?.[0] ?? null;
+      const isTrailingBlank = idx === grid.rungs.length - 1 && isRungGridEmpty(rung);
+
+      if (headSym?.kind === 'RET') {
+        activeStl = null;
+        return { zoneKind: 'RET', stlState: null, stlColor: null, isTrailingBlank };
+      }
+      if (headSym?.kind === 'STL') {
+        if (!colorMap.has(headSym.operand)) {
+          colorMap.set(
+            headSym.operand,
+            STL_ZONE_PALETTE[nextColorIdx % STL_ZONE_PALETTE.length]!,
+          );
+          nextColorIdx += 1;
+        }
+        activeStl = headSym.operand;
+        return {
+          zoneKind: 'STL_START',
+          stlState: headSym.operand,
+          stlColor: colorMap.get(headSym.operand) ?? null,
+          isTrailingBlank,
+        };
+      }
+      if (activeStl !== null && !isTrailingBlank) {
+        return {
+          zoneKind: 'STL_BODY',
+          stlState: activeStl,
+          stlColor: colorMap.get(activeStl) ?? null,
+          isTrailingBlank,
+        };
+      }
+      return { zoneKind: 'MAIN', stlState: null, stlColor: null, isTrailingBlank };
+    });
+  }, [grid.rungs]);
 
   // 計算浮動指令條相對於視窗之錨點座標（優先緊貼游標格正下方，僅於貼近視窗最底緣 < 120px 時翻轉至上方）
   const computeCommandBarPos = useCallback((target: GridCursor): CommandBarPos => {
@@ -540,7 +616,7 @@ export function LadderEditor({
       if (cmdBar.userSelectedSuggestion && !hasWhitespace && visibleSuggestions.length > 0) {
         const safeIdx = Math.min(cmdBar.activeIdx, visibleSuggestions.length - 1);
         const picked = visibleSuggestions[safeIdx];
-        if (picked && picked.keyword !== 'INV') {
+        if (picked && picked.keyword !== 'INV' && picked.keyword !== 'RET') {
           applySuggestionToInput(picked);
           return;
         }
@@ -555,11 +631,16 @@ export function LadderEditor({
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.isComposing || e.keyCode === 229) return;
 
-      // 若浮動指令條已開啟但焦點尚在切換中（極速連打保護），將英數空白轉入指令條避免掉字
+      // 若浮動指令條已開啟但焦點尚在切換中（極速連打保護），將英數空白／Enter 轉入指令條避免掉字
       if (cmdBar !== null) {
         if (e.key === 'Escape') {
           e.preventDefault();
           closeCommandBar();
+          return;
+        }
+        if (e.key === 'Enter' && document.activeElement !== cmdInputRef.current) {
+          e.preventDefault();
+          submitCommandBar();
           return;
         }
         if (
@@ -1115,6 +1196,14 @@ export function LadderEditor({
           <button type="button" className="btn-tool" onClick={triggerRedo} title="Ctrl+Y 重做">
             <IconArrowForwardUp size={13} />
           </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => addRowToRung(cursor.rungIdx)}
+            title="於目前游標階梯底部新增 1 列"
+          >
+            <IconPlus size={13} /> 補列
+          </button>
           <button type="button" className="btn-secondary" onClick={() => addRung(cursor.rungIdx)}>
             <IconPlus size={13} /> 階梯
           </button>
@@ -1162,238 +1251,263 @@ export function LadderEditor({
         <div className="compile-error-bar">編譯錯誤：{compileError}</div>
       )}
 
-      {/* 2D GX Works2 點狀柵格主畫布 */}
+      {/* 2D GX Works2 無縫一整片點狀柵格主畫布（含多色 STL 連續左邊框，關卡 3 唯讀監控共用） */}
       <div className="ladder-body">
         <div className={`ladder-rungs mode-${readOnly ? 'select' : toolMode.toLowerCase()}`}>
-          {(() => {
-            let activeStlZone: string | null = null;
-            return grid.rungs.map((rung, rungIdx) => {
-            const headSym = rung.cells[0]?.[0] ?? null;
-            const isRetRung = headSym?.kind === 'RET';
-            const isStlHeaderRung = headSym?.kind === 'STL';
-            if (isRetRung) {
-              activeStlZone = null;
-            } else if (isStlHeaderRung) {
-              activeStlZone = headSym.operand;
-            }
-            const belongingStl = !isRetRung && !isStlHeaderRung ? activeStlZone : null;
+          <div className="gx-sheet">
+            {grid.rungs.map((rung, rungIdx) => {
+              const meta = rungZoneMeta[rungIdx]!;
+              const isRetRung = meta.zoneKind === 'RET';
+              const isStlHeaderRung = meta.zoneKind === 'STL_START';
+              const isStlBodyRung = meta.zoneKind === 'STL_BODY';
+              const isTrailingBlank = meta.isTrailingBlank;
 
-            const isDirty = dirtySet.has(rungIdx);
-            const rungHasError = gridErrors.some((e) => e.rungIndex === rungIdx);
-            const rungFlow = powerFlow?.rungs[rungIdx] ?? null;
-            const isTrailingBlank =
-              rungIdx === grid.rungs.length - 1 && isRungGridEmpty(rung);
-            if (readOnly && isTrailingBlank) return null;
+              if (readOnly && isTrailingBlank) return null;
 
-            return (
-              <div
-                key={rungIdx}
-                className={[
-                  'gx-rung',
-                  isDirty ? 'is-dirty' : '',
-                  rungHasError ? 'has-error' : '',
-                  isTrailingBlank ? 'is-blank-tail' : '',
-                  isStlHeaderRung ? 'is-stl-header' : '',
-                  belongingStl !== null ? 'is-stl-member' : '',
-                  isRetRung ? 'is-ret-rung' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              >
-                <div className="gx-rung-header">
-                  <div className="gx-rung-title">
-                    <span className="ld-rung-num">R{String(rungIdx).padStart(2, '0')}</span>
-                    {isStlHeaderRung && (
-                      <span className="badge-stl">STL {headSym.operand} 步進起點</span>
-                    )}
-                    {belongingStl !== null && !isTrailingBlank && (
-                      <span className="badge-stl-sub">STL {belongingStl} 區間</span>
-                    )}
-                    {isRetRung && <span className="badge-ret">RET 結束步進</span>}
-                    {isDirty && <span className="badge-dirty">未轉換 · 按 F4</span>}
-                    {rungHasError && <span className="badge-err">轉換錯誤</span>}
-                    {isTrailingBlank ? (
-                      <span className="ld-rung-blank-tip">
-                        <IconKeyboard size={12} /> 空白編輯階梯 · 直接輸入指令（如 ld x0、stl s0、out t0 k10、ret）或按 F5–F8
-                      </span>
-                    ) : (
-                      rung.comment && <span className="ld-rung-comment">// {rung.comment}</span>
-                    )}
-                  </div>
-                  {!readOnly && (
-                    <div className="gx-rung-actions">
-                      <button
-                        type="button"
-                        className="btn-mini"
-                        onClick={() => addRowToRung(rungIdx)}
-                        title="於本階梯底部新增 1 列"
-                      >
-                        + 補列
-                      </button>
-                      {grid.rungs.length > 1 && !isTrailingBlank && (
-                        <button
-                          type="button"
-                          className="btn-mini"
-                          onClick={() => deleteRung(rungIdx)}
-                          title="刪除此階梯"
-                        >
-                          刪除
-                        </button>
-                      )}
+              const isDirty = dirtySet.has(rungIdx);
+              const rungHasError = gridErrors.some((e) => e.rungIndex === rungIdx);
+              const rungFlow = powerFlow?.rungs[rungIdx] ?? null;
+
+              const leftRailLive =
+                isRunning &&
+                !isDirty &&
+                !isRetRung &&
+                (!isStlBodyRung || rungFlow?.energizedJunctions[0]?.[0] === true);
+              const rightRailLive = isRunning && !isDirty && !isRetRung;
+
+              const bandStyle =
+                meta.stlColor !== null
+                  ? ({ '--stl-color': meta.stlColor } as CSSProperties)
+                  : undefined;
+
+              return (
+                <div
+                  key={rungIdx}
+                  style={bandStyle}
+                  className={[
+                    'gx-rung-band',
+                    isDirty ? 'is-dirty' : '',
+                    rungHasError ? 'has-error' : '',
+                    isTrailingBlank ? 'is-blank-tail' : '',
+                    isStlHeaderRung ? 'is-stl-header' : '',
+                    isStlBodyRung ? 'is-stl-member' : '',
+                    meta.stlColor !== null ? 'has-stl-accent' : '',
+                    isRetRung ? 'is-ret-rung' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  {/* 僅當階梯具註解時嵌入精簡單行淡色註解列，不佔多餘高度 */}
+                  {!isTrailingBlank && rung.comment && (
+                    <div className="gx-inline-comment-row">
+                      <div className="gx-gutter-comment-spacer" />
+                      <div className={`gx-rail left ${leftRailLive ? 'is-live' : ''}`} />
+                      <div className="gx-inline-comment">; {rung.comment}</div>
+                      <div className={`gx-rail right ${rightRailLive ? 'is-live' : ''}`} />
+                      {!readOnly && <div className="gx-row-actions-spacer" />}
                     </div>
                   )}
-                </div>
 
-                <div className="gx-rung-canvas">
-                  <div
-                    className={`gx-rail left ${
-                      isRunning &&
-                      !isDirty &&
-                      !isRetRung &&
-                      (belongingStl === null || rungFlow?.energizedJunctions[0]?.[0] === true)
-                        ? 'is-live'
-                        : ''
-                    }`}
-                  />
+                  <div className="gx-rung-main">
+                    {/* 左側連續 Gutter：比照 GX Works2 僅於第 0 列顯示行號（並聯子列留白）與 STL 色標 */}
+                    <div className="gx-gutter" aria-hidden="true">
+                      {Array.from({ length: rung.rows }, (_, r) => (
+                        <div key={r} className={`gx-gutter-slot ${r === 0 ? 'is-head' : ''}`}>
+                          {r === 0 && (
+                            <>
+                              <span className="gx-gutter-num">
+                                {String(rungIdx).padStart(2, '0')}
+                              </span>
+                              {isStlHeaderRung && meta.stlState !== null && (
+                                <span className="gx-gutter-stl-tag">{meta.stlState}</span>
+                              )}
+                              {isRetRung && <span className="gx-gutter-ret-tag">RET</span>}
+                              {rungHasError ? (
+                                <span className="gx-gutter-dot is-err" title="轉換錯誤" />
+                              ) : isDirty ? (
+                                <span className="gx-gutter-dot is-dirty" title="未轉換（按 F4）" />
+                              ) : null}
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
 
-                  <div
-                    className="gx-grid-matrix"
-                    style={{ gridTemplateColumns: `repeat(${rung.cols}, minmax(64px, 1fr))` }}
-                  >
-                    {Array.from({ length: rung.rows }, (_, r) =>
-                      Array.from({ length: rung.cols }, (__, c) => {
-                        const sym = rung.cells[r]?.[c] ?? null;
-                        const hasHWire = rung.hWires[r]?.[c] === true;
-                        const hasVWire =
-                          c >= 1 && r < rung.rows - 1 && rung.vWires[r]?.[c] === true;
-                        const isOutCol = c === rung.cols - 1;
-                        const isCursor =
-                          !readOnly &&
-                          cursor.rungIdx === rungIdx &&
-                          cursor.row === r &&
-                          cursor.col === c;
-                        const cellError = errorByCellKey.get(`${rungIdx}:${r}:${c}`);
+                    {/* 連續貫穿到底之左母線 */}
+                    <div className={`gx-rail left ${leftRailLive ? 'is-live' : ''}`} />
 
-                        const hLive = rungFlow?.energizedHWires[r]?.[c] === true;
-                        const vLive = rungFlow?.energizedVWires[r]?.[c] === true;
-                        const cellLive = rungFlow?.energizedCells[r]?.[c] === true;
-                        const leftJLive = rungFlow?.energizedJunctions[r]?.[c] === true;
+                    {/* 11 欄無縫點狀柵格矩陣 */}
+                    <div
+                      className="gx-grid-matrix"
+                      style={{ gridTemplateColumns: `repeat(${rung.cols}, minmax(64px, 1fr))` }}
+                    >
+                      {isTrailingBlank && !readOnly && (
+                        <div className="gx-blank-tail-ghost" aria-hidden="true">
+                          <IconKeyboard size={12} /> 空白編輯列 · 直接輸入簡寫（x0、y0、t0 k10、stl s0、ret）或按 F5–F8
+                        </div>
+                      )}
 
-                        const inBranchPreview =
-                          !readOnly &&
-                          dragState !== null &&
-                          dragState.kind === 'BRANCH' &&
-                          dragState.rungIdx === rungIdx &&
-                          (dragState.curRow !== dragState.startRow ||
-                            dragState.curCol !== dragState.startCol) &&
-                          r >= Math.min(dragState.startRow, dragState.curRow) &&
-                          r <= Math.max(dragState.startRow, dragState.curRow) &&
-                          c >= Math.min(dragState.startCol, dragState.curCol) &&
-                          c <= Math.max(dragState.startCol, dragState.curCol);
+                      {Array.from({ length: rung.rows }, (_, r) =>
+                        Array.from({ length: rung.cols }, (__, c) => {
+                          const sym = rung.cells[r]?.[c] ?? null;
+                          const hasHWire = rung.hWires[r]?.[c] === true;
+                          const hasVWire =
+                            c >= 1 && r < rung.rows - 1 && rung.vWires[r]?.[c] === true;
+                          const isOutCol = c === rung.cols - 1;
+                          const isCursor =
+                            !readOnly &&
+                            cursor.rungIdx === rungIdx &&
+                            cursor.row === r &&
+                            cursor.col === c;
+                          const cellError = errorByCellKey.get(`${rungIdx}:${r}:${c}`);
 
-                        return (
-                          <div
-                            key={`${r}-${c}`}
-                            ref={(el) => {
-                              const key = `${rungIdx}:${r}:${c}`;
-                              if (el) cellRefs.current.set(key, el);
-                              else cellRefs.current.delete(key);
-                            }}
-                            className={[
-                              'gx-cell',
-                              isOutCol ? 'is-out-col' : '',
-                              isCursor ? 'is-cursor' : '',
-                              cellError ? 'is-error' : '',
-                              cellLive ? 'is-energized' : '',
-                              inBranchPreview ? 'is-branch-preview' : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                            title={
-                              cellError
-                                ? `${cellError.code}: ${cellError.message}`
-                                : readOnly
-                                  ? `R${rungIdx} (${r}, ${c})`
-                                  : `R${rungIdx} (${r}, ${c}) · 直接鍵盤打字或雙擊編輯`
-                            }
-                            onPointerDown={() => {
-                              if (!readOnly) handleCellPointerDown(rungIdx, r, c, sym, hasHWire);
-                            }}
-                            onPointerEnter={() => {
-                              if (!readOnly) handleCellPointerEnter(rungIdx, r, c);
-                            }}
-                            onDoubleClick={() => {
-                              if (!readOnly) handleCellDoubleClick(rungIdx, r, c, sym, isOutCol);
-                            }}
-                          >
-                            {hasVWire && (
-                              <span
-                                className={`gx-vwire ${vLive ? 'is-live' : ''}`}
-                                aria-hidden="true"
-                              />
-                            )}
+                          const hLive = rungFlow?.energizedHWires[r]?.[c] === true;
+                          const vLive = rungFlow?.energizedVWires[r]?.[c] === true;
+                          const cellLive = rungFlow?.energizedCells[r]?.[c] === true;
+                          const leftJLive = rungFlow?.energizedJunctions[r]?.[c] === true;
 
-                            {sym === null && hasHWire && (
-                              <span
-                                className={`gx-hwire ${hLive ? 'is-live' : ''}`}
-                                aria-hidden="true"
-                              />
-                            )}
+                          const inBranchPreview =
+                            !readOnly &&
+                            dragState !== null &&
+                            dragState.kind === 'BRANCH' &&
+                            dragState.rungIdx === rungIdx &&
+                            (dragState.curRow !== dragState.startRow ||
+                              dragState.curCol !== dragState.startCol) &&
+                            r >= Math.min(dragState.startRow, dragState.curRow) &&
+                            r <= Math.max(dragState.startRow, dragState.curRow) &&
+                            c >= Math.min(dragState.startCol, dragState.curCol) &&
+                            c <= Math.max(dragState.startCol, dragState.curCol);
 
-                            {sym?.kind === 'STL' && (
-                              <div className={`gx-stl-cell ${cellLive ? 'is-live' : ''}`}>
-                                <span className="gx-stl-tag">STL</span>
-                                <span className="gx-stl-op">{sym.operand}</span>
-                              </div>
-                            )}
+                          return (
+                            <div
+                              key={`${r}-${c}`}
+                              ref={(el) => {
+                                const key = `${rungIdx}:${r}:${c}`;
+                                if (el) cellRefs.current.set(key, el);
+                                else cellRefs.current.delete(key);
+                              }}
+                              className={[
+                                'gx-cell',
+                                isOutCol ? 'is-out-col' : '',
+                                isCursor ? 'is-cursor' : '',
+                                cellError ? 'is-error' : '',
+                                cellLive ? 'is-energized' : '',
+                                inBranchPreview ? 'is-branch-preview' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                              title={
+                                cellError
+                                  ? `${cellError.code}: ${cellError.message}`
+                                  : readOnly
+                                    ? `R${rungIdx} (${r}, ${c})`
+                                    : `R${rungIdx} (${r}, ${c}) · 直接鍵盤打字（如 x0 / y0 / t0 k10）或雙擊編輯`
+                              }
+                              onPointerDown={() => {
+                                if (!readOnly) handleCellPointerDown(rungIdx, r, c, sym, hasHWire);
+                              }}
+                              onPointerEnter={() => {
+                                if (!readOnly) handleCellPointerEnter(rungIdx, r, c);
+                              }}
+                              onDoubleClick={() => {
+                                if (!readOnly) handleCellDoubleClick(rungIdx, r, c, sym, isOutCol);
+                              }}
+                            >
+                              {hasVWire && (
+                                <span
+                                  className={`gx-vwire ${vLive ? 'is-live' : ''}`}
+                                  aria-hidden="true"
+                                />
+                              )}
 
-                            {sym?.kind === 'RET' && (
-                              <div className="gx-ret-cell">
-                                <span>[ RET ]</span>
-                              </div>
-                            )}
+                              {sym === null && hasHWire && (
+                                <span
+                                  className={`gx-hwire ${hLive ? 'is-live' : ''}`}
+                                  aria-hidden="true"
+                                />
+                              )}
 
-                            {sym?.kind === 'CONTACT' && (() => {
-                              const g = contactGraphic(sym.node);
-                              return (
-                                <div className={`gx-contact ${cellLive ? 'is-live' : ''}`}>
-                                  <span
-                                    className={`gx-lead left ${leftJLive ? 'is-live' : ''}`}
-                                  />
-                                  <div className="gx-contact-core">
-                                    <span className="gx-op">{g.top}</span>
-                                    <span className="gx-sym">{g.sym}</span>
+                              {sym?.kind === 'STL' && (
+                                <div className={`gx-stl-cell ${cellLive ? 'is-live' : ''}`}>
+                                  <span className="gx-stl-tag">STL</span>
+                                  <span className="gx-stl-op">{sym.operand}</span>
+                                </div>
+                              )}
+
+                              {sym?.kind === 'RET' && (
+                                <div className="gx-ret-cell">
+                                  <span>[ RET ]</span>
+                                </div>
+                              )}
+
+                              {sym?.kind === 'CONTACT' && (() => {
+                                const g = contactGraphic(sym.node);
+                                return (
+                                  <div className={`gx-contact ${cellLive ? 'is-live' : ''}`}>
+                                    <span
+                                      className={`gx-lead left ${leftJLive ? 'is-live' : ''}`}
+                                    />
+                                    <div className="gx-contact-core">
+                                      <span className="gx-op">{g.top}</span>
+                                      <span className="gx-sym">{g.sym}</span>
+                                    </div>
+                                    <span
+                                      className={`gx-lead right ${cellLive ? 'is-live' : ''}`}
+                                    />
                                   </div>
-                                  <span
-                                    className={`gx-lead right ${cellLive ? 'is-live' : ''}`}
-                                  />
-                                </div>
-                              );
-                            })()}
+                                );
+                              })()}
 
-                            {sym?.kind === 'OUTPUT' && (() => {
-                              const g = outputGraphic(sym.node, plcMemory);
-                              return (
-                                <div className={`gx-output ${cellLive ? 'is-live' : ''}`}>
-                                  <span className="gx-out-main">{g.main}</span>
-                                  {g.sub !== undefined && (
-                                    <span className="gx-out-sub">{g.sub}</span>
-                                  )}
-                                </div>
-                              );
-                            })()}
-                          </div>
-                        );
-                      }),
+                              {sym?.kind === 'OUTPUT' && (() => {
+                                const g = outputGraphic(sym.node, plcMemory);
+                                return (
+                                  <div className={`gx-output ${cellLive ? 'is-live' : ''}`}>
+                                    <span className="gx-out-main">{g.main}</span>
+                                    {g.sub !== undefined && (
+                                      <span className="gx-out-sub">{g.sub}</span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          );
+                        }),
+                      )}
+                    </div>
+
+                    {/* 連續貫穿到底之右母線 */}
+                    <div className={`gx-rail right ${rightRailLive ? 'is-live' : ''}`} />
+
+                    {/* 輸出欄右外緣專屬預留邊距：懸停浮現 +列 / × 微按鈕，絕不遮擋輸出方塊文字 */}
+                    {!readOnly && (
+                      <div className="gx-row-actions">
+                        <button
+                          type="button"
+                          className="gx-micro-btn"
+                          onClick={() => addRowToRung(rungIdx)}
+                          title="於此階梯底部補 1 列"
+                          aria-label={`階梯 R${rungIdx} 補列`}
+                        >
+                          +列
+                        </button>
+                        {grid.rungs.length > 1 && !isTrailingBlank && (
+                          <button
+                            type="button"
+                            className="gx-micro-btn is-del"
+                            onClick={() => deleteRung(rungIdx)}
+                            title="刪除此階梯"
+                            aria-label={`刪除階梯 R${rungIdx}`}
+                          >
+                            <IconX size={11} />
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
-
-                  <div className={`gx-rail right ${isRunning && !isDirty && !isRetRung ? 'is-live' : ''}`} />
                 </div>
-              </div>
-            );
-            });
-          })()}
+              );
+            })}
+          </div>
         </div>
 
         {showDslDrawer && (
@@ -1460,7 +1574,7 @@ export function LadderEditor({
               value={cmdBar.value}
               spellCheck={false}
               autoComplete="off"
-              placeholder="輸入指令，如 ld x0、or y0、out t0 k50、out c0 k3"
+              placeholder="輸入簡寫或指令，如 x0、y0、t0 k50、or y0、stl s0"
               onChange={(e) => {
                 const nextVal = e.target.value;
                 setCmdBar((prev) =>
@@ -1488,6 +1602,13 @@ export function LadderEditor({
               寫入
             </button>
           </div>
+
+          {commandPreview !== null && (
+            <div className={`gx-cmd-preview kind-${commandPreview.kind.toLowerCase()}`}>
+              <span className="gx-cmd-preview-badge">{commandPreview.badge}</span>
+              <span className="gx-cmd-preview-text">{commandPreview.text}</span>
+            </div>
+          )}
 
           {cmdBar.error !== null && (
             <div className="gx-cmd-error" role="alert">

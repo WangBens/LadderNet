@@ -95,7 +95,15 @@ export type ParsedLadderCommandResult =
   | { ok: true; command: ParsedCommandPlacement; normalizedText: string }
   | { ok: false; error: LadderCommandError };
 
+export interface CommandPreviewHint {
+  kind: 'READY' | 'HINT';
+  badge: string;
+  text: string;
+}
+
 const MAX_PRESET_K = 32767;
+const SHORTHAND_DEVICE_PREFIX_RE = /^[XYMTCSD][0-9]/;
+const SHORTHAND_DEVICE_TOKEN_RE = /^[XYMTCSD][0-9]+$/;
 
 /**
  * GX Works2 指令直打自動補全完整目錄（共 24 筆：接點、並聯接點、線圈與應用指令）。
@@ -401,6 +409,11 @@ export function filterCommandSuggestions(
   const hasSpace = /\s/.test(normalized);
   const tokens = normalized.trim().split(/\s+/);
   const firstToken = tokens[0] ?? '';
+
+  // 邊界防呆（Phase 2.8.5）：已鍵入「軟元件字首＋數字」（如 s0/t0/c0/x0/y0）時自動隱藏關鍵字補全，避免 Enter 誤搶補全
+  if (SHORTHAND_DEVICE_PREFIX_RE.test(firstToken)) {
+    return [];
+  }
 
   if (!hasSpace) {
     return LADDER_COMMAND_CATALOG.filter((entry) => entry.keyword.startsWith(firstToken));
@@ -1058,14 +1071,264 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     };
   }
 
+  // 8. Phase 2.8.5：省略指令名之軟元件簡寫（x0/t0/c0/m0/m8013/s0 -> 常開接點；y0 -> 輸出線圈；t0 k50 / c0 k3 -> 計時／計數線圈）
+  if (SHORTHAND_DEVICE_TOKEN_RE.test(cmd)) {
+    const addr = validateOperandToken(rawCmd);
+    if (!addr.ok) return addr;
+
+    if (addr.device.family === 'D') {
+      return {
+        ok: false,
+        error: {
+          code: 'READONLY_OR_UNSUPPORTED_TARGET',
+          message: `資料暫存器 ${addr.device.normalized} 不可作為位元接點或輸出線圈，請改用 X / Y / M / T / C / S`,
+          badToken: rawCmd,
+        },
+      };
+    }
+
+    if (rawTokens.length === 2) {
+      if (addr.device.family === 'T') {
+        const preset = parsePresetToken(rawTokens[1]!, 'TMR');
+        if (!preset.ok) return preset;
+        return {
+          ok: true,
+          command: {
+            kind: 'OUTPUT',
+            mnemonic: 'TMR',
+            node: {
+              type: 'COIL_TMR',
+              operand: addr.device.normalized,
+              preset: preset.preset,
+            },
+          },
+          normalizedText: `OUT ${addr.device.normalized} K${preset.preset}`,
+        };
+      }
+      if (addr.device.family === 'C') {
+        const preset = parsePresetToken(rawTokens[1]!, 'CNT');
+        if (!preset.ok) return preset;
+        return {
+          ok: true,
+          command: {
+            kind: 'OUTPUT',
+            mnemonic: 'CNT',
+            node: {
+              type: 'COIL_CNT',
+              operand: addr.device.normalized,
+              preset: preset.preset,
+            },
+          },
+          normalizedText: `OUT ${addr.device.normalized} K${preset.preset}`,
+        };
+      }
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: `簡寫 ${addr.device.normalized} 不需要額外參數（僅 T / C 簡寫支援常數設定值，例：t0 k50、c0 k3）`,
+          badToken: rawTokens[1]!,
+        },
+      };
+    }
+
+    if (rawTokens.length > 2) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: '簡寫輸入參數過多（接點如 x0、線圈如 y0、計時／計數器如 t0 k50 / c0 k3）',
+          badToken: rawTokens[2]!,
+        },
+      };
+    }
+
+    if (addr.device.family === 'Y') {
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'OUT',
+          node: { type: 'COIL_OUT', operand: addr.device.normalized },
+        },
+        normalizedText: `OUT ${addr.device.normalized}`,
+      };
+    }
+
+    return {
+      ok: true,
+      command: {
+        kind: 'CONTACT_SERIAL',
+        mnemonic: 'LD',
+        node: { type: 'CONTACT_NO', operand: addr.device.normalized },
+      },
+      normalizedText: `LD ${addr.device.normalized}`,
+    };
+  }
+
   return {
     ok: false,
     error: {
       code: 'UNKNOWN_COMMAND',
-      message: `不支援的指令「${cmd}」（支援 LD/LDI/AND/ANI/OR/ORI/LDP/LDF/ANDP/ANDF/ORP/ORF/INV/OUT/TMR/CNT/SET/RST/PLS/PLF/ALTP/ZRST/STL/RET）`,
+      message: `不支援的指令「${cmd}」（支援 LD/LDI/AND/ANI/OR/ORI/LDP/LDF/ANDP/ANDF/ORP/ORF/INV/OUT/TMR/CNT/SET/RST/PLS/PLF/ALTP/ZRST/STL/RET，或直接簡寫 x0、y0、t0 k50、c0 k3）`,
       badToken: rawCmd,
     },
   };
+}
+
+/**
+ * Phase 2.8.5：為浮動指令條產生即時動態預覽提示（不改變既有補全與解析行為）。
+ */
+export function describeCommandPreview(rawInput: string): CommandPreviewHint | null {
+  const cleaned = rawInput.replace(/\u3000/g, ' ').trim();
+  if (cleaned === '') return null;
+
+  const upper = cleaned.toUpperCase();
+  if (upper === 'X') {
+    return {
+      kind: 'HINT',
+      badge: '簡寫提示',
+      text: '直接輸入 X0–X37（例：x0）→ 常開接點',
+    };
+  }
+  if (upper === 'Y') {
+    return {
+      kind: 'HINT',
+      badge: '簡寫提示',
+      text: '直接輸入 Y0–Y37（例：y0）→ 輸出線圈 (Y)；作接點請輸入 ld y0 / or y0',
+    };
+  }
+  if (upper === 'M') {
+    return {
+      kind: 'HINT',
+      badge: '簡寫提示',
+      text: '直接輸入 M0–M255 / M8013 → 常開接點；作線圈請輸入 out m0',
+    };
+  }
+  if (upper === 'T') {
+    return {
+      kind: 'HINT',
+      badge: '簡寫提示',
+      text: '輸入 t0 → 計時器常開接點；輸入 t0 k50 → 計時器 [TMR T0 K50]',
+    };
+  }
+  if (upper === 'C') {
+    return {
+      kind: 'HINT',
+      badge: '簡寫提示',
+      text: '輸入 c0 → 計數器常開接點；輸入 c0 k3 → 計數器 [CNT C0 K3]',
+    };
+  }
+
+  const parsed = parseLadderCommand(cleaned);
+  if (!parsed.ok) return null;
+
+  const firstTok = upper.split(/\s+/)[0] ?? '';
+  const isShorthand = SHORTHAND_DEVICE_TOKEN_RE.test(firstTok);
+  const cmd = parsed.command;
+
+  if (cmd.kind === 'STL_HEADER') {
+    return {
+      kind: 'READY',
+      badge: '步進起點',
+      text: `Enter → 步進狀態接點 [STL ${cmd.operand}]`,
+    };
+  }
+  if (cmd.kind === 'STL_RET') {
+    return {
+      kind: 'READY',
+      badge: '步進結束',
+      text: 'Enter → 結束步進區間 [RET]',
+    };
+  }
+  if (cmd.kind === 'CONTACT_SERIAL') {
+    const node = cmd.node;
+    if (node.type === 'INV') {
+      return { kind: 'READY', badge: '邏輯反相', text: 'Enter → 運算反相 ─╱─ (INV)' };
+    }
+    if (node.type === 'CONTACT_NO') {
+      if (isShorthand && node.operand.startsWith('T')) {
+        return {
+          kind: 'READY',
+          badge: '計時接點',
+          text: `Enter → 常開接點 ${node.operand}（加輸入 K50 可改建計時器線圈）`,
+        };
+      }
+      if (isShorthand && node.operand.startsWith('C')) {
+        return {
+          kind: 'READY',
+          badge: '計數接點',
+          text: `Enter → 常開接點 ${node.operand}（加輸入 K3 可改建計數器線圈）`,
+        };
+      }
+      return { kind: 'READY', badge: '常開接點', text: `Enter → 常開接點 ${node.operand}` };
+    }
+    if (node.type === 'CONTACT_NC') {
+      return { kind: 'READY', badge: '常閉接點', text: `Enter → 常閉接點 /${node.operand}` };
+    }
+    if (node.type === 'CONTACT_PULSE_UP') {
+      return { kind: 'READY', badge: '上升沿', text: `Enter → 上升沿接點 ↑${node.operand}` };
+    }
+    return { kind: 'READY', badge: '下降沿', text: `Enter → 下降沿接點 ↓${node.operand}` };
+  }
+
+  if (cmd.kind === 'CONTACT_PARALLEL') {
+    const node = cmd.node;
+    if (node.type === 'CONTACT_NO') {
+      return { kind: 'READY', badge: '並聯常開', text: `Enter → 並聯常開接點 ${node.operand}` };
+    }
+    if (node.type === 'CONTACT_NC') {
+      return { kind: 'READY', badge: '並聯常閉', text: `Enter → 並聯常閉接點 /${node.operand}` };
+    }
+    if (node.type === 'CONTACT_PULSE_UP') {
+      return { kind: 'READY', badge: '並聯上升沿', text: `Enter → 並聯上升沿接點 ↑${node.operand}` };
+    }
+    if (node.type === 'CONTACT_PULSE_DOWN') {
+      return { kind: 'READY', badge: '並聯下降沿', text: `Enter → 並聯下降沿接點 ↓${node.operand}` };
+    }
+    return null;
+  }
+
+  const out = cmd.node;
+  switch (out.type) {
+    case 'COIL_OUT':
+      return {
+        kind: 'READY',
+        badge: '輸出線圈',
+        text:
+          isShorthand && out.operand.startsWith('Y')
+            ? `Enter → 輸出線圈 (${out.operand})（作接點請打 ld ${out.operand.toLowerCase()} / or ${out.operand.toLowerCase()}）`
+            : `Enter → 輸出線圈 (${out.operand})`,
+      };
+    case 'COIL_TMR':
+      return {
+        kind: 'READY',
+        badge: '計時器',
+        text: `Enter → 計時器 [TMR ${out.operand} K${out.preset}]（${(out.preset * 0.1).toFixed(1)}s）`,
+      };
+    case 'COIL_CNT':
+      return {
+        kind: 'READY',
+        badge: '計數器',
+        text: `Enter → 計數器 [CNT ${out.operand} K${out.preset}]`,
+      };
+    case 'COIL_SET':
+      return { kind: 'READY', badge: '置位', text: `Enter → 鎖定置位 [SET ${out.operand}]` };
+    case 'COIL_RST':
+      return { kind: 'READY', badge: '復位', text: `Enter → 復位清除 [RST ${out.operand}]` };
+    case 'COIL_PLS':
+      return { kind: 'READY', badge: '上升脈波', text: `Enter → 單週期脈波 [PLS ${out.operand}]` };
+    case 'COIL_PLF':
+      return { kind: 'READY', badge: '下降脈波', text: `Enter → 單週期脈波 [PLF ${out.operand}]` };
+    case 'COIL_ALTP':
+      return { kind: 'READY', badge: '交替輸出', text: `Enter → 單鈕交替 [ALTP ${out.operand}]` };
+    case 'COIL_ZRST':
+      return {
+        kind: 'READY',
+        badge: '區間復位',
+        text: `Enter → 區間復位 [ZRST ${out.start} ${out.end}]`,
+      };
+  }
 }
 
 /**
