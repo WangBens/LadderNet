@@ -3,12 +3,15 @@ import type { IoMappingReport } from '@laddernet/core-wiring';
 import {
   IconArrowRight,
   IconCheck,
+  IconChevronDown,
+  IconChevronRight,
   IconClipboardCheck,
-  IconPlayerTrackNext,
   IconLock,
+  IconPlayerTrackNext,
   IconShieldCheck,
   IconX,
 } from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
 
 interface WiringAuditPanelProps {
   auditResult: WiringStageValidationResult | null;
@@ -33,12 +36,38 @@ export function WiringAuditPanel({
   const wiredOutputCount = liveIoMapping.outputs.filter((o) => o.wired).length;
   const internalDcViolation = !allowPlcInternalDc24v && liveIoMapping.usesPlcInternalDc24v;
 
+  // Phase 3.4：通過（✓）預設單行收合、失敗（✗）自動展開紅字詳情；每次重按「審核外部接線」皆自動重置
+  const [expandedCheckIds, setExpandedCheckIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (auditResult === null) {
+      setExpandedCheckIds(new Set());
+      return;
+    }
+    setExpandedCheckIds(
+      new Set(auditResult.checks.filter((c) => !c.passed).map((c) => c.id)),
+    );
+  }, [auditResult]);
+
+  const handleRunAuditClick = () => {
+    onRunAudit();
+  };
+
+  const toggleCheckExpand = (id: string) => {
+    setExpandedCheckIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   return (
     <aside className="wiring-audit-panel">
       <div className="audit-header">
         <div>
-          <h2>關卡 1：外部接線審核</h2>
-          <p className="grader-sub">01300 第一題 · FX3G/3U MR (C0–C5) ＋ DC 24V POWER ＋ XPS-AF 審核（10 項）</p>
+          <h2>外部接線審核</h2>
+          <p className="grader-sub">01300 第一題 · 10 項外部配線檢核</p>
         </div>
       </div>
 
@@ -82,7 +111,7 @@ export function WiringAuditPanel({
             {liveIoMapping.srPolarityReversed
               ? 'A1/A2 極性反接！'
               : liveIoMapping.srPoweredByPsu
-                ? 'A1/A2 24VDC 正常'
+                ? 'A1/A2 供電正常'
                 : '未由外掛 PSU 供電'}
           </strong>
         </div>
@@ -113,13 +142,13 @@ export function WiringAuditPanel({
       </div>
 
       <div className="audit-actions">
-        <button type="button" className="btn-audit-primary" onClick={onRunAudit}>
-          <IconClipboardCheck size={16} /> 審核外部接線
+        <button type="button" className="btn-audit-primary" onClick={handleRunAuditClick}>
+          <IconClipboardCheck size={17} /> 審核外部接線
         </button>
 
         {wiringStagePassed ? (
           <button type="button" className="btn-enter-stage2" onClick={onEnterStage2}>
-            <IconShieldCheck size={16} /> 進入關卡 2：撰寫階梯圖 <IconArrowRight size={15} />
+            <IconShieldCheck size={17} /> 進入關卡 2：撰寫階梯圖 <IconArrowRight size={16} />
           </button>
         ) : (
           <>
@@ -129,36 +158,36 @@ export function WiringAuditPanel({
               onClick={onSkipWiringToStage2}
               title="一鍵套用課本標準接線並直接進入關卡 2 練習階梯圖"
             >
-              <IconPlayerTrackNext size={15} /> 一鍵跳過接線（專練 PLC 程式）
+              <IconPlayerTrackNext size={16} /> 一鍵跳過接線（專練 PLC 程式）
             </button>
             <div className="stage2-locked-hint">
-              <IconLock size={13} /> 通過全部 10 項接線審核或點上方跳過即可進入關卡 2
+              <IconLock size={14} /> 通過全部 10 項審核或點上方跳過即解鎖關卡 2
             </div>
           </>
         )}
       </div>
 
-      {/* 審核檢核清單 */}
+      {/* 審核檢核清單（已通過單行收合、失敗自動展開） */}
       <div className="audit-checklist-wrap">
         {auditResult === null ? (
           <div className="audit-guide">
-            <p>請依台灣 01300 官方配線規範完成外部接線後點擊「審核外部接線」：</p>
+            <p>完成配線後按「審核外部接線」，4 大必過重點：</p>
             <ul>
               <li>
-                <strong>雙獨立直流域與 AC 220V 受電</strong>：將 <code>AC 220V (R1/T1)</code> 以 <code>交流黃線 (2)</code> 接至 PLC <code>L / N</code>、外掛 <code>DC 24V POWER (L / N)</code> 與 <code>C0–C5</code> 共用端；PLC 內部 <code>+24V/0V</code> 與外掛 <code>DC 24V POWER</code> 彼此獨立絕緣，切勿並聯！
+                <strong>交流黃線 (2)</strong>：接 <code>AC 220V</code> 至 PLC、PSU 與所有 <code>Y / C0–C5</code> 輸出負載。
               </li>
               <li>
-                <strong>XPS-AF 安全電驛 A1/A2 供電</strong>：以 <code>直流藍線 (1)</code> 將 <code>DC 24V POWER 24V → A1</code>、<code>0V → A2</code>（切勿反接）。<code>13-14</code> 與 <code>23-24</code> 可直接從 <code>XPS-AF</code> 本體下方端子拉線，或放置託盤中的遠端直式接點符號。
+                <strong>直流藍線 (1)</strong>：外掛 <code>PSU 24V/0V</code> 供電 <code>XPS-AF A1/A2</code>，切勿與 PLC 內部 24V 並聯。
               </li>
               <li>
-                <strong>自由接線與直式電氣符號</strong>：輸入開關（<code>PB1/PB2/TH1–3/COS</code>）可採用 PLC 內部 <code>+24V/0V</code>（課本 Source 接法：<code>0V↔S/S</code>、<code>+24V</code> 供電）或外掛 PSU（Sink/Source 皆可）；<code>COS</code> 接雙腳（<code>X16/X17</code>）或單腳皆通過審核。
+                <strong>安全與過載</strong>：<code>TH1–3</code> 必接 <code>NC</code>；<code>SR 23-24</code> 串切馬達迴路。
               </li>
               <li>
-                <strong>Y / COM 交直流規範</strong>：第 1 題所有輸出負載（<code>BZ</code>、<code>MC1–3</code>、<code>PL1–5</code>）額定皆為 AC 220V 黃線；<code>SR 23-24</code> 串接於 <code>MC1–MC3</code> 共同回線 <code>T1</code> 端或切斷 <code>C1/C2</code> 端皆合格。
+                <strong>運轉燈合規</strong>：<code>PL1–PL3</code> 須外部串接對應 <code>MC1–3</code> 常開輔點。
               </li>
             </ul>
             <p className="audit-tip">
-              提示：可點上方「載入第 1 題示範接線」檢視課本 FX 3G/3U MR 標準正交接線（<code>X1–X17</code> / <code>Y0–Y15</code> / <code>C0–C5</code>）。
+              也可按「載入第 1 題示範接線」檢視標準課本接法。
             </p>
           </div>
         ) : (
@@ -168,32 +197,43 @@ export function WiringAuditPanel({
                 {auditResult.passed ? <IconCheck size={18} /> : <IconX size={18} />}
                 <strong>
                   {auditResult.passed
-                    ? `外部接線審核通過（${auditResult.passedCount}/${auditResult.totalCount}）`
-                    : `尚未通過（${auditResult.passedCount}/${auditResult.totalCount} 項通過）`}
+                    ? `審核通過（${auditResult.passedCount}/${auditResult.totalCount}）`
+                    : `尚未通過（${auditResult.passedCount}/${auditResult.totalCount}）`}
                 </strong>
               </div>
               <span className="grade-time">
                 {auditResult.passed
-                  ? '關卡 2 已解鎖，可前往撰寫階梯圖並對照即時 I/O 表'
-                  : '請依下方未通過項目修正接線或線色後重新審核'}
+                  ? '關卡 2 已解鎖（點擊下方任一項目可展開細節）'
+                  : '已自動展開未通過項目，請依紅字修正後重審'}
               </span>
             </div>
 
             <div className="audit-check-list">
-              {auditResult.checks.map((item) => (
-                <div
-                  key={item.id}
-                  className={`audit-check-item ${item.passed ? 'is-pass' : 'is-fail'}`}
-                >
-                  <div className="audit-check-head">
-                    <span className={`audit-check-icon ${item.passed ? 'ok' : 'bad'}`}>
-                      {item.passed ? <IconCheck size={12} /> : <IconX size={12} />}
-                    </span>
-                    <strong>{item.title}</strong>
+              {auditResult.checks.map((item) => {
+                const isExpanded = expandedCheckIds.has(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`audit-check-item ${item.passed ? 'is-pass' : 'is-fail'} ${isExpanded ? 'is-open' : 'is-collapsed'}`}
+                  >
+                    <button
+                      type="button"
+                      className="audit-check-toggle"
+                      onClick={() => toggleCheckExpand(item.id)}
+                      aria-expanded={isExpanded}
+                    >
+                      <span className={`audit-check-icon ${item.passed ? 'ok' : 'bad'}`}>
+                        {item.passed ? <IconCheck size={12} /> : <IconX size={12} />}
+                      </span>
+                      <strong className="audit-check-title">{item.title}</strong>
+                      <span className="audit-check-chev">
+                        {isExpanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+                      </span>
+                    </button>
+                    {isExpanded && <p className="audit-check-detail">{item.detail}</p>}
                   </div>
-                  <p className="audit-check-detail">{item.detail}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

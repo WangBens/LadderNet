@@ -34,6 +34,7 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconFocusCentered,
+  IconHelp,
   IconPlayerTrackNext,
   IconPlus,
   IconRefresh,
@@ -1365,6 +1366,32 @@ function WiringBoardInner({
   const [hoveredSrLink, setHoveredSrLink] = useState<SrRemoteLink | null>(null);
   const [pinsCoveredByBusDot, setPinsCoveredByBusDot] = useState<Set<string>>(() => new Set());
   const [trayCollapsed, setTrayCollapsed] = useState(false);
+  // Phase 3.4：工具列精簡「? 操作說明」浮動提示卡（點擊外部或按 Esc 關閉）
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        helpAnchorRef.current &&
+        !helpAnchorRef.current.contains(e.target as globalThis.Node)
+      ) {
+        setHelpOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setHelpOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [helpOpen]);
 
   const handleFitView = useCallback(() => {
     void reactFlow.fitView({ padding: 0.08, duration: 260 });
@@ -2039,8 +2066,52 @@ function WiringBoardInner({
             <IconTrash size={14} /> 清空重接
           </button>
           <span className="hint-text">
-            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 元件 · {netlist.edges.length} 條線（右鍵秒刪 · 左鍵改色/刪 · F 全覽）
+            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 元件 · {netlist.edges.length} 線
           </span>
+
+          <div ref={helpAnchorRef} className="wiring-help-anchor">
+            <button
+              type="button"
+              className={`btn-wiring-help ${helpOpen ? 'is-open' : ''}`}
+              onClick={() => setHelpOpen((v) => !v)}
+              aria-expanded={helpOpen}
+              title="查看接線與快捷鍵操作說明"
+            >
+              <IconHelp size={15} /> 操作說明
+            </button>
+            {helpOpen && (
+              <div className="wiring-help-popover" role="dialog" aria-label="接線盤操作說明">
+                <div className="wiring-help-head">
+                  <strong>接線操作速查</strong>
+                  <button
+                    type="button"
+                    className="wiring-help-close"
+                    onClick={() => setHelpOpen(false)}
+                    aria-label="關閉操作說明"
+                  >
+                    <IconX size={15} />
+                  </button>
+                </div>
+                <ul>
+                  <li>
+                    <strong>拉線</strong>：點一下起點再點終點（24px 自動磁吸），或直接按住拖曳連線。
+                  </li>
+                  <li>
+                    <strong>切線色</strong>：按 <kbd>1</kbd> 直流藍線、按 <kbd>2</kbd> 交流黃線。
+                  </li>
+                  <li>
+                    <strong>刪線 / 改色</strong>：右鍵導線直接秒刪；左鍵導線於中點改色或刪除。
+                  </li>
+                  <li>
+                    <strong>元件操作</strong>：單擊元件出現虛線框可拖移、切 <code>a/b</code> 或按右上角 <code>×</code> 刪除。
+                  </li>
+                  <li>
+                    <strong>快速全覽</strong>：按 <kbd>F</kbd> 鍵將整張電路圖自動縮放置中。
+                  </li>
+                </ul>
+              </div>
+            )}
+          </div>
         </div>
 
         {wiringResult.diagnostics.length > 0 && (
@@ -2059,7 +2130,7 @@ function WiringBoardInner({
       >
         <div className="comp-tray-topbar">
           <span className="comp-tray-topbar-title">
-            呼叫現場元件庫（{placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 已放置 · 點擊或拖曳至畫布）
+            現場元件庫（{placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 已放置）
           </span>
           <button
             type="button"
@@ -2082,7 +2153,7 @@ function WiringBoardInner({
         {!trayCollapsed && (
           <div className="comp-tray-body">
             <div className="comp-tray-group">
-              <span className="comp-tray-label">輸入端直式現場元件（自選 a 常開 / b 常閉）</span>
+              <span className="comp-tray-label">輸入元件（自選 a / b）</span>
               <div className="comp-tray-pills">
                 {inputTrayItems.map((item) => {
                   const placed = placedById.get(item.id);
@@ -2148,7 +2219,7 @@ function WiringBoardInner({
             </div>
 
             <div className="comp-tray-group">
-              <span className="comp-tray-label">輸出端直式現場元件（線圈、輔助接點、指示燈與蜂鳴器）</span>
+              <span className="comp-tray-label">輸出元件</span>
               <div className="comp-tray-pills">
                 {outputTrayItems.map((item) => {
                   const placed = placedById.has(item.id);

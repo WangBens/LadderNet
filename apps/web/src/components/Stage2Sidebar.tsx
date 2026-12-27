@@ -70,7 +70,7 @@ export function Stage2Sidebar({
           </button>
         ) : (
           <div className="stage2-locked-hint">
-            <IconLock size={12} /> 撰寫階梯圖（或載入示範程式）並按 F4 轉換 0 錯誤即解鎖關卡 3
+            <IconLock size={13} /> 寫完程式並按 F4 轉換通過即解鎖關卡 3
           </div>
         )}
       </div>

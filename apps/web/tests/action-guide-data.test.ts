@@ -7,7 +7,7 @@ import {
   Q1_TUTORIAL_UNITS,
 } from '../src/data/q1ActionGuideData.js';
 
-describe('Phase 3.3: Q1 Action Guide official rubric & interactive tutorial data integrity', () => {
+describe('Phase 3.3/3.4: Q1 Action Guide official rubric & interactive tutorial data integrity', () => {
   it('matches official testbench secondary weight total (65) and 11 rubric cases exactly', () => {
     expect(Q1_OFFICIAL_RUBRIC_ITEMS).toHaveLength(11);
 
@@ -37,13 +37,14 @@ describe('Phase 3.3: Q1 Action Guide official rubric & interactive tutorial data
     expect(Q1_OTHER_DEFECT_RULES.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('covers all 11 official rubric items across the 5 interactive tutorial units with valid quizzes', () => {
+  it('covers all 11 official rubric items across the 5 units with single-step row indices and direct factory rationale', () => {
     expect(Q1_TUTORIAL_UNITS).toHaveLength(5);
 
     const coveredRubrics = new Set<string>();
     let totalSteps = 0;
 
     for (const unit of Q1_TUTORIAL_UNITS) {
+      expect(unit.shortTitle.trim().length).toBeGreaterThan(0);
       expect(unit.steps.length).toBeGreaterThan(0);
       for (const rid of unit.rubricIds) {
         expect(Q1_RUBRIC_BY_ID[rid]).toBeDefined();
@@ -51,12 +52,16 @@ describe('Phase 3.3: Q1 Action Guide official rubric & interactive tutorial data
       }
       for (const step of unit.steps) {
         totalSteps += 1;
-        expect(Q1_RUBRIC_BY_ID[step.rubricCaseId]).toBeDefined();
+        const rubric = Q1_RUBRIC_BY_ID[step.rubricCaseId];
+        expect(rubric).toBeDefined();
+        expect(step.rubricRowIndices.length).toBeGreaterThan(0);
+        for (const rowIdx of step.rubricRowIndices) {
+          expect(rowIdx).toBeGreaterThanOrEqual(0);
+          expect(rowIdx).toBeLessThan(rubric.rows.length);
+        }
         expect(step.autoDemoActions.length).toBeGreaterThan(0);
-        expect(step.factoryQuiz.options.length).toBeGreaterThanOrEqual(2);
-        expect(step.factoryQuiz.correctIndex).toBeGreaterThanOrEqual(0);
-        expect(step.factoryQuiz.correctIndex).toBeLessThan(step.factoryQuiz.options.length);
-        expect(step.factoryQuiz.explanation.length).toBeGreaterThan(10);
+        expect(step.factoryWhy.headline.trim().length).toBeGreaterThan(4);
+        expect(step.factoryWhy.reason.trim().length).toBeGreaterThan(15);
       }
     }
 

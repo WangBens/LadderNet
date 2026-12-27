@@ -251,12 +251,11 @@ export function PlantPanel({
 
           <header className="door-plate-header">
             <div className="door-title-group">
-              <span className="door-plate-title">操作門板 · 1:1 考場配置</span>
-              <span className="door-pitch-badge">上 60mm · 下 100mm</span>
+              <span className="door-plate-title">操作門板</span>
               {!isRunning ? (
                 <span className="tag-warn">STOP 待機</span>
               ) : isPaused ? (
-                <span className="tag-paused">⏸ 已暫停定格</span>
+                <span className="tag-paused">⏸ 已暫停</span>
               ) : null}
             </div>
             <div className="door-header-controls">
@@ -573,7 +572,7 @@ export function PlantPanel({
           aria-label="盤內 DIN 鋁軌器具測試板"
         >
           <header className="door-plate-header">
-            <span className="door-plate-title">盤內器具板 · DIN 鋁軌測試</span>
+            <span className="door-plate-title">盤內 DIN 鋁軌</span>
             <span className={`sr-pill ${safetyRelay.safeReady ? 'ok' : 'fault'}`}>
               {safetyRelay.safeReady ? (
                 <>

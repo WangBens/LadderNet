@@ -7072,3 +7072,727 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* =========================================================================
+ * Phase 3.4: 全站 UI/UX 視覺減法、滿幅大輸送帶、無裁切 DIN 鋁軌與字體放大升級
+ * ========================================================================= */
+
+/* 1. 全站基礎字體與視覺階層拉升（告別 9–11px 螞蟻字） */
+html,
+body,
+#root {
+  font-size: 14px;
+}
+.top-bar {
+  padding: 6px 14px;
+}
+.brand-block h1 {
+  font-size: 16px;
+}
+.brand-sub {
+  font-size: 12px;
+}
+.stage-step {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+.step-num {
+  width: 20px;
+  height: 20px;
+  font-size: 11.5px;
+}
+.sim-clock {
+  font-size: 12px;
+}
+.stage1-status-pill .pill-ok,
+.stage1-status-pill .pill-pending {
+  font-size: 12.5px;
+}
+.pane-tab {
+  font-size: 13.5px;
+  padding: 8px 14px;
+}
+.lower-pane-header strong {
+  font-size: 15px;
+}
+.lower-pane-header .shortcut-hint {
+  font-size: 12.5px;
+}
+
+/* 2. 滿幅大輸送帶（關卡 0 與關卡 3 一致，clamp(155px, 19vh, 185px) 兼顧視覺大小與單屏保底） */
+.plant-panel {
+  padding: 8px 10px;
+  gap: 8px;
+}
+.conveyor-stage {
+  width: 100%;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #0b1222 0%, #070c17 100%);
+  border: 1px solid #26354f;
+  border-radius: 9px;
+}
+.conveyor-svg,
+.stage-0-guide-layout .conveyor-svg {
+  width: 100%;
+  height: clamp(155px, 19vh, 185px);
+  max-height: none;
+  display: block;
+}
+
+/* 3. 修正控制箱門板與盤內 DIN 鋁軌比例（1280px/1440px 下 SR 與 MC3/TH3 100% 無裁切） */
+.plant-hardware-bay,
+.stage-0-guide-layout .plant-hardware-bay {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+.control-door-panel,
+.stage-0-guide-layout .control-door-panel {
+  min-width: 0;
+  padding: 8px 10px 10px;
+  gap: 5px;
+}
+.din-apparatus-panel,
+.stage-0-guide-layout .din-apparatus-panel {
+  min-width: 0;
+  overflow: hidden;
+  padding: 8px 8px 10px;
+  gap: 6px;
+}
+.door-plate-title {
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.hw-nameplate-top {
+  font-size: 12px;
+}
+.hw-shield {
+  width: 100%;
+  max-width: 62px;
+  padding: 4px 3px 6px;
+}
+.hw-shield-code {
+  font-size: 12px;
+}
+.door-row-60mm {
+  padding: 2px 0 6px;
+}
+.door-row-100mm {
+  padding-top: 4px;
+}
+.vm-tag,
+.vm-digital,
+.hw-vs-code,
+.bz-mode-chip,
+.hw-sub-state {
+  font-size: 11.5px;
+}
+.vs-pos-pill {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+.cos-mark-btn {
+  width: 18px;
+  height: 18px;
+  font-size: 11.5px;
+}
+.din-rail-row {
+  gap: 5px;
+  padding: 4px 2px;
+}
+.din-rail-row.is-lower-rail {
+  gap: 5px;
+}
+.din-breaker,
+.din-sr-module,
+.din-mcth-stack {
+  min-width: 0;
+}
+.din-breaker {
+  padding: 6px 3px 6px;
+}
+.din-sr-module {
+  padding: 6px 5px;
+}
+.din-dev-code {
+  font-size: 12px;
+}
+.din-dev-spec {
+  font-size: 10.5px;
+}
+.breaker-flag {
+  font-size: 10.5px;
+  padding: 1px 4px;
+}
+.sr-led {
+  font-size: 10px;
+}
+.din-mc-head,
+.din-th-head {
+  font-size: 12px;
+}
+.din-mc-body,
+.din-th-body {
+  padding: 5px 4px;
+}
+.din-th-actions {
+  gap: 3px;
+}
+.din-th-actions button {
+  min-width: 0;
+  padding: 4px 3px;
+  font-size: 11.5px;
+}
+.sr-pill {
+  font-size: 11.5px;
+}
+.btn-mini {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+/* 4. 關卡 0（題目動作導覽）精簡雙層頂部 ＋ 寬敞單屏佈局 ＋ 單步聚焦大字卡片 */
+.stage-0-guide-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 390px;
+  min-height: 0;
+  overflow: hidden;
+}
+.guide-topbar.is-unified {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: nowrap;
+  padding: 5px 8px;
+  min-height: 42px;
+  flex-shrink: 0;
+}
+.guide-mode-btn {
+  font-size: 12.5px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.guide-unit-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  overflow-x: auto;
+}
+.guide-unit-tab {
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid #26354f;
+  background: #111b30;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: 120ms ease;
+}
+.guide-unit-tab:hover {
+  border-color: #475569;
+  color: #ffffff;
+}
+.guide-unit-tab.is-active {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.24);
+  color: #f0f9ff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+}
+.guide-sim-controls {
+  gap: 5px;
+}
+.guide-sim-controls .btn-pause-sim,
+.guide-sim-controls .btn-resume-sim,
+.guide-sim-controls .btn-secondary {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.guide-speed-btn {
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+/* 單步操作引導橫幅（大字醒目） */
+.guide-prompt-banner {
+  padding: 8px 12px;
+  flex-shrink: 0;
+}
+.guide-prompt-head {
+  font-size: 15.5px;
+  margin-bottom: 3px;
+}
+.guide-step-chip {
+  font-size: 12px;
+  padding: 2px 8px;
+}
+.guide-state-tag {
+  font-size: 12px;
+  padding: 2px 8px;
+}
+.guide-prompt-body {
+  font-size: 14px;
+  line-height: 1.45;
+  color: #f1f5f9;
+}
+.btn-guide-demo,
+.btn-guide-ff,
+.btn-guide-next {
+  font-size: 13.5px;
+  padding: 8px 14px;
+}
+
+/* 底部積算計時條（確保完整單列顯示絕不被視窗底緣切半） */
+.guide-timer-strip {
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 6px 12px;
+  gap: 7px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.timer-strip-title {
+  font-size: 12.5px;
+}
+.guide-timer-pill {
+  padding: 3px 9px;
+  font-size: 12.5px;
+  gap: 5px;
+}
+.guide-timer-pill .t-lbl {
+  font-size: 12px;
+  color: #94a3b8;
+}
+.t-hold-tag {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+
+/* 關卡 0 右側單步聚焦大字卡片與工廠實務說明卡 */
+.action-guide-sidebar {
+  padding: 10px 14px;
+  gap: 10px;
+}
+.guide-step-dot {
+  width: 28px;
+  height: 28px;
+  font-size: 12.5px;
+}
+.guide-card {
+  padding: 12px 14px;
+  gap: 10px;
+}
+.guide-card-kicker {
+  font-size: 12px;
+}
+.guide-card h3 {
+  font-size: 16px;
+  line-height: 1.35;
+}
+.rubric-tier-pill {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.rubric-tier-pill strong {
+  font-size: 14px;
+}
+.rubric-step-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rubric-focus-row {
+  padding: 10px 11px;
+  border-radius: 8px;
+  background: #0b1222;
+  border: 1px solid #24334d;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.rubric-focus-row.is-live-row {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.14);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.32), 0 4px 14px rgba(14, 165, 233, 0.18);
+}
+.rubric-focus-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rubric-row-ord {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+.rubric-row-time {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fde68a;
+}
+.rubric-live-dot {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid #10b981;
+  color: #a7f3d0;
+  font-size: 12px;
+  font-weight: 800;
+}
+.rubric-focus-op {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #f8fafc;
+}
+.rubric-focus-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(51, 65, 85, 0.65);
+}
+.rubric-focus-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rf-lbl {
+  font-size: 12px;
+  color: #94a3b8;
+}
+.rf-motor {
+  font-size: 13px;
+  color: #f8fafc;
+  line-height: 1.35;
+}
+.rf-on {
+  font-size: 13px;
+  color: #6ee7b7;
+  font-family: var(--font-mono);
+  line-height: 1.35;
+}
+.rf-flash {
+  font-size: 13px;
+  color: #fbbf24;
+  line-height: 1.35;
+}
+.btn-rubric-toggle {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid #334155;
+  background: #0d1629;
+  color: #93c5fd;
+  font-size: 13px;
+  font-weight: 700;
+}
+.btn-rubric-toggle:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  color: #ffffff;
+}
+.rubric-defect-alert {
+  padding: 9px 11px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.rubric-defect-head {
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+/* 工廠實務「為什麼這樣設計？」直接呈現大字卡片 */
+.factory-why-card {
+  border-color: rgba(250, 204, 21, 0.42);
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.09) 0%, #11192c 100%);
+  gap: 8px;
+}
+.factory-why-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.factory-why-header .quiz-bulb-icon {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.factory-why-kicker {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde047;
+  margin-bottom: 2px;
+}
+.factory-why-header h3 {
+  margin: 0;
+  font-size: 15.5px;
+  color: #f8fafc;
+}
+.factory-why-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #e2e8f0;
+}
+
+/* 自由操作右側總覽字級放大 */
+.rubric-accordion-head {
+  font-size: 13.5px;
+  padding: 10px 12px;
+}
+.rubric-case-badge {
+  font-size: 12.5px;
+  padding: 2px 7px;
+}
+.rubric-weight-tag {
+  font-size: 12px;
+}
+.other-defect-item {
+  font-size: 13.5px;
+  line-height: 1.5;
+  padding: 8px 10px;
+}
+.defect-sev {
+  font-size: 11.5px;
+}
+
+/* 5. 關卡 1 接線盤「? 操作說明」浮動卡 ＋ 審核欄已通過自動收合單行 ＋ 放大字體 */
+.wiring-help-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.btn-wiring-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #131f36;
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.btn-wiring-help:hover,
+.btn-wiring-help.is-open {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+  color: #ffffff;
+}
+.wiring-help-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 90;
+  width: 340px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #0f172a;
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.72);
+  color: #e2e8f0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.wiring-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #1e293b;
+  font-size: 14.5px;
+  color: #f8fafc;
+}
+.wiring-help-close {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  padding: 2px;
+  display: inline-grid;
+  place-items: center;
+}
+.wiring-help-close:hover {
+  color: #ffffff;
+}
+.wiring-help-popover ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wiring-help-popover kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #1e293b;
+  border: 1px solid #475569;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.comp-tray-topbar-title {
+  font-size: 13px;
+}
+.comp-tray-toggle-btn {
+  font-size: 12.5px;
+  padding: 4px 10px;
+}
+.comp-tray.is-enlarged .comp-tray-label {
+  font-size: 12.5px;
+  min-width: 148px;
+}
+.wire-color-btn {
+  font-size: 12.5px;
+}
+.hint-text {
+  font-size: 12.5px;
+}
+
+/* 關卡 1 右側審核欄放大字體＋已通過單行可展開卡片 */
+.wiring-audit-panel h2 {
+  font-size: 16px;
+}
+.wiring-audit-panel .grader-sub {
+  font-size: 12.5px;
+}
+.audit-summary-row {
+  font-size: 13px;
+}
+.audit-guide {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.audit-guide ul {
+  gap: 7px;
+}
+.audit-tip {
+  font-size: 13px;
+}
+.stage2-locked-hint {
+  font-size: 12.5px;
+}
+.audit-check-item {
+  padding: 0;
+  overflow: hidden;
+}
+.audit-check-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: #f1f5f9;
+  text-align: left;
+  font-size: 13.5px;
+}
+.audit-check-toggle:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+.audit-check-title {
+  flex: 1;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.audit-check-chev {
+  color: #94a3b8;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.audit-check-detail {
+  margin: 0;
+  padding: 0 10px 9px 32px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+.audit-check-item.is-fail .audit-check-detail {
+  color: #fecaca;
+}
+
+/* 6. 關卡 2 與關卡 3 側欄字體放大 */
+.grader-panel-title {
+  font-size: 15px;
+}
+.mini-grade-pill {
+  font-size: 12px;
+}
+.right-tab {
+  font-size: 13px;
+}
+.grader-empty {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.grader-empty ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tier-title,
+.tier-foot {
+  font-size: 12px;
+}
+.tier-card strong {
+  font-size: 16px;
+}
+.case-item-header {
+  font-size: 13px;
+  padding: 8px 10px;
+}
+.case-badge {
+  font-size: 12px;
+}
+.failure-card {
+  font-size: 13px;
+}
+.failure-top,
+.failure-diff {
+  font-size: 12px;
+}
+.io-section-title {
+  font-size: 12.5px;
+}
+.io-map-table {
+  font-size: 12.5px;
+}
+.io-polarity-tag,
+.io-com-chip {
+  font-size: 12px;
+}
+
+@media (max-width: 1420px) {
+  .brand-sub {
+    display: none;
+  }
+}
+
+@media (max-width: 1240px) {
+  .guide-topbar.is-unified {
+    flex-wrap: wrap;
+  }
+  .stage-0-guide-layout {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+}

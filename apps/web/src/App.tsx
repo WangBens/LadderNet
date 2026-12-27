@@ -340,7 +340,7 @@ export function App() {
                   onClick={handleStartRun}
                   disabled={!canRunOrGrade}
                 >
-                  <IconPlayerPlay size={15} /> 啟動模擬 (RUN)
+                  <IconPlayerPlay size={15} /> 啟動 (RUN)
                 </button>
               ) : (
                 <>
@@ -351,10 +351,10 @@ export function App() {
                     title="凍結時間與輸送帶定格觀察（快捷鍵 Space）"
                   >
                     {sim.isPaused ? <IconPlayerPlay size={14} /> : <IconPlayerPause size={14} />}
-                    {sim.isPaused ? '繼續模擬' : '暫停模擬'}
+                    {sim.isPaused ? '繼續' : '暫停'}
                   </button>
                   <button type="button" className="btn-stop-sim" onClick={sim.stopRun}>
-                    <IconPlayerStop size={15} /> 停止模擬 (STOP)
+                    <IconPlayerStop size={15} /> 停止 (STOP)
                   </button>
                 </>
               )}
@@ -363,8 +363,9 @@ export function App() {
                 type="button"
                 className="btn-secondary"
                 onClick={() => sim.resetMachine()}
+                title="機台復歸"
               >
-                <IconRotateClockwise size={14} /> 機台復歸
+                <IconRotateClockwise size={14} /> 復歸
               </button>
             </>
           ) : stage === 2 ? (
@@ -455,9 +456,9 @@ export function App() {
         <main className="workbench-layout stage-2-coding-layout">
           <section className="stage2-full-ladder">
             <div className="lower-pane-header">
-              <strong>GX Works2 2D 柵格階梯圖（全畫面編程 · 支援 STL/RET 步進 · F4 自動緊縮）</strong>
+              <strong>GX Works2 階梯圖編輯器</strong>
               <span className="shortcut-hint">
-                直接打字（ld x0 / or y0 / stl s0 / out t0 k10 / ret）· F4 轉換壓縮 · ⌃方向鍵 拉收線 · Backspace/Del 刪格
+                直打指令（x0 / y0 / stl s0 / t0 k50 / ret）· F4 轉換壓縮 · ⌃方向鍵拉線 · ⌃F 搜尋
               </span>
             </div>
             <LadderEditor
@@ -514,7 +515,7 @@ export function App() {
                 className={`pane-tab ${stage3View === 'plant' ? 'is-active' : ''}`}
                 onClick={() => setStage3View('plant')}
               >
-                <IconDeviceDesktopAnalytics size={15} /> 機台操作盤與三段輸送帶動畫
+                <IconDeviceDesktopAnalytics size={15} /> 機台操作盤與輸送帶
               </button>
               <button
                 type="button"
@@ -523,8 +524,8 @@ export function App() {
                 className={`pane-tab ${stage3View === 'monitor' ? 'is-active' : ''}`}
                 onClick={() => setStage3View('monitor')}
               >
-                <IconEye size={15} /> 階梯圖監控與編輯（{compiledProgram.rungs.length} 階梯
-                {sim.isRunning ? ' · RUN 鎖定' : ' · STOP 可編'}）
+                <IconEye size={15} /> 階梯圖（{compiledProgram.rungs.length} 階
+                {sim.isRunning ? ' · RUN' : ' · 可編'}）
               </button>
             </div>
 

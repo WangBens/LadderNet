@@ -143,11 +143,11 @@ export function GraderPanel({
         />
       ) : report === null ? (
         <div className="grader-empty">
-          <p>點擊上方「交卷批改」將於瀏覽器內以無頭虛擬時間（固定步長 `dt = 20ms`）高速執行：</p>
+          <p>按「交卷批改」1 秒完成全項自動檢核：</p>
           <ul>
-            <li>§4 硬體與接線合規檢核（PL 串 MC、EMO 經 SR、TH 為 NC）</li>
-            <li>官方評審表 壹～拾壹 全部 11 大項（含 1Hz 反相交互閃爍與 CB1/CB2 安全電驛測試）</li>
-            <li>主要功能 0 容錯 ＋ 次要功能 65 項（容許 ≤ 13 項）雙軌結算</li>
+            <li>§4 合規檢查（PL 串 MC、EMO 經 SR、TH 為 NC）</li>
+            <li>官方 壹～拾壹 全部 11 大項與安全電驛測試</li>
+            <li>主要功能 0 容錯 ＋ 次要功能 65 項（容許 ≤ 13）</li>
           </ul>
         </div>
       ) : (
