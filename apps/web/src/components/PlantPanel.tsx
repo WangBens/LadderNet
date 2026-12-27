@@ -4,6 +4,8 @@ import type {
   VoltmeterSelector,
 } from '@laddernet/core-plant';
 import {
+  IconPlayerPause,
+  IconPlayerPlay,
   IconShieldCheck,
   IconShieldX,
   IconVolume,
@@ -12,9 +14,35 @@ import {
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ConveyorSvg } from './ConveyorSvg.js';
 
+export type GuideControlTarget =
+  | 'VS'
+  | 'COS'
+  | 'PB1'
+  | 'PB2'
+  | 'PB6'
+  | 'NFB'
+  | 'CB1'
+  | 'CB2'
+  | 'TH1_TEST'
+  | 'TH1_RESET'
+  | 'TH2_TEST'
+  | 'TH2_RESET'
+  | 'TH3_TEST'
+  | 'TH3_RESET';
+
 interface PlantPanelProps {
   snapshot: Q1PlantSnapshot;
   isRunning: boolean;
+  /** Phase 3.3：是否處於手動／自動暫停定格狀態 */
+  isPaused?: boolean;
+  /** Phase 3.3：可選暫停／繼續切換回呼（於盤面標頭提供快捷定格鈕） */
+  onTogglePause?: () => void;
+  /** Phase 3.3：互動教學模式欲高亮度框選之目標元件 */
+  highlightedTarget?: GuideControlTarget | null;
+  /** Phase 3.3：顯示於目標元件上方之指向操作提示 */
+  highlightHint?: string | null;
+  /** Phase 3.3：自復按鈕最小有效按壓脈寬（ms，預設 160ms 防快速點擊漏掃描） */
+  minMomentaryPulseMs?: number;
   buzzerSoundEnabled: boolean;
   onToggleBuzzerSound: (enabled: boolean) => void;
   onAction: (
@@ -52,28 +80,49 @@ type BuzzerVisualMode = 'SILENT' | 'STEADY' | 'INTERMITTENT';
 
 /**
  * 考題 1:1 擬真控制箱操作門板（60mm / 100mm 官方對齊比例）＋ 盤內 DIN 鋁軌器具板。
+ * Phase 3.3 新增：暫停定格顯示、教學目標高亮度發光框選＋指向標籤、以及 PB1/PB2 最少 160ms 保底脈寬防漏掃描。
  */
 export function PlantPanel({
   snapshot,
   isRunning,
+  isPaused = false,
+  onTogglePause,
+  highlightedTarget = null,
+  highlightHint = null,
+  minMomentaryPulseMs = 160,
   buzzerSoundEnabled,
   onToggleBuzzerSound,
   onAction,
 }: PlantPanelProps) {
   const { controls, loads, safetyRelay } = snapshot;
 
-  // UI 層追蹤近期 BZ 狀態邊緣，用以視覺區分「恆響」vs「1Hz 斷續響」
+  // UI 層追蹤近期 BZ 狀態邊緣，用以視覺區分「恆響」vs「1Hz 斷續響」（暫停時凍結維持原判定）
   const [bzVisualMode, setBzVisualMode] = useState<BuzzerVisualMode>('SILENT');
   const prevBzRef = useRef<boolean>(loads.BZ);
   const edgeTimesRef = useRef<number[]>([]);
 
+  // 追蹤 PB1 / PB2 按下時間戳與延遲釋放計時器（防快速點擊 < 160ms 導致 PLC 漏掃描）
+  const pressStartRef = useRef<Record<'PB1' | 'PB2', number>>({ PB1: 0, PB2: 0 });
+  const releaseTimersRef = useRef<Record<'PB1' | 'PB2', number | null>>({
+    PB1: null,
+    PB2: null,
+  });
+
   useEffect(() => {
+    const timers = releaseTimersRef.current;
+    return () => {
+      if (timers.PB1 !== null) window.clearTimeout(timers.PB1);
+      if (timers.PB2 !== null) window.clearTimeout(timers.PB2);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isPaused) return;
     const now = performance.now();
     if (loads.BZ !== prevBzRef.current) {
       prevBzRef.current = loads.BZ;
       edgeTimesRef.current.push(now);
     }
-    // 僅保留最近 1600ms 內的切換邊緣
     edgeTimesRef.current = edgeTimesRef.current.filter((t) => now - t <= 1600);
 
     if (edgeTimesRef.current.length >= 2) {
@@ -83,7 +132,7 @@ export function PlantPanel({
     } else {
       setBzVisualMode('SILENT');
     }
-  }, [loads.BZ, snapshot]);
+  }, [loads.BZ, snapshot, isPaused]);
 
   useEffect(() => {
     if (!isRunning) {
@@ -93,16 +142,38 @@ export function PlantPanel({
     }
   }, [isRunning, loads.BZ]);
 
-  // 細節防呆 #3：立體自復押扣 PB1 / PB2 綁定 setPointerCapture + 多重釋放防卡鍵
+  const scheduleMomentaryRelease = (target: 'PB1' | 'PB2') => {
+    const elapsed = performance.now() - pressStartRef.current[target];
+    const remaining = Math.max(0, minMomentaryPulseMs - elapsed);
+    if (releaseTimersRef.current[target] !== null) {
+      window.clearTimeout(releaseTimersRef.current[target]!);
+      releaseTimersRef.current[target] = null;
+    }
+    if (remaining <= 10) {
+      onAction('RELEASE', target);
+    } else {
+      releaseTimersRef.current[target] = window.setTimeout(() => {
+        releaseTimersRef.current[target] = null;
+        onAction('RELEASE', target);
+      }, remaining);
+    }
+  };
+
+  // 立體自復押扣 PB1 / PB2：setPointerCapture 防卡鍵 ＋ 最少 160ms 保底脈寬防漏掃描
   const makeMomentaryHandlers = (target: 'PB1' | 'PB2', isPressed: boolean) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       e.preventDefault();
+      if (releaseTimersRef.current[target] !== null) {
+        window.clearTimeout(releaseTimersRef.current[target]!);
+        releaseTimersRef.current[target] = null;
+      }
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
-        // 某些合成測試環境無實質 pointerId，由下方多重事件保底釋放
+        // 某些合成測試環境無實質 pointerId，由下方事件保底釋放
       }
+      pressStartRef.current[target] = performance.now();
       if (!isPressed) onAction('PRESS', target);
     },
     onPointerUp: (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -113,13 +184,15 @@ export function PlantPanel({
       } catch {
         // ignore
       }
-      if (isPressed) onAction('RELEASE', target);
+      if (isPressed || pressStartRef.current[target] > 0) {
+        scheduleMomentaryRelease(target);
+      }
     },
     onPointerCancel: () => {
-      if (isPressed) onAction('RELEASE', target);
+      if (isPressed) scheduleMomentaryRelease(target);
     },
     onLostPointerCapture: () => {
-      if (isPressed) onAction('RELEASE', target);
+      if (isPressed) scheduleMomentaryRelease(target);
     },
     onPointerLeave: (e: ReactPointerEvent<HTMLButtonElement>) => {
       let hasCapture = false;
@@ -128,12 +201,20 @@ export function PlantPanel({
       } catch {
         hasCapture = false;
       }
-      if (!hasCapture && isPressed) onAction('RELEASE', target);
+      if (!hasCapture && isPressed) scheduleMomentaryRelease(target);
     },
     onBlur: () => {
-      if (isPressed) onAction('RELEASE', target);
+      if (isPressed) scheduleMomentaryRelease(target);
     },
   });
+
+  const isTarget = (t: GuideControlTarget): boolean => highlightedTarget === t;
+  const renderCallout = (t: GuideControlTarget) =>
+    highlightedTarget === t && highlightHint ? (
+      <span className="hw-guide-callout" role="status">
+        {highlightHint}
+      </span>
+    ) : null;
 
   // 模擬 AC 0–300V 電壓表指針角度（0V = -56deg，300V = +56deg）
   const clampedV = Math.max(0, Math.min(300, snapshot.voltageReadoutV));
@@ -152,7 +233,7 @@ export function PlantPanel({
   const cosAngleDeg = controls.cosPosition === '1' ? -40 : 40;
 
   return (
-    <div className="plant-panel">
+    <div className={`plant-panel ${isPaused ? 'is-sim-paused' : ''}`}>
       {/* 上方精簡三段輸送帶 SVG 動態動畫 */}
       <ConveyorSvg snapshot={snapshot} />
 
@@ -172,33 +253,47 @@ export function PlantPanel({
             <div className="door-title-group">
               <span className="door-plate-title">操作門板 · 1:1 考場配置</span>
               <span className="door-pitch-badge">上 60mm · 下 100mm</span>
-              {!isRunning && <span className="tag-warn">STOP 待機</span>}
+              {!isRunning ? (
+                <span className="tag-warn">STOP 待機</span>
+              ) : isPaused ? (
+                <span className="tag-paused">⏸ 已暫停定格</span>
+              ) : null}
             </div>
-            <button
-              type="button"
-              className={`btn-mini ${buzzerSoundEnabled ? 'btn-active' : ''}`}
-              onClick={() => onToggleBuzzerSound(!buzzerSoundEnabled)}
-              title="切換瀏覽器蜂鳴音效"
-            >
-              {buzzerSoundEnabled ? <IconVolume size={13} /> : <IconVolumeOff size={13} />}
-              {buzzerSoundEnabled ? '蜂鳴音效開' : '靜音'}
-            </button>
+            <div className="door-header-controls">
+              {onTogglePause !== undefined && isRunning && (
+                <button
+                  type="button"
+                  className={`btn-mini ${isPaused ? 'btn-resume-mini' : 'btn-pause-mini'}`}
+                  onClick={onTogglePause}
+                  title="暫停／繼續定格觀察（快捷鍵 Space）"
+                >
+                  {isPaused ? <IconPlayerPlay size={12} /> : <IconPlayerPause size={12} />}
+                  {isPaused ? '繼續' : '暫停'}
+                </button>
+              )}
+              <button
+                type="button"
+                className={`btn-mini ${buzzerSoundEnabled ? 'btn-active' : ''}`}
+                onClick={() => onToggleBuzzerSound(!buzzerSoundEnabled)}
+                title="切換瀏覽器蜂鳴音效"
+              >
+                {buzzerSoundEnabled ? <IconVolume size={13} /> : <IconVolumeOff size={13} />}
+                {buzzerSoundEnabled ? '蜂鳴音效開' : '靜音'}
+              </button>
+            </div>
           </header>
 
           {/* 中軸頂部：AC 0-300V 指針式電壓表 VM ＋ 電壓切換開關 VS */}
           <div className="door-meter-zone">
             <div className="hw-voltmeter" title={`交流電壓表 VM：${snapshot.voltageReadoutV}V AC`}>
               <svg viewBox="0 0 116 68" className="vm-dial-svg" aria-hidden="true">
-                {/* 錶盤白底 */}
                 <rect x="4" y="4" width="108" height="60" rx="5" fill="#e2e8f0" stroke="#334155" strokeWidth="2" />
-                {/* 刻度弧線 */}
                 <path
                   d="M 18 46 A 46 46 0 0 1 98 46"
                   fill="none"
                   stroke="#334155"
                   strokeWidth="1.5"
                 />
-                {/* 刻度線 0 / 100 / 200 / 300 */}
                 {[
                   { deg: -56, lbl: '0' },
                   { deg: -18.7, lbl: '100' },
@@ -232,7 +327,6 @@ export function PlantPanel({
                 <text x="58" y="46" textAnchor="middle" fontSize="8" fontWeight="800" fill="#475569">
                   AC V~
                 </text>
-                {/* 動態偏轉紅色指針 */}
                 <g transform={`translate(58, 56) rotate(${vmNeedleAngle})`} className="vm-needle-group">
                   <line x1="0" y1="2" x2="0" y2="-40" stroke="#dc2626" strokeWidth="2" strokeLinecap="round" />
                 </g>
@@ -245,7 +339,8 @@ export function PlantPanel({
             </div>
 
             {/* VS 電壓切換旋鈕（OFF / VRS / VST / VTR） */}
-            <div className="hw-vs-assembly">
+            <div className={`hw-vs-assembly ${isTarget('VS') ? 'hw-guide-target-ring' : ''}`}>
+              {renderCallout('VS')}
               <span className="hw-nameplate-top">電壓切換</span>
               <div className="hw-vs-body">
                 <div className="vs-positions-arc" role="radiogroup" aria-label="VS 電壓切換開關">
@@ -299,7 +394,7 @@ export function PlantPanel({
               );
             })}
 
-            {/* BZ 過載／急停警報蜂鳴器（百葉孔外觀 ＋ 恆響／1Hz 斷續視覺） */}
+            {/* BZ 過載／急停警報蜂鳴器 */}
             <div className="door-slot" title="過載恆響 / EMO 1Hz 斷續響警報蜂鳴器">
               <span className="hw-nameplate-top">過載警報</span>
               <div
@@ -333,10 +428,11 @@ export function PlantPanel({
             </div>
           </div>
 
-          {/* 下排（100mm 等距 4 孔，與上排總寬 300mm 精準對齊）：COS | PB1 | PB2 | PB6 */}
+          {/* 下排（100mm 等距 4 孔）：COS | PB1 | PB2 | PB6 */}
           <div className="door-row-100mm" aria-label="下排控制開關與押扣（100mm 等距）">
-            {/* COS 警報測試／復歸二段旋鈕（正對 PL1 正下方） */}
-            <div className="door-slot">
+            {/* COS 警報測試／復歸二段旋鈕 */}
+            <div className={`door-slot ${isTarget('COS') ? 'hw-guide-target-ring' : ''}`}>
+              {renderCallout('COS')}
               <span className="hw-nameplate-top">警報測試/復歸</span>
               <div className="hw-shield is-control-shield">
                 <div className="cos-top-marks">
@@ -382,8 +478,9 @@ export function PlantPanel({
               </span>
             </div>
 
-            {/* PB1 停止（黃色圓形金屬外環立體自復押扣，位於 PL2/PL3 正下方） */}
-            <div className="door-slot">
+            {/* PB1 停止 */}
+            <div className={`door-slot ${isTarget('PB1') ? 'hw-guide-target-ring' : ''}`}>
+              {renderCallout('PB1')}
               <span className="hw-nameplate-top">停止</span>
               <div className="hw-shield is-control-shield">
                 <span className="hw-shield-code">PB1</span>
@@ -403,8 +500,9 @@ export function PlantPanel({
               <span className="hw-sub-state">{controls.pb1Pressed ? '按下中' : '停止/清料'}</span>
             </div>
 
-            {/* PB2 啟動（黃色圓形金屬外環立體自復押扣，位於 PL4/PL5 正下方） */}
-            <div className="door-slot">
+            {/* PB2 啟動 */}
+            <div className={`door-slot ${isTarget('PB2') ? 'hw-guide-target-ring' : ''}`}>
+              {renderCallout('PB2')}
               <span className="hw-nameplate-top">啟動</span>
               <div className="hw-shield is-control-shield">
                 <span className="hw-shield-code">PB2</span>
@@ -424,8 +522,9 @@ export function PlantPanel({
               <span className="hw-sub-state">{controls.pb2Pressed ? '按下中' : '啟動/恢復'}</span>
             </div>
 
-            {/* PB6 緊急停止（黃色底座＋紅色凸面旋轉釋放蘑菇頭，正對 BZ 正下方） */}
-            <div className="door-slot">
+            {/* PB6 緊急停止 */}
+            <div className={`door-slot ${isTarget('PB6') ? 'hw-guide-target-ring' : ''}`}>
+              {renderCallout('PB6')}
               <span className="hw-nameplate-top">緊急停止</span>
               <div className={`hw-shield is-control-shield ${controls.emoLatched ? 'is-emo-latched-frame' : ''}`}>
                 <span className="hw-shield-code">PB6</span>
@@ -496,11 +595,12 @@ export function PlantPanel({
             {/* NFB 3P 主斷路器 */}
             <button
               type="button"
-              className={`din-breaker is-3p ${controls.nfbOn ? 'is-on' : 'is-off'}`}
+              className={`din-breaker is-3p ${controls.nfbOn ? 'is-on' : 'is-off'} ${isTarget('NFB') ? 'hw-guide-target-ring' : ''}`}
               onClick={() => onAction('SET_SWITCH', 'NFB', !controls.nfbOn)}
               title="NFB 3P 50A 無熔線斷路器（正常應為 ON）"
               aria-label={`NFB 主斷路器：${controls.nfbOn ? 'ON' : 'OFF'}`}
             >
+              {renderCallout('NFB')}
               <span className="din-dev-code">NFB</span>
               <span className="din-dev-spec">3P 50A</span>
               <span className={`breaker-flag ${controls.nfbOn ? 'flag-on' : 'flag-off'}`}>
@@ -514,11 +614,12 @@ export function PlantPanel({
             {/* CB1 1P（並接 EMO CH1：正常 OFF） */}
             <button
               type="button"
-              className={`din-breaker is-1p ${controls.cb1On ? 'is-on is-fault-state' : 'is-off'}`}
+              className={`din-breaker is-1p ${controls.cb1On ? 'is-on is-fault-state' : 'is-off'} ${isTarget('CB1') ? 'hw-guide-target-ring' : ''}`}
               onClick={() => onAction('SET_SWITCH', 'CB1', !controls.cb1On)}
               title="CB1（並接 EMO 通道 1）：正常為 OFF；切 ON 模擬 CH1 接點黏著故障"
               aria-label={`CB1 斷路器：${controls.cb1On ? 'ON 故障' : 'OFF 正常'}`}
             >
+              {renderCallout('CB1')}
               <span className="din-dev-code">CB1</span>
               <span className="din-dev-spec">CH1並</span>
               <span className={`breaker-flag ${controls.cb1On ? 'flag-on' : 'flag-off'}`}>
@@ -532,11 +633,12 @@ export function PlantPanel({
             {/* CB2 1P（串接 EMO CH2：正常 ON） */}
             <button
               type="button"
-              className={`din-breaker is-1p ${controls.cb2On ? 'is-on' : 'is-off is-fault-state'}`}
+              className={`din-breaker is-1p ${controls.cb2On ? 'is-on' : 'is-off is-fault-state'} ${isTarget('CB2') ? 'hw-guide-target-ring' : ''}`}
               onClick={() => onAction('SET_SWITCH', 'CB2', !controls.cb2On)}
               title="CB2（串接 EMO 通道 2）：正常為 ON；切 OFF 模擬 CH2 斷路故障"
               aria-label={`CB2 斷路器：${controls.cb2On ? 'ON 正常' : 'OFF 斷路'}`}
             >
+              {renderCallout('CB2')}
               <span className="din-dev-code">CB2</span>
               <span className="din-dev-spec">CH2串</span>
               <span className={`breaker-flag ${controls.cb2On ? 'flag-on' : 'flag-off'}`}>
@@ -547,7 +649,7 @@ export function PlantPanel({
               </span>
             </button>
 
-            {/* SR 安全電驛模組（DIN 機殼 ＋ 實體 LED） */}
+            {/* SR 安全電驛模組 */}
             <div className="din-sr-module" title="ISO 13849-1 Cat.4 雙通道安全電驛模組">
               <div className="din-sr-head">
                 <span className="din-dev-code">SR</span>
@@ -578,7 +680,7 @@ export function PlantPanel({
             </div>
           </div>
 
-          {/* 下層 DIN 鋁軌：MC1+TH1 / MC2+TH2 / MC3+TH3 接觸器與積熱電驛組合 */}
+          {/* 下層 DIN 鋁軌：MC1+TH1 / MC2+TH2 / MC3+TH3 */}
           <div className="din-rail-row is-lower-rail">
             <span className="din-rail-bar" aria-hidden="true" />
 
@@ -587,6 +689,8 @@ export function PlantPanel({
                 {
                   mc: 'MC1',
                   th: 'TH1',
+                  testTarget: 'TH1_TEST' as GuideControlTarget,
+                  resetTarget: 'TH1_RESET' as GuideControlTarget,
                   motor: 'M1 15A',
                   energized: loads.MC1,
                   tripped: controls.th1Tripped,
@@ -594,6 +698,8 @@ export function PlantPanel({
                 {
                   mc: 'MC2',
                   th: 'TH2',
+                  testTarget: 'TH2_TEST' as GuideControlTarget,
+                  resetTarget: 'TH2_RESET' as GuideControlTarget,
                   motor: 'M2 9A',
                   energized: loads.MC2,
                   tripped: controls.th2Tripped,
@@ -601,6 +707,8 @@ export function PlantPanel({
                 {
                   mc: 'MC3',
                   th: 'TH3',
+                  testTarget: 'TH3_TEST' as GuideControlTarget,
+                  resetTarget: 'TH3_RESET' as GuideControlTarget,
                   motor: 'M3 9A',
                   energized: loads.MC3,
                   tripped: controls.th3Tripped,
@@ -617,7 +725,6 @@ export function PlantPanel({
                   .filter(Boolean)
                   .join(' ')}
               >
-                {/* 上半：MC 接觸器機械吸合視窗 */}
                 <div className="din-mc-top">
                   <div className="din-mc-title-row">
                     <span className="din-dev-code">{unit.mc}</span>
@@ -632,7 +739,6 @@ export function PlantPanel({
                   </div>
                 </div>
 
-                {/* 下半：TH 積熱電驛（紅 TEST 跳脫撥片 ＋ 藍 RESET 復歸鈕） */}
                 <div className="din-th-bottom">
                   <div className="din-th-head">
                     <span className="din-th-code">{unit.th}</span>
@@ -643,18 +749,20 @@ export function PlantPanel({
                   <div className="din-th-controls">
                     <button
                       type="button"
-                      className={`hw-th-btn is-test ${unit.tripped ? 'is-active' : ''}`}
+                      className={`hw-th-btn is-test ${unit.tripped ? 'is-active' : ''} ${isTarget(unit.testTarget) ? 'hw-guide-target-ring is-compact-ring' : ''}`}
                       onClick={() => onAction('TRIP', unit.th)}
                       title={`模擬 ${unit.th} 過載跳脫 (TEST)`}
                     >
+                      {renderCallout(unit.testTarget)}
                       TEST
                     </button>
                     <button
                       type="button"
-                      className={`hw-th-btn is-reset ${!unit.tripped ? 'is-active' : ''}`}
+                      className={`hw-th-btn is-reset ${!unit.tripped ? 'is-active' : ''} ${isTarget(unit.resetTarget) ? 'hw-guide-target-ring is-compact-ring' : ''}`}
                       onClick={() => onAction('RESET', unit.th)}
                       title={`復歸 ${unit.th} (RESET)`}
                     >
+                      {renderCallout(unit.resetTarget)}
                       RESET
                     </button>
                   </div>

@@ -30,8 +30,10 @@ import {
 import '@xyflow/react/dist/style.css';
 import {
   IconAlertOctagon,
-  IconBolt,
   IconCheck,
+  IconChevronDown,
+  IconChevronUp,
+  IconFocusCentered,
   IconPlayerTrackNext,
   IconPlus,
   IconRefresh,
@@ -642,60 +644,77 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
       className={`xps-unit-wrap ${data.srDcPowered && data.safeReady ? 'is-live' : ''} ${data.srPolarityReversed ? 'is-reversed' : ''}`}
     >
       <div className="xps-prewired-title">辦理單位已配妥</div>
-      <div className="xps-prewired-box">
-        <svg viewBox="0 0 184 96" className="xps-prewired-svg" aria-hidden="true">
-          {/* CH1: CB1 並接 EMO 左 NC → 20 / 21 */}
-          <line x1="25" y1="88" x2="25" y2="24" stroke="#cbd5e1" strokeWidth="1.7" />
-          <line x1="25" y1="24" x2="62" y2="24" stroke="#cbd5e1" strokeWidth="1.7" />
-          <line x1="40" y1="24" x2="40" y2="40" stroke="#cbd5e1" strokeWidth="1.7" />
-          <path d="M 40 40 A 9 9 0 0 1 40 58" fill="none" stroke="#f8fafc" strokeWidth="1.9" />
-          <line x1="40" y1="58" x2="40" y2="70" stroke="#cbd5e1" strokeWidth="1.7" />
-          <line x1="40" y1="70" x2="62" y2="70" stroke="#cbd5e1" strokeWidth="1.7" />
-          <text x="41" y="18" textAnchor="middle" fill="#e2e8f0" fontSize="9.5" fontWeight="700" fontFamily="monospace">
-            CB1
-          </text>
-          <line x1="62" y1="24" x2="62" y2="41" stroke="#cbd5e1" strokeWidth="1.7" />
-          <circle cx="62" cy="43" r="2.6" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.5" />
-          <circle cx="62" cy="59" r="2.6" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.5" />
-          <line x1="66" y1="40" x2="66" y2="62" stroke="#f8fafc" strokeWidth="1.9" />
-          <line x1="62" y1="61" x2="62" y2="88" stroke="#cbd5e1" strokeWidth="1.7" />
+      {/* Phase 3.3：SVG 寬度 218px 與下方本體 4 欄精確鎖定對齊，4 條線零斷隙筆直接入 S11/S12/S21/S22 螺絲中心 */}
+      <svg viewBox="0 0 218 102" className="xps-prewired-svg is-flush-to-screws" aria-hidden="true">
+        <rect
+          x="10"
+          y="3"
+          width="198"
+          height="75"
+          rx="3"
+          fill="rgba(239, 68, 68, 0.05)"
+          stroke="#ef4444"
+          strokeWidth="1.5"
+          strokeDasharray="5 3"
+        />
 
-          <line x1="67" y1="51" x2="148" y2="51" stroke="#94a3b8" strokeWidth="1.4" strokeDasharray="3 2.5" />
+        {/* CH1: 20 (x=28.75 → S11) 與 21 (x=82.25 → S12) 之間 CB1 並接 EMO 左 NC */}
+        <line x1="28.75" y1="102" x2="28.75" y2="21" stroke="#cbd5e1" strokeWidth="1.8" />
+        <line x1="28.75" y1="21" x2="82.25" y2="21" stroke="#cbd5e1" strokeWidth="1.8" />
+        {/* CB1 斷路器弧 */}
+        <line x1="51" y1="21" x2="51" y2="33" stroke="#cbd5e1" strokeWidth="1.8" />
+        <path d="M 51 33 A 8.5 8.5 0 0 1 51 50" fill="none" stroke="#f8fafc" strokeWidth="2" />
+        <line x1="51" y1="50" x2="51" y2="62" stroke="#cbd5e1" strokeWidth="1.8" />
+        <line x1="51" y1="62" x2="82.25" y2="62" stroke="#cbd5e1" strokeWidth="1.8" />
+        <text x="53" y="16" textAnchor="middle" fill="#e2e8f0" fontSize="9.5" fontWeight="800" fontFamily="monospace">
+          CB1
+        </text>
+        {/* EMO 左 NC 接點 */}
+        <line x1="82.25" y1="21" x2="82.25" y2="35" stroke="#cbd5e1" strokeWidth="1.8" />
+        <circle cx="82.25" cy="37" r="2.7" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.6" />
+        <circle cx="82.25" cy="53" r="2.7" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.6" />
+        <line x1="86.5" y1="34" x2="86.5" y2="56" stroke="#f8fafc" strokeWidth="2" />
+        <line x1="82.25" y1="55" x2="82.25" y2="102" stroke="#cbd5e1" strokeWidth="1.8" />
 
-          {/* CH2: 22 上繞經 CB2 串接 EMO 右 NC → 23 */}
-          <line x1="108" y1="88" x2="108" y2="10" stroke="#cbd5e1" strokeWidth="1.7" />
-          <line x1="108" y1="10" x2="144" y2="10" stroke="#cbd5e1" strokeWidth="1.7" />
-          <line x1="144" y1="10" x2="144" y2="21" stroke="#cbd5e1" strokeWidth="1.7" />
-          <path d="M 144 21 A 8 8 0 0 1 144 37" fill="none" stroke="#f8fafc" strokeWidth="1.9" />
-          <text x="157" y="24" textAnchor="start" fill="#e2e8f0" fontSize="9.5" fontWeight="700" fontFamily="monospace">
-            CB2
-          </text>
-          <line x1="144" y1="37" x2="144" y2="44" stroke="#cbd5e1" strokeWidth="1.7" />
-          <circle cx="144" cy="46" r="2.6" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.5" />
-          <circle cx="144" cy="60" r="2.6" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.5" />
-          <line x1="148" y1="43" x2="148" y2="63" stroke="#f8fafc" strokeWidth="1.9" />
-          <line x1="148" y1="53" x2="156" y2="53" stroke="#f87171" strokeWidth="1.8" />
-          <path d="M 156 48 A 5 5 0 0 1 156 58 Z" fill="#ef4444" />
-          <text x="156" y="42" textAnchor="start" fill="#fca5a5" fontSize="9" fontWeight="800" fontFamily="monospace">
-            EMO
-          </text>
-          <line x1="144" y1="62" x2="144" y2="88" stroke="#cbd5e1" strokeWidth="1.7" />
+        {/* 雙通道機械連動虛線 */}
+        <line x1="87.5" y1="45" x2="192" y2="45" stroke="#94a3b8" strokeWidth="1.4" strokeDasharray="3 2.5" />
 
-          {[
-            { x: 25, num: '20' },
-            { x: 62, num: '21' },
-            { x: 108, num: '22' },
-            { x: 144, num: '23' },
-          ].map((pt) => (
-            <g key={pt.num}>
-              <circle cx={pt.x} cy={88} r="3" fill="#0b1120" stroke="#f87171" strokeWidth="1.5" />
-              <text x={pt.x - 10} y={84} fill="#fca5a5" fontSize="8.5" fontWeight="800" fontFamily="monospace">
-                {pt.num}
-              </text>
-            </g>
-          ))}
-        </svg>
-      </div>
+        {/* CH2: 22 (x=135.75 → S21) 上繞經 CB2 串接 EMO 右 NC → 23 (x=189.25 → S22) */}
+        <line x1="135.75" y1="102" x2="135.75" y2="11" stroke="#cbd5e1" strokeWidth="1.8" />
+        <line x1="135.75" y1="11" x2="189.25" y2="11" stroke="#cbd5e1" strokeWidth="1.8" />
+        <line x1="189.25" y1="11" x2="189.25" y2="17" stroke="#cbd5e1" strokeWidth="1.8" />
+        {/* CB2 斷路器弧 */}
+        <path d="M 189.25 17 A 7.5 7.5 0 0 1 189.25 32" fill="none" stroke="#f8fafc" strokeWidth="2" />
+        <text x="163" y="25" textAnchor="middle" fill="#e2e8f0" fontSize="9.5" fontWeight="800" fontFamily="monospace">
+          CB2
+        </text>
+        <line x1="189.25" y1="32" x2="189.25" y2="38" stroke="#cbd5e1" strokeWidth="1.8" />
+        {/* EMO 右 NC 接點＋紅色蘑菇按鈕柄 */}
+        <circle cx="189.25" cy="40" r="2.7" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.6" />
+        <circle cx="189.25" cy="54" r="2.7" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.6" />
+        <line x1="193.5" y1="37" x2="193.5" y2="57" stroke="#f8fafc" strokeWidth="2" />
+        <line x1="193.5" y1="47" x2="200" y2="47" stroke="#f87171" strokeWidth="1.8" />
+        <path d="M 200 42 A 5 5 0 0 1 200 52 Z" fill="#ef4444" />
+        <text x="166" y="42" textAnchor="middle" fill="#fca5a5" fontSize="8.8" fontWeight="800" fontFamily="monospace">
+          EMO
+        </text>
+        <line x1="189.25" y1="56" x2="189.25" y2="102" stroke="#cbd5e1" strokeWidth="1.8" />
+
+        {/* 20 / 21 / 22 / 23 紅字接點編號與穿箱端子圓，精準對準 S11/S12/S21/S22 */}
+        {[
+          { x: 28.75, num: '20' },
+          { x: 82.25, num: '21' },
+          { x: 135.75, num: '22' },
+          { x: 189.25, num: '23' },
+        ].map((pt) => (
+          <g key={pt.num}>
+            <circle cx={pt.x} cy={78} r="3.1" fill="#0b1120" stroke="#f87171" strokeWidth="1.6" />
+            <text x={pt.x - 13} y={74} fill="#fca5a5" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+              {pt.num}
+            </text>
+          </g>
+        ))}
+      </svg>
 
       {/* 主體藍框 Safety Relay TYPE XPS-AF */}
       <div className="xps-body-box">
@@ -836,7 +855,15 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
         </button>
 
         <div className="xps-s33-jumper-wrap" aria-hidden="true">
-          <span className="xps-cap jumper" />
+          <svg viewBox="0 0 72 22" className="xps-jumper-svg">
+            <polyline
+              points="18,0 18,14 54,14 54,0"
+              fill="none"
+              stroke="#94a3b8"
+              strokeWidth="1.9"
+              strokeLinejoin="miter"
+            />
+          </svg>
         </div>
       </div>
     </div>
@@ -1337,6 +1364,11 @@ function WiringBoardInner({
   const [selectedCompId, setSelectedCompId] = useState<Q1ComponentId | null>(null);
   const [hoveredSrLink, setHoveredSrLink] = useState<SrRemoteLink | null>(null);
   const [pinsCoveredByBusDot, setPinsCoveredByBusDot] = useState<Set<string>>(() => new Set());
+  const [trayCollapsed, setTrayCollapsed] = useState(false);
+
+  const handleFitView = useCallback(() => {
+    void reactFlow.fitView({ padding: 0.08, duration: 260 });
+  }, [reactFlow]);
 
   const shortNodeIds = useMemo(
     () =>
@@ -1499,6 +1531,9 @@ function WiringBoardInner({
       } else if (e.key === '2') {
         e.preventDefault();
         onSetActiveWireColor('AC_YELLOW');
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        handleFitView();
       } else if (e.key === 'Escape') {
         setPendingPinId(null);
         setSnappedTarget(null);
@@ -1520,6 +1555,7 @@ function WiringBoardInner({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     onSetActiveWireColor,
+    handleFitView,
     selectedEdgeId,
     selectedCompId,
     onRemoveWire,
@@ -1984,6 +2020,14 @@ function WiringBoardInner({
           <button
             type="button"
             className="btn-secondary"
+            onClick={handleFitView}
+            title="將整張電路圖自動縮放置中顯示（快捷鍵 F）"
+          >
+            <IconFocusCentered size={14} /> 全覽 <kbd className="inline-kbd">F</kbd>
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
             onClick={() => {
               setPendingPinId(null);
               setSnappedTarget(null);
@@ -1994,16 +2038,8 @@ function WiringBoardInner({
           >
             <IconTrash size={14} /> 清空重接
           </button>
-          <button
-            type="button"
-            className="btn-danger-outline"
-            onClick={() => onAddWire('psu_dc_pos', 'psu_dc_gnd', 'DC_BLUE')}
-            title="拉一條 DC 24V POWER 直通 0V 導線測試即時短路紅線警示"
-          >
-            <IconBolt size={14} /> 測試短路
-          </button>
           <span className="hint-text">
-            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 元件 · {netlist.edges.length} 條線（右鍵導線秒刪 · 左鍵改色/刪 · 拖端點重接）
+            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 元件 · {netlist.edges.length} 條線（右鍵秒刪 · 左鍵改色/刪 · F 全覽）
           </span>
         </div>
 
@@ -2015,107 +2051,137 @@ function WiringBoardInner({
         )}
       </div>
 
-      {/* 無劇透全直式現場元件託盤 */}
-      <div className="comp-tray" role="region" aria-label="第 1 題現場電氣符號託盤">
-        <div className="comp-tray-group">
-          <span className="comp-tray-label">輸入端直式現場元件（請依符號自選 a 常開 / b 常閉）</span>
-          <div className="comp-tray-pills">
-            {inputTrayItems.map((item) => {
-              const placed = placedById.get(item.id);
-              if (item.kind === 'PB' || item.kind === 'TH') {
-                const miniKind = item.kind;
-                return (
-                  <div
-                    key={item.id}
-                    className={`comp-pair-chip ${placed ? 'is-placed' : ''}`}
-                  >
-                    <span className="comp-pair-name">{item.shortLabel}</span>
-                    {(['NO', 'NC'] as const).map((cType) => {
-                      const isThisActive = placed?.contactType === cType;
-                      return (
-                        <button
-                          key={cType}
-                          type="button"
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.setData('application/laddernet-comp', item.id);
-                            e.dataTransfer.setData('application/laddernet-contact', cType);
-                            e.dataTransfer.effectAllowed = 'copy';
-                          }}
-                          onClick={() => onPlaceComponent(item.id, undefined, cType)}
-                          className={`comp-ab-btn ${isThisActive ? 'is-selected' : ''}`}
-                          title={`${item.shortLabel} ${cType === 'NO' ? '常開 a 接點' : '常閉 b 接點'}（點擊或拖曳至畫布）`}
-                        >
-                          <MiniContactIconSvg kind={miniKind} contactType={cType} />
-                          <span>{cType === 'NO' ? 'a' : 'b'}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              }
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  draggable={!placed}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/laddernet-comp', item.id);
-                    e.dataTransfer.effectAllowed = 'copy';
-                  }}
-                  onClick={() => onPlaceComponent(item.id)}
-                  disabled={placed !== undefined}
-                  className={`comp-pill zone-in ${item.kind === 'SR_CONTACT' ? 'is-sr-remote-chip' : ''} ${placed ? 'is-placed' : ''}`}
-                  title={
-                    placed
-                      ? `${item.title} 已放置於畫布`
-                      : item.kind === 'SR_CONTACT'
-                        ? `${item.title}（XPS-AF 遠端接點符號，可拖放或點左側 EMO IN 箭頭快速擺放）`
-                        : `拖曳或點擊放置 ${item.title}`
-                  }
-                >
-                  {placed ? <IconCheck size={11} /> : <IconPlus size={11} />}
-                  <strong>{item.shortLabel}</strong>
-                  {item.kind === 'SR_CONTACT' && <small className="sr-remote-tag">XPS-AF遠端</small>}
-                </button>
-              );
-            })}
-          </div>
+      {/* Phase 3.3：放大版現場元件託盤（附一鍵收合／展開） */}
+      <div
+        className={`comp-tray is-enlarged ${trayCollapsed ? 'is-collapsed' : ''}`}
+        role="region"
+        aria-label="第 1 題現場電氣符號託盤"
+      >
+        <div className="comp-tray-topbar">
+          <span className="comp-tray-topbar-title">
+            呼叫現場元件庫（{placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 已放置 · 點擊或拖曳至畫布）
+          </span>
+          <button
+            type="button"
+            className="comp-tray-toggle-btn"
+            onClick={() => setTrayCollapsed((v) => !v)}
+            aria-expanded={!trayCollapsed}
+          >
+            {trayCollapsed ? (
+              <>
+                <IconChevronDown size={14} /> 展開元件庫
+              </>
+            ) : (
+              <>
+                <IconChevronUp size={14} /> 收合元件庫
+              </>
+            )}
+          </button>
         </div>
 
-        <div className="comp-tray-group">
-          <span className="comp-tray-label">輸出端直式現場元件（線圈、輔助接點、指示燈與蜂鳴器）</span>
-          <div className="comp-tray-pills">
-            {outputTrayItems.map((item) => {
-              const placed = placedById.has(item.id);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  draggable={!placed}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/laddernet-comp', item.id);
-                    e.dataTransfer.effectAllowed = 'copy';
-                  }}
-                  onClick={() => onPlaceComponent(item.id)}
-                  disabled={placed}
-                  className={`comp-pill zone-out ${item.kind === 'MC_AUX' ? 'is-aux-chip' : ''} ${item.kind === 'SR_CONTACT' ? 'is-sr-remote-chip' : ''} ${placed ? 'is-placed' : ''}`}
-                  title={
-                    placed
-                      ? `${item.title} 已放置於畫布`
-                      : item.kind === 'SR_CONTACT'
-                        ? `${item.title}（XPS-AF 遠端接點符號，可拖放或點左側 MC OUT 箭頭快速擺放）`
-                        : `拖曳或點擊放置 ${item.title}`
+        {!trayCollapsed && (
+          <div className="comp-tray-body">
+            <div className="comp-tray-group">
+              <span className="comp-tray-label">輸入端直式現場元件（自選 a 常開 / b 常閉）</span>
+              <div className="comp-tray-pills">
+                {inputTrayItems.map((item) => {
+                  const placed = placedById.get(item.id);
+                  if (item.kind === 'PB' || item.kind === 'TH') {
+                    const miniKind = item.kind;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`comp-pair-chip ${placed ? 'is-placed' : ''}`}
+                      >
+                        <span className="comp-pair-name">{item.shortLabel}</span>
+                        {(['NO', 'NC'] as const).map((cType) => {
+                          const isThisActive = placed?.contactType === cType;
+                          return (
+                            <button
+                              key={cType}
+                              type="button"
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.setData('application/laddernet-comp', item.id);
+                                e.dataTransfer.setData('application/laddernet-contact', cType);
+                                e.dataTransfer.effectAllowed = 'copy';
+                              }}
+                              onClick={() => onPlaceComponent(item.id, undefined, cType)}
+                              className={`comp-ab-btn ${isThisActive ? 'is-selected' : ''}`}
+                              title={`${item.shortLabel} ${cType === 'NO' ? '常開 a 接點' : '常閉 b 接點'}（點擊或拖曳至畫布）`}
+                            >
+                              <MiniContactIconSvg kind={miniKind} contactType={cType} />
+                              <span>{cType === 'NO' ? 'a' : 'b'}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
                   }
-                >
-                  {placed ? <IconCheck size={11} /> : <IconPlus size={11} />}
-                  <strong>{item.shortLabel}</strong>
-                  {item.kind === 'SR_CONTACT' && <small className="sr-remote-tag">XPS-AF遠端</small>}
-                </button>
-              );
-            })}
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      draggable={!placed}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('application/laddernet-comp', item.id);
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      onClick={() => onPlaceComponent(item.id)}
+                      disabled={placed !== undefined}
+                      className={`comp-pill zone-in ${item.kind === 'SR_CONTACT' ? 'is-sr-remote-chip' : ''} ${placed ? 'is-placed' : ''}`}
+                      title={
+                        placed
+                          ? `${item.title} 已放置於畫布`
+                          : item.kind === 'SR_CONTACT'
+                            ? `${item.title}（XPS-AF 遠端接點符號，可拖放或點左側 EMO IN 箭頭快速擺放）`
+                            : `拖曳或點擊放置 ${item.title}`
+                      }
+                    >
+                      {placed ? <IconCheck size={13} /> : <IconPlus size={13} />}
+                      <strong>{item.shortLabel}</strong>
+                      {item.kind === 'SR_CONTACT' && <small className="sr-remote-tag">XPS-AF遠端</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="comp-tray-group">
+              <span className="comp-tray-label">輸出端直式現場元件（線圈、輔助接點、指示燈與蜂鳴器）</span>
+              <div className="comp-tray-pills">
+                {outputTrayItems.map((item) => {
+                  const placed = placedById.has(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      draggable={!placed}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('application/laddernet-comp', item.id);
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      onClick={() => onPlaceComponent(item.id)}
+                      disabled={placed}
+                      className={`comp-pill zone-out ${item.kind === 'MC_AUX' ? 'is-aux-chip' : ''} ${item.kind === 'SR_CONTACT' ? 'is-sr-remote-chip' : ''} ${placed ? 'is-placed' : ''}`}
+                      title={
+                        placed
+                          ? `${item.title} 已放置於畫布`
+                          : item.kind === 'SR_CONTACT'
+                            ? `${item.title}（XPS-AF 遠端接點符號，可拖放或點左側 MC OUT 箭頭快速擺放）`
+                            : `拖曳或點擊放置 ${item.title}`
+                      }
+                    >
+                      {placed ? <IconCheck size={13} /> : <IconPlus size={13} />}
+                      <strong>{item.shortLabel}</strong>
+                      {item.kind === 'SR_CONTACT' && <small className="sr-remote-tag">XPS-AF遠端</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* 標準電氣符號直連畫布（4 常駐主體 ＋ 幾何 T 字圓點疊層 ＋ 雙模磁吸拉線 ＋ 右鍵秒刪） */}

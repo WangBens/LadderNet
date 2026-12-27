@@ -6002,3 +6002,1073 @@ button {
   border-color: #34d399;
   color: #ecfdf5;
 }
+
+
+/* =========================================================================
+ * Phase 3.3: 關卡 1 細節精修 ＋ 全局 PAUSE 定格 ＋ 獨立「0 題目動作導覽」雙模式
+ * ========================================================================= */
+
+/* 1. 鍵盤提示微型膠囊（F 全覽 / Space 暫停） */
+.inline-kbd {
+  display: inline-block;
+  padding: 0 4px;
+  margin-left: 2px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: inherit;
+  line-height: 1.35;
+}
+
+/* 2. XPS-AF 辦理單位已配妥 4 條連線零斷隙筆直接齊 S11/S12/S21/S22 ＋ 底部 S33–S39 跨接線精確對齊 */
+.xps-prewired-svg.is-flush-to-screws {
+  width: 218px;
+  height: 102px;
+  display: block;
+  margin-bottom: -14px;
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+.xps-top-terms .fx-screw,
+.xps-bot-cell .fx-screw {
+  position: relative;
+  z-index: 3;
+}
+.xps-s33-jumper-wrap {
+  padding-top: 0;
+}
+.xps-jumper-svg {
+  width: 72px;
+  height: 22px;
+  display: block;
+  margin-top: -11px;
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* 3. 關卡 1 放大版可收合現場元件託盤 */
+.comp-tray.is-enlarged {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 7px 12px;
+}
+.comp-tray.is-enlarged.is-collapsed {
+  padding: 5px 12px;
+}
+.comp-tray-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.comp-tray-topbar-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+.comp-tray-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid #334155;
+  background: #131f36;
+  color: #93c5fd;
+  font-size: 11px;
+  font-weight: 700;
+}
+.comp-tray-toggle-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+  color: #f8fafc;
+}
+.comp-tray-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.comp-tray.is-enlarged .comp-tray-label {
+  font-size: 11px;
+  color: #94a3b8;
+  min-width: 196px;
+}
+.comp-tray.is-enlarged .comp-tray-pills {
+  gap: 6px;
+}
+.comp-tray.is-enlarged .comp-pill {
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  gap: 5px;
+  border-radius: 6px;
+}
+.comp-tray.is-enlarged .comp-pair-chip {
+  min-height: 34px;
+  padding: 3px 6px 3px 9px;
+  gap: 5px;
+  border-radius: 6px;
+}
+.comp-tray.is-enlarged .comp-pair-name {
+  font-size: 12.5px;
+}
+.comp-tray.is-enlarged .comp-ab-btn {
+  padding: 3px 7px;
+  gap: 4px;
+  font-size: 11.5px;
+}
+.comp-tray.is-enlarged .mini-elec-icon.is-vertical {
+  width: 18px;
+  height: 22px;
+}
+
+/* 4. 全局暫停定格（PAUSE / RESUME）按鈕與狀態標籤 */
+.sim-clock.is-paused {
+  border-color: rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.14);
+}
+.sim-clock.is-paused span:first-child {
+  color: #fde68a;
+}
+.btn-pause-sim,
+.btn-resume-sim {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.btn-pause-sim {
+  border: 1px solid rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+.btn-pause-sim:hover {
+  background: rgba(245, 158, 11, 0.32);
+  color: #ffffff;
+}
+.btn-resume-sim {
+  border: 1px solid #10b981;
+  background: rgba(16, 185, 129, 0.24);
+  color: #a7f3d0;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+}
+.btn-resume-sim:hover {
+  background: rgba(16, 185, 129, 0.38);
+  color: #ffffff;
+}
+.tag-paused {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.24);
+  border: 1px solid #f59e0b;
+  color: #fef3c7;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.door-header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-pause-mini {
+  border-color: rgba(245, 158, 11, 0.6) !important;
+  color: #fde68a !important;
+  background: rgba(245, 158, 11, 0.14) !important;
+}
+.btn-resume-mini {
+  border-color: #10b981 !important;
+  color: #a7f3d0 !important;
+  background: rgba(16, 185, 129, 0.24) !important;
+}
+.plant-panel.is-sim-paused .control-door-panel {
+  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.55);
+}
+
+/* 5. 互動教學目標按鈕高亮度發光框線 ＋ 浮動指向提示標籤 */
+.hw-guide-target-ring {
+  position: relative;
+  z-index: 25;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 3px #facc15,
+    0 0 0 7px rgba(250, 204, 21, 0.28),
+    0 0 22px rgba(250, 204, 21, 0.85) !important;
+  animation: guide-target-pulse 1.15s ease-in-out infinite;
+}
+@keyframes guide-target-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 3px #facc15,
+      0 0 0 6px rgba(250, 204, 21, 0.26),
+      0 0 18px rgba(250, 204, 21, 0.78);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3.5px #fef08a,
+      0 0 0 11px rgba(250, 204, 21, 0.42),
+      0 0 28px rgba(250, 204, 21, 1);
+  }
+}
+.hw-guide-callout {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #eab308);
+  color: #090e1a;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+.hw-guide-callout::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: #eab308;
+}
+
+/* 6. 頂部 Stepper 獨立「0 題目動作導覽」按鈕與分隔線 */
+.stage-step.is-guide-mode {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.1);
+  color: #bae6fd;
+}
+.stage-step.is-guide-mode:hover {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.2);
+  color: #f0f9ff;
+}
+.stage-step.is-guide-mode.is-active {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(99, 102, 241, 0.3));
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+}
+.stepper-divider {
+  width: 1px;
+  height: 20px;
+  background: #334155;
+  margin: 0 4px;
+}
+.btn-guide-to-exam {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid #10b981;
+  background: rgba(16, 185, 129, 0.2);
+  color: #a7f3d0;
+  font-size: 12px;
+  font-weight: 800;
+}
+.btn-guide-to-exam:hover {
+  background: rgba(16, 185, 129, 0.34);
+  color: #ffffff;
+}
+
+/* 7. 獨立模式 0：「題目動作導覽與工廠實務教學」整體佈局 */
+.stage-0-guide-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.56fr) minmax(355px, 0.78fr);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.action-guide-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: #0a101e;
+  overflow: hidden;
+}
+
+.guide-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  padding: 6px 10px;
+  background: #0f172a;
+  border-bottom: 1px solid var(--border);
+}
+
+.guide-mode-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: #090e1a;
+  border: 1px solid #334155;
+  gap: 2px;
+}
+.guide-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+.guide-mode-btn.is-active {
+  background: rgba(14, 165, 233, 0.24);
+  border-color: #38bdf8;
+  color: #f0f9ff;
+}
+
+.guide-sim-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.guide-sandbox-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  color: #6ee7b7;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.guide-speed-group {
+  display: inline-flex;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #334155;
+}
+.guide-speed-btn {
+  padding: 4px 8px;
+  border: none;
+  border-right: 1px solid #334155;
+  background: #0b1120;
+  color: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+}
+.guide-speed-btn:last-child {
+  border-right: none;
+}
+.guide-speed-btn.is-active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+/* 五大單元切換條 */
+.guide-unit-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  padding: 5px 10px;
+  background: #0b1222;
+  border-bottom: 1px solid var(--border);
+}
+.guide-unit-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid #1e293b;
+  background: #111a2e;
+  color: #94a3b8;
+  text-align: left;
+  transition: 120ms ease;
+}
+.guide-unit-pill:hover {
+  border-color: #475569;
+  color: #e2e8f0;
+}
+.guide-unit-pill.is-active {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.18);
+  color: #f8fafc;
+}
+.unit-pill-num {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #38bdf8;
+}
+.unit-pill-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.unit-pill-rubric {
+  font-size: 9.5px;
+  color: #fbbf24;
+  font-family: var(--font-mono);
+}
+
+/* 步驟浮動引導橫幅 */
+.guide-prompt-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(245, 158, 11, 0.12);
+}
+.guide-prompt-banner.phase-await_action {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.2), rgba(14, 165, 233, 0.1));
+  border-bottom-color: rgba(245, 158, 11, 0.55);
+}
+.guide-prompt-banner.phase-observing {
+  background: linear-gradient(90deg, rgba(14, 165, 233, 0.18), rgba(15, 23, 42, 0.9));
+  border-bottom-color: rgba(56, 189, 248, 0.5);
+}
+.guide-prompt-banner.phase-step_done {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.22), rgba(15, 23, 42, 0.9));
+  border-bottom-color: rgba(16, 185, 129, 0.6);
+}
+.guide-prompt-left {
+  flex: 1;
+  min-width: 0;
+}
+.guide-prompt-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+  font-size: 13px;
+  color: #f8fafc;
+}
+.guide-step-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #1e293b;
+  border: 1px solid #475569;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #e2e8f0;
+}
+.guide-state-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.guide-state-tag.is-await {
+  background: rgba(250, 204, 21, 0.25);
+  color: #fef08a;
+  border: 1px solid #facc15;
+}
+.guide-state-tag.is-obs {
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+  border: 1px solid #38bdf8;
+}
+.guide-state-tag.is-done {
+  background: rgba(16, 185, 129, 0.25);
+  color: #a7f3d0;
+  border: 1px solid #10b981;
+}
+.guide-prompt-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #e2e8f0;
+}
+.guide-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.btn-guide-demo,
+.btn-guide-ff,
+.btn-guide-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.btn-guide-demo {
+  border: 1px solid #facc15;
+  background: rgba(250, 204, 21, 0.22);
+  color: #fef9c3;
+}
+.btn-guide-demo:hover {
+  background: rgba(250, 204, 21, 0.38);
+  color: #ffffff;
+}
+.btn-guide-ff {
+  border: 1px solid #38bdf8;
+  background: rgba(14, 165, 233, 0.24);
+  color: #e0f2fe;
+}
+.btn-guide-ff:hover {
+  background: rgba(14, 165, 233, 0.4);
+  color: #ffffff;
+}
+.btn-guide-next {
+  border: 1px solid #10b981;
+  background: linear-gradient(135deg, #059669, #0284c7);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.42);
+}
+.btn-guide-next:hover {
+  filter: brightness(1.1);
+}
+
+/* 機台盤面容器與底部積算計時器監看條（精準排布讓 1440×900 單屏一覽輸送帶＋完整 1:1 門板與 DIN 鋁軌） */
+.guide-plant-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 10px;
+}
+.stage-0-guide-layout .plant-panel {
+  gap: 6px;
+}
+.stage-0-guide-layout .conveyor-stage {
+  padding: 3px 6px;
+}
+.stage-0-guide-layout .conveyor-svg {
+  max-height: 98px;
+}
+.stage-0-guide-layout .plant-hardware-bay {
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.stage-0-guide-layout .control-door-panel {
+  padding: 8px 10px 10px;
+  gap: 6px;
+}
+.stage-0-guide-layout .door-meter-zone {
+  padding: 4px 8px;
+}
+.stage-0-guide-layout .din-rail-panel {
+  padding: 8px;
+  gap: 6px;
+}
+.guide-timer-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 5px 10px;
+  background: #0d1527;
+  border-top: 1px solid var(--border);
+}
+.timer-strip-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.guide-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #111c32;
+  border: 1px solid #26354f;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.guide-timer-pill strong {
+  color: #cbd5e1;
+}
+.guide-timer-pill .t-lbl {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: #64748b;
+}
+.guide-timer-pill.is-counting {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.18);
+  color: #e0f2fe;
+}
+.guide-timer-pill.is-counting strong {
+  color: #7dd3fc;
+}
+.guide-timer-pill.is-retained {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fef3c7;
+}
+.guide-timer-pill.is-done {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+}
+.t-hold-tag {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #f59e0b;
+  color: #090e1a;
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  font-weight: 900;
+}
+
+/* 右側知識欄：官方評分表對應卡片 ＋ 工廠實務問答 */
+.action-guide-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: #0d1424;
+}
+
+.guide-step-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #111b30;
+  border: 1px solid #1e293b;
+}
+.guide-step-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.guide-step-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid #334155;
+  background: #0b1120;
+  color: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+}
+.guide-step-dot.is-cur {
+  border-color: #38bdf8;
+  background: #0284c7;
+  color: #ffffff;
+}
+.guide-step-dot.is-past {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+}
+
+.guide-card {
+  border-radius: 9px;
+  border: 1px solid #1e293b;
+  background: #11192c;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.guide-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.guide-card-header.quiz-header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.guide-card-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  color: #38bdf8;
+  letter-spacing: 0.02em;
+}
+.guide-card h3 {
+  margin: 0;
+  font-size: 13.5px;
+  color: #f8fafc;
+}
+.rubric-case-title {
+  margin: 0;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.rubric-tier-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.rubric-tier-pill {
+  padding: 6px 8px;
+  border-radius: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+}
+.rubric-tier-pill strong {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.rubric-tier-pill.is-primary {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.48);
+  color: #fecaca;
+}
+.rubric-tier-pill.is-secondary {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  color: #fde68a;
+}
+
+.rubric-defect-alert {
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  color: #fecaca;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.rubric-defect-alert.is-compact {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.rubric-defect-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+  color: #fca5a5;
+  font-size: 11px;
+}
+.rubric-defect-alert p {
+  margin: 0;
+}
+
+.rubric-table-wrap {
+  overflow-x: auto;
+  border-radius: 6px;
+  border: 1px solid #1e293b;
+}
+.rubric-official-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.8px;
+  line-height: 1.4;
+}
+.rubric-official-table th {
+  background: #0b1222;
+  color: #94a3b8;
+  font-weight: 800;
+  text-align: left;
+  padding: 5px 6px;
+  border-bottom: 1px solid #1e293b;
+  white-space: nowrap;
+}
+.rubric-official-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.75);
+  color: #cbd5e1;
+  vertical-align: top;
+}
+.rubric-official-table tr:last-child td {
+  border-bottom: none;
+}
+.rubric-official-table .col-ord {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+.rubric-official-table .col-timing {
+  display: inline-block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #fde68a;
+}
+.rubric-official-table .col-on {
+  color: #a7f3d0;
+  font-family: var(--font-mono);
+}
+.rubric-official-table .col-flash {
+  color: #fbbf24;
+}
+.rubric-official-table .col-motor {
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+/* 工廠實務互動問答卡 */
+.quiz-card {
+  border-color: rgba(56, 189, 248, 0.35);
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.08) 0%, #11192c 100%);
+}
+.quiz-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.quiz-bulb-icon {
+  color: #facc15;
+}
+.btn-quiz-reveal {
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid #475569;
+  background: #0f172a;
+  color: #93c5fd;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.btn-quiz-reveal:hover {
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+.quiz-question {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #f1f5f9;
+}
+.quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.quiz-opt-btn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid #334155;
+  background: #0b1120;
+  color: #cbd5e1;
+  text-align: left;
+  font-size: 11.8px;
+  line-height: 1.45;
+  transition: 120ms ease;
+}
+.quiz-opt-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  color: #f8fafc;
+}
+.quiz-opt-btn.is-correct {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.2);
+  color: #ecfdf5;
+}
+.quiz-opt-btn.is-wrong {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+}
+.quiz-opt-letter {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #1e293b;
+  color: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.quiz-opt-btn.is-correct .quiz-opt-letter {
+  background: #10b981;
+  color: #022c22;
+}
+.quiz-opt-btn.is-wrong .quiz-opt-letter {
+  background: #ef4444;
+  color: #ffffff;
+}
+.quiz-explanation {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  font-size: 11.8px;
+  line-height: 1.55;
+  color: #d1fae5;
+}
+.quiz-explanation strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #6ee7b7;
+}
+.quiz-explanation p {
+  margin: 0;
+}
+
+/* 自由操作模式 11 大項總覽手風琴 */
+.free-hint-text {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+.rubric-master-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rubric-acc-card {
+  padding: 0;
+  overflow: hidden;
+}
+.rubric-accordion-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: #e2e8f0;
+  text-align: left;
+  font-size: 11.8px;
+}
+.rubric-accordion-head:hover {
+  background: rgba(56, 189, 248, 0.08);
+}
+.rubric-accordion-head.is-defect-head {
+  padding: 0;
+  color: #fca5a5;
+}
+.rubric-acc-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rubric-case-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+  font-weight: 800;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.rubric-acc-title {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rubric-acc-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.rubric-weight-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #fbbf24;
+  white-space: nowrap;
+}
+.rubric-acc-body {
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.other-defects-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.other-defect-item {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #0b1120;
+  border: 1px solid rgba(239, 68, 68, 0.32);
+  font-size: 11px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+.other-defect-item p {
+  margin: 3px 0 0;
+}
+.other-defect-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.defect-code {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: #fca5a5;
+}
+.defect-sev {
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+.defect-sev.is-crit {
+  background: #dc2626;
+  color: #ffffff;
+}
+.defect-sev.is-major {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+  border: 1px solid #f59e0b;
+}
+
+@media (max-width: 1180px) {
+  .stage-0-guide-layout {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+  .guide-unit-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

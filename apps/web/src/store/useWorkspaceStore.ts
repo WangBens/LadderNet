@@ -454,7 +454,7 @@ export const useLadderStore = create<LadderStoreState>()(
   ),
 );
 
-export type ExamStage = 1 | 2 | 3;
+export type ExamStage = 0 | 1 | 2 | 3;
 
 interface WiringStoreState {
   stage: ExamStage;
@@ -509,6 +509,10 @@ export const useWiringStore = create<WiringStoreState>()(
 
     setStage: (stage) =>
       set((state) => {
+        if (stage === 0) {
+          state.stage = 0;
+          return;
+        }
         if (stage === 2 && !state.stage2Unlocked && !state.wiringStagePassed) return;
         state.stage = stage;
       }),

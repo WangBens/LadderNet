@@ -8,19 +8,22 @@ import { q1TestbenchSuite } from '@laddernet/questions';
 import {
   IconAlertOctagon,
   IconAlertTriangle,
+  IconBook2,
   IconCheck,
   IconChevronRight,
   IconCpu,
   IconDeviceDesktopAnalytics,
   IconEye,
   IconLock,
+  IconPlayerPause,
   IconPlayerPlay,
   IconPlayerStop,
   IconPlugConnected,
   IconRotateClockwise,
   IconTopologyStar3,
 } from '@tabler/icons-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActionGuideView } from './components/ActionGuideView.js';
 import { GraderPanel } from './components/GraderPanel.js';
 import { LadderEditor } from './components/LadderEditor.js';
 import { PlantPanel } from './components/PlantPanel.js';
@@ -124,12 +127,17 @@ export function App() {
   }, [runWiringAudit, convertF4]);
 
   /**
-   * 全關卡切換入口（邊界防呆 #4：從關卡 3 切回關卡 1/2 時自動先 STOP 模擬）。
+   * 全關卡切換入口（邊界防呆 #4：從關卡 3 切離至關卡 0/1/2 時自動先 STOP 模擬）。
    */
   const navigateToStage = useCallback(
     (target: ExamStage) => {
       if (sim.isRunning && target !== 3) {
         sim.stopRun();
+      }
+      if (target === 0) {
+        setStage3SyncIssue(null);
+        setStage(0);
+        return;
       }
       if (target === 1) {
         setStage3SyncIssue(null);
@@ -157,6 +165,29 @@ export function App() {
       syncAndVerifyForStage3,
     ],
   );
+
+  // Phase 3.3：關卡 3 模擬中按下空白鍵（焦點非輸入框／按鈕）快捷暫停／繼續定格
+  useEffect(() => {
+    if (stage !== 3 || !sim.isRunning) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'BUTTON' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      sim.togglePause();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stage, sim]);
 
   const handleStartRun = useCallback(() => {
     const ok = syncAndVerifyForStage3();
@@ -196,8 +227,21 @@ export function App() {
           </div>
         </div>
 
-        {/* Phase 2.8：三關卡全連通 Stepper */}
-        <nav className="stage-stepper" aria-label="三關卡闖關進度">
+        {/* Phase 3.3：獨立「0 題目動作導覽」＋ 三關卡全連通 Stepper */}
+        <nav className="stage-stepper" aria-label="模式與三關卡進度">
+          <button
+            type="button"
+            className={`stage-step is-guide-mode ${stage === 0 ? 'is-active' : ''}`}
+            title="無須解鎖隨時點入：獨立黃金示範沙盒，自由操作或互動教學熟悉第 1 題動作與官方評分表"
+            onClick={() => navigateToStage(0)}
+          >
+            <span className="step-num">0</span>
+            <IconBook2 size={14} />
+            <span>題目動作導覽</span>
+          </button>
+
+          <span className="stepper-divider" aria-hidden="true" />
+
           <button
             type="button"
             className={`stage-step ${stage === 1 ? 'is-active' : ''} ${wiringStagePassed ? 'is-passed' : ''}`}
@@ -264,10 +308,25 @@ export function App() {
         </nav>
 
         <div className="top-actions">
-          {stage === 3 ? (
+          {stage === 0 ? (
+            <button
+              type="button"
+              className="btn-guide-to-exam"
+              onClick={() => navigateToStage(1)}
+              title="回到關卡 1 進行實作（您的接線與階梯圖進度完全保留）"
+            >
+              前往關卡 1 開始實作 <IconChevronRight size={14} />
+            </button>
+          ) : stage === 3 ? (
             <>
-              <div className="sim-clock">
-                <span>{sim.isRunning ? 'RUN 監控中' : 'STOP 待機'}</span>
+              <div className={`sim-clock ${sim.isPaused ? 'is-paused' : ''}`}>
+                <span>
+                  {!sim.isRunning
+                    ? 'STOP 待機'
+                    : sim.isPaused
+                      ? '⏸ 已暫停定格'
+                      : 'RUN 監控中'}
+                </span>
                 <span>
                   t = {((sim.plcMemory?.elapsedMs ?? 0) / 1000).toFixed(1)}s · Scan #
                   {sim.plcMemory?.scanCount ?? 0}
@@ -284,12 +343,27 @@ export function App() {
                   <IconPlayerPlay size={15} /> 啟動模擬 (RUN)
                 </button>
               ) : (
-                <button type="button" className="btn-stop-sim" onClick={sim.stopRun}>
-                  <IconPlayerStop size={15} /> 停止模擬 (STOP)
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className={sim.isPaused ? 'btn-resume-sim' : 'btn-pause-sim'}
+                    onClick={sim.togglePause}
+                    title="凍結時間與輸送帶定格觀察（快捷鍵 Space）"
+                  >
+                    {sim.isPaused ? <IconPlayerPlay size={14} /> : <IconPlayerPause size={14} />}
+                    {sim.isPaused ? '繼續模擬' : '暫停模擬'}
+                  </button>
+                  <button type="button" className="btn-stop-sim" onClick={sim.stopRun}>
+                    <IconPlayerStop size={15} /> 停止模擬 (STOP)
+                  </button>
+                </>
               )}
 
-              <button type="button" className="btn-secondary" onClick={sim.resetMachine}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => sim.resetMachine()}
+              >
                 <IconRotateClockwise size={14} /> 機台復歸
               </button>
             </>
@@ -313,7 +387,7 @@ export function App() {
         </div>
       </header>
 
-      {sim.wiringResult.shortCircuit && (
+      {stage !== 0 && sim.wiringResult.shortCircuit && (
         <div className="short-circuit-banner" role="alert">
           <IconAlertOctagon size={17} />
           <strong>
@@ -328,6 +402,9 @@ export function App() {
           </span>
         </div>
       )}
+
+      {/* === 獨立模式 0：題目動作導覽與工廠實務教學（完全隔離之黃金示範沙盒） === */}
+      {stage === 0 && <ActionGuideView onGoToStage1={() => navigateToStage(1)} />}
 
       {/* === 關卡 1：外部接線 === */}
       {stage === 1 && (
@@ -456,6 +533,8 @@ export function App() {
                 <PlantPanel
                   snapshot={sim.plantSnapshot}
                   isRunning={sim.isRunning}
+                  isPaused={sim.isPaused}
+                  onTogglePause={sim.togglePause}
                   buzzerSoundEnabled={sim.buzzerSoundEnabled}
                   onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
                   onAction={sim.dispatchAction}
