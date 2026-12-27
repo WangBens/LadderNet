@@ -1,5 +1,6 @@
 import {
   DEFAULT_GRID_COLS,
+  getOutputSpan,
   type ContactCellNode,
   type LadderGridProgram,
   type RungGrid,
@@ -206,7 +207,8 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
   }
 
   const hasStlHeader = rung.stlState !== undefined;
-  const baseCol = hasStlHeader ? 1 : 0;
+  // [STL][Sx] 佔用左邊 col 0..1 兩格，後續接點與步進副母線由 col 2 開始
+  const baseCol = hasStlHeader ? 2 : 0;
 
   const trunkBox =
     rung.condition !== null ? measureCondition(rung.condition) : { width: 0, height: 1 };
@@ -216,15 +218,24 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
       ? measureCondition(branch.condition)
       : { width: 0, height: 1 },
   );
+  const branchOutputSpans = rung.outputs.map((branch) => getOutputSpan(branch.output));
+  const maxOutputSpan = branchOutputSpans.reduce((acc, span) => Math.max(acc, span), 1);
 
   const hasAnyBranchCondition = rung.outputs.some((b) => b.condition !== undefined);
-  const maxBranchWidth = branchBoxes.reduce((acc, b) => Math.max(acc, b.width), 0);
+  const maxBranchTotalWidth = rung.outputs.reduce((acc, _b, i) => {
+    const condW = branchBoxes[i]?.width ?? 0;
+    const outSpan = branchOutputSpans[i] ?? 1;
+    return Math.max(acc, condW + outSpan);
+  }, maxOutputSpan);
   const totalBranchHeight = Math.max(
     1,
     branchBoxes.reduce((acc, b) => acc + b.height, 0),
   );
 
-  const requiredCols = baseCol + trunkBox.width + maxBranchWidth + 1;
+  // 計算所需欄數（計入 [STL][Sx] 2 欄與右側多詞元輸出 1~3 欄；超出預設 12 欄自動擴欄）
+  const requiredCols = hasAnyBranchCondition
+    ? baseCol + trunkBox.width + maxBranchTotalWidth
+    : baseCol + trunkBox.width + maxOutputSpan;
   const cols = Math.max(minCols, requiredCols);
   const rows = Math.max(trunkBox.height, totalBranchHeight);
   const outCol = cols - 1;
@@ -234,6 +245,9 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
   if (hasStlHeader && rung.stlState !== undefined) {
     grid.cells[0]![0] = { kind: 'STL', operand: rung.stlState };
     grid.hWires[0]![0] = false;
+    if (cols > 1) {
+      grid.hWires[0]![1] = false;
+    }
   }
 
   if (rung.outputs.length === 0) {
@@ -243,7 +257,7 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
     return grid;
   }
 
-  // GX Works2 右對齊多線圈排版：主幹先於 baseCol + trunkBox.width 就近閉合併聯縱線，再延伸至 col 10 左側扇出
+  // GX Works2 右對齊多線圈排版：主幹就近閉合併聯縱線，並於所有多欄輸出最左側 fanoutCol 垂直扇出
   if (!hasAnyBranchCondition) {
     if (rung.condition !== null) {
       placeCondition(grid, rung.condition, 0, baseCol, baseCol + trunkBox.width);
@@ -252,6 +266,7 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
       fillHorizontalSpan(grid, 0, baseCol, outCol);
     }
 
+    const fanoutCol = Math.max(baseCol, cols - maxOutputSpan);
     for (let i = 0; i < rung.outputs.length; i += 1) {
       const branch = rung.outputs[i];
       if (branch === undefined) continue;
@@ -260,13 +275,16 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
         cellRow[outCol] = { kind: 'OUTPUT', node: { ...branch.output } };
       }
       if (i > 0) {
-        setVWire(grid, i - 1, outCol);
+        setVWire(grid, i - 1, fanoutCol);
+        if (fanoutCol < outCol) {
+          fillHorizontalSpan(grid, i, fanoutCol, outCol);
+        }
       }
     }
     return grid;
   }
 
-  // 含獨立分支條件之多輸出排版（如 Q1 Rung 19 / 21 / 22 或 STL 步進副母線多分支）
+  // 含獨立分支條件之多輸出排版（分支條件於 splitCol + box.width 就近閉合，絕不侵佔右側多欄輸出區）
   const splitCol = baseCol + trunkBox.width;
   if (rung.condition !== null) {
     placeCondition(grid, rung.condition, 0, baseCol, splitCol);
@@ -281,7 +299,9 @@ function layoutRung(rung: LadderRung, minCols: number): RungGrid {
 
     branchStartRows.push(curRow);
     if (branch.condition !== undefined) {
-      placeCondition(grid, branch.condition, curRow, splitCol, outCol);
+      const condEndCol = splitCol + box.width;
+      placeCondition(grid, branch.condition, curRow, splitCol, condEndCol);
+      fillHorizontalSpan(grid, curRow, condEndCol, outCol);
     } else {
       fillHorizontalSpan(grid, curRow, splitCol, outCol);
     }

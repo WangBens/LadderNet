@@ -4,6 +4,8 @@ import {
   createBlankGridProgram,
   deleteAtGridCursorWithFallback,
   ensureTrailingBlankRung,
+  getCellSpanOwner,
+  isReservedByMultiCellSpan,
   isRungGridEmpty,
   suggestOctalCorrection,
   toggleCtrlArrowWire,
@@ -321,6 +323,8 @@ export function setHWireAt(
   return updateRungAt(grid, rungIdx, (orig) => {
     const outCol = orig.cols - 1;
     if (row < 0 || row >= orig.rows || col < 0 || col >= outCol) return orig;
+    if (isReservedByMultiCellSpan(orig, row, col) !== null) return orig;
+    if (orig.cells[0]?.[0]?.kind === 'STL' && col < 2) return orig;
     const next = cloneRung(orig);
     if (enabled && next.cells[row]![col] !== null) {
       return orig;
@@ -331,7 +335,7 @@ export function setHWireAt(
 }
 
 /**
- * 設定／刪除游標左側縱線（Shift+F9 畫線、Ctrl+F10 刪線；col >= 1）。
+ * 設定／刪除游標左側縱線（Shift+F9 畫線、Ctrl+F10 刪線；col >= 1，[STL] 則 col >= 2）。
  */
 export function setVWireAt(
   grid: LadderGridProgram,
@@ -341,7 +345,8 @@ export function setVWireAt(
   enabled: boolean,
 ): LadderGridProgram {
   return updateRungAt(grid, rungIdx, (orig) => {
-    if (col < 1 || col >= orig.cols || row < 0) return orig;
+    const minVCol = orig.cells[0]?.[0]?.kind === 'STL' ? 2 : 1;
+    if (col < minVCol || col >= orig.cols || row < 0) return orig;
     if (!enabled && row >= orig.rows - 1) return orig;
     const next = enabled ? ensureMinRows(orig, row + 2) : cloneRung(orig);
     next.vWires[row]![col] = enabled;
@@ -372,6 +377,11 @@ export function deleteAtGridCursor(
   return updateRungAt(grid, rungIdx, (orig) => {
     if (row < 0 || row >= orig.rows || col < 0 || col >= orig.cols) return orig;
     const next = cloneRung(orig);
+    const owner = getCellSpanOwner(next, row, col);
+    if (owner !== null) {
+      next.cells[row]![owner.anchorCol] = null;
+      return next;
+    }
     if (next.cells[row]![col] !== null) {
       next.cells[row]![col] = null;
       return next;

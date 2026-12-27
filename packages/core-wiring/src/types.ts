@@ -3,10 +3,16 @@ export type WireColor = 'DC_BLUE' | 'AC_YELLOW';
 export type PowerDomain = 'DC' | 'AC' | 'NONE';
 
 export type WiringNodeType =
-  | 'POWER_POS'   // DC 24V+
-  | 'POWER_GND'   // DC 0V
-  | 'POWER_AC_L'  // AC 220V 相線 L
-  | 'POWER_AC_N'  // AC 220V 中性線 N
+  | 'POWER_POS'   // PLC 內部 DC 24V+
+  | 'POWER_GND'   // PLC 內部 DC 0V
+  | 'POWER_AC_L'  // 控制電源 AC 220V 相線 L
+  | 'POWER_AC_N'  // 控制電源 AC 220V 中性線 N
+  | 'PSU_AC_L'    // 外掛直流電源供應器 AC 220V 輸入端 L（具電源阻抗，與 N/DC 絕緣）
+  | 'PSU_AC_N'    // 外掛直流電源供應器 AC 220V 輸入端 N
+  | 'PSU_DC_POS'  // 外掛直流電源供應器 DC 24V+ 輸出端（須 PSU AC 受電始輸出）
+  | 'PSU_DC_GND'  // 外掛直流電源供應器 DC 0V 輸出端
+  | 'SR_DC_POS'   // 安全電驛模組 DC 24V+ 供電端（具線圈阻抗，與 0V 及乾接點絕緣）
+  | 'SR_DC_GND'   // 安全電驛模組 DC 0V 供電端
   | 'PLC_AC_L'    // PLC 左側交流受電端 L（具電源阻抗，與 N/G 絕緣）
   | 'PLC_AC_N'    // PLC 左側交流受電端 N
   | 'PLC_AC_G'    // PLC 左側保護接地端 G
@@ -44,7 +50,10 @@ export type WiringDiagnosticCode =
   | 'SHORT_CIRCUIT'
   | 'AC_SHORT_CIRCUIT'
   | 'AC_DC_MIXED'
+  | 'DC_SOURCE_CONFLICT'
   | 'MISSING_PLC_AC_POWER'
+  | 'MISSING_PSU_AC_POWER'
+  | 'MISSING_SR_DC_POWER'
   | 'MISSING_SS_POWER'
   | 'POLARITY_MISMATCH'
   | 'WIRE_COLOR_MISMATCH'

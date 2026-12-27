@@ -12,18 +12,24 @@ export type WireColor = 'DC_BLUE' | 'AC_YELLOW';
 export type PowerDomain = 'DC' | 'AC' | 'NONE';
 
 export type WiringNodeType =
-  | 'POWER_POS'   // DC 24V+
-  | 'POWER_GND'   // DC 0V
-  | 'POWER_AC_L'  // AC 220V 相線 L
-  | 'POWER_AC_N'  // AC 220V 中性線 N
-  | 'PLC_AC_L'    // PLC 交流受電端 L（內部具電源阻抗，不可直短接 N/G）
-  | 'PLC_AC_N'    // PLC 交流受電端 N
-  | 'PLC_AC_G'    // PLC 保護接地端 G
+  | 'POWER_POS'   // PLC 內部 DC 24V+（或舊純 DC 測試）
+  | 'POWER_GND'   // PLC 內部 DC 0V
+  | 'POWER_AC_L'  // 控制電源 AC 220V 相線 L（單一總電源）
+  | 'POWER_AC_N'  // 控制電源 AC 220V 中性線 N
+  | 'PLC_AC_L'    // PLC 左側交流受電端 L（具電源阻抗，與 N/G 絕緣）
+  | 'PLC_AC_N'    // PLC 左側交流受電端 N
+  | 'PLC_AC_G'    // PLC 左側保護接地端 G
+  | 'PSU_AC_L'    // 外掛直流電源供應器 AC 220V 輸入 L（與 N/DC 絕緣）
+  | 'PSU_AC_N'    // 外掛直流電源供應器 AC 220V 輸入 N
+  | 'PSU_DC_POS'  // 外掛直流電源供應器 DC 24V+ 輸出（須 AC L/N 受電才激活）
+  | 'PSU_DC_GND'  // 外掛直流電源供應器 DC 0V 輸出
+  | 'SR_DC_POS'   // 安全電驛模組 DC 24V+ 電源端（具極性檢核，與 0V 絕緣）
+  | 'SR_DC_GND'   // 安全電驛模組 DC 0V 電源端
   | 'PLC_SS'      // PLC 輸入共用端 S/S
   | 'PLC_IN'      // PLC 輸入點 X0~X37（八進位）
   | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM1~COM4）
   | 'PLC_OUT'     // PLC 輸出點 Y0~Y37（八進位，綁定所屬 comGroup）
-  | 'CONTACT_PIN' // 外部實體開關接點接腳（2 腳 A/B，或 3 腳 SPDT 共用腳 COM 配 NO/NC 之 B 腳）
+  | 'CONTACT_PIN' // 外部實體開關接點接腳（2 腳 A/B 或 3 腳 SPDT 共用腳 COM 配 NO/NC 之 B 腳）
   | 'LOAD_PIN';   // 外部實體負載線圈接腳（MC, PL, BZ, SV，每個負載有 A/B 兩腳）
 
 export interface WiringNode {
@@ -53,7 +59,10 @@ export type WiringDiagnosticCode =
   | 'SHORT_CIRCUIT'
   | 'AC_SHORT_CIRCUIT'
   | 'AC_DC_MIXED'
+  | 'DC_SOURCE_CONFLICT'
   | 'MISSING_PLC_AC_POWER'
+  | 'MISSING_PSU_AC_POWER'
+  | 'MISSING_SR_DC_POWER'
   | 'MISSING_SS_POWER'
   | 'POLARITY_MISMATCH'
   | 'WIRE_COLOR_MISMATCH'
@@ -192,7 +201,20 @@ export interface LadderProgram {
 
 ### 2.1.1 2D 柵格階梯圖契約（Phase 2.5 GX Works2 雙向轉換）
 ```ts
-export const DEFAULT_GRID_COLS = 11; // col 0..9 接點/橫線，col 10 輸出欄
+export const DEFAULT_GRID_COLS = 12; // Phase 2.10：GX Works2 12 欄（1..12），支援 2~3 格多詞元指令與自動擴欄
+
+export interface GridSymbolSpanMeta {
+  tokens: string[];        // 例：['OUT', 'T0', 'K50']、['SET', 'S0']、['STL', 'S0']
+  span: 1 | 2 | 3;         // 佔用欄寬（1=單格線圈/接點/RET；2=SET/RST/PLS/PLF/ALTP/STL；3=TMR/CNT/ZRST）
+  align: 'LEFT' | 'RIGHT'; // STL 靠左 col 0..1；多格輸出靠右 col (cols-span)..(cols-1)
+}
+
+export interface GridSearchMatch {
+  rungIdx: number;
+  row: number;
+  col: number;
+  matchKind: 'CELL' | 'COMMENT';
+}
 
 export type ContactCellNode =
   | { type: 'CONTACT_NO'; operand: string }

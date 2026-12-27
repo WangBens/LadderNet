@@ -1,4 +1,8 @@
-import { runTestbench, type GradeReport } from '@laddernet/core-grader';
+import {
+  getQuestionWiringPowerSpec,
+  runTestbench,
+  type GradeReport,
+} from '@laddernet/core-grader';
 import { extractIoMapping } from '@laddernet/core-wiring';
 import { q1TestbenchSuite } from '@laddernet/questions';
 import {
@@ -74,6 +78,7 @@ export function App() {
   const sim = useSimulationLoop(netlist, compiledProgram);
 
   const ioMapping = useMemo(() => extractIoMapping(netlist), [netlist]);
+  const powerSpec = useMemo(() => getQuestionWiringPowerSpec('q1'), []);
 
   /**
    * 進入關卡 3、啟動模擬或交卷前自動複驗外部接線與階梯圖 F4 轉換：
@@ -312,7 +317,9 @@ export function App() {
           <strong>
             {sim.wiringResult.diagnostics[0]?.code === 'AC_DC_MIXED'
               ? '交直流混接鎖定警報：'
-              : '電源短路鎖定警報：'}
+              : sim.wiringResult.diagnostics[0]?.code === 'DC_SOURCE_CONFLICT'
+                ? '雙直流電源衝突警報：'
+                : '電源短路鎖定警報：'}
           </strong>
           <span>
             {sim.wiringResult.diagnostics[0]?.message}（請於關卡 1 點選閃爍紅色異常導線刪除）
@@ -331,6 +338,10 @@ export function App() {
               wiringResult={sim.wiringResult}
               polarityLabel={ioMapping.polarityLabel}
               plcAcPowered={ioMapping.plcAcPowered}
+              psuAcPowered={ioMapping.psuAcPowered}
+              srDcPowered={ioMapping.srDcPowered}
+              srPolarityReversed={ioMapping.srPolarityReversed}
+              allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}
               plcMemory={sim.plcMemory}
               plantSnapshot={sim.plantSnapshot}
               onSetActiveWireColor={setActiveWireColor}
@@ -350,6 +361,7 @@ export function App() {
             auditResult={wiringAuditResult}
             liveIoMapping={ioMapping}
             wiringStagePassed={wiringStagePassed}
+            allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}
             onRunAudit={runWiringAudit}
             onEnterStage2={() => navigateToStage(2)}
           />
@@ -429,7 +441,8 @@ export function App() {
                 className={`pane-tab ${stage3View === 'monitor' ? 'is-active' : ''}`}
                 onClick={() => setStage3View('monitor')}
               >
-                <IconEye size={15} /> 唯讀階梯圖即時電力流監控（{compiledProgram.rungs.length} 階梯）
+                <IconEye size={15} /> 階梯圖監控與編輯（{compiledProgram.rungs.length} 階梯
+                {sim.isRunning ? ' · RUN 鎖定' : ' · STOP 可編'}）
               </button>
             </div>
 
@@ -448,7 +461,9 @@ export function App() {
                   isRunning={sim.isRunning}
                   dslText={sim.dslText}
                   compileError={sim.compileError}
-                  readOnly
+                  readOnly={sim.isRunning}
+                  lockedByRunMode={sim.isRunning}
+                  onStopSimulation={sim.stopRun}
                 />
               )}
             </div>

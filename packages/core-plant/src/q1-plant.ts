@@ -104,6 +104,8 @@ export class Q1PlantModel {
   private items: ConveyorItem[];
   private nextItemId = 1;
   private spawnCooldownMs = 0;
+  /** Phase 2.10：按下停止（PB1）、過載跳脫或急停後停止於 M1 入口投料，僅將殘留貨物清離 */
+  private infeedStopped = false;
 
   constructor(initialControls?: Partial<Q1ControlInputs>) {
     this.controls = { ...createInitialControls(), ...initialControls };
@@ -127,6 +129,7 @@ export class Q1PlantModel {
     this.items = [];
     this.nextItemId = 1;
     this.spawnCooldownMs = 0;
+    this.infeedStopped = false;
   }
 
   private syncSafetyRelay(): void {
@@ -145,19 +148,38 @@ export class Q1PlantModel {
   ): void {
     switch (target) {
       case 'PB1':
-        if (action === 'PRESS') this.controls.pb1Pressed = true;
+        if (action === 'PRESS') {
+          this.controls.pb1Pressed = true;
+          this.infeedStopped = true;
+        }
         if (action === 'RELEASE') this.controls.pb1Pressed = false;
         break;
       case 'PB2':
-        if (action === 'PRESS') this.controls.pb2Pressed = true;
+        if (action === 'PRESS') {
+          this.controls.pb2Pressed = true;
+          const srReady = this.safetyRelay.getSnapshot().safeReady;
+          const anyThTripped =
+            this.controls.th1Tripped ||
+            this.controls.th2Tripped ||
+            this.controls.th3Tripped;
+          if (this.controls.nfbOn && !this.controls.emoLatched && srReady && !anyThTripped) {
+            this.infeedStopped = false;
+          }
+        }
         if (action === 'RELEASE') this.controls.pb2Pressed = false;
         break;
       case 'PB6':
       case 'EMO':
       case 'EMS':
-        if (action === 'PRESS') this.controls.emoLatched = true;
+        if (action === 'PRESS') {
+          this.controls.emoLatched = true;
+          this.infeedStopped = true;
+        }
         if (action === 'RELEASE') this.controls.emoLatched = false;
-        if (action === 'SET_SWITCH') this.controls.emoLatched = Boolean(value);
+        if (action === 'SET_SWITCH') {
+          this.controls.emoLatched = Boolean(value);
+          if (this.controls.emoLatched) this.infeedStopped = true;
+        }
         break;
       case 'COS':
         if (action === 'SET_SWITCH') {
@@ -170,7 +192,10 @@ export class Q1PlantModel {
         }
         break;
       case 'NFB':
-        if (action === 'SET_SWITCH') this.controls.nfbOn = Boolean(value);
+        if (action === 'SET_SWITCH') {
+          this.controls.nfbOn = Boolean(value);
+          if (!this.controls.nfbOn) this.infeedStopped = true;
+        }
         break;
       case 'CB1':
         if (action === 'SET_SWITCH') this.controls.cb1On = Boolean(value);
@@ -179,25 +204,46 @@ export class Q1PlantModel {
         if (action === 'SET_SWITCH') this.controls.cb2On = Boolean(value);
         break;
       case 'TH1':
-        if (action === 'TRIP') this.controls.th1Tripped = true;
+        if (action === 'TRIP') {
+          this.controls.th1Tripped = true;
+          this.infeedStopped = true;
+        }
         if (action === 'RESET') this.controls.th1Tripped = false;
-        if (action === 'SET_SWITCH') this.controls.th1Tripped = Boolean(value);
+        if (action === 'SET_SWITCH') {
+          this.controls.th1Tripped = Boolean(value);
+          if (this.controls.th1Tripped) this.infeedStopped = true;
+        }
         break;
       case 'TH2':
-        if (action === 'TRIP') this.controls.th2Tripped = true;
+        if (action === 'TRIP') {
+          this.controls.th2Tripped = true;
+          this.infeedStopped = true;
+        }
         if (action === 'RESET') this.controls.th2Tripped = false;
-        if (action === 'SET_SWITCH') this.controls.th2Tripped = Boolean(value);
+        if (action === 'SET_SWITCH') {
+          this.controls.th2Tripped = Boolean(value);
+          if (this.controls.th2Tripped) this.infeedStopped = true;
+        }
         break;
       case 'TH3':
-        if (action === 'TRIP') this.controls.th3Tripped = true;
+        if (action === 'TRIP') {
+          this.controls.th3Tripped = true;
+          this.infeedStopped = true;
+        }
         if (action === 'RESET') this.controls.th3Tripped = false;
-        if (action === 'SET_SWITCH') this.controls.th3Tripped = Boolean(value);
+        if (action === 'SET_SWITCH') {
+          this.controls.th3Tripped = Boolean(value);
+          if (this.controls.th3Tripped) this.infeedStopped = true;
+        }
         break;
       default:
         break;
     }
 
     this.syncSafetyRelay();
+    if (!this.safetyRelay.getSnapshot().safeReady) {
+      this.infeedStopped = true;
+    }
   }
 
   /**
@@ -276,8 +322,18 @@ export class Q1PlantModel {
       }
     }
 
-    // M1 運轉時週期性於第 1 段起點進料（模擬工件）
-    if (this.motors.M1.running) {
+    // M1 運轉且未按下 PB1 停料／過載／急停時，週期性於第 1 段起點進料
+    const anyThTripped =
+      this.controls.th1Tripped ||
+      this.controls.th2Tripped ||
+      this.controls.th3Tripped;
+    const canSpawn =
+      this.motors.M1.running &&
+      !this.infeedStopped &&
+      !this.controls.emoLatched &&
+      this.safetyRelay.getSnapshot().safeReady &&
+      !anyThTripped;
+    if (canSpawn) {
       this.spawnCooldownMs -= dtMs;
       const seg1HasStartItem = this.items.some(
         (item) => item.segment === 1 && item.progress < 32,

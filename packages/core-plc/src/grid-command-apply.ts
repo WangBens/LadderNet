@@ -2,6 +2,9 @@ import { createEmptyRungGrid } from './ast-to-grid.js';
 import type { ParsedCommandPlacement } from './command-parser.js';
 import {
   DEFAULT_GRID_COLS,
+  getCellSpanOwner,
+  getOutputSpan,
+  isReservedByMultiCellSpan,
   type ContactCellNode,
   type LadderGridProgram,
   type RungGrid,
@@ -176,15 +179,34 @@ function applySerialContactToGrid(
   const row = Math.max(0, cursor.row);
   const col = Math.max(0, cursor.col);
 
+  // 多欄指令跨欄保護：禁止於 [STL][Sx] 延伸格 (0, 1) 或多欄輸出佔用區放置接點
+  if (row < orig.rows) {
+    const reserved = isReservedByMultiCellSpan(orig, row, col);
+    if (reserved !== null) {
+      return {
+        ok: false,
+        error: `儲存格 (${row}, ${col}) 已被多欄指令佔用，請移動至其他空白欄再輸入接點`,
+      };
+    }
+    if (orig.cells[0]?.[0]?.kind === 'STL' && col < 2) {
+      return {
+        ok: false,
+        error: '步進階梯 [STL] 佔用欄 0–1，請於欄 2 起放置接點',
+      };
+    }
+  }
+
   const updated = updateRung(grid, cursor.rungIdx, (r) => {
     const next = ensureMinRowsInRung(r, row + 1);
+    const hasStlOnRung = next.cells[0]?.[0]?.kind === 'STL';
     next.cells[row]![col] = { kind: 'CONTACT', node: { ...contact } };
     // 嚴格互斥：放接點必清同格橫線
     next.hWires[row]![col] = false;
 
-    // 向左補齊橫線（連接相鄰接點／橫線／縱線，或在主幹第 0 列直連左母線）
+    // 向左補齊橫線（連接相鄰接點／橫線／縱線，或在主幹第 0 列直連左母線／STL 副母線）
     let leftAnchor = -1;
-    for (let c = col - 1; c >= 0; c -= 1) {
+    const minLeftCol = hasStlOnRung ? 2 : 0;
+    for (let c = col - 1; c >= minLeftCol; c -= 1) {
       if (next.cells[row]![c] !== null || next.hWires[row]![c] === true) {
         leftAnchor = c + 1;
         break;
@@ -194,10 +216,10 @@ function applySerialContactToGrid(
         break;
       }
     }
-    if (leftAnchor === -1 && col > 0 && row === 0) {
-      leftAnchor = 0;
+    if (leftAnchor === -1 && col > minLeftCol && row === 0) {
+      leftAnchor = minLeftCol;
     }
-    if (leftAnchor >= 0 && leftAnchor < col) {
+    if (leftAnchor >= minLeftCol && leftAnchor < col) {
       fillHWireSpan(next, row, leftAnchor, col);
     }
 
@@ -247,6 +269,20 @@ function applyParallelContactToGrid(
   const c = Math.max(0, Math.min(cursor.col, outCol));
 
   const curCell = orig.cells[r]?.[c] ?? null;
+  const reservedHere = isReservedByMultiCellSpan(orig, r, c);
+  if (reservedHere !== null) {
+    return {
+      ok: false,
+      error: `儲存格 (${r}, ${c}) 已被多欄指令佔用，請移至其他欄位再執行並聯`,
+    };
+  }
+  const hasStlOnRung = orig.cells[0]?.[0]?.kind === 'STL';
+  if (hasStlOnRung && c < 2) {
+    return {
+      ok: false,
+      error: '步進階梯 [STL] 佔用欄 0–1，請於欄 2 起執行並聯',
+    };
+  }
   const aboveHasElement =
     r > 0 &&
     c < outCol &&
@@ -360,9 +396,35 @@ function applyOutputToGrid(
   }
 
   const row = Math.max(0, cursor.row);
+  const outColOrig = orig.cols - 1;
+  const outSpan = getOutputSpan(output);
+  const spanStart = Math.max(0, outColOrig - outSpan + 1);
+
+  // 多欄輸出跨欄保護：檢查本列 [cols - span .. cols - 2] 是否已被接點或 [STL][Sx] 佔用
+  if (row < orig.rows) {
+    for (let c = spanStart; c < outColOrig; c += 1) {
+      const existing = orig.cells[row]?.[c];
+      if (existing !== null && existing !== undefined) {
+        return {
+          ok: false,
+          error: `儲存格 (${row}, ${c}) 已有元件，與 ${outSpan} 欄輸出指令重疊，請先清除重疊接點`,
+        };
+      }
+    }
+    if (row === 0 && orig.cells[0]?.[0]?.kind === 'STL' && spanStart < 2) {
+      return {
+        ok: false,
+        error: '目前欄寬不足以同時容納 [STL] 與多欄輸出指令',
+      };
+    }
+  }
+
   const updated = updateRung(grid, cursor.rungIdx, (r) => {
     const next = ensureMinRowsInRung(r, row + 1);
     const outCol = next.cols - 1;
+    const hasStlOnRung = next.cells[0]?.[0]?.kind === 'STL';
+    const minLeftCol = hasStlOnRung ? Math.min(2, outCol) : 0;
+
     next.cells[row]![outCol] = { kind: 'OUTPUT', node: { ...output } };
     // 嚴格防呆：輸出欄永不寫入 hWires
     next.hWires[row]![outCol] = false;
@@ -372,7 +434,7 @@ function applyOutputToGrid(
       (row < next.rows - 1 && next.vWires[row]![outCol] === true);
 
     let connectFrom = -1;
-    for (let c = outCol - 1; c >= 0; c -= 1) {
+    for (let c = outCol - 1; c >= minLeftCol; c -= 1) {
       if (next.cells[row]![c] !== null || next.hWires[row]![c] === true) {
         connectFrom = c + 1;
         break;
@@ -387,13 +449,13 @@ function applyOutputToGrid(
       }
     }
 
-    if (connectFrom >= 0) {
+    if (connectFrom >= minLeftCol) {
       if (connectFrom < outCol) {
         fillHWireSpan(next, row, connectFrom, outCol);
       }
     } else if (!hasRightFanoutV) {
-      // 該列左側無任何接點／導線且非右對齊扇出列：由左母線一路補橫線至輸出欄（直驅輸出）
-      fillHWireSpan(next, row, 0, outCol);
+      // 該列左側無任何接點／導線且非右對齊扇出列：由左母線（或 STL 欄 2 副母線）一路補橫線至輸出欄
+      fillHWireSpan(next, row, minLeftCol, outCol);
     }
 
     return next;
@@ -423,10 +485,20 @@ function applyStlHeaderToGrid(
   if (orig === undefined) {
     return { ok: false, error: '游標所在階梯不存在' };
   }
+  if (orig.cells[0]?.[1] !== null && orig.cells[0]?.[1] !== undefined) {
+    return {
+      ok: false,
+      error: '欄 1 已有元件，無法放置雙欄 [STL] 步進指令，請先清空欄 0–1',
+    };
+  }
   const updated = updateRung(grid, cursor.rungIdx, (r) => {
     const next = ensureMinRowsInRung(r, 1);
     next.cells[0]![0] = { kind: 'STL', operand };
     next.hWires[0]![0] = false;
+    if (next.cols > 1) {
+      next.cells[0]![1] = null;
+      next.hWires[0]![1] = false;
+    }
     return next;
   });
   const withBlank = ensureTrailingBlankRung(updated);
@@ -436,7 +508,7 @@ function applyStlHeaderToGrid(
     nextCursor: {
       rungIdx: cursor.rungIdx,
       row: 0,
-      col: Math.min(1, orig.cols - 1),
+      col: Math.min(2, orig.cols - 1),
     },
     modifiedRungIdx: cursor.rungIdx,
   };
@@ -499,21 +571,32 @@ export interface GridCursorEditResult {
   modified: boolean;
 }
 
-function clearSingleSlot(rung: RungGrid, row: number, col: number): boolean {
-  if (row < 0 || row >= rung.rows || col < 0 || col >= rung.cols) return false;
+function clearSingleSlot(
+  rung: RungGrid,
+  row: number,
+  col: number,
+): { modified: boolean; landCol: number } {
+  if (row < 0 || row >= rung.rows || col < 0 || col >= rung.cols) {
+    return { modified: false, landCol: col };
+  }
+  const spanOwner = getCellSpanOwner(rung, row, col);
+  if (spanOwner !== null) {
+    rung.cells[row]![spanOwner.anchorCol] = null;
+    return { modified: true, landCol: spanOwner.startCol };
+  }
   if (rung.cells[row]![col] !== null) {
     rung.cells[row]![col] = null;
-    return true;
+    return { modified: true, landCol: col };
   }
   if (col < rung.cols - 1 && rung.hWires[row]![col] === true) {
     rung.hWires[row]![col] = false;
-    return true;
+    return { modified: true, landCol: col };
   }
   if (col >= 1 && row < rung.rows - 1 && rung.vWires[row]![col] === true) {
     rung.vWires[row]![col] = false;
-    return true;
+    return { modified: true, landCol: col };
   }
-  return false;
+  return { modified: false, landCol: col };
 }
 
 /**
@@ -537,15 +620,18 @@ export function toggleCtrlArrowWire(
   switch (dir) {
     case 'RIGHT': {
       let modified = false;
-      const nextGrid =
-        c < outCol && rung.cells[r]![c] === null
-          ? updateRung(grid, cursor.rungIdx, (orig) => {
-              const next = cloneRungGrid(orig);
-              next.hWires[r]![c] = !next.hWires[r]![c];
-              modified = true;
-              return next;
-            })
-          : grid;
+      const canToggleH =
+        c < outCol &&
+        rung.cells[r]![c] === null &&
+        isReservedByMultiCellSpan(rung, r, c) === null;
+      const nextGrid = canToggleH
+        ? updateRung(grid, cursor.rungIdx, (orig) => {
+            const next = cloneRungGrid(orig);
+            next.hWires[r]![c] = !next.hWires[r]![c];
+            modified = true;
+            return next;
+          })
+        : grid;
       return {
         grid: nextGrid,
         cursor: { ...cursor, row: r, col: Math.min(c + 1, outCol) },
@@ -557,15 +643,17 @@ export function toggleCtrlArrowWire(
       if (c <= 0) return { grid, cursor: { ...cursor, row: r, col: 0 }, modified: false };
       const targetCol = c - 1;
       let modified = false;
-      const nextGrid =
-        rung.cells[r]![targetCol] === null
-          ? updateRung(grid, cursor.rungIdx, (orig) => {
-              const next = cloneRungGrid(orig);
-              next.hWires[r]![targetCol] = !next.hWires[r]![targetCol];
-              modified = true;
-              return next;
-            })
-          : grid;
+      const canToggleH =
+        rung.cells[r]![targetCol] === null &&
+        isReservedByMultiCellSpan(rung, r, targetCol) === null;
+      const nextGrid = canToggleH
+        ? updateRung(grid, cursor.rungIdx, (orig) => {
+            const next = cloneRungGrid(orig);
+            next.hWires[r]![targetCol] = !next.hWires[r]![targetCol];
+            modified = true;
+            return next;
+          })
+        : grid;
       return {
         grid: nextGrid,
         cursor: { ...cursor, row: r, col: targetCol },
@@ -574,11 +662,12 @@ export function toggleCtrlArrowWire(
     }
 
     case 'DOWN': {
-      // col === 0 為永久左母線：忽略 vWires，僅於既有列範圍內下移（絕不自動新增空白列）
-      if (c < 1) {
+      // col === 0 為永久左母線，[STL] 的 col 1 亦禁畫縱線：僅於既有列範圍內下移（絕不自動新增空白列）
+      const minVCol = rung.cells[0]?.[0]?.kind === 'STL' ? 2 : 1;
+      if (c < minVCol) {
         return {
           grid,
-          cursor: { ...cursor, row: Math.min(r + 1, rung.rows - 1), col: 0 },
+          cursor: { ...cursor, row: Math.min(r + 1, rung.rows - 1), col: c },
           modified: false,
         };
       }
@@ -612,10 +701,11 @@ export function toggleCtrlArrowWire(
     case 'UP': {
       if (r <= 0) return { grid, cursor: { ...cursor, row: 0, col: c }, modified: false };
       const targetRow = r - 1;
-      if (c < 1) {
+      const minVCol = rung.cells[0]?.[0]?.kind === 'STL' ? 2 : 1;
+      if (c < minVCol) {
         return {
           grid,
-          cursor: { ...cursor, row: targetRow, col: 0 },
+          cursor: { ...cursor, row: targetRow, col: c },
           modified: false,
         };
       }
@@ -635,7 +725,7 @@ export function toggleCtrlArrowWire(
 
 /**
  * Phase 2.7：Backspace 退格刪除前一格：
- * - col > 0：左移至 (r, col - 1) 並刪除該格之元件／橫線／縱線；
+ * - col > 0：左移至 (r, col - 1) 並刪除該格之元件／橫線／縱線（若遇多欄指令則整組刪除）；
  * - col === 0：若該格有元件／橫線則就地刪除，否則若 r > 0 則退回上一列 (r - 1, 0)。
  */
 export function backspaceAtGridCursor(
@@ -650,14 +740,17 @@ export function backspaceAtGridCursor(
   if (c > 0) {
     const prevCol = c - 1;
     let modified = false;
+    let landCol = prevCol;
     const nextGrid = updateRung(grid, cursor.rungIdx, (orig) => {
       const next = cloneRungGrid(orig);
-      modified = clearSingleSlot(next, r, prevCol);
+      const res = clearSingleSlot(next, r, prevCol);
+      modified = res.modified;
+      landCol = res.landCol;
       return modified ? next : orig;
     });
     return {
       grid: nextGrid,
-      cursor: { ...cursor, row: r, col: prevCol },
+      cursor: { ...cursor, row: r, col: landCol },
       modified,
     };
   }
@@ -665,7 +758,8 @@ export function backspaceAtGridCursor(
   let modified = false;
   const nextGrid = updateRung(grid, cursor.rungIdx, (orig) => {
     const next = cloneRungGrid(orig);
-    modified = clearSingleSlot(next, r, 0);
+    const res = clearSingleSlot(next, r, 0);
+    modified = res.modified;
     return modified ? next : orig;
   });
   if (modified) {
@@ -688,7 +782,7 @@ export function backspaceAtGridCursor(
 
 /**
  * Phase 2.7：Delete 連貫刪除：
- * - 優先刪除目前游標格 (r, col) 元件／橫線／左側縱線；
+ * - 優先刪除目前游標格 (r, col) 元件／橫線／左側縱線（若為多欄指令則整組刪除）；
  * - 若目前游標格已空且 col > 0，自動退回 (r, col - 1) 並刪除前一格元件或線段。
  */
 export function deleteAtGridCursorWithFallback(
@@ -701,16 +795,19 @@ export function deleteAtGridCursorWithFallback(
   const c = Math.max(0, Math.min(cursor.col, rung.cols - 1));
 
   let modifiedCurrent = false;
+  let landColCurrent = c;
   const afterCurrent = updateRung(grid, cursor.rungIdx, (orig) => {
     const next = cloneRungGrid(orig);
-    modifiedCurrent = clearSingleSlot(next, r, c);
+    const res = clearSingleSlot(next, r, c);
+    modifiedCurrent = res.modified;
+    landColCurrent = res.landCol;
     return modifiedCurrent ? next : orig;
   });
 
   if (modifiedCurrent) {
     return {
       grid: afterCurrent,
-      cursor: { ...cursor, row: r, col: c },
+      cursor: { ...cursor, row: r, col: landColCurrent },
       modified: true,
     };
   }
@@ -718,14 +815,17 @@ export function deleteAtGridCursorWithFallback(
   if (c > 0) {
     const prevCol = c - 1;
     let modifiedPrev = false;
+    let landColPrev = prevCol;
     const afterPrev = updateRung(grid, cursor.rungIdx, (orig) => {
       const next = cloneRungGrid(orig);
-      modifiedPrev = clearSingleSlot(next, r, prevCol);
+      const res = clearSingleSlot(next, r, prevCol);
+      modifiedPrev = res.modified;
+      landColPrev = res.landCol;
       return modifiedPrev ? next : orig;
     });
     return {
       grid: afterPrev,
-      cursor: { ...cursor, row: r, col: prevCol },
+      cursor: { ...cursor, row: r, col: landColPrev },
       modified: modifiedPrev,
     };
   }

@@ -102,13 +102,25 @@ function describeNode(node: WiringNode | undefined, fallbackId: string): string 
   if (!node) return fallbackId;
   switch (node.type) {
     case 'POWER_POS':
-      return 'DC 24V+';
+      return 'PLC 內部 DC 24V+';
     case 'POWER_GND':
-      return 'DC 0V';
+      return 'PLC 內部 DC 0V';
     case 'POWER_AC_L':
       return 'AC 220V L';
     case 'POWER_AC_N':
       return 'AC 220V N';
+    case 'PSU_AC_L':
+      return 'PSU AC L';
+    case 'PSU_AC_N':
+      return 'PSU AC N';
+    case 'PSU_DC_POS':
+      return 'PSU DC 24V+';
+    case 'PSU_DC_GND':
+      return 'PSU DC 0V';
+    case 'SR_DC_POS':
+      return 'SR DC 24V+';
+    case 'SR_DC_GND':
+      return 'SR DC 0V';
     case 'PLC_AC_L':
       return 'PLC L';
     case 'PLC_AC_N':
@@ -170,12 +182,18 @@ export function analyzeWireColors(
     switch (node.type) {
       case 'POWER_POS':
       case 'POWER_GND':
+      case 'PSU_DC_POS':
+      case 'PSU_DC_GND':
+      case 'SR_DC_POS':
+      case 'SR_DC_GND':
       case 'PLC_SS':
       case 'PLC_IN':
         dcSeeds.push(node.id);
         break;
       case 'POWER_AC_L':
       case 'POWER_AC_N':
+      case 'PSU_AC_L':
+      case 'PSU_AC_N':
       case 'PLC_AC_L':
       case 'PLC_AC_N':
       case 'PLC_AC_G':
@@ -346,6 +364,12 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
   const powerGndIds: string[] = [];
   const powerAcLIds: string[] = [];
   const powerAcNIds: string[] = [];
+  const psuAcLIds: string[] = [];
+  const psuAcNIds: string[] = [];
+  const psuDcPosIds: string[] = [];
+  const psuDcGndIds: string[] = [];
+  const srDcPosIds: string[] = [];
+  const srDcGndIds: string[] = [];
   const plcAcLIds: string[] = [];
   const plcAcNIds: string[] = [];
   const plcSsIds: string[] = [];
@@ -374,6 +398,24 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         break;
       case 'POWER_AC_N':
         powerAcNIds.push(node.id);
+        break;
+      case 'PSU_AC_L':
+        psuAcLIds.push(node.id);
+        break;
+      case 'PSU_AC_N':
+        psuAcNIds.push(node.id);
+        break;
+      case 'PSU_DC_POS':
+        psuDcPosIds.push(node.id);
+        break;
+      case 'PSU_DC_GND':
+        psuDcGndIds.push(node.id);
+        break;
+      case 'SR_DC_POS':
+        srDcPosIds.push(node.id);
+        break;
+      case 'SR_DC_GND':
+        srDcGndIds.push(node.id);
         break;
       case 'PLC_AC_L':
         plcAcLIds.push(node.id);
@@ -498,6 +540,15 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
     plcAcNIds.length > 0 &&
     powerAcLIds.length > 0 &&
     powerAcNIds.length > 0;
+  const hasExternalPsu =
+    psuAcLIds.length > 0 &&
+    psuAcNIds.length > 0 &&
+    psuDcPosIds.length > 0 &&
+    psuDcGndIds.length > 0;
+  const hasSrDcPowerPins = srDcPosIds.length > 0 && srDcGndIds.length > 0;
+
+  const nonSrContactPairs = activeContactPairs.filter((p) => p.componentId !== 'SR');
+  const srContactPairs = activeContactPairs.filter((p) => p.componentId === 'SR');
 
   let mountedDynamicEdges: Array<[string, string]> = [];
   let lastStateKey: string | null = null;
@@ -570,9 +621,9 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
       }
       mountedDynamicEdges = [];
 
-      // 掛載本次閉合之外部開關動態邊
-      for (let i = 0; i < activeContactPairs.length; i += 1) {
-        const pair = activeContactPairs[i]!;
+      // Pass 1：先掛載非 SR 外部開關與 PLC 輸出繼電器，判斷 PSU 與安全電驛 SR 24VDC 受電與極性
+      for (let i = 0; i < nonSrContactPairs.length; i += 1) {
+        const pair = nonSrContactPairs[i]!;
         const isActuated = physicalInputs[pair.componentId] === true;
         const isClosed = pair.contactType === 'NO' ? isActuated : !isActuated;
         if (isClosed && !staticEdgeKeys.has(pair.edgeKey) && !graph.hasEdge(pair.pinA, pair.pinB)) {
@@ -581,7 +632,6 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         }
       }
 
-      // 掛載本次導通之 PLC 輸出繼電器動態邊
       for (let i = 0; i < plcOutEntries.length; i += 1) {
         const outEntry = plcOutEntries[i]!;
         if (normalizedPlcOutputs[outEntry.addr] !== true) {
@@ -593,6 +643,60 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
             graph.addEdge(outEntry.id, comId);
             mountedDynamicEdges.push([outEntry.id, comId]);
           }
+        }
+      }
+
+      const preAcLBfs = bfsFromSources(graph, powerAcLIds);
+      const preAcNBfs = bfsFromSources(graph, powerAcNIds);
+      const psuAcPoweredPre =
+        !hasExternalPsu ||
+        (psuAcLIds.some((id) => preAcLBfs.visited.has(id)) &&
+          psuAcNIds.some((id) => preAcNBfs.visited.has(id))) ||
+        (psuAcLIds.some((id) => preAcNBfs.visited.has(id)) &&
+          psuAcNIds.some((id) => preAcLBfs.visited.has(id)));
+
+      const preIntPosBfs = bfsFromSources(graph, powerPosIds);
+      const preIntGndBfs = bfsFromSources(graph, powerGndIds);
+      const prePsuPosBfs = bfsFromSources(graph, psuDcPosIds);
+      const prePsuGndBfs = bfsFromSources(graph, psuDcGndIds);
+
+      // 安全電驛 SR DC 24V 正負極性檢查（24V+ 須接同電源域 24V+、0V 須接同電源域 0V；反接視為斷電 Fail-Safe）
+      const srOnPsuCorrect =
+        psuAcPoweredPre &&
+        psuDcPosIds.length > 0 &&
+        psuDcGndIds.length > 0 &&
+        srDcPosIds.some((id) => prePsuPosBfs.visited.has(id)) &&
+        srDcGndIds.some((id) => prePsuGndBfs.visited.has(id));
+      const srOnPsuReversed =
+        psuAcPoweredPre &&
+        psuDcPosIds.length > 0 &&
+        psuDcGndIds.length > 0 &&
+        srDcPosIds.some((id) => prePsuGndBfs.visited.has(id)) &&
+        srDcGndIds.some((id) => prePsuPosBfs.visited.has(id));
+      const srOnIntCorrect =
+        powerPosIds.length > 0 &&
+        powerGndIds.length > 0 &&
+        srDcPosIds.some((id) => preIntPosBfs.visited.has(id)) &&
+        srDcGndIds.some((id) => preIntGndBfs.visited.has(id));
+      const srOnIntReversed =
+        powerPosIds.length > 0 &&
+        powerGndIds.length > 0 &&
+        srDcPosIds.some((id) => preIntGndBfs.visited.has(id)) &&
+        srDcGndIds.some((id) => preIntPosBfs.visited.has(id));
+
+      const srDcPowered = !hasSrDcPowerPins || srOnPsuCorrect || srOnIntCorrect;
+      const srPolarityReversed =
+        hasSrDcPowerPins && !srDcPowered && (srOnPsuReversed || srOnIntReversed);
+
+      // Pass 2：掛載 SR 乾接點（若 SR 未受電或極性反接，Fail-Safe 強制失磁：NO 斷開、NC 閉合）
+      const effectiveSrActuated = srDcPowered && physicalInputs['SR'] === true;
+      for (let i = 0; i < srContactPairs.length; i += 1) {
+        const pair = srContactPairs[i]!;
+        const isClosed =
+          pair.contactType === 'NO' ? effectiveSrActuated : !effectiveSrActuated;
+        if (isClosed && !staticEdgeKeys.has(pair.edgeKey) && !graph.hasEdge(pair.pinA, pair.pinB)) {
+          graph.addEdge(pair.pinA, pair.pinB);
+          mountedDynamicEdges.push([pair.pinA, pair.pinB]);
         }
       }
 
@@ -609,19 +713,50 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         return cloneSolveResult(shortRes);
       };
 
-      // 3A. DC 24V 短路偵測
-      const posBfs = bfsFromSources(graph, powerPosIds);
+      // 3A. DC 24V 短路偵測（PLC 內部 DC 域與外掛 PSU DC 域分別檢查）
+      const intPosBfs = bfsFromSources(graph, powerPosIds);
       for (const gndId of powerGndIds) {
-        if (posBfs.visited.has(gndId)) {
+        if (intPosBfs.visited.has(gndId)) {
           return failShort({
             code: 'SHORT_CIRCUIT',
-            message: '直流電源短路警報：DC 24V+ 未經負載直接連通至 0V，已鎖定中止模擬',
-            involvedNodeIds: reconstructPath(posBfs.parent, gndId),
+            message: '直流電源短路警報：PLC 內部 DC 24V+ 未經負載直接連通至 0V，已鎖定中止模擬',
+            involvedNodeIds: reconstructPath(intPosBfs.parent, gndId),
           });
         }
       }
+      const intGndBfs = bfsFromSources(graph, powerGndIds);
 
-      const gndBfs = bfsFromSources(graph, powerGndIds);
+      const psuPosBfs = bfsFromSources(graph, psuDcPosIds);
+      for (const psuGndId of psuDcGndIds) {
+        if (psuPosBfs.visited.has(psuGndId)) {
+          return failShort({
+            code: 'SHORT_CIRCUIT',
+            message: '直流電源短路警報：外掛電源供應器 PSU DC 24V+ 未經負載直接連通至 0V，已鎖定中止模擬',
+            involvedNodeIds: reconstructPath(psuPosBfs.parent, psuGndId),
+          });
+        }
+      }
+      const psuGndBfs = bfsFromSources(graph, psuDcGndIds);
+
+      // 3A-2. 雙直流電源並聯衝突偵測（禁止 PLC 內部 DC 24V/0V 與外掛 PSU DC 24V/0V 並聯混接）
+      for (const intDcId of [...powerPosIds, ...powerGndIds]) {
+        if (psuPosBfs.visited.has(intDcId)) {
+          return failShort({
+            code: 'DC_SOURCE_CONFLICT',
+            message:
+              '直流電源衝突警報：外掛電源供應器（PSU）DC 24V+ 不可與 PLC 內部 24V/0V 並聯相接，已鎖定中止模擬',
+            involvedNodeIds: reconstructPath(psuPosBfs.parent, intDcId),
+          });
+        }
+        if (psuGndBfs.visited.has(intDcId)) {
+          return failShort({
+            code: 'DC_SOURCE_CONFLICT',
+            message:
+              '直流電源衝突警報：外掛電源供應器（PSU）DC 0V 不可與 PLC 內部 24V/0V 並聯相接，已鎖定中止模擬',
+            involvedNodeIds: reconstructPath(psuGndBfs.parent, intDcId),
+          });
+        }
+      }
 
       // 3B. AC 220V 短路偵測
       const acLBfs = bfsFromSources(graph, powerAcLIds);
@@ -634,74 +769,85 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
           });
         }
       }
-
       const acNBfs = bfsFromSources(graph, powerAcNIds);
 
-      // 3C. 交直流混接偵測（AC ↔ DC 直接連通、DC 誤接 PLC L/N、AC 誤接 PLC S/S 或 X）
-      const acPowerIds = [...powerAcLIds, ...powerAcNIds];
-      for (const acId of acPowerIds) {
-        if (posBfs.visited.has(acId)) {
-          return failShort({
-            code: 'AC_DC_MIXED',
-            message: '交直流混接危險警報：DC 24V+ 與 AC 220V 迴路直接相連，已鎖定中止模擬',
-            involvedNodeIds: reconstructPath(posBfs.parent, acId),
-          });
-        }
-        if (gndBfs.visited.has(acId)) {
-          return failShort({
-            code: 'AC_DC_MIXED',
-            message: '交直流混接危險警報：DC 0V 與 AC 220V 迴路直接相連，已鎖定中止模擬',
-            involvedNodeIds: reconstructPath(gndBfs.parent, acId),
-          });
+      const allDcBfsList: Array<{ label: string; bfs: BfsResult }> = [
+        { label: 'PLC 內部 DC 24V+', bfs: intPosBfs },
+        { label: 'PLC 內部 DC 0V', bfs: intGndBfs },
+        { label: 'PSU DC 24V+', bfs: psuPosBfs },
+        { label: 'PSU DC 0V', bfs: psuGndBfs },
+      ];
+
+      // 3C. 交直流混接偵測（AC ↔ 任一 DC 域直接連通、DC 誤接 PLC/PSU AC 端子、AC 誤接 DC 端子）
+      const acTerminalsForMixCheck = [
+        ...powerAcLIds,
+        ...powerAcNIds,
+        ...plcAcLIds,
+        ...plcAcNIds,
+        ...psuAcLIds,
+        ...psuAcNIds,
+      ];
+      for (const acId of acTerminalsForMixCheck) {
+        for (const dc of allDcBfsList) {
+          if (dc.bfs.visited.has(acId)) {
+            return failShort({
+              code: 'AC_DC_MIXED',
+              message: `交直流混接危險警報：${dc.label} 與 AC 220V 迴路直接相連，已鎖定中止模擬`,
+              involvedNodeIds: reconstructPath(dc.bfs.parent, acId),
+            });
+          }
         }
       }
 
-      for (const plcAcId of [...plcAcLIds, ...plcAcNIds]) {
-        if (posBfs.visited.has(plcAcId)) {
-          return failShort({
-            code: 'AC_DC_MIXED',
-            message: '交直流混接危險警報：DC 24V+ 誤接至 PLC 交流電源端子（L/N），已鎖定中止模擬',
-            involvedNodeIds: reconstructPath(posBfs.parent, plcAcId),
-          });
-        }
-        if (gndBfs.visited.has(plcAcId)) {
-          return failShort({
-            code: 'AC_DC_MIXED',
-            message: '交直流混接危險警報：DC 0V 誤接至 PLC 交流電源端子（L/N），已鎖定中止模擬',
-            involvedNodeIds: reconstructPath(gndBfs.parent, plcAcId),
-          });
-        }
-      }
-
-      const dcOnlyPlcTerminals = [...plcSsIds, ...plcInEntries.map((e) => e.id)];
-      for (const dcTermId of dcOnlyPlcTerminals) {
+      const dcOnlyTerminals = [
+        ...plcSsIds,
+        ...plcInEntries.map((e) => e.id),
+        ...srDcPosIds,
+        ...srDcGndIds,
+        ...powerPosIds,
+        ...powerGndIds,
+        ...psuDcPosIds,
+        ...psuDcGndIds,
+      ];
+      for (const dcTermId of dcOnlyTerminals) {
         if (acLBfs.visited.has(dcTermId)) {
           return failShort({
             code: 'AC_DC_MIXED',
-            message: '交直流混接危險警報：AC 220V (L) 誤接至 PLC 直流輸入端（S/S 或 X），已鎖定中止模擬',
+            message: '交直流混接危險警報：AC 220V (L) 誤接至直流迴路端子（S/S、X、PSU DC 或 SR DC），已鎖定中止模擬',
             involvedNodeIds: reconstructPath(acLBfs.parent, dcTermId),
           });
         }
         if (acNBfs.visited.has(dcTermId)) {
           return failShort({
             code: 'AC_DC_MIXED',
-            message: '交直流混接危險警報：AC 220V (N) 誤接至 PLC 直流輸入端（S/S 或 X），已鎖定中止模擬',
+            message: '交直流混接危險警報：AC 220V (N) 誤接至直流迴路端子（S/S、X、PSU DC 或 SR DC），已鎖定中止模擬',
             involvedNodeIds: reconstructPath(acNBfs.parent, dcTermId),
           });
         }
       }
 
-      // 3D. 單一負載跨接交直流檢查
+      // 3D. 單一負載跨接交直流或跨接雙直流電源檢查
       for (const load of loadEntries) {
         if (load.pinA === undefined || load.pinB === undefined) continue;
-        const aDc = posBfs.visited.has(load.pinA) || gndBfs.visited.has(load.pinA);
-        const bDc = posBfs.visited.has(load.pinB) || gndBfs.visited.has(load.pinB);
+        const aIntDc = intPosBfs.visited.has(load.pinA) || intGndBfs.visited.has(load.pinA);
+        const bIntDc = intPosBfs.visited.has(load.pinB) || intGndBfs.visited.has(load.pinB);
+        const aPsuDc = psuPosBfs.visited.has(load.pinA) || psuGndBfs.visited.has(load.pinA);
+        const bPsuDc = psuPosBfs.visited.has(load.pinB) || psuGndBfs.visited.has(load.pinB);
+        const aDc = aIntDc || aPsuDc;
+        const bDc = bIntDc || bPsuDc;
         const aAc = acLBfs.visited.has(load.pinA) || acNBfs.visited.has(load.pinA);
         const bAc = acLBfs.visited.has(load.pinB) || acNBfs.visited.has(load.pinB);
         if ((aDc && bAc) || (aAc && bDc)) {
           return failShort({
             code: 'AC_DC_MIXED',
             message: `交直流混接危險警報：負載 ${load.componentId} 兩端同時跨接交流與直流電源，已鎖定中止模擬`,
+            involvedNodeIds: [load.pinA, load.pinB],
+          });
+        }
+        if ((aIntDc && bPsuDc) || (aPsuDc && bIntDc)) {
+          return failShort({
+            code: 'DC_SOURCE_CONFLICT',
+            message: `直流電源衝突警報：負載 ${load.componentId} 兩端跨接 PLC 內部 DC 與外掛 PSU DC，已鎖定中止模擬`,
             involvedNodeIds: [load.pinA, load.pinB],
           });
         }
@@ -717,7 +863,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         plantLoads[load.componentId] = false;
       }
 
-      // 4. PLC 交流受電檢核（僅於 Netlist 含 PLC_AC_L / PLC_AC_N 與 AC 電源座時啟用）
+      // 4A. PLC 交流受電檢核（僅於 Netlist 含 PLC_AC_L / PLC_AC_N 與 AC 電源座時啟用）
       if (requiresPlcAcPower) {
         const lHasAcL = plcAcLIds.some((id) => acLBfs.visited.has(id));
         const lHasAcN = plcAcLIds.some((id) => acNBfs.visited.has(id));
@@ -728,7 +874,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         if (!plcPowered) {
           diagnostics.push({
             code: 'MISSING_PLC_AC_POWER',
-            message: 'PLC 尚未接入 AC 220V 電源（請將左側 AC L / N 以交流黃線接至 PLC 端子 L / N）',
+            message: 'PLC 尚未接入 AC 220V 電源（請將控制電源 L / N 以交流黃線接至 PLC 端子 L / N）',
             involvedNodeIds: [...plcAcLIds, ...plcAcNIds],
           });
           const unpowered: WiringSolveResult = {
@@ -744,53 +890,109 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         }
       }
 
-      // 5. DC 24V 輸入迴路判定（Sink / Source）
-      if (plcSsIds.length > 0 || plcInEntries.length > 0) {
-        const ssConnectedPos = plcSsIds.filter((id) => posBfs.visited.has(id));
-        const ssConnectedGnd = plcSsIds.filter((id) => gndBfs.visited.has(id));
+      // 4B. 外掛直流電源供應器 PSU 交流受電檢核（未接 AC L/N 則 PSU DC 24V+/0V 無輸出）
+      const psuAcPowered =
+        !hasExternalPsu ||
+        (psuAcLIds.some((id) => acLBfs.visited.has(id)) &&
+          psuAcNIds.some((id) => acNBfs.visited.has(id))) ||
+        (psuAcLIds.some((id) => acNBfs.visited.has(id)) &&
+          psuAcNIds.some((id) => acLBfs.visited.has(id)));
 
-        if (ssConnectedPos.length > 0 && ssConnectedGnd.length > 0) {
+      if (hasExternalPsu && !psuAcPowered) {
+        diagnostics.push({
+          code: 'MISSING_PSU_AC_POWER',
+          message:
+            '外掛直流電源供應器（PSU）尚未接入 AC 220V 電源（L / N），因此無 DC 24V 輸出',
+          involvedNodeIds: [...psuAcLIds, ...psuAcNIds],
+        });
+      }
+
+      // 4C. 安全電驛 SR DC 24V 供電與正負極性檢核
+      if (hasSrDcPowerPins && !srDcPowered) {
+        diagnostics.push({
+          code: 'MISSING_SR_DC_POWER',
+          message: srPolarityReversed
+            ? '安全電驛（SR）DC 24V 電源極性反接！24V+ 端須接 PSU 24V+、0V 端須接 PSU 0V'
+            : hasExternalPsu && !psuAcPowered
+              ? '安全電驛（SR）因外掛直流電源供應器（PSU）尚未受電而無 DC 24V 供電'
+              : '安全電驛（SR）尚未接入 DC 24V 電源（請以直流藍線連接 PSU 24V+ → SR 24V+、PSU 0V → SR 0V）',
+          involvedNodeIds: [...srDcPosIds, ...srDcGndIds],
+        });
+      }
+
+      // 5. DC 24V 輸入迴路判定（支援外掛 PSU DC 域或 PLC 內部 DC 域，S/S 與 X 必須屬同一有效直流源）
+      interface ActiveDcDomain {
+        name: 'PSU' | 'PLC';
+        pos: Set<string>;
+        gnd: Set<string>;
+      }
+      const activeDcDomains: ActiveDcDomain[] = [];
+      if (psuAcPowered && psuDcPosIds.length > 0 && psuDcGndIds.length > 0) {
+        activeDcDomains.push({ name: 'PSU', pos: psuPosBfs.visited, gnd: psuGndBfs.visited });
+      }
+      if (powerPosIds.length > 0 && powerGndIds.length > 0) {
+        activeDcDomains.push({ name: 'PLC', pos: intPosBfs.visited, gnd: intGndBfs.visited });
+      }
+
+      if (plcSsIds.length > 0 || plcInEntries.length > 0) {
+        const ssHits: Array<{
+          domain: ActiveDcDomain;
+          pole: 'POS' | 'GND';
+          nodeIds: string[];
+        }> = [];
+        for (const domain of activeDcDomains) {
+          const onPos = plcSsIds.filter((id) => domain.pos.has(id));
+          const onGnd = plcSsIds.filter((id) => domain.gnd.has(id));
+          if (onPos.length > 0) ssHits.push({ domain, pole: 'POS', nodeIds: onPos });
+          if (onGnd.length > 0) ssHits.push({ domain, pole: 'GND', nodeIds: onGnd });
+        }
+
+        if (ssHits.length > 1) {
           diagnostics.push({
             code: 'POLARITY_MISMATCH',
-            message: 'PLC 輸入共用端 S/S 同時混接 24V+（漏型）與 0V（源型），同單元不可混用極性',
-            involvedNodeIds: [...ssConnectedPos, ...ssConnectedGnd],
+            message: 'PLC 輸入共用端 S/S 同時混接不同極性或不同直流電源，同單元不可混用',
+            involvedNodeIds: ssHits.flatMap((h) => h.nodeIds),
           });
-        } else if (ssConnectedPos.length === 0 && ssConnectedGnd.length === 0) {
+        } else if (ssHits.length === 0) {
           diagnostics.push({
             code: 'MISSING_SS_POWER',
-            message: 'PLC 輸入共用端 S/S 未連接至 DC 24V+ 或 0V，所有輸入點 X 無法導通',
+            message: 'PLC 輸入共用端 S/S 未連接至有效的 DC 24V+ 或 0V，所有輸入點 X 無法導通',
             involvedNodeIds: plcSsIds.length > 0 ? [...plcSsIds] : undefined,
           });
-        } else if (ssConnectedPos.length > 0) {
-          for (const inEntry of plcInEntries) {
-            if (gndBfs.visited.has(inEntry.id)) {
-              plcInputs[inEntry.addr] = true;
-            } else if (posBfs.visited.has(inEntry.id)) {
-              plcInputs[inEntry.addr] = false;
-              diagnostics.push({
-                code: 'POLARITY_MISMATCH',
-                message: `極性不符：S/S 為漏型（接 24V+），但輸入點 ${inEntry.addr} 連通至 24V+ 而非 0V`,
-                involvedNodeIds: [inEntry.id, ...ssConnectedPos],
-              });
-            }
-          }
         } else {
+          const activeHit = ssHits[0]!;
+          const targetRail = activeHit.pole === 'POS' ? activeHit.domain.gnd : activeHit.domain.pos;
+          const sameRail = activeHit.pole === 'POS' ? activeHit.domain.pos : activeHit.domain.gnd;
+          const otherDomains = activeDcDomains.filter((d) => d !== activeHit.domain);
+
           for (const inEntry of plcInEntries) {
-            if (posBfs.visited.has(inEntry.id)) {
+            if (targetRail.has(inEntry.id)) {
               plcInputs[inEntry.addr] = true;
-            } else if (gndBfs.visited.has(inEntry.id)) {
+            } else if (sameRail.has(inEntry.id)) {
               plcInputs[inEntry.addr] = false;
               diagnostics.push({
                 code: 'POLARITY_MISMATCH',
-                message: `極性不符：S/S 為源型（接 0V），但輸入點 ${inEntry.addr} 連通至 0V 而非 24V+`,
-                involvedNodeIds: [inEntry.id, ...ssConnectedGnd],
+                message:
+                  activeHit.pole === 'POS'
+                    ? `極性不符：S/S 為漏型（接 24V+），但輸入點 ${inEntry.addr} 連通至 24V+ 而非 0V`
+                    : `極性不符：S/S 為源型（接 0V），但輸入點 ${inEntry.addr} 連通至 0V 而非 24V+`,
+                involvedNodeIds: [inEntry.id, ...activeHit.nodeIds],
+              });
+            } else if (
+              otherDomains.some((od) => od.pos.has(inEntry.id) || od.gnd.has(inEntry.id))
+            ) {
+              plcInputs[inEntry.addr] = false;
+              diagnostics.push({
+                code: 'POLARITY_MISMATCH',
+                message: `輸入點 ${inEntry.addr} 與 S/S 接至不同直流電源（無法形成完整直流迴路）`,
+                involvedNodeIds: [inEntry.id, ...activeHit.nodeIds],
               });
             }
           }
         }
       }
 
-      // 6. 雙電源域輸出負載判定（AC 220V L↔N 優先，並向下相容既有 DC 24V+↔0V 測試）
+      // 6. 雙電源域輸出負載判定（AC 220V L↔N 優先，並支援外掛 PSU DC 與既有 PLC 內部 DC 測試）
       for (const load of loadEntries) {
         if (load.pinA === undefined || load.pinB === undefined) {
           plantLoads[load.componentId] = false;
@@ -799,10 +1001,14 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         const acEnergized =
           (acLBfs.visited.has(load.pinA) && acNBfs.visited.has(load.pinB)) ||
           (acLBfs.visited.has(load.pinB) && acNBfs.visited.has(load.pinA));
-        const dcEnergized =
-          (posBfs.visited.has(load.pinA) && gndBfs.visited.has(load.pinB)) ||
-          (posBfs.visited.has(load.pinB) && gndBfs.visited.has(load.pinA));
-        plantLoads[load.componentId] = acEnergized || dcEnergized;
+        const psuDcEnergized =
+          psuAcPowered &&
+          ((psuPosBfs.visited.has(load.pinA) && psuGndBfs.visited.has(load.pinB)) ||
+            (psuPosBfs.visited.has(load.pinB) && psuGndBfs.visited.has(load.pinA)));
+        const intDcEnergized =
+          (intPosBfs.visited.has(load.pinA) && intGndBfs.visited.has(load.pinB)) ||
+          (intPosBfs.visited.has(load.pinB) && intGndBfs.visited.has(load.pinA));
+        plantLoads[load.componentId] = acEnergized || psuDcEnergized || intDcEnergized;
       }
 
       const solved: WiringSolveResult = {

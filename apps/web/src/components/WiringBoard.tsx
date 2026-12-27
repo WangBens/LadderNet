@@ -90,7 +90,7 @@ interface TerminalHandleProps {
  * 統一接線端點 Handle：
  * - 支援滑鼠拖曳拉線（ConnectionMode.Loose，不限起迄方向）
  * - 支援點擊起點 → 跟隨預覽線 → 點擊終點（Click-to-Connect）
- * - 當 ≥ 2 條導線交會於該端點時，自動渲染同色實心接點小圓點（藍點 / 黃點 / 混接閃紅點）
+ * - 當 ≥ 2 條導線交會於該端點（如逐點串接分岔點）時，自動渲染同色實心接點小圓點（藍點／黃點／混接閃紅點）
  */
 function TerminalHandle({
   pinId,
@@ -152,13 +152,22 @@ interface PlcUnitNodeData extends Record<string, unknown> {
   shortNodeIds: string[];
   polarityLabel: string;
   plcAcPowered: boolean;
+  allowPlcInternalDc24v: boolean;
 }
 
 interface AcSourceNodeData extends Record<string, unknown> {
   shortNodeIds: string[];
 }
 
-interface AcBusNodeData extends Record<string, unknown> {
+interface PsuUnitNodeData extends Record<string, unknown> {
+  psuAcPowered: boolean;
+  shortNodeIds: string[];
+}
+
+interface SrUnitNodeData extends Record<string, unknown> {
+  srDcPowered: boolean;
+  srPolarityReversed: boolean;
+  safeReady: boolean;
   shortNodeIds: string[];
 }
 
@@ -175,7 +184,8 @@ interface SymbolDeviceNodeData extends Record<string, unknown> {
 type WiringCanvasNode =
   | Node<PlcUnitNodeData, 'plcUnit'>
   | Node<AcSourceNodeData, 'acSource'>
-  | Node<AcBusNodeData, 'acBus'>
+  | Node<PsuUnitNodeData, 'psuUnit'>
+  | Node<SrUnitNodeData, 'srUnit'>
   | Node<SymbolDeviceNodeData, 'elecSymbol'>;
 
 function ScrewVisual({ short, ac }: { short?: boolean; ac?: boolean }) {
@@ -188,7 +198,7 @@ function ScrewVisual({ short, ac }: { short?: boolean; ac?: boolean }) {
 }
 
 /**
- * 左側 AC 220V 控制電源座（L / N），以交流黃線供電至 PLC 左側 L / N 端子。
+ * 盤內常駐主體 1：全盤唯一之控制電源 AC 220V (L / N)（以黃線逐點分接供電至 PLC、PSU、COM 與負載回線）
  */
 function AcSourceNode({ data }: NodeProps<Node<AcSourceNodeData, 'acSource'>>) {
   const shortSet = new Set(data.shortNodeIds);
@@ -207,7 +217,7 @@ function AcSourceNode({ data }: NodeProps<Node<AcSourceNodeData, 'acSource'>>) {
             position={Position.Right}
             className="right is-ac-pin"
             isShort={lShort}
-            title="AC 220V 相線 L（交流黃線）"
+            title="單一控制電源 AC 220V 相線 L（交流黃線）"
           />
         </div>
         <div className={`ac-source-row ${nShort ? 'is-short' : ''}`}>
@@ -218,23 +228,231 @@ function AcSourceNode({ data }: NodeProps<Node<AcSourceNodeData, 'acSource'>>) {
             position={Position.Right}
             className="right is-ac-pin"
             isShort={nShort}
-            title="AC 220V 中性線 N（交流黃線）"
+            title="單一控制電源 AC 220V 中性線 N（交流黃線）"
           />
         </div>
       </div>
-      <div className="ac-source-foot">控制電源</div>
+      <div className="ac-source-foot">控制電源 (唯一)</div>
     </div>
   );
 }
 
 /**
- * 中央擬真三菱 FX PLC 本體節點：
- * - 左側開放真實交流受電端：L / G / N（可直連左側 AC 220V 電源座）
- * - 上排直流輸入端子：24V / 0V / S/S / X0–X22
- * - 下排繼電器輸出端子：4 點共用端 COM1(Y0–Y3) ~ COM4(Y14–Y17)
+ * 盤內常駐主體 2：外掛直流電源供應器 PSU（AC 220V → DC 24V 2A，對應官方第 1 題設備項次 21）
+ * 須接入 AC L/N 受電後 DC OK 亮綠燈始產生有效 DC 24V+/0V 輸出。
+ */
+function PsuUnitNode({ data }: NodeProps<Node<PsuUnitNodeData, 'psuUnit'>>) {
+  const shortSet = new Set(data.shortNodeIds);
+  const acLShort = shortSet.has('psu_ac_l');
+  const acNShort = shortSet.has('psu_ac_n');
+  const dcPosShort = shortSet.has('psu_dc_pos');
+  const dcGndShort = shortSet.has('psu_dc_gnd');
+
+  return (
+    <div className={`psu-unit-box ${data.psuAcPowered ? 'is-powered' : 'is-unpowered'}`}>
+      <div className="psu-unit-head">
+        <div>
+          <strong>PSU 24VDC</strong>
+          <span>AC220V → DC24V 2A</span>
+        </div>
+        <span className={`psu-dc-led ${data.psuAcPowered ? 'on' : 'off'}`}>
+          {data.psuAcPowered ? 'DC OK' : 'NO AC'}
+        </span>
+      </div>
+
+      <div className="psu-unit-body">
+        {/* 右側 DC 24V 輸出端（藍線，上 0V 對齊開關上排共線、下 24V+ 對齊 S/S 與 SR 24V+） */}
+        <div className="psu-dc-outputs">
+          <div className={`psu-pin-row is-dc ${dcGndShort ? 'is-short' : ''}`}>
+            <span className="psu-pin-tag dc-gnd">0V (-)</span>
+            <ScrewVisual short={dcGndShort} />
+            <TerminalHandle
+              pinId="psu_dc_gnd"
+              position={Position.Right}
+              className="right is-dc-pin"
+              isActive={data.psuAcPowered}
+              isShort={dcGndShort}
+              title="外掛 PSU DC 0V 輸出端（直流藍線）"
+            />
+          </div>
+          <div className={`psu-pin-row is-dc ${dcPosShort ? 'is-short' : ''}`}>
+            <span className="psu-pin-tag dc-pos">24V+</span>
+            <ScrewVisual short={dcPosShort} />
+            <TerminalHandle
+              pinId="psu_dc_pos"
+              position={Position.Right}
+              className="right is-dc-pin"
+              isActive={data.psuAcPowered}
+              isShort={dcPosShort}
+              title="外掛 PSU DC 24V+ 輸出端（直流藍線）"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 底部 AC 220V 受電端（黃線，朝下對準 AC 220V 與 PLC L/N） */}
+      <div className="psu-ac-inputs">
+        <div className={`psu-ac-slot ${acLShort ? 'is-short' : ''}`}>
+          <span>AC L</span>
+          <ScrewVisual ac short={acLShort} />
+          <TerminalHandle
+            pinId="psu_ac_l"
+            position={Position.Bottom}
+            className="bottom is-ac-pin"
+            isShort={acLShort}
+            title="外掛 PSU 交流輸入 L（須接 AC 220V 黃線）"
+          />
+        </div>
+        <div className={`psu-ac-slot ${acNShort ? 'is-short' : ''}`}>
+          <span>AC N</span>
+          <ScrewVisual ac short={acNShort} />
+          <TerminalHandle
+            pinId="psu_ac_n"
+            position={Position.Bottom}
+            className="bottom is-ac-pin"
+            isShort={acNShort}
+            title="外掛 PSU 交流輸入 N（須接 AC 220V 黃線）"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 盤內常駐主體 3：安全電驛模組 SR（對應官方第 1 題設備項次 20：DC 24V 供電端＋3 組完全絕緣乾接點 a1/a2/b1）
+ */
+function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
+  const shortSet = new Set(data.shortNodeIds);
+  const posShort = shortSet.has('sr_dc_pos');
+  const gndShort = shortSet.has('sr_dc_gnd');
+
+  const contactRows: ReadonlyArray<{
+    code: string;
+    type: 'NO' | 'NC';
+    pinA: string;
+    pinB: string;
+  }> = [
+    { code: 'a1', type: 'NO', pinA: 'sr_no0_a', pinB: 'sr_no0_b' },
+    { code: 'a2', type: 'NO', pinA: 'sr_no1_a', pinB: 'sr_no1_b' },
+    { code: 'b1', type: 'NC', pinA: 'sr_nc0_a', pinB: 'sr_nc0_b' },
+  ];
+
+  return (
+    <div
+      className={`sr-unit-box ${data.srDcPowered && data.safeReady ? 'is-live' : ''} ${data.srPolarityReversed ? 'is-reversed' : ''}`}
+    >
+      {/* 頂部 DC 24V 供電端子（嚴格極性檢查：24V+ 接 PSU 24V+，0V 接 PSU 0V） */}
+      <div className="sr-power-strip">
+        <div className={`sr-pwr-pin ${posShort ? 'is-short' : ''}`}>
+          <TerminalHandle
+            pinId="sr_dc_pos"
+            position={Position.Top}
+            className="top is-dc-pin"
+            isActive={data.srDcPowered}
+            isShort={posShort}
+            title="安全電驛電源 24V+（須以藍線接外掛 PSU 24V+，切勿反接）"
+          />
+          <ScrewVisual short={posShort} />
+          <span className="sr-pwr-lbl is-pos">24V+</span>
+        </div>
+        <div className={`sr-pwr-pin ${gndShort ? 'is-short' : ''}`}>
+          <TerminalHandle
+            pinId="sr_dc_gnd"
+            position={Position.Top}
+            className="top is-dc-pin"
+            isActive={data.srDcPowered}
+            isShort={gndShort}
+            title="安全電驛電源 0V（須以藍線接外掛 PSU 0V，切勿反接）"
+          />
+          <ScrewVisual short={gndShort} />
+          <span className="sr-pwr-lbl is-gnd">0V</span>
+        </div>
+      </div>
+
+      <div className="sr-unit-head">
+        <div>
+          <strong>SR 安全電驛</strong>
+          <span>24VDC · 乾接點隔離</span>
+        </div>
+        <div className="sr-unit-leds">
+          {data.srPolarityReversed ? (
+            <span className="sr-mini-led is-err">極性反接</span>
+          ) : (
+            <span className={`sr-mini-led ${data.srDcPowered ? 'is-pwr-on' : ''}`}>PWR</span>
+          )}
+          <span
+            className={`sr-mini-led ${data.srDcPowered && data.safeReady ? 'is-safe-on' : ''}`}
+          >
+            SAFE
+          </span>
+        </div>
+      </div>
+
+      <div className="elec-sr-contacts">
+        {contactRows.map((row) => (
+          <div key={row.code} className="elec-sr-row">
+            <TerminalHandle
+              pinId={row.pinA}
+              position={Position.Left}
+              className="left is-symbol-pin"
+              isShort={shortSet.has(row.pinA)}
+              title={`SR 乾接點 ${row.code} (${row.type}) 端點 A`}
+            />
+            <span className="elec-sr-code">{row.code}</span>
+            <svg viewBox="0 0 64 22" className="elec-sr-mini-svg" aria-hidden="true">
+              <line x1="0" y1="12" x2="14" y2="12" stroke="#e2e8f0" strokeWidth="1.9" />
+              <line x1="50" y1="12" x2="64" y2="12" stroke="#e2e8f0" strokeWidth="1.9" />
+              {row.type === 'NO' ? (
+                <line
+                  x1="18"
+                  y1="11"
+                  x2="46"
+                  y2="3"
+                  stroke="#e2e8f0"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                />
+              ) : (
+                <>
+                  <line
+                    x1="18"
+                    y1="12"
+                    x2="49"
+                    y2="16"
+                    stroke="#e2e8f0"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                  />
+                  <line x1="47" y1="12" x2="47" y2="19" stroke="#e2e8f0" strokeWidth="1.8" />
+                </>
+              )}
+              <circle cx="16" cy="12" r="3" fill="#0b1120" stroke="#e2e8f0" strokeWidth="1.8" />
+              <circle cx="48" cy="12" r="3" fill="#0b1120" stroke="#e2e8f0" strokeWidth="1.8" />
+            </svg>
+            <TerminalHandle
+              pinId={row.pinB}
+              position={Position.Right}
+              className="right is-symbol-pin"
+              isShort={shortSet.has(row.pinB)}
+              title={`SR 乾接點 ${row.code} (${row.type}) 端點 B`}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 盤內常駐主體 4：中央擬真三菱 FX PLC 本體節點：
+ * - 左側 AC INPUT：L / G / N（黃線）
+ * - 上排 DC INPUT：內部 24V/0V（依題目規範標示本題停用，仍可接線供審核偵測違規）、S/S、X0–X22（藍線）
+ * - 下排 RELAY OUTPUT：COM1(Y0–Y3) ~ COM4(Y14–Y17)（依負載電源域決定 AC 黃線或 DC 藍線）
  */
 function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
   const shortSet = new Set(data.shortNodeIds);
+  const internalDisabled = !data.allowPlcInternalDc24v;
 
   return (
     <div className="fx-plc-chassis">
@@ -276,14 +494,41 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
         {/* 上排 DC 24V 輸入端子列 */}
         <div className="fx-rail-row fx-top-rail">
           {[
-            { id: 'pwr_24v', label: '24V', cls: 'term-pwr-pos', led: data.plcAcPowered },
-            { id: 'pwr_0v', label: '0V', cls: 'term-pwr-gnd', led: false },
-            { id: 'plc_ss', label: 'S/S', cls: 'term-ss', led: false },
+            {
+              id: 'pwr_24v',
+              label: '24V',
+              cls: `term-pwr-pos ${internalDisabled ? 'is-disabled-internal' : ''}`,
+              led: !internalDisabled && data.plcAcPowered,
+              disabledBadge: internalDisabled,
+              tip: internalDisabled
+                ? 'PLC 內部 24V+（本題停用，請改用左側外掛 PSU 24V+）'
+                : 'PLC DC 24V+',
+            },
+            {
+              id: 'pwr_0v',
+              label: '0V',
+              cls: `term-pwr-gnd ${internalDisabled ? 'is-disabled-internal' : ''}`,
+              led: false,
+              disabledBadge: internalDisabled,
+              tip: internalDisabled
+                ? 'PLC 內部 0V（本題停用，請改用左側外掛 PSU 0V）'
+                : 'PLC DC 0V',
+            },
+            {
+              id: 'plc_ss',
+              label: 'S/S',
+              cls: 'term-ss',
+              led: false,
+              disabledBadge: false,
+              tip: 'PLC 輸入共用端 S/S（接外掛 PSU 24V+ 或 0V）',
+            },
             ...PLC_INPUT_ADDRESSES.map((addr) => ({
               id: `plc_${addr.toLowerCase()}`,
               label: addr,
               cls: 'term-in',
               led: Boolean(data.xState[addr]),
+              disabledBadge: false,
+              tip: `PLC 輸入點 ${addr}（直流藍線）`,
             })),
           ].map((term) => {
             const isShort = shortSet.has(term.id);
@@ -298,11 +543,17 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
                   className="top is-dc-pin"
                   isActive={term.led}
                   isShort={isShort}
-                  title={`PLC DC 端子 ${term.label}`}
+                  title={term.tip}
                 />
                 <ScrewVisual short={isShort} />
                 <span className="fx-term-lbl">{term.label}</span>
-                <span className={`fx-led ${term.led ? 'on' : ''}`} />
+                {term.disabledBadge ? (
+                  <span className="fx-internal-off-tag" title={term.tip}>
+                    停用
+                  </span>
+                ) : (
+                  <span className={`fx-led ${term.led ? 'on' : ''}`} />
+                )}
               </div>
             );
           })}
@@ -312,7 +563,9 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
         <div className="fx-plc-body-center">
           <div className="fx-brand">
             <span className="fx-model">MELSEC FX SERIES</span>
-            <span className="fx-desc">01300 外部接線端子台 · 上排 DC 24V（藍線） / 左側與下排 AC 220V（黃線）</span>
+            <span className="fx-desc">
+              01300 外部接線端子台 · 上排 DC 24V 來自外掛 PSU（藍線） / 左側與下排 AC 220V（黃線）
+            </span>
           </div>
           <div className="fx-status-strip">
             <span className={`fx-status-dot ${data.plcAcPowered ? 'on' : 'off'}`}>
@@ -336,7 +589,7 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
                     position={Position.Bottom}
                     className="bottom is-ac-pin"
                     isShort={comShort}
-                    title={`PLC 輸出共用端 ${grp.label}（交流黃線）`}
+                    title={`PLC 輸出共用端 ${grp.label}（依負載額定接 AC 黃線或 DC 藍線）`}
                   />
                 </div>
                 {grp.outputs.map((yAddr) => {
@@ -357,7 +610,7 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
                         className="bottom is-ac-pin"
                         isActive={isOn}
                         isShort={isShort}
-                        title={`PLC 輸出點 ${yAddr}（交流黃線）`}
+                        title={`PLC 輸出點 ${yAddr}`}
                       />
                     </div>
                   );
@@ -372,44 +625,7 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
 }
 
 /**
- * 下方 AC 220V 輸出電源匯流排（L 供電匯流排 / N 負載回線，與左側 AC 220V 電源座同電位）。
- */
-function AcBusNode({ data }: NodeProps<Node<AcBusNodeData, 'acBus'>>) {
-  const shortSet = new Set(data.shortNodeIds);
-  const lShort = shortSet.has('pwr_ac_l_bot');
-  const nShort = shortSet.has('pwr_ac_n_bot');
-
-  return (
-    <div className="fx-power-bus is-ac-bus">
-      <div className={`fx-bus-term ac-l ${lShort ? 'is-short' : ''}`}>
-        <TerminalHandle
-          pinId="pwr_ac_l_bot"
-          position={Position.Top}
-          className="top is-ac-pin"
-          isShort={lShort}
-          title="AC 220V 相線 L 輸出匯流排（交流黃線）"
-        />
-        <ScrewVisual ac short={lShort} />
-        <span>AC 220V L（COM 供電匯流排 · 黃線）</span>
-      </div>
-      <div className="fx-bus-mid">AC 220V 控制迴路輸出匯流排（與左側 AC 電源座同電位）</div>
-      <div className={`fx-bus-term ac-n ${nShort ? 'is-short' : ''}`}>
-        <TerminalHandle
-          pinId="pwr_ac_n_bot"
-          position={Position.Top}
-          className="top is-ac-pin"
-          isShort={nShort}
-          title="AC 220V 中性線 N 負載回線（交流黃線）"
-        />
-        <ScrewVisual ac short={nShort} />
-        <span>AC 220V N（負載公共回線 · 黃線）</span>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Phase 2.9：無黑底卡片、純標準工業配線 SVG 電氣符號節點，端點直接掛於符號引線末端。
+ * Phase 2.10：全直式標準工業配線 SVG 電氣符號節點（18 顆現場元件一律上進下出垂直對齊）。
  */
 function ElectricalSymbolNode({
   data,
@@ -417,19 +633,19 @@ function ElectricalSymbolNode({
   const spec = Q1_COMPONENT_BY_ID[data.compId];
   const shortSet = new Set(data.shortNodeIds);
 
-  // 1. 按鈕開關 PB1 / PB2（左右端點，右鍵或懸停鈕可原地切換 a/b 保留導線）
+  // 1. 直式按鈕 PB1 / PB2 與直式積熱電驛 TH1–TH3（上端點 A、下端點 B 垂直置中 50%，右鍵原地切換 a/b 保留導線）
   if (spec.kind === 'PB' || spec.kind === 'TH') {
     const cType = data.contactType ?? 'NO';
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
     return (
       <div
-        className={`elec-node kind-${spec.kind.toLowerCase()} ${data.active ? 'is-live' : ''}`}
+        className={`elec-node kind-vswitch kind-${spec.kind.toLowerCase()} ${data.active ? 'is-live' : ''}`}
         onContextMenu={(e) => {
           e.preventDefault();
           data.onToggleContactType(spec.id);
         }}
-        title={`${spec.shortLabel}（右鍵可原地切換 a / b 接點）`}
+        title={`${spec.shortLabel}（右鍵可原地切換常開 a / 常閉 b 接點）`}
       >
         <div className="elec-hover-tools nodrag nopan">
           <button
@@ -452,11 +668,11 @@ function ElectricalSymbolNode({
 
         <TerminalHandle
           pinId={pinA}
-          position={Position.Left}
-          className="left is-symbol-pin"
-          style={{ top: '57.7%' }}
+          position={Position.Top}
+          className="top is-symbol-pin is-dc-pin"
+          style={{ left: '50%' }}
           isShort={shortSet.has(pinA)}
-          title={`${spec.shortLabel} 端點 A`}
+          title={`${spec.shortLabel} 上端點 A`}
         />
         {spec.kind === 'PB' ? (
           <PbSymbolSvg contactType={cType} label={spec.shortLabel} active={data.active} />
@@ -465,20 +681,20 @@ function ElectricalSymbolNode({
         )}
         <TerminalHandle
           pinId={pinB}
-          position={Position.Right}
-          className="right is-symbol-pin"
-          style={{ top: '57.7%' }}
+          position={Position.Bottom}
+          className="bottom is-symbol-pin is-dc-pin"
+          style={{ left: '50%' }}
           isShort={shortSet.has(pinB)}
-          title={`${spec.shortLabel} 端點 B`}
+          title={`${spec.shortLabel} 下端點 B`}
         />
       </div>
     );
   }
 
-  // 2. COS 3 腳二段切換開關（左上 1[NC]、右上 2[NO]、底 COM）
+  // 2. 直式 COS 3 腳二段切換開關（上端 COM 50%、下左 1[NC] 25%、下右 2[NO] 75%）
   if (spec.kind === 'COS') {
     return (
-      <div className="elec-node kind-cos" title="COS 二段切換開關（下 COM、左上 1、右上 2）">
+      <div className="elec-node kind-vcos" title="COS 直式二段切換開關（上 COM、下左 1、下右 2）">
         <div className="elec-hover-tools nodrag nopan">
           <button
             type="button"
@@ -491,105 +707,35 @@ function ElectricalSymbolNode({
         </div>
 
         <TerminalHandle
+          pinId="cos_com"
+          position={Position.Top}
+          className="top is-symbol-pin is-dc-pin"
+          style={{ left: '50%' }}
+          isShort={shortSet.has('cos_com')}
+          title="COS 共用端 (COM)"
+        />
+        <CosSymbolSvg position={data.cosPosition} label="COS" />
+        <TerminalHandle
           pinId="cos_1"
-          position={Position.Left}
-          className="left is-symbol-pin"
-          style={{ top: '21.6%' }}
+          position={Position.Bottom}
+          className="bottom is-symbol-pin is-dc-pin"
+          style={{ left: '25%' }}
           isShort={shortSet.has('cos_1')}
           title="COS 位置 1 接點 (NC)"
         />
         <TerminalHandle
           pinId="cos_2"
-          position={Position.Right}
-          className="right is-symbol-pin"
-          style={{ top: '21.6%' }}
+          position={Position.Bottom}
+          className="bottom is-symbol-pin is-dc-pin"
+          style={{ left: '75%' }}
           isShort={shortSet.has('cos_2')}
           title="COS 位置 2 接點 (NO)"
         />
-        <CosSymbolSvg position={data.cosPosition} label="COS" />
-        <TerminalHandle
-          pinId="cos_com"
-          position={Position.Bottom}
-          className="bottom is-symbol-pin"
-          style={{ left: '50%' }}
-          isShort={shortSet.has('cos_com')}
-          title="COS 共用端 (COM)"
-        />
       </div>
     );
   }
 
-  // 3. 安全電驛 SR（精簡 CAD 虛線模組框，3 組電氣完全隔離之乾接點符號：a1 / a2 / b1，無劇透）
-  if (spec.kind === 'SR') {
-    const contactRows: ReadonlyArray<{
-      code: string;
-      type: 'NO' | 'NC';
-      pinA: string;
-      pinB: string;
-    }> = [
-      { code: 'a1', type: 'NO', pinA: 'sr_no0_a', pinB: 'sr_no0_b' },
-      { code: 'a2', type: 'NO', pinA: 'sr_no1_a', pinB: 'sr_no1_b' },
-      { code: 'b1', type: 'NC', pinA: 'sr_nc0_a', pinB: 'sr_nc0_b' },
-    ];
-
-    return (
-      <div className={`elec-node kind-sr ${data.active ? 'is-live' : ''}`}>
-        <div className="elec-hover-tools nodrag nopan">
-          <button
-            type="button"
-            className="elec-micro-tool is-del"
-            onClick={() => data.onRemoveComponent('SR')}
-            title="從畫布移除 SR 安全電驛"
-          >
-            <IconX size={10} />
-          </button>
-        </div>
-
-        <div className="elec-sr-header">
-          <strong>SR</strong>
-          <span>安全電驛</span>
-        </div>
-
-        <div className="elec-sr-contacts">
-          {contactRows.map((row) => (
-            <div key={row.code} className="elec-sr-row">
-              <TerminalHandle
-                pinId={row.pinA}
-                position={Position.Left}
-                className="left is-symbol-pin"
-                isShort={shortSet.has(row.pinA)}
-                title={`SR 乾接點 ${row.code} (${row.type}) 端點 A`}
-              />
-              <span className="elec-sr-code">{row.code}</span>
-              <svg viewBox="0 0 64 22" className="elec-sr-mini-svg" aria-hidden="true">
-                <line x1="0" y1="12" x2="14" y2="12" stroke="#e2e8f0" strokeWidth="1.9" />
-                <line x1="50" y1="12" x2="64" y2="12" stroke="#e2e8f0" strokeWidth="1.9" />
-                {row.type === 'NO' ? (
-                  <line x1="18" y1="11" x2="46" y2="3" stroke="#e2e8f0" strokeWidth="2.1" strokeLinecap="round" />
-                ) : (
-                  <>
-                    <line x1="18" y1="12" x2="49" y2="16" stroke="#e2e8f0" strokeWidth="2.1" strokeLinecap="round" />
-                    <line x1="47" y1="12" x2="47" y2="19" stroke="#e2e8f0" strokeWidth="1.8" />
-                  </>
-                )}
-                <circle cx="16" cy="12" r="3" fill="#0b1120" stroke="#e2e8f0" strokeWidth="1.8" />
-                <circle cx="48" cy="12" r="3" fill="#0b1120" stroke="#e2e8f0" strokeWidth="1.8" />
-              </svg>
-              <TerminalHandle
-                pinId={row.pinB}
-                position={Position.Right}
-                className="right is-symbol-pin"
-                isShort={shortSet.has(row.pinB)}
-                title={`SR 乾接點 ${row.code} (${row.type}) 端點 B`}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  // 4. 獨立 MC1-a ~ MC3-a 常開輔助接點符號（上下引線端點）
+  // 3. 直式 MC1-a ~ MC3-a 常開輔助接點符號（上下垂直置中 50%）
   if (spec.kind === 'MC_AUX') {
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
@@ -610,7 +756,7 @@ function ElectricalSymbolNode({
           pinId={pinA}
           position={Position.Top}
           className="top is-symbol-pin is-ac-pin"
-          style={{ left: '35.1%' }}
+          style={{ left: '50%' }}
           isShort={shortSet.has(pinA)}
           title={`${spec.shortLabel} 上端點 (13)`}
         />
@@ -619,7 +765,7 @@ function ElectricalSymbolNode({
           pinId={pinB}
           position={Position.Bottom}
           className="bottom is-symbol-pin is-ac-pin"
-          style={{ left: '35.1%' }}
+          style={{ left: '50%' }}
           isShort={shortSet.has(pinB)}
           title={`${spec.shortLabel} 下端點 (14)`}
         />
@@ -627,7 +773,7 @@ function ElectricalSymbolNode({
     );
   }
 
-  // 5. MC 線圈圓圈 / PL 四角光芒指示燈 / BZ 蜂鳴器（上下端點直連）
+  // 4. 直式 MC 線圈圓圈 / PL 四角光芒指示燈 / BZ 四角閃電蜂鳴器（上下垂直置中 50%）
   const pinA = spec.pinIds[0]!;
   const pinB = spec.pinIds[1]!;
   return (
@@ -647,6 +793,7 @@ function ElectricalSymbolNode({
         pinId={pinA}
         position={Position.Top}
         className="top is-symbol-pin is-ac-pin"
+        style={{ left: '50%' }}
         isShort={shortSet.has(pinA)}
         title={`${spec.shortLabel} 上端點`}
       />
@@ -661,6 +808,7 @@ function ElectricalSymbolNode({
         pinId={pinB}
         position={Position.Bottom}
         className="bottom is-symbol-pin is-ac-pin"
+        style={{ left: '50%' }}
         isShort={shortSet.has(pinB)}
         title={`${spec.shortLabel} 下端點`}
       />
@@ -671,7 +819,8 @@ function ElectricalSymbolNode({
 const NODE_TYPES = {
   plcUnit: PlcUnitNode,
   acSource: AcSourceNode,
-  acBus: AcBusNode,
+  psuUnit: PsuUnitNode,
+  srUnit: SrUnitNode,
   elecSymbol: ElectricalSymbolNode,
 };
 
@@ -682,6 +831,10 @@ interface WiringBoardProps {
   wiringResult: WiringSolveResult;
   polarityLabel: string;
   plcAcPowered: boolean;
+  psuAcPowered: boolean;
+  srDcPowered: boolean;
+  srPolarityReversed: boolean;
+  allowPlcInternalDc24v: boolean;
   plcMemory: PlcMemory | null;
   plantSnapshot: Q1PlantSnapshot;
   onSetActiveWireColor: (color: WireColor) => void;
@@ -707,6 +860,10 @@ function WiringBoardInner({
   wiringResult,
   polarityLabel,
   plcAcPowered,
+  psuAcPowered,
+  srDcPowered,
+  srPolarityReversed,
+  allowPlcInternalDc24v,
   plcMemory,
   plantSnapshot,
   onSetActiveWireColor,
@@ -779,11 +936,27 @@ function WiringBoardInner({
     return map;
   }, [placedComponents]);
 
-  // 建立每個 WiringNode.id 對應至畫布 React Flow Node.id 的索引
+  // 建立每個 WiringNode.id 對應至畫布 React Flow Node.id 的索引（4 座常駐主體 ＋ 18 顆現場元件）
   const pinToNodeIdMap = useMemo(() => {
     const map = new Map<string, string>();
+    // 1. 單一控制電源 AC 220V
     map.set('pwr_ac_l', 'ac_power_source');
     map.set('pwr_ac_n', 'ac_power_source');
+    // 2. 外掛直流電源供應器 PSU
+    map.set('psu_ac_l', 'psu_unit');
+    map.set('psu_ac_n', 'psu_unit');
+    map.set('psu_dc_pos', 'psu_unit');
+    map.set('psu_dc_gnd', 'psu_unit');
+    // 3. 安全電驛模組 SR（常駐盤內主體）
+    map.set('sr_dc_pos', 'sr_unit');
+    map.set('sr_dc_gnd', 'sr_unit');
+    map.set('sr_no0_a', 'sr_unit');
+    map.set('sr_no0_b', 'sr_unit');
+    map.set('sr_no1_a', 'sr_unit');
+    map.set('sr_no1_b', 'sr_unit');
+    map.set('sr_nc0_a', 'sr_unit');
+    map.set('sr_nc0_b', 'sr_unit');
+    // 4. PLC 本體
     map.set('plc_ac_l', 'plc_unit');
     map.set('plc_ac_n', 'plc_unit');
     map.set('plc_ac_g', 'plc_unit');
@@ -799,8 +972,7 @@ function WiringBoardInner({
         map.set(`plc_${yAddr.toLowerCase()}`, 'plc_unit');
       }
     }
-    map.set('pwr_ac_l_bot', 'ac_power_bus');
-    map.set('pwr_ac_n_bot', 'ac_power_bus');
+    // 5. 現場元件
     for (const comp of placedComponents) {
       const spec = Q1_COMPONENT_BY_ID[comp.id];
       for (const pin of spec.pinIds) {
@@ -827,8 +999,6 @@ function WiringBoardInner({
           return !c.th2Tripped;
         case 'TH3':
           return !c.th3Tripped;
-        case 'SR':
-          return plantSnapshot.safetyRelay.safeReady;
         case 'MC1':
         case 'MC1_AUX':
           return l.MC1;
@@ -886,7 +1056,6 @@ function WiringBoardInner({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onSetActiveWireColor, selectedEdgeId, onRemoveWire]);
 
-  // 若選中之導線已被刪除則清空選取
   useEffect(() => {
     if (selectedEdgeId !== null && !netlist.edges.some((e) => e.id === selectedEdgeId)) {
       setSelectedEdgeId(null);
@@ -923,7 +1092,7 @@ function WiringBoardInner({
     const compKey = placedComponents
       .map((c) => `${c.id}:${c.contactType ?? ''}:${getDeviceActive(c.id) ? '1' : '0'}`)
       .join(',');
-    return `${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${plantSnapshot.controls.cosPosition}|${shortNodeIds.join(',')}`;
+    return `${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${plantSnapshot.controls.cosPosition}|${plantSnapshot.safetyRelay.safeReady ? '1' : '0'}|${shortNodeIds.join(',')}`;
   }, [
     wiringResult.plcInputs,
     plcMemory,
@@ -931,7 +1100,12 @@ function WiringBoardInner({
     getDeviceActive,
     polarityLabel,
     plcAcPowered,
+    psuAcPowered,
+    srDcPowered,
+    srPolarityReversed,
+    allowPlcInternalDc24v,
     plantSnapshot.controls.cosPosition,
+    plantSnapshot.safetyRelay.safeReady,
     shortNodeIds,
   ]);
 
@@ -944,18 +1118,40 @@ function WiringBoardInner({
         }
       }
 
+      // 4 座大型固定盤內主體直接常駐空白畫布
+      const psuNode: WiringCanvasNode = {
+        id: 'psu_unit',
+        type: 'psuUnit',
+        position: posMap.get('psu_unit') ?? { x: -88, y: 20 },
+        draggable: false,
+        data: { psuAcPowered, shortNodeIds },
+      };
+
       const acSourceNode: WiringCanvasNode = {
         id: 'ac_power_source',
         type: 'acSource',
-        position: posMap.get('ac_power_source') ?? { x: -75, y: 228 },
+        position: posMap.get('ac_power_source') ?? { x: -82, y: 245 },
         draggable: false,
         data: { shortNodeIds },
+      };
+
+      const srNode: WiringCanvasNode = {
+        id: 'sr_unit',
+        type: 'srUnit',
+        position: posMap.get('sr_unit') ?? { x: -94, y: 412 },
+        draggable: false,
+        data: {
+          srDcPowered,
+          srPolarityReversed,
+          safeReady: plantSnapshot.safetyRelay.safeReady,
+          shortNodeIds,
+        },
       };
 
       const plcNode: WiringCanvasNode = {
         id: 'plc_unit',
         type: 'plcUnit',
-        position: posMap.get('plc_unit') ?? { x: 85, y: 205 },
+        position: posMap.get('plc_unit') ?? { x: 140, y: 225 },
         draggable: false,
         data: {
           xState: wiringResult.plcInputs,
@@ -963,15 +1159,8 @@ function WiringBoardInner({
           shortNodeIds,
           polarityLabel,
           plcAcPowered,
+          allowPlcInternalDc24v,
         },
-      };
-
-      const acBusNode: WiringCanvasNode = {
-        id: 'ac_power_bus',
-        type: 'acBus',
-        position: posMap.get('ac_power_bus') ?? { x: 110, y: 650 },
-        draggable: false,
-        data: { shortNodeIds },
       };
 
       const devNodes: WiringCanvasNode[] = placedComponents.map((comp) => {
@@ -992,7 +1181,7 @@ function WiringBoardInner({
         };
       });
 
-      return [acSourceNode, plcNode, acBusNode, ...devNodes];
+      return [psuNode, acSourceNode, srNode, plcNode, ...devNodes];
     },
     [
       wiringResult.plcInputs,
@@ -1000,9 +1189,14 @@ function WiringBoardInner({
       shortNodeIds,
       polarityLabel,
       plcAcPowered,
+      psuAcPowered,
+      srDcPowered,
+      srPolarityReversed,
+      allowPlcInternalDc24v,
       placedComponents,
       getDeviceActive,
       plantSnapshot.controls.cosPosition,
+      plantSnapshot.safetyRelay.safeReady,
       onToggleContactType,
       onRemoveComponent,
     ],
@@ -1096,7 +1290,7 @@ function WiringBoardInner({
     const rawContact = e.dataTransfer.getData('application/laddernet-contact');
     const cType = rawContact === 'NO' || rawContact === 'NC' ? rawContact : undefined;
     const flowPos = reactFlow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    onPlaceComponent(rawId, { x: Math.round(flowPos.x - 42), y: Math.round(flowPos.y - 28) }, cType);
+    onPlaceComponent(rawId, { x: Math.round(flowPos.x - 36), y: Math.round(flowPos.y - 40) }, cType);
   };
 
   const handleLoadGoldenWithFit = (): void => {
@@ -1108,7 +1302,6 @@ function WiringBoardInner({
     }, 60);
   };
 
-  // Click-to-Connect 即時跟隨虛線起點座標（相對於 .rf-canvas）
   const pendingOriginInCanvas = useMemo<{ x: number; y: number } | null>(() => {
     if (pendingPinId === null || canvasWrapperRef.current === null) return null;
     const wrapperRect = canvasWrapperRef.current.getBoundingClientRect();
@@ -1138,7 +1331,6 @@ function WiringBoardInner({
       {/* 頂部操作列：交直流選線工具 ＋ 示範接線 ＋ 清空 */}
       <div className="sub-toolbar">
         <div className="sub-toolbar-left">
-          {/* 顯眼交直流線色選擇器（快捷鍵 1 / 2） */}
           <div className="wire-color-picker" role="group" aria-label="交直流選線工具">
             <button
               type="button"
@@ -1179,13 +1371,13 @@ function WiringBoardInner({
           <button
             type="button"
             className="btn-danger-outline"
-            onClick={() => onAddWire('pwr_24v', 'pwr_0v', 'DC_BLUE')}
-            title="拉一條 DC 24V+ 直通 0V 導線測試即時短路紅線警示"
+            onClick={() => onAddWire('psu_dc_pos', 'psu_dc_gnd', 'DC_BLUE')}
+            title="拉一條 PSU DC 24V+ 直通 0V 導線測試即時短路紅線警示"
           >
             <IconBolt size={14} /> 測試短路
           </button>
           <span className="hint-text">
-            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 符號 · {netlist.edges.length} 條導線（拖曳或點擊雙端連線，點導線可改色／刪除）
+            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 現場元件 · {netlist.edges.length} 條導線（主盤 AC / PSU / PLC / SR 已常駐畫布）
           </span>
         </div>
 
@@ -1197,10 +1389,10 @@ function WiringBoardInner({
         )}
       </div>
 
-      {/* 無劇透電氣符號元件託盤（PB/TH 並排提供 a 常開與 b 常閉符號，由考生自行判斷） */}
-      <div className="comp-tray" role="region" aria-label="第 1 題標準電氣符號託盤">
+      {/* 無劇透全直式現場元件託盤（僅含 18 顆 X/Y 現場元件；AC/PSU/PLC/SR 常駐於畫布） */}
+      <div className="comp-tray" role="region" aria-label="第 1 題現場電氣符號託盤">
         <div className="comp-tray-group">
-          <span className="comp-tray-label">輸入開關與安全電驛（請依符號自選 a 常開 / b 常閉）</span>
+          <span className="comp-tray-label">輸入端直式現場元件（請依符號自選 a 常開 / b 常閉）</span>
           <div className="comp-tray-pills">
             {inputTrayItems.map((item) => {
               const placed = placedById.get(item.id);
@@ -1259,7 +1451,7 @@ function WiringBoardInner({
         </div>
 
         <div className="comp-tray-group">
-          <span className="comp-tray-label">輸出線圈、輔助接點與警報符號</span>
+          <span className="comp-tray-label">輸出端直式現場元件（線圈、輔助接點、指示燈與蜂鳴器）</span>
           <div className="comp-tray-pills">
             {outputTrayItems.map((item) => {
               const placed = placedById.has(item.id);
@@ -1286,7 +1478,7 @@ function WiringBoardInner({
         </div>
       </div>
 
-      {/* 標準電氣符號直連畫布（React Flow ConnectionMode.Loose ＋ Click-to-Connect 預覽線 ＋ 同色實心接點小圓點） */}
+      {/* 標準電氣符號直連畫布（4 常駐盤內主體 ＋ 全直式現場符號 ＋ 同色實心接點小圓點） */}
       <div
         className={`rf-canvas ${pendingPinId !== null ? 'is-click-wiring' : ''}`}
         ref={canvasWrapperRef}
@@ -1298,7 +1490,6 @@ function WiringBoardInner({
           setMouseInCanvas({ x: e.clientX - rect.left, y: e.clientY - rect.top });
         }}
       >
-        {/* 選中導線浮動快捷工具列（改藍線 / 改黃線 / 刪除） */}
         {selectedWire !== null && (
           <div className="wire-selected-bar" role="toolbar" aria-label="已選導線操作列">
             <span className="wire-sel-label">
@@ -1345,7 +1536,6 @@ function WiringBoardInner({
           </div>
         )}
 
-        {/* Click-to-Connect 進行中提示條 */}
         {pendingPinId !== null && (
           <div className="click-wire-banner">
             <span
@@ -1374,7 +1564,7 @@ function WiringBoardInner({
               setSelectedEdgeId(null);
             }}
             fitView
-            fitViewOptions={{ padding: 0.1 }}
+            fitViewOptions={{ padding: 0.08 }}
             minZoom={0.35}
             maxZoom={1.7}
             proOptions={{ hideAttribution: true }}
@@ -1384,7 +1574,6 @@ function WiringBoardInner({
           </ReactFlow>
         </BoardInteractionContext.Provider>
 
-        {/* Click-to-Connect 跟隨滑鼠預覽虛線層 */}
         {pendingOriginInCanvas !== null && mouseInCanvas !== null && (
           <svg className="click-wire-preview-svg" aria-hidden="true">
             <line

@@ -433,3 +433,104 @@ describe('Phase 2.9: Dual AC/DC Power Domains, PLC L/N Impedance, SR Isolation, 
     expect(colorDiags.some((d) => d.involvedEdgeIds?.includes('e_sr_dc_a'))).toBe(true);
   });
 });
+
+describe('Phase 2.10: External PSU (AC220V -> DC24V), DC_SOURCE_CONFLICT & SR Strict Polarity', () => {
+  function createExternalPsuNetlist(): Netlist {
+    return {
+      nodes: [
+        { id: 'pwr_24v', type: 'POWER_POS' },
+        { id: 'pwr_0v', type: 'POWER_GND' },
+        { id: 'pwr_ac_l', type: 'POWER_AC_L' },
+        { id: 'pwr_ac_n', type: 'POWER_AC_N' },
+        { id: 'psu_ac_l', type: 'PSU_AC_L' },
+        { id: 'psu_ac_n', type: 'PSU_AC_N' },
+        { id: 'psu_dc_pos', type: 'PSU_DC_POS' },
+        { id: 'psu_dc_gnd', type: 'PSU_DC_GND' },
+        { id: 'sr_dc_pos', type: 'SR_DC_POS' },
+        { id: 'sr_dc_gnd', type: 'SR_DC_GND' },
+        { id: 'plc_ac_l', type: 'PLC_AC_L' },
+        { id: 'plc_ac_n', type: 'PLC_AC_N' },
+        { id: 'plc_ss', type: 'PLC_SS' },
+        { id: 'plc_x0', type: 'PLC_IN', address: 'X0' },
+        { id: 'plc_com1', type: 'PLC_COM', comGroup: 'COM1' },
+        { id: 'plc_y0', type: 'PLC_OUT', address: 'Y0', comGroup: 'COM1' },
+        { id: 'sr_no0_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 0, pin: 'A' },
+        { id: 'sr_no0_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 0, pin: 'B' },
+        { id: 'sr_no1_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 1, pin: 'A' },
+        { id: 'sr_no1_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 1, pin: 'B' },
+        { id: 'mc1_a', type: 'LOAD_PIN', componentId: 'MC1', pin: 'A' },
+        { id: 'mc1_b', type: 'LOAD_PIN', componentId: 'MC1', pin: 'B' },
+      ],
+      edges: [
+        { id: 'e_plc_l', from: 'pwr_ac_l', to: 'plc_ac_l', wireColor: 'AC_YELLOW' },
+        { id: 'e_psu_l', from: 'plc_ac_l', to: 'psu_ac_l', wireColor: 'AC_YELLOW' },
+        { id: 'e_plc_n', from: 'pwr_ac_n', to: 'plc_ac_n', wireColor: 'AC_YELLOW' },
+        { id: 'e_psu_n', from: 'plc_ac_n', to: 'psu_ac_n', wireColor: 'AC_YELLOW' },
+        { id: 'e_sr_pos', from: 'psu_dc_pos', to: 'sr_dc_pos', wireColor: 'DC_BLUE' },
+        { id: 'e_sr_gnd', from: 'psu_dc_gnd', to: 'sr_dc_gnd', wireColor: 'DC_BLUE' },
+        { id: 'e_ss', from: 'psu_dc_pos', to: 'plc_ss', wireColor: 'DC_BLUE' },
+        { id: 'e_x0_a', from: 'plc_x0', to: 'sr_no0_a', wireColor: 'DC_BLUE' },
+        { id: 'e_x0_b', from: 'sr_no0_b', to: 'psu_dc_gnd', wireColor: 'DC_BLUE' },
+        { id: 'e_sr_ac_a', from: 'pwr_ac_l', to: 'sr_no1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_sr_ac_b', from: 'sr_no1_b', to: 'plc_com1', wireColor: 'AC_YELLOW' },
+        { id: 'e_y0_mc1', from: 'plc_y0', to: 'mc1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_mc1_n', from: 'mc1_b', to: 'pwr_ac_n', wireColor: 'AC_YELLOW' },
+      ],
+    };
+  }
+
+  it('powers DC inputs and SR contacts via external PSU only when PSU AC L/N is connected', () => {
+    const nl = createExternalPsuNetlist();
+    const okRes = solveWiring(nl, { SR: true }, { Y0: true });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.plcInputs.X0).toBe(true);
+    expect(okRes.plantLoads.MC1).toBe(true);
+    expect(analyzeWireColors(nl, { requireExplicitColor: true })).toEqual([]);
+
+    // 拔掉 PSU AC L 線 -> PSU 失電，X0 與經 SR 切斷之 MC1 皆為 false 且回報 MISSING_PSU_AC_POWER
+    const noPsuAc: Netlist = {
+      nodes: nl.nodes,
+      edges: nl.edges.filter((e) => e.id !== 'e_psu_l'),
+    };
+    const unpowered = solveWiring(noPsuAc, { SR: true }, { Y0: true });
+    expect(unpowered.ok).toBe(false);
+    expect(unpowered.diagnostics.some((d) => d.code === 'MISSING_PSU_AC_POWER')).toBe(true);
+    expect(unpowered.plcInputs.X0).toBe(false);
+    expect(unpowered.plantLoads.MC1).toBe(false);
+  });
+
+  it('rejects reversed SR DC 24V polarity and forces SR contacts Fail-Safe open', () => {
+    const nl = createExternalPsuNetlist();
+    // 將 SR 24V+ 與 0V 反接
+    nl.edges = nl.edges.map((e) => {
+      if (e.id === 'e_sr_pos') return { ...e, to: 'sr_dc_gnd' };
+      if (e.id === 'e_sr_gnd') return { ...e, to: 'sr_dc_pos' };
+      return e;
+    });
+
+    const revRes = solveWiring(nl, { SR: true }, { Y0: true });
+    expect(revRes.ok).toBe(false);
+    expect(revRes.shortCircuit).toBe(false);
+    const srDiag = revRes.diagnostics.find((d) => d.code === 'MISSING_SR_DC_POWER');
+    expect(srDiag).toBeDefined();
+    expect(srDiag?.message).toContain('極性反接');
+    // Fail-Safe：SR 反接失磁，安全接點強制斷開
+    expect(revRes.plcInputs.X0).toBe(false);
+    expect(revRes.plantLoads.MC1).toBe(false);
+  });
+
+  it('detects DC_SOURCE_CONFLICT when PLC internal 24V/0V is paralleled with external PSU DC', () => {
+    const nl = createExternalPsuNetlist();
+    nl.edges.push({
+      id: 'e_dc_conflict',
+      from: 'pwr_24v',
+      to: 'psu_dc_pos',
+      wireColor: 'DC_BLUE',
+    });
+
+    const conflict = solveWiring(nl, { SR: true }, { Y0: true });
+    expect(conflict.ok).toBe(false);
+    expect(conflict.shortCircuit).toBe(true);
+    expect(conflict.diagnostics[0]?.code).toBe('DC_SOURCE_CONFLICT');
+  });
+});

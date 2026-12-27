@@ -1,14 +1,19 @@
 import {
+  DEFAULT_GRID_COLS,
   describeCommandPreview,
   evaluateGridPowerFlow,
   filterCommandSuggestions,
   formatCellSymbolToCommand,
+  getCellSpanOwner,
+  getGridSymbolTokens,
   isRungGridEmpty,
   parseLadderCommand,
+  searchLadderGrid,
   type CommandPreviewHint,
   type ContactCellNode,
   type GridCellSymbol,
   type GridCompileError,
+  type GridSearchMatch,
   type LadderCommandCatalogEntry,
   type OutputNode,
   type PlcMemory,
@@ -18,14 +23,19 @@ import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconCheck,
+  IconChevronDown,
+  IconChevronUp,
   IconCode,
   IconEraser,
   IconKeyboard,
   IconLine,
+  IconLock,
   IconPencil,
+  IconPlayerStop,
   IconPlus,
   IconPointer,
   IconRefresh,
+  IconSearch,
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
@@ -36,6 +46,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from 'react';
 import {
   hasLeftElementOnRow,
@@ -49,8 +60,12 @@ interface LadderEditorProps {
   isRunning: boolean;
   dslText: string;
   compileError: string | null;
-  /** Phase 2.8：唯讀電力流監控模式（供關卡 3 即時監控用） */
+  /** 唯讀電力流監控模式（關卡 3 RUN 運轉中為 true，按下 STOP 後即為 false 解鎖直接編輯） */
   readOnly?: boolean;
+  /** 是否因模擬運轉中（RUN）而暫時鎖定編輯（顯示一鍵 STOP 編輯引導） */
+  lockedByRunMode?: boolean;
+  /** 點擊「停止模擬並編輯」按鈕回呼 */
+  onStopSimulation?: () => void;
 }
 
 type StampTool = 'NONE' | 'NO' | 'NC' | 'PU' | 'PD' | 'OUT' | 'APP';
@@ -100,44 +115,21 @@ function contactGraphic(node: ContactCellNode): { top: string; sym: string } {
   }
 }
 
-function outputGraphic(
-  output: OutputNode,
-  mem: PlcMemory | null,
-): { main: string; sub?: string } {
-  switch (output.type) {
-    case 'COIL_OUT':
-      return { main: `( ${output.operand} )` };
-    case 'COIL_SET':
-      return { main: `[SET ${output.operand}]` };
-    case 'COIL_RST':
-      return { main: `[RST ${output.operand}]` };
-    case 'COIL_PLS':
-      return { main: `[PLS ${output.operand}]` };
-    case 'COIL_PLF':
-      return { main: `[PLF ${output.operand}]` };
-    case 'COIL_ALTP':
-      return { main: `[ALTP ${output.operand}]` };
-    case 'COIL_ZRST':
-      return { main: `[ZRST ${output.start} ${output.end}]` };
-    case 'COIL_TMR': {
-      const idx = Number.parseInt(output.operand.slice(1), 10);
-      const t = mem?.T[idx];
-      return {
-        main: `[TMR ${output.operand}]`,
-        sub: t
-          ? `${(t.accMs / 1000).toFixed(1)}s / ${(output.preset / 10).toFixed(1)}s`
-          : `K${output.preset}`,
-      };
-    }
-    case 'COIL_CNT': {
-      const idx = Number.parseInt(output.operand.slice(1), 10);
-      const c = mem?.C[idx];
-      return {
-        main: `[CNT ${output.operand}]`,
-        sub: c ? `${c.acc} / ${output.preset}` : `K${output.preset}`,
-      };
-    }
+function getOutputLiveReadout(output: OutputNode, mem: PlcMemory | null): string | null {
+  if (mem === null) return null;
+  if (output.type === 'COIL_TMR') {
+    const idx = Number.parseInt(output.operand.slice(1), 10);
+    const t = mem.T[idx];
+    if (!t) return null;
+    return `${(t.accMs / 1000).toFixed(1)}s`;
   }
+  if (output.type === 'COIL_CNT') {
+    const idx = Number.parseInt(output.operand.slice(1), 10);
+    const c = mem.C[idx];
+    if (!c) return null;
+    return `${c.acc}/${output.preset}`;
+  }
+  return null;
 }
 
 /** Phase 2.8.5：8 色高對比 STL 步進區間左邊框循環色盤（區隔青色電力流與紅色錯誤框） */
@@ -172,6 +164,8 @@ export function LadderEditor({
   dslText,
   compileError,
   readOnly = false,
+  lockedByRunMode = false,
+  onStopSimulation,
 }: LadderEditorProps) {
   const grid = useLadderStore((s) => s.grid);
   const dirtyRungIndices = useLadderStore((s) => s.dirtyRungIndices);
@@ -201,16 +195,120 @@ export function LadderEditor({
   const [showDslDrawer, setShowDslDrawer] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [convertNotice, setConvertNotice] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchIdx, setSearchIdx] = useState(0);
 
   const editorRef = useRef<HTMLDivElement | null>(null);
   const cmdInputRef = useRef<HTMLInputElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const cellRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const rungBandRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const didMountRef = useRef(false);
   const cmdBarWasOpenRef = useRef(false);
   const convertTimerRef = useRef<number | null>(null);
 
   const dirtySet = useMemo(() => new Set(dirtyRungIndices), [dirtyRungIndices]);
+
+  const maxGridCols = useMemo(
+    () =>
+      grid.rungs.reduce((acc, r) => Math.max(acc, r.cols), DEFAULT_GRID_COLS),
+    [grid.rungs],
+  );
+
+  // Phase 2.10：頁內專屬 Ctrl+F 搜尋匹配結果（編輯模式與 RUN 監控模式皆可用）
+  const searchMatches = useMemo<GridSearchMatch[]>(
+    () => (searchOpen ? searchLadderGrid(grid, searchQuery) : []),
+    [grid, searchOpen, searchQuery],
+  );
+  const safeSearchIdx =
+    searchMatches.length > 0
+      ? ((searchIdx % searchMatches.length) + searchMatches.length) % searchMatches.length
+      : 0;
+  const activeSearchMatch: GridSearchMatch | null =
+    searchMatches.length > 0 ? (searchMatches[safeSearchIdx] ?? null) : null;
+
+  const searchMatchCellKeys = useMemo(() => {
+    const s = new Set<string>();
+    for (const m of searchMatches) {
+      if (m.kind === 'SYMBOL') {
+        s.add(`${m.rungIdx}:${m.row}:${m.col}`);
+      }
+    }
+    return s;
+  }, [searchMatches]);
+
+  const searchMatchCommentRungs = useMemo(() => {
+    const s = new Set<number>();
+    for (const m of searchMatches) {
+      if (m.kind === 'COMMENT') {
+        s.add(m.rungIdx);
+      }
+    }
+    return s;
+  }, [searchMatches]);
+
+  // 模擬切換至 RUN 唯讀時自動關閉浮動指令條
+  useEffect(() => {
+    if (readOnly) {
+      setCmdBar(null);
+      setDragState(null);
+    }
+  }, [readOnly]);
+
+  const openSearchBar = useCallback(() => {
+    setCmdBar(null);
+    setSearchOpen(true);
+    window.setTimeout(() => {
+      const inp = searchInputRef.current;
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+    }, 0);
+  }, []);
+
+  const closeSearchBar = useCallback(() => {
+    setSearchOpen(false);
+    window.setTimeout(() => editorRef.current?.focus(), 0);
+  }, []);
+
+  const jumpToSearchMatch = useCallback(
+    (match: GridSearchMatch | null) => {
+      if (match === null) return;
+      if (!readOnly) {
+        setCursor({ rungIdx: match.rungIdx, row: match.row, col: match.col });
+      }
+      if (match.kind === 'COMMENT') {
+        rungBandRefs.current
+          .get(match.rungIdx)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      } else {
+        cellRefs.current
+          .get(`${match.rungIdx}:${match.row}:${match.col}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      }
+    },
+    [readOnly, setCursor],
+  );
+
+  useEffect(() => {
+    if (!searchOpen || activeSearchMatch === null) return;
+    jumpToSearchMatch(activeSearchMatch);
+  }, [searchOpen, activeSearchMatch, jumpToSearchMatch]);
+
+  // 全域攔截 Ctrl/Cmd + F 啟用階梯圖專屬頁內搜尋（編輯與 RUN 監控皆可用）
+  useEffect(() => {
+    const handleFindShortcut = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        openSearchBar();
+      }
+    };
+    window.addEventListener('keydown', handleFindShortcut);
+    return () => window.removeEventListener('keydown', handleFindShortcut);
+  }, [openSearchBar]);
 
   const errorByCellKey = useMemo(() => {
     const map = new Map<string, GridCompileError>();
@@ -794,10 +892,28 @@ export function LadderEditor({
 
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        setCursor({ ...cursor, col: Math.min(cursor.col + 1, curRung.cols - 1) });
+        const curOwner = getCellSpanOwner(curRung, cursor.row, cursor.col);
+        const stepCol =
+          curOwner !== null && curOwner.span > 1
+            ? Math.min(curOwner.endCol + 1, curRung.cols - 1)
+            : Math.min(cursor.col + 1, curRung.cols - 1);
+        const destOwner = getCellSpanOwner(curRung, cursor.row, stepCol);
+        setCursor({
+          ...cursor,
+          col: destOwner !== null && destOwner.span > 1 ? destOwner.anchorCol : stepCol,
+        });
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        setCursor({ ...cursor, col: Math.max(cursor.col - 1, 0) });
+        const curOwner = getCellSpanOwner(curRung, cursor.row, cursor.col);
+        const stepCol =
+          curOwner !== null && curOwner.span > 1
+            ? Math.max(curOwner.startCol - 1, 0)
+            : Math.max(cursor.col - 1, 0);
+        const destOwner = getCellSpanOwner(curRung, cursor.row, stepCol);
+        setCursor({
+          ...cursor,
+          col: destOwner !== null && destOwner.span > 1 ? destOwner.anchorCol : stepCol,
+        });
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         if (cursor.row + 1 < curRung.rows) {
@@ -1001,15 +1117,35 @@ export function LadderEditor({
 
   return (
     <div className={`ladder-editor ${readOnly ? 'is-readonly' : ''}`} ref={editorRef} tabIndex={readOnly ? -1 : 0}>
-      {/* 工具列：唯讀監控模式隱藏編輯鈕，僅保留監控提示與 DSL 指令表切換 */}
+      {/* 工具列：RUN 鎖定唯讀模式顯示一鍵 STOP 編輯提示、搜尋與 DSL */}
       {readOnly ? (
-        <div className="ladder-toolbar readonly-bar">
+        <div className={`ladder-toolbar readonly-bar ${lockedByRunMode ? 'is-run-locked' : ''}`}>
           <div className="ladder-tool-group">
             <span className="readonly-monitor-pill">
-              唯讀階梯圖電力流監控（{isRunning ? 'RUN 即時更新中' : 'STOP 待機中'} · 編輯請切回關卡 2）
+              <IconLock size={13} />
+              {lockedByRunMode
+                ? '模擬運轉中，請按【停止模擬 (STOP)】後即可直接編輯階梯圖（即時電力流監控中）'
+                : '唯讀階梯圖電力流監控'}
             </span>
+            {lockedByRunMode && onStopSimulation && (
+              <button
+                type="button"
+                className="btn-stop-to-edit"
+                onClick={onStopSimulation}
+              >
+                <IconPlayerStop size={13} /> 停止模擬並編輯
+              </button>
+            )}
           </div>
           <div className="ladder-tool-group">
+            <button
+              type="button"
+              className={`btn-secondary ${searchOpen ? 'btn-active' : ''}`}
+              onClick={openSearchBar}
+              title="搜尋軟元件、指令或註解（Ctrl+F）"
+            >
+              <IconSearch size={13} /> 搜尋 <kbd>⌃F</kbd>
+            </button>
             <button
               type="button"
               className={`btn-secondary ${showDslDrawer ? 'btn-active' : ''}`}
@@ -1231,6 +1367,14 @@ export function LadderEditor({
           </button>
           <button
             type="button"
+            className={`btn-secondary ${searchOpen ? 'btn-active' : ''}`}
+            onClick={openSearchBar}
+            title="頁內搜尋軟元件、指令或階梯註解（Ctrl+F）"
+          >
+            <IconSearch size={13} /> 搜尋
+          </button>
+          <button
+            type="button"
             className={`btn-secondary ${showDslDrawer ? 'btn-active' : ''}`}
             onClick={() => setShowDslDrawer(!showDslDrawer)}
           >
@@ -1251,10 +1395,110 @@ export function LadderEditor({
         <div className="compile-error-bar">編譯錯誤：{compileError}</div>
       )}
 
-      {/* 2D GX Works2 無縫一整片點狀柵格主畫布（含多色 STL 連續左邊框，關卡 3 唯讀監控共用） */}
+      {/* 2D GX Works2 12 欄無縫點狀柵格主畫布（含頂部欄號 1..12、多詞元跨格方塊、多色 STL 左邊框與 [END ]） */}
       <div className="ladder-body">
+        {/* Phase 2.10：專屬頁內 Ctrl+F 浮動搜尋列（定位於畫布右上角，絕不遮擋上方工具列按鈕） */}
+        {searchOpen && (
+          <div className="gx-search-bar" role="search" aria-label="階梯圖頁內搜尋">
+            <IconSearch size={14} className="gx-search-icon" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              className="gx-search-input"
+              value={searchQuery}
+              placeholder="搜尋軟元件 (X0/C1/T0)、指令 (STL/SET/ZRST) 或註解..."
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchIdx(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  closeSearchBar();
+                } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  if (searchMatches.length > 0) {
+                    setSearchIdx((prev) =>
+                      e.shiftKey
+                        ? (prev - 1 + searchMatches.length) % searchMatches.length
+                        : (prev + 1) % searchMatches.length,
+                    );
+                  }
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  if (searchMatches.length > 0) {
+                    setSearchIdx(
+                      (prev) => (prev - 1 + searchMatches.length) % searchMatches.length,
+                    );
+                  }
+                }
+              }}
+            />
+            <span
+              className={`gx-search-count ${searchQuery.trim() !== '' && searchMatches.length === 0 ? 'is-empty' : ''}`}
+            >
+              {searchQuery.trim() === ''
+                ? 'Ctrl+F'
+                : searchMatches.length > 0
+                  ? `${safeSearchIdx + 1} / ${searchMatches.length}`
+                  : '0 / 0'}
+            </span>
+            <button
+              type="button"
+              className="gx-search-nav-btn"
+              disabled={searchMatches.length === 0}
+              title="上一筆（Shift+Enter / ↑）"
+              onClick={() =>
+                setSearchIdx(
+                  (prev) => (prev - 1 + searchMatches.length) % searchMatches.length,
+                )
+              }
+            >
+              <IconChevronUp size={13} />
+            </button>
+            <button
+              type="button"
+              className="gx-search-nav-btn"
+              disabled={searchMatches.length === 0}
+              title="下一筆（Enter / ↓）"
+              onClick={() => setSearchIdx((prev) => (prev + 1) % searchMatches.length)}
+            >
+              <IconChevronDown size={13} />
+            </button>
+            <button
+              type="button"
+              className="gx-search-nav-btn"
+              title="關閉搜尋列（Esc）"
+              onClick={closeSearchBar}
+            >
+              <IconX size={13} />
+            </button>
+          </div>
+        )}
+
         <div className={`ladder-rungs mode-${readOnly ? 'select' : toolMode.toLowerCase()}`}>
           <div className="gx-sheet">
+            {/* GX Works2 頂部 1-based 欄號表頭（1 .. 12） */}
+            <div className="gx-col-header-row" aria-hidden="true">
+              <div className="gx-col-header-gutter">行</div>
+              <div className="gx-col-header-rail" />
+              <div
+                className="gx-col-header-matrix"
+                style={{ gridTemplateColumns: `repeat(${maxGridCols}, minmax(60px, 1fr))` }}
+              >
+                {Array.from({ length: maxGridCols }, (_, idx) => (
+                  <div key={idx} className="gx-col-header-cell">
+                    {idx + 1}
+                  </div>
+                ))}
+              </div>
+              <div className="gx-col-header-rail" />
+              {!readOnly && <div className="gx-col-header-actions" />}
+            </div>
+
             {grid.rungs.map((rung, rungIdx) => {
               const meta = rungZoneMeta[rungIdx]!;
               const isRetRung = meta.zoneKind === 'RET';
@@ -1279,10 +1523,18 @@ export function LadderEditor({
                 meta.stlColor !== null
                   ? ({ '--stl-color': meta.stlColor } as CSSProperties)
                   : undefined;
+              const commentMatched = searchMatchCommentRungs.has(rungIdx);
+              const commentCurrent =
+                activeSearchMatch?.kind === 'COMMENT' &&
+                activeSearchMatch.rungIdx === rungIdx;
 
               return (
                 <div
                   key={rungIdx}
+                  ref={(el) => {
+                    if (el) rungBandRefs.current.set(rungIdx, el);
+                    else rungBandRefs.current.delete(rungIdx);
+                  }}
                   style={bandStyle}
                   className={[
                     'gx-rung-band',
@@ -1299,7 +1551,9 @@ export function LadderEditor({
                 >
                   {/* 僅當階梯具註解時嵌入精簡單行淡色註解列，不佔多餘高度 */}
                   {!isTrailingBlank && rung.comment && (
-                    <div className="gx-inline-comment-row">
+                    <div
+                      className={`gx-inline-comment-row ${commentMatched ? 'is-search-match' : ''} ${commentCurrent ? 'is-search-current' : ''}`}
+                    >
                       <div className="gx-gutter-comment-spacer" />
                       <div className={`gx-rail left ${leftRailLive ? 'is-live' : ''}`} />
                       <div className="gx-inline-comment">; {rung.comment}</div>
@@ -1336,24 +1590,221 @@ export function LadderEditor({
                     {/* 連續貫穿到底之左母線 */}
                     <div className={`gx-rail left ${leftRailLive ? 'is-live' : ''}`} />
 
-                    {/* 11 欄無縫點狀柵格矩陣 */}
+                    {/* 12 欄（或自動擴欄）無縫點狀柵格矩陣，多詞元指令各詞佔 1 格 */}
                     <div
                       className="gx-grid-matrix"
-                      style={{ gridTemplateColumns: `repeat(${rung.cols}, minmax(64px, 1fr))` }}
+                      style={{ gridTemplateColumns: `repeat(${rung.cols}, minmax(60px, 1fr))` }}
                     >
                       {isTrailingBlank && !readOnly && (
                         <div className="gx-blank-tail-ghost" aria-hidden="true">
-                          <IconKeyboard size={12} /> 空白編輯列 · 直接輸入簡寫（x0、y0、t0 k10、stl s0、ret）或按 F5–F8
+                          <IconKeyboard size={12} /> 空白編輯列 · 直接輸入簡寫（x0、y0、t0 k10、stl s0、ret）或按 Ctrl+F 搜尋
                         </div>
                       )}
 
-                      {Array.from({ length: rung.rows }, (_, r) =>
-                        Array.from({ length: rung.cols }, (__, c) => {
+                      {Array.from({ length: rung.rows }, (_, r) => {
+                        const outCol = rung.cols - 1;
+                        const rowOutSym = rung.cells[r]?.[outCol] ?? null;
+                        const rowOutTokens =
+                          rowOutSym?.kind === 'OUTPUT'
+                            ? getGridSymbolTokens(rowOutSym)
+                            : null;
+                        const rowOutSpan = rowOutTokens?.span ?? 1;
+                        const rowOutStartCol = outCol - rowOutSpan + 1;
+                        const canMergeRowOutput =
+                          rowOutSym?.kind === 'OUTPUT' &&
+                          rowOutSpan > 1 &&
+                          rowOutStartCol >=
+                            (r === 0 && rung.cells[0]?.[0]?.kind === 'STL' ? 2 : 0) &&
+                          Array.from(
+                            { length: rowOutSpan - 1 },
+                            (_, k) => rung.cells[r]?.[rowOutStartCol + k] === null,
+                          ).every(Boolean);
+
+                        const rowHasMergedStl =
+                          r === 0 &&
+                          rung.cells[0]?.[0]?.kind === 'STL' &&
+                          rung.cols >= 2 &&
+                          rung.cells[0]?.[1] === null;
+
+                        const renderedCells: ReactNode[] = [];
+
+                        for (let c = 0; c < rung.cols; c += 1) {
+                          if (rowHasMergedStl && c === 0) {
+                            const stlSym = rung.cells[0]![0]!;
+                            const stlTokens = getGridSymbolTokens(stlSym);
+                            const isCursorHere =
+                              !readOnly &&
+                              cursor.rungIdx === rungIdx &&
+                              cursor.row === 0 &&
+                              (cursor.col === 0 || cursor.col === 1);
+                            const stlErr =
+                              errorByCellKey.get(`${rungIdx}:0:0`) ??
+                              errorByCellKey.get(`${rungIdx}:0:1`);
+                            const cellLive = rungFlow?.energizedCells[0]?.[0] === true;
+                            const isMatch = searchMatchCellKeys.has(`${rungIdx}:0:0`);
+                            const isCurrentMatch =
+                              activeSearchMatch?.kind === 'SYMBOL' &&
+                              activeSearchMatch.rungIdx === rungIdx &&
+                              activeSearchMatch.row === 0 &&
+                              activeSearchMatch.col === 0;
+
+                            renderedCells.push(
+                              <div
+                                key="0-0-stl"
+                                ref={(el) => {
+                                  const k0 = `${rungIdx}:0:0`;
+                                  const k1 = `${rungIdx}:0:1`;
+                                  if (el) {
+                                    cellRefs.current.set(k0, el);
+                                    cellRefs.current.set(k1, el);
+                                  } else {
+                                    cellRefs.current.delete(k0);
+                                    cellRefs.current.delete(k1);
+                                  }
+                                }}
+                                style={{ gridColumn: 'span 2' }}
+                                className={[
+                                  'gx-cell gx-multi-cell is-stl-span',
+                                  isCursorHere ? 'is-cursor' : '',
+                                  stlErr ? 'is-error' : '',
+                                  cellLive ? 'is-energized' : '',
+                                  isMatch ? 'is-search-match' : '',
+                                  isCurrentMatch ? 'is-search-current' : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ')}
+                                title={
+                                  stlErr
+                                    ? `${stlErr.code}: ${stlErr.message}`
+                                    : `[STL ${stlTokens.tokens[1]}] 雙欄步進接點 · 雙擊編輯`
+                                }
+                                onPointerDown={() => {
+                                  if (!readOnly) handleCellPointerDown(rungIdx, 0, 0, stlSym, false);
+                                }}
+                                onDoubleClick={() => {
+                                  if (!readOnly) handleCellDoubleClick(rungIdx, 0, 0, stlSym, false);
+                                }}
+                              >
+                                <div
+                                  className={`gx-token-box span-2 is-stl-box ${cellLive ? 'is-live' : ''}`}
+                                >
+                                  <span className="gx-tok-cell is-mnemonic">
+                                    <span className="gx-tok-text">{stlTokens.tokens[0]}</span>
+                                  </span>
+                                  <span className="gx-tok-cell is-operand">
+                                    <span className="gx-tok-text">{stlTokens.tokens[1]}</span>
+                                  </span>
+                                </div>
+                              </div>,
+                            );
+                            c += 1;
+                            continue;
+                          }
+
+                          if (
+                            canMergeRowOutput &&
+                            c === rowOutStartCol &&
+                            rowOutSym?.kind === 'OUTPUT' &&
+                            rowOutTokens
+                          ) {
+                            const span = rowOutTokens.span;
+                            const hasLeftVWire =
+                              rowOutStartCol >= 1 &&
+                              r < rung.rows - 1 &&
+                              rung.vWires[r]?.[rowOutStartCol] === true;
+                            const leftVLive =
+                              rungFlow?.energizedVWires[r]?.[rowOutStartCol] === true;
+                            const isCursorHere =
+                              !readOnly &&
+                              cursor.rungIdx === rungIdx &&
+                              cursor.row === r &&
+                              cursor.col >= rowOutStartCol &&
+                              cursor.col <= outCol;
+                            let spanErr: GridCompileError | undefined;
+                            for (let k = rowOutStartCol; k <= outCol; k += 1) {
+                              const found = errorByCellKey.get(`${rungIdx}:${r}:${k}`);
+                              if (found) {
+                                spanErr = found;
+                                break;
+                              }
+                            }
+                            const cellLive = rungFlow?.energizedCells[r]?.[outCol] === true;
+                            const liveReadout = getOutputLiveReadout(rowOutSym.node, plcMemory);
+                            const isMatch = searchMatchCellKeys.has(`${rungIdx}:${r}:${outCol}`);
+                            const isCurrentMatch =
+                              activeSearchMatch?.kind === 'SYMBOL' &&
+                              activeSearchMatch.rungIdx === rungIdx &&
+                              activeSearchMatch.row === r &&
+                              activeSearchMatch.col === outCol;
+
+                            renderedCells.push(
+                              <div
+                                key={`${r}-${rowOutStartCol}-outspan`}
+                                ref={(el) => {
+                                  for (let k = rowOutStartCol; k <= outCol; k += 1) {
+                                    const key = `${rungIdx}:${r}:${k}`;
+                                    if (el) cellRefs.current.set(key, el);
+                                    else cellRefs.current.delete(key);
+                                  }
+                                }}
+                                style={{ gridColumn: `span ${span}` }}
+                                className={[
+                                  'gx-cell gx-multi-cell is-out-col',
+                                  isCursorHere ? 'is-cursor' : '',
+                                  spanErr ? 'is-error' : '',
+                                  cellLive ? 'is-energized' : '',
+                                  isMatch ? 'is-search-match' : '',
+                                  isCurrentMatch ? 'is-search-current' : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ')}
+                                title={
+                                  spanErr
+                                    ? `${spanErr.code}: ${spanErr.message}`
+                                    : `${rowOutTokens.tokens.join(' ')}（佔 ${span} 欄）· 雙擊編輯`
+                                }
+                                onPointerDown={() => {
+                                  if (!readOnly) handleCellPointerDown(rungIdx, r, outCol, rowOutSym, false);
+                                }}
+                                onPointerEnter={() => {
+                                  if (!readOnly) handleCellPointerEnter(rungIdx, r, outCol);
+                                }}
+                                onDoubleClick={() => {
+                                  if (!readOnly) handleCellDoubleClick(rungIdx, r, outCol, rowOutSym, true);
+                                }}
+                              >
+                                {hasLeftVWire && (
+                                  <span
+                                    className={`gx-vwire ${leftVLive ? 'is-live' : ''}`}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <div
+                                  className={`gx-token-box span-${span} ${cellLive ? 'is-live' : ''}`}
+                                >
+                                  {rowOutTokens.tokens.map((tok, tokIdx) => (
+                                    <span
+                                      key={tokIdx}
+                                      className={`gx-tok-cell ${tokIdx === 0 ? 'is-mnemonic' : 'is-operand'}`}
+                                    >
+                                      <span className="gx-tok-text">{tok}</span>
+                                      {tokIdx === 1 && liveReadout !== null && (
+                                        <span className="gx-tok-live">{liveReadout}</span>
+                                      )}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>,
+                            );
+                            c = outCol;
+                            continue;
+                          }
+
                           const sym = rung.cells[r]?.[c] ?? null;
                           const hasHWire = rung.hWires[r]?.[c] === true;
                           const hasVWire =
                             c >= 1 && r < rung.rows - 1 && rung.vWires[r]?.[c] === true;
-                          const isOutCol = c === rung.cols - 1;
+                          const isOutCol = c === outCol;
                           const isCursor =
                             !readOnly &&
                             cursor.rungIdx === rungIdx &&
@@ -1365,6 +1816,12 @@ export function LadderEditor({
                           const vLive = rungFlow?.energizedVWires[r]?.[c] === true;
                           const cellLive = rungFlow?.energizedCells[r]?.[c] === true;
                           const leftJLive = rungFlow?.energizedJunctions[r]?.[c] === true;
+                          const isMatch = searchMatchCellKeys.has(`${rungIdx}:${r}:${c}`);
+                          const isCurrentMatch =
+                            activeSearchMatch?.kind === 'SYMBOL' &&
+                            activeSearchMatch.rungIdx === rungIdx &&
+                            activeSearchMatch.row === r &&
+                            activeSearchMatch.col === c;
 
                           const inBranchPreview =
                             !readOnly &&
@@ -1378,7 +1835,7 @@ export function LadderEditor({
                             c >= Math.min(dragState.startCol, dragState.curCol) &&
                             c <= Math.max(dragState.startCol, dragState.curCol);
 
-                          return (
+                          renderedCells.push(
                             <div
                               key={`${r}-${c}`}
                               ref={(el) => {
@@ -1393,6 +1850,8 @@ export function LadderEditor({
                                 cellError ? 'is-error' : '',
                                 cellLive ? 'is-energized' : '',
                                 inBranchPreview ? 'is-branch-preview' : '',
+                                isMatch ? 'is-search-match' : '',
+                                isCurrentMatch ? 'is-search-current' : '',
                               ]
                                 .filter(Boolean)
                                 .join(' ')}
@@ -1400,8 +1859,8 @@ export function LadderEditor({
                                 cellError
                                   ? `${cellError.code}: ${cellError.message}`
                                   : readOnly
-                                    ? `R${rungIdx} (${r}, ${c})`
-                                    : `R${rungIdx} (${r}, ${c}) · 直接鍵盤打字（如 x0 / y0 / t0 k10）或雙擊編輯`
+                                    ? `R${rungIdx} (${r}, 欄 ${c + 1})`
+                                    : `R${rungIdx} (${r}, 欄 ${c + 1}) · 直接鍵盤打字（如 x0 / y0 / t0 k10）或雙擊編輯`
                               }
                               onPointerDown={() => {
                                 if (!readOnly) handleCellPointerDown(rungIdx, r, c, sym, hasHWire);
@@ -1459,20 +1918,31 @@ export function LadderEditor({
                               })()}
 
                               {sym?.kind === 'OUTPUT' && (() => {
-                                const g = outputGraphic(sym.node, plcMemory);
-                                return (
+                                const tokMeta = getGridSymbolTokens(sym);
+                                const liveReadout = getOutputLiveReadout(sym.node, plcMemory);
+                                return sym.node.type === 'COIL_OUT' ? (
+                                  <div className={`gx-coil-single ${cellLive ? 'is-live' : ''}`}>
+                                    <span className={`gx-lead left ${leftJLive ? 'is-live' : ''}`} />
+                                    <span className="gx-coil-oval">({sym.node.operand})</span>
+                                    <span className={`gx-lead right ${cellLive ? 'is-live' : ''}`} />
+                                  </div>
+                                ) : (
                                   <div className={`gx-output ${cellLive ? 'is-live' : ''}`}>
-                                    <span className="gx-out-main">{g.main}</span>
-                                    {g.sub !== undefined && (
-                                      <span className="gx-out-sub">{g.sub}</span>
+                                    <span className="gx-out-main">
+                                      [{tokMeta.tokens.join(' ')}]
+                                    </span>
+                                    {liveReadout !== null && (
+                                      <span className="gx-out-sub">{liveReadout}</span>
                                     )}
                                   </div>
                                 );
                               })()}
-                            </div>
+                            </div>,
                           );
-                        }),
-                      )}
+                        }
+
+                        return renderedCells;
+                      })}
                     </div>
 
                     {/* 連續貫穿到底之右母線 */}
@@ -1507,6 +1977,32 @@ export function LadderEditor({
                 </div>
               );
             })}
+
+            {/* GX Works2 經典 [END ] 結尾列 */}
+            <div className="gx-end-band" aria-hidden="true">
+              <div className="gx-gutter">
+                <div className="gx-gutter-slot is-end">END</div>
+              </div>
+              <div className={`gx-rail left ${isRunning ? 'is-live' : ''}`} />
+              <div
+                className="gx-grid-matrix gx-end-matrix"
+                style={{ gridTemplateColumns: `repeat(${maxGridCols}, minmax(60px, 1fr))` }}
+              >
+                <div
+                  className="gx-end-wire-span"
+                  style={{ gridColumn: `1 / span ${Math.max(1, maxGridCols - 1)}` }}
+                >
+                  <span className={`gx-hwire ${isRunning ? 'is-live' : ''}`} />
+                </div>
+                <div className="gx-end-cell">
+                  <span className={`gx-lead left ${isRunning ? 'is-live' : ''}`} />
+                  <span className="gx-end-box">[END&nbsp;&nbsp;]</span>
+                  <span className={`gx-lead right ${isRunning ? 'is-live' : ''}`} />
+                </div>
+              </div>
+              <div className={`gx-rail right ${isRunning ? 'is-live' : ''}`} />
+              {!readOnly && <div className="gx-row-actions-spacer" />}
+            </div>
           </div>
         </div>
 

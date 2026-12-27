@@ -5,12 +5,13 @@ import {
   assertWritableCoilOperand,
   expandZrstRange,
 } from './devices.js';
-import type {
-  ContactCellNode,
-  GridCompileError,
-  GridCompileResult,
-  LadderGridProgram,
-  RungGrid,
+import {
+  getOutputSpan,
+  type ContactCellNode,
+  type GridCompileError,
+  type GridCompileResult,
+  type LadderGridProgram,
+  type RungGrid,
 } from './grid-types.js';
 import {
   CompileError,
@@ -515,6 +516,29 @@ function compileSingleRungGrid(
         continue;
       }
 
+      // [STL][Sx] 佔用 (0, 0) 與 (0, 1) 兩格：col 1 不可放其他元件，且其橫線視為延伸格不誤判
+      if (stlState !== undefined && r === 0 && c === 1) {
+        if (sym !== null) {
+          errors.push({
+            rungIndex,
+            row: 0,
+            col: 1,
+            code: 'INVALID_STL_PLACEMENT',
+            message: `儲存格 (0, 1) 為雙欄步進指令 [STL ${stlState}] 延伸格，請由欄 2 起放置接點`,
+          });
+        }
+        if (vw) {
+          errors.push({
+            rungIndex,
+            row: 0,
+            col: 1,
+            code: 'INVALID_STL_PLACEMENT',
+            message: `步進階梯 [STL ${stlState}] 的並列縱線須接於欄 2（[STL ${stlState}] 右側）`,
+          });
+        }
+        continue;
+      }
+
       if (sym !== null || hw || vw) {
         hasNonHeaderContent = true;
       }
@@ -607,22 +631,55 @@ function compileSingleRungGrid(
     return headerRung;
   }
 
-  // 合併式 [STL Sx] 階梯：驗證 col 0（列 >= 1）不可偷塞元件或橫線繞過步進接點
+  // 合併式 [STL Sx] 階梯：驗證 col 0–1（列 >= 1）不可偷塞元件或橫線繞過雙欄步進接點
   if (stlState !== undefined) {
     for (let r = 1; r < rows; r += 1) {
-      if (cells[r]?.[0] !== null || hWires[r]?.[0] === true) {
+      for (let c = 0; c <= 1 && c < outCol; c += 1) {
+        if (cells[r]?.[c] !== null || hWires[r]?.[c] === true) {
+          errors.push({
+            rungIndex,
+            row: r,
+            col: c,
+            code: 'INVALID_STL_PLACEMENT',
+            message: `步進階梯 [STL ${stlState}] 的並列條件須接於欄 2 步進副母線，不可於欄 0–1 繞過步進接點`,
+          });
+        }
+      }
+      if (r < rows - 1 && vWires[r]?.[1] === true) {
         errors.push({
           rungIndex,
           row: r,
-          col: 0,
+          col: 1,
           code: 'INVALID_STL_PLACEMENT',
-          message: `步進階梯 [STL ${stlState}] 的並列條件須接於欄 1 步進副母線，不可於欄 0 繞過步進接點`,
+          message: `步進階梯 [STL ${stlState}] 的並列縱線須接於欄 2（[STL ${stlState}] 右側）`,
         });
       }
     }
     if (errors.length > beforeErrors) {
       return null;
     }
+  }
+
+  // 多欄輸出指令（2~3 欄）跨欄防重疊檢核：禁止同列接點落於 [cols - span .. cols - 2]
+  for (const ro of rawOutputs) {
+    const span = getOutputSpan(ro.output);
+    if (span > 1) {
+      const spanStart = Math.max(0, outCol - span + 1);
+      for (const rc of rawContacts) {
+        if (rc.row === ro.row && rc.col >= spanStart && rc.col < outCol) {
+          errors.push({
+            rungIndex,
+            row: rc.row,
+            col: rc.col,
+            code: 'INVALID_CELL_PLACEMENT',
+            message: `儲存格 (${rc.row}, ${rc.col}) 已被右側 ${span} 欄輸出指令佔用，請移除重疊接點或擴增欄數`,
+          });
+        }
+      }
+    }
+  }
+  if (errors.length > beforeErrors) {
+    return null;
   }
 
   if (rawOutputs.length === 0) {
@@ -640,11 +697,11 @@ function compileSingleRungGrid(
   // === 階段 2：Union-Find 合併等位導線節點 ===
   const uf = new UnionFind();
   uf.find(LEFT_RAIL_ID);
-  const startCol = stlState !== undefined ? 1 : 0;
+  const startCol = stlState !== undefined ? Math.min(2, outCol) : 0;
 
   if (stlState !== undefined) {
-    // [STL Sx] 右端交點 (0, 1) 即為本階梯之步進副母線起點
-    uf.union(LEFT_RAIL_ID, junctionKey(0, 1, cols));
+    // [STL][Sx] 佔用 col 0..1，其右端交點 (0, 2) 即為本階梯之步進副母線起點
+    uf.union(LEFT_RAIL_ID, junctionKey(0, startCol, cols));
   }
 
   for (let r = 0; r < rows; r += 1) {
@@ -803,7 +860,7 @@ function compileSingleRungGrid(
 
   const isDeadEndJunction = (r: number, j: number): boolean => {
     if (stlState === undefined && j === 0) return false; // 主左母線為合法起點
-    if (stlState !== undefined && r === 0 && j === 1) return false; // STL 步進副母線起點
+    if (stlState !== undefined && r === 0 && j === startCol) return false; // [STL][Sx] 右側步進副母線起點 (0, 2)
     if (hasOutputAt[r]?.[j] === true) return false; // 輸出端點
     return (junctionDeg[r]?.[j] ?? 0) === 1;
   };

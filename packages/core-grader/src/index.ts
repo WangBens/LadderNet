@@ -12,7 +12,9 @@ export {
   type SignalMetrics,
 } from './signal-analyzer.js';
 export {
+  getQuestionWiringPowerSpec,
   validateWiringStage,
+  type QuestionWiringPowerSpec,
   type WiringStageCheckItem,
   type WiringStageValidationResult,
 } from './wiring-validator.js';

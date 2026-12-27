@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { astToGrid, createEmptyRungGrid } from '../src/ast-to-grid.js';
 import { compileLadderToDsl } from '../src/compiler.js';
 import { evaluateGridPowerFlow } from '../src/grid-monitor.js';
+import { searchLadderGrid } from '../src/grid-search.js';
 import { gridToAst } from '../src/grid-to-ast.js';
+import { DEFAULT_GRID_COLS, getGridSymbolTokens } from '../src/grid-types.js';
 import type { LadderProgram } from '../src/types.js';
 import { PlcVM } from '../src/vm.js';
 
@@ -72,7 +74,8 @@ describe('core-plc 2D grid <-> AST bidirectional compiler & topology validator',
 
     const grid = astToGrid(program);
     expect(grid.rungs).toHaveLength(3);
-    expect(grid.rungs[0]?.cols).toBe(11);
+    expect(grid.rungs[0]?.cols).toBe(DEFAULT_GRID_COLS);
+    expect(DEFAULT_GRID_COLS).toBe(12);
 
     const compiled = gridToAst(grid);
     expect(compiled.ok).toBe(true);
@@ -276,11 +279,12 @@ describe('core-plc 2D grid <-> AST bidirectional compiler & topology validator',
 
     // X0 = false -> 經 INV 反相後輸出導通，橫線與 Y0 皆亮起
     vm.step({ X0: false }, 20);
+    const outCol = grid.rungs[0]!.cols - 1;
     const flowFalse = evaluateGridPowerFlow(grid, vm.getMemorySnapshot());
     expect(flowFalse.rungs[0]?.energizedCells[0]?.[0]).toBe(false); // X0 未導通
     expect(flowFalse.rungs[0]?.energizedCells[0]?.[1]).toBe(true);  // INV 反相後導通！
     expect(flowFalse.rungs[0]?.energizedHWires[0]?.[2]).toBe(true); // 後續橫線導通！
-    expect(flowFalse.rungs[0]?.energizedCells[0]?.[10]).toBe(true); // Y0 導通！
+    expect(flowFalse.rungs[0]?.energizedCells[0]?.[outCol]).toBe(true); // Y0 導通！
 
     // X0 = true -> 經 INV 反相後斷開，後續橫線與 Y0 熄滅
     vm.step({ X0: true }, 20);
@@ -288,12 +292,12 @@ describe('core-plc 2D grid <-> AST bidirectional compiler & topology validator',
     expect(flowTrue.rungs[0]?.energizedCells[0]?.[0]).toBe(true);   // X0 導通
     expect(flowTrue.rungs[0]?.energizedCells[0]?.[1]).toBe(false);  // INV 輸出斷開
     expect(flowTrue.rungs[0]?.energizedHWires[0]?.[2]).toBe(false); // 後續橫線熄滅
-    expect(flowTrue.rungs[0]?.energizedCells[0]?.[10]).toBe(false); // Y0 熄滅
+    expect(flowTrue.rungs[0]?.energizedCells[0]?.[outCol]).toBe(false); // Y0 熄滅
 
     // dirtyRungIndices 包含 rung 0 時暫停電力流高亮
     const dirtyFlow = evaluateGridPowerFlow(grid, vm.getMemorySnapshot(), new Set([0]));
     expect(dirtyFlow.rungs[0]?.energizedCells[0]?.[0]).toBe(false);
-    expect(dirtyFlow.rungs[0]?.energizedCells[0]?.[10]).toBe(false);
+    expect(dirtyFlow.rungs[0]?.energizedCells[0]?.[outCol]).toBe(false);
 
     // 驗證並聯縱線 energizedVWires 即時導通
     const parProg: LadderProgram = {
@@ -317,5 +321,106 @@ describe('core-plc 2D grid <-> AST bidirectional compiler & topology validator',
     const parFlow = evaluateGridPowerFlow(parGrid, parVm.getMemorySnapshot());
     expect(parFlow.rungs[0]?.energizedVWires[0]?.[1]).toBe(true);
     expect(parFlow.rungs[0]?.energizedHWires[0]?.[1]).toBe(true);
+  });
+
+  it('Phase 2.10: tokenizes multi-cell instructions (2-col SET/STL, 3-col OUT T/C/ZRST), auto-expands beyond 12 cols, guards overlap, and searches grid', () => {
+    // 1. Token 拆解驗證
+    expect(getGridSymbolTokens({ kind: 'STL', operand: 'S0' })).toEqual({
+      tokens: ['STL', 'S0'],
+      span: 2,
+      align: 'LEFT',
+      isInstructionBox: true,
+    });
+    expect(
+      getGridSymbolTokens({ kind: 'OUTPUT', node: { type: 'COIL_SET', operand: 'S20' } }),
+    ).toEqual({
+      tokens: ['SET', 'S20'],
+      span: 2,
+      align: 'RIGHT',
+      isInstructionBox: true,
+    });
+    expect(
+      getGridSymbolTokens({
+        kind: 'OUTPUT',
+        node: { type: 'COIL_TMR', operand: 'T0', preset: 50 },
+      }),
+    ).toEqual({
+      tokens: ['OUT', 'T0', 'K50'],
+      span: 3,
+      align: 'RIGHT',
+      isInstructionBox: true,
+    });
+    expect(
+      getGridSymbolTokens({
+        kind: 'OUTPUT',
+        node: { type: 'COIL_ZRST', start: 'M0', end: 'M20' },
+      }),
+    ).toEqual({
+      tokens: ['ZRST', 'M0', 'M20'],
+      span: 3,
+      align: 'RIGHT',
+      isInstructionBox: true,
+    });
+
+    // 2. 10 個串聯接點 + 3 欄計時器輸出（10 + 3 = 13 欄 > 預設 12 欄）：astToGrid 自動擴欄並 0 錯誤 round-trip
+    const wideProgram: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          comment: '超寬串聯測試',
+          condition: {
+            type: 'SERIES',
+            children: [
+              { type: 'CONTACT_NO', operand: 'X0' },
+              { type: 'CONTACT_NO', operand: 'X1' },
+              { type: 'CONTACT_NO', operand: 'X2' },
+              { type: 'CONTACT_NO', operand: 'X3' },
+              { type: 'CONTACT_NO', operand: 'X4' },
+              { type: 'CONTACT_NO', operand: 'X5' },
+              { type: 'CONTACT_NO', operand: 'X6' },
+              { type: 'CONTACT_NO', operand: 'X7' },
+              { type: 'CONTACT_NO', operand: 'M0' },
+              { type: 'CONTACT_NO', operand: 'M1' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_TMR', operand: 'T0', preset: 50 } }],
+        },
+      ],
+    };
+    const wideGrid = astToGrid(wideProgram);
+    expect(wideGrid.rungs[0]?.cols).toBe(13);
+    const wideRt = gridToAst(wideGrid);
+    expect(wideRt.ok).toBe(true);
+    expect(wideRt.errors).toEqual([]);
+
+    // 3. 接點誤放於 3 欄輸出 [OUT][T0][K50] 佔用區（cols 9..10）須於編譯期拒絕
+    const rOverlap = createEmptyRungGrid(0, 1, 12);
+    rOverlap.cells[0]![0] = { kind: 'CONTACT', node: { type: 'CONTACT_NO', operand: 'X0' } };
+    for (let c = 1; c <= 9; c += 1) rOverlap.hWires[0]![c] = true;
+    rOverlap.cells[0]![10] = { kind: 'CONTACT', node: { type: 'CONTACT_NO', operand: 'X1' } }; // 與 [OUT][T0][K50] (cols 9..11) 重疊！
+    rOverlap.cells[0]![11] = {
+      kind: 'OUTPUT',
+      node: { type: 'COIL_TMR', operand: 'T0', preset: 50 },
+    };
+    const overlapRes = gridToAst({ rungs: [rOverlap] });
+    expect(overlapRes.ok).toBe(false);
+    expect(overlapRes.errors.some((e) => e.code === 'INVALID_CELL_PLACEMENT' && e.col === 10)).toBe(
+      true,
+    );
+
+    // 4. 純函式 searchLadderGrid 搜尋軟元件、指令與註解
+    const mT0 = searchLadderGrid(wideGrid, 't0');
+    expect(mT0).toHaveLength(1);
+    expect(mT0[0]?.col).toBe(12);
+    expect(mT0[0]?.label).toBe('OUT T0 K50');
+
+    const mTmr = searchLadderGrid(wideGrid, 'tmr');
+    expect(mTmr).toHaveLength(1);
+
+    const mComment = searchLadderGrid(wideGrid, '超寬串聯');
+    expect(mComment).toHaveLength(1);
+    expect(mComment[0]?.kind).toBe('COMMENT');
+
+    expect(searchLadderGrid(wideGrid, '   ')).toEqual([]);
   });
 });

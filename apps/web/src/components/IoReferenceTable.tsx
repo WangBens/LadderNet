@@ -42,9 +42,13 @@ export function IoReferenceTable({
                     ? 'AC L'
                     : g.powerSource === 'POWER_AC_N'
                       ? 'AC N'
-                      : g.powerSource === 'POWER_POS'
-                        ? '24V+'
-                        : '0V'}
+                      : g.powerSource === 'PSU_DC_POS'
+                        ? 'PSU 24V+'
+                        : g.powerSource === 'PSU_DC_GND'
+                          ? 'PSU 0V'
+                          : g.powerSource === 'POWER_POS'
+                            ? '24V+'
+                            : '0V'}
               </span>
             ))}
         </div>

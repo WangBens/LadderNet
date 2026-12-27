@@ -154,4 +154,53 @@ describe('Phase 2.7: extractIoMapping() topology analyzer', () => {
     expect(y0?.wireColors).toEqual(['AC_YELLOW']);
     expect(y0?.chainLabel).toBe('MC1');
   });
+
+  it('Phase 2.10: tracks external PSU AC power, SR DC polarity, internal DC usage, and PSU_DC COM groups', () => {
+    const nl: Netlist = {
+      nodes: [
+        { id: 'pwr_24v', type: 'POWER_POS' },
+        { id: 'pwr_0v', type: 'POWER_GND' },
+        { id: 'pwr_ac_l', type: 'POWER_AC_L' },
+        { id: 'pwr_ac_n', type: 'POWER_AC_N' },
+        { id: 'psu_ac_l', type: 'PSU_AC_L' },
+        { id: 'psu_ac_n', type: 'PSU_AC_N' },
+        { id: 'psu_dc_pos', type: 'PSU_DC_POS' },
+        { id: 'psu_dc_gnd', type: 'PSU_DC_GND' },
+        { id: 'sr_dc_pos', type: 'SR_DC_POS' },
+        { id: 'sr_dc_gnd', type: 'SR_DC_GND' },
+        { id: 'plc_ss', type: 'PLC_SS' },
+        { id: 'plc_x0', type: 'PLC_IN', address: 'X0' },
+        { id: 'plc_com4', type: 'PLC_COM', comGroup: 'COM4' },
+        { id: 'plc_y14', type: 'PLC_OUT', address: 'Y14', comGroup: 'COM4' },
+        { id: 'pb1_a', type: 'CONTACT_PIN', componentId: 'PB1', contactType: 'NO', contactIndex: 0, pin: 'A' },
+        { id: 'pb1_b', type: 'CONTACT_PIN', componentId: 'PB1', contactType: 'NO', contactIndex: 0, pin: 'B' },
+        { id: 'sv1_a', type: 'LOAD_PIN', componentId: 'SV1', pin: 'A' },
+        { id: 'sv1_b', type: 'LOAD_PIN', componentId: 'SV1', pin: 'B' },
+      ],
+      edges: [
+        { id: 'e_psu_l', from: 'pwr_ac_l', to: 'psu_ac_l', wireColor: 'AC_YELLOW' },
+        { id: 'e_psu_n', from: 'pwr_ac_n', to: 'psu_ac_n', wireColor: 'AC_YELLOW' },
+        { id: 'e_sr_p', from: 'psu_dc_pos', to: 'sr_dc_pos', wireColor: 'DC_BLUE' },
+        { id: 'e_sr_g', from: 'psu_dc_gnd', to: 'sr_dc_gnd', wireColor: 'DC_BLUE' },
+        { id: 'e_ss', from: 'psu_dc_pos', to: 'plc_ss', wireColor: 'DC_BLUE' },
+        { id: 'e_x0a', from: 'plc_x0', to: 'pb1_a', wireColor: 'DC_BLUE' },
+        { id: 'e_x0b', from: 'pb1_b', to: 'psu_dc_gnd', wireColor: 'DC_BLUE' },
+        { id: 'e_com4', from: 'psu_dc_pos', to: 'plc_com4', wireColor: 'DC_BLUE' },
+        { id: 'e_y14', from: 'plc_y14', to: 'sv1_a', wireColor: 'DC_BLUE' },
+        { id: 'e_sv1', from: 'sv1_b', to: 'psu_dc_gnd', wireColor: 'DC_BLUE' },
+      ],
+    };
+
+    const report = extractIoMapping(nl);
+    expect(report.psuAcPowered).toBe(true);
+    expect(report.srDcPowered).toBe(true);
+    expect(report.srPolarityReversed).toBe(false);
+    expect(report.usesPlcInternalDc24v).toBe(false);
+    expect(report.usesExternalPsuDc24v).toBe(true);
+    expect(report.polarity).toBe('SINK');
+    expect(report.inputs.find((i) => i.address === 'X0')?.chainLabel).toBe('PB1 (NO)');
+    expect(report.comGroups.find((g) => g.comGroup === 'COM4')?.powerSource).toBe('PSU_DC_POS');
+    expect(report.outputs.find((o) => o.address === 'Y14')?.powerDomain).toBe('DC');
+    expect(report.outputs.find((o) => o.address === 'Y14')?.chainLabel).toBe('SV1');
+  });
 });

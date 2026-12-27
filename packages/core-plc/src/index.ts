@@ -41,15 +41,23 @@ export {
   type GridCursorPosition,
 } from './grid-command-apply.js';
 export { evaluateGridPowerFlow } from './grid-monitor.js';
+export { searchLadderGrid } from './grid-search.js';
 export { gridToAst } from './grid-to-ast.js';
 export {
   DEFAULT_GRID_COLS,
+  getCellSpanOwner,
+  getGridSymbolTokens,
+  getOutputSpan,
+  isReservedByMultiCellSpan,
   type ContactCellNode,
   type GridCellSymbol,
   type GridCompileError,
   type GridCompileErrorCode,
   type GridCompileResult,
   type GridPowerFlow,
+  type GridSearchMatch,
+  type GridSpanOwner,
+  type GridSymbolSpanMeta,
   type LadderGridProgram,
   type RungGrid,
   type RungPowerFlow,

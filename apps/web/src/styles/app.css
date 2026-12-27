@@ -1505,6 +1505,7 @@ button {
 }
 
 .ladder-editor {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -1641,6 +1642,7 @@ button {
 }
 
 .ladder-body {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -4277,6 +4279,624 @@ button {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 800;
+}
+
+/* === Phase 2.10：GX Works2 12 欄表頭、多詞元跨欄指令盒、[END ] 列、RUN 鎖定與 Ctrl+F 搜尋列 === */
+.gx-sheet {
+  min-width: 860px;
+}
+.gx-grid-matrix {
+  min-width: 720px;
+}
+
+.gx-col-header-row {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  align-items: stretch;
+  height: 22px;
+  border-left: 5px solid transparent;
+  border-bottom: 1px solid #334155;
+  background: linear-gradient(180deg, #1b2842 0%, #111b2e 100%);
+  user-select: none;
+}
+.gx-col-header-gutter {
+  width: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  border-right: 1px solid #334155;
+}
+.gx-col-header-rail {
+  width: 3px;
+  flex-shrink: 0;
+  background: #334155;
+}
+.gx-col-header-matrix {
+  display: grid;
+  flex: 1;
+  min-width: 720px;
+}
+.gx-col-header-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #93c5fd;
+  border-right: 1px solid rgba(51, 65, 85, 0.7);
+}
+.gx-col-header-cell:last-child {
+  border-right: none;
+}
+.gx-col-header-actions {
+  width: 48px;
+  flex-shrink: 0;
+  border-left: 1px solid #334155;
+}
+
+/* 多詞元跨格指令容器（2 欄 [SET][S0]、[STL][S0]；3 欄 [OUT][T0][K50]、[OUT][C0][K3]、[ZRST][M0][M20]） */
+.gx-cell.gx-multi-cell {
+  padding: 0;
+  border-left: none;
+}
+.gx-token-box {
+  width: 100%;
+  height: 36px;
+  display: grid;
+  border: 1.5px solid #64748b;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #0f172a;
+  font-family: var(--font-mono);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.gx-token-box.span-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.gx-token-box.span-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* 第 1 格：GX Works2 標誌性深灰漸層指令方塊 */
+.gx-tok-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 3px;
+  border-right: 1px dashed rgba(148, 163, 184, 0.42);
+}
+.gx-tok-cell:last-child {
+  border-right: none;
+}
+.gx-tok-cell.is-mnemonic {
+  background: linear-gradient(180deg, #94a3b8 0%, #64748b 42%, #334155 100%);
+  color: #090e1a;
+  font-weight: 900;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  border-right: 1.5px solid #475569;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.gx-tok-cell.is-operand {
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  justify-content: flex-start;
+  padding-top: 3px;
+}
+.gx-tok-text {
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gx-tok-live {
+  font-size: 9px;
+  font-weight: 700;
+  color: #38bdf8;
+  line-height: 1.05;
+  margin-top: 1px;
+}
+
+/* STL 雙欄步進盒保留區間專屬邊框強調色 */
+.gx-token-box.is-stl-box {
+  border-color: var(--stl-color, #f59e0b);
+}
+.gx-token-box.is-stl-box .gx-tok-cell.is-operand {
+  color: var(--stl-color, #fbbf24);
+  font-weight: 800;
+}
+
+/* RUN 導通高亮 */
+.gx-token-box.is-live {
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
+}
+.gx-token-box.is-live .gx-tok-cell.is-mnemonic {
+  background: linear-gradient(180deg, #67e8f9 0%, #0ea5e9 52%, #0369a1 100%);
+  color: #04101d;
+  border-right-color: #22d3ee;
+}
+.gx-token-box.is-live .gx-tok-cell.is-operand {
+  background: rgba(8, 47, 73, 0.95);
+  color: #e0f2fe;
+}
+.gx-token-box.is-live .gx-tok-live {
+  color: #fde047;
+}
+
+/* 單格標準輸出線圈 ( Y0 ) / ( M0 ) */
+.gx-coil-single {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+}
+.gx-coil-oval {
+  padding: 2px 5px;
+  border-radius: 999px;
+  border: 1.5px solid #3b82f6;
+  background: #172554;
+  color: #dbeafe;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.gx-coil-single.is-live .gx-coil-oval {
+  background: #0284c7;
+  border-color: var(--cyan);
+  color: #fff;
+  box-shadow: 0 0 11px rgba(34, 211, 238, 0.78);
+}
+
+/* GX Works2 經典 [END ] 結尾列 */
+.gx-end-band {
+  display: flex;
+  align-items: stretch;
+  border-left: 5px solid transparent;
+  background: rgba(10, 16, 29, 0.7);
+  border-top: 1px solid rgba(51, 65, 85, 0.45);
+}
+.gx-gutter-slot.is-end {
+  height: 30px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  color: #64748b;
+}
+.gx-end-matrix {
+  height: 30px;
+}
+.gx-end-wire-span {
+  position: relative;
+  height: 30px;
+}
+.gx-end-cell {
+  display: flex;
+  align-items: center;
+  height: 30px;
+}
+.gx-end-box {
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: #1e293b;
+  border: 1px solid #475569;
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Stage 3 RUN 鎖定唯讀提示列與一鍵 STOP 編輯按鈕 */
+.ladder-toolbar.readonly-bar.is-run-locked {
+  background: rgba(120, 53, 15, 0.34);
+  border-bottom-color: rgba(245, 158, 11, 0.55);
+}
+.readonly-monitor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fde68a;
+}
+.btn-stop-to-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid #f59e0b;
+  background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+  color: #fffbeb;
+  font-size: 11px;
+  font-weight: 800;
+}
+.btn-stop-to-edit:hover {
+  filter: brightness(1.1);
+}
+
+/* Phase 2.10：階梯圖專屬頁內 Ctrl+F 浮動搜尋列（定位於畫布右上角，絕不遮擋上方工具列） */
+.gx-search-bar {
+  position: absolute;
+  top: 28px;
+  right: 20px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+}
+.gx-search-icon {
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+.gx-search-input {
+  width: 248px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #090f1d;
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  outline: none;
+}
+.gx-search-input:focus {
+  border-color: #38bdf8;
+}
+.gx-search-count {
+  min-width: 48px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #93c5fd;
+}
+.gx-search-count.is-empty {
+  color: #f87171;
+}
+.gx-search-nav-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.gx-search-nav-btn:hover:not(:disabled) {
+  border-color: #38bdf8;
+  color: #fff;
+}
+.gx-search-nav-btn:disabled {
+  opacity: 0.35;
+}
+
+.gx-cell.is-search-match {
+  background: rgba(250, 204, 21, 0.22);
+  outline: 1.5px solid rgba(250, 204, 21, 0.72);
+  outline-offset: -1.5px;
+  z-index: 5;
+}
+.gx-cell.is-search-current {
+  background: rgba(250, 204, 21, 0.36);
+  outline: 2.5px solid #facc15;
+  outline-offset: -2.5px;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.75);
+  z-index: 6;
+}
+.gx-inline-comment-row.is-search-match .gx-inline-comment {
+  color: #fde047;
+  background: rgba(250, 204, 21, 0.14);
+}
+.gx-inline-comment-row.is-search-current .gx-inline-comment {
+  color: #fef08a;
+  font-weight: 700;
+  background: rgba(250, 204, 21, 0.28);
+}
+
+/* === Phase 2.10：關卡 1 全直式電氣符號 ＋ 外掛 PSU ＋ 常駐安全電驛 SR ＋ 內部 24V 停用視覺 === */
+.elec-svg-vswitch {
+  width: 68px;
+  height: 84px;
+}
+.elec-svg-vth {
+  width: 74px;
+  height: 84px;
+}
+.elec-svg-vcos {
+  width: 84px;
+  height: 88px;
+}
+.elec-svg-vload {
+  width: 72px;
+  height: 80px;
+}
+.elec-svg-vaux {
+  width: 74px;
+  height: 68px;
+}
+.elec-svg-vbz {
+  width: 76px;
+  height: 80px;
+}
+.mini-elec-icon.is-vertical {
+  width: 14px;
+  height: 17px;
+  display: block;
+}
+
+/* 外掛直流電源供應器 PSU 盤內常駐主體 */
+.psu-unit-box {
+  width: 152px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #162338 0%, #0d1525 100%);
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  overflow: visible;
+}
+.psu-unit-box.is-unpowered {
+  border-color: #475569;
+}
+.psu-unit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #1e293b;
+  background: #0a1222;
+  border-radius: 7px 7px 0 0;
+}
+.psu-unit-head strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #e0f2fe;
+  line-height: 1.1;
+}
+.psu-unit-head span {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: #94a3b8;
+}
+.psu-dc-led {
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.psu-dc-led.on {
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid #10b981;
+  color: #6ee7b7;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+}
+.psu-dc-led.off {
+  background: rgba(100, 116, 139, 0.2);
+  border: 1px solid #475569;
+  color: #94a3b8;
+}
+
+.psu-unit-body {
+  padding: 8px 6px 8px 10px;
+}
+.psu-dc-outputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.psu-pin-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+.psu-pin-row.is-short {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: #ef4444;
+}
+.psu-pin-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.psu-pin-tag.dc-pos {
+  color: #fda4af;
+}
+.psu-pin-tag.dc-gnd {
+  color: #7dd3fc;
+}
+
+.psu-ac-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 6px 8px 7px;
+  border-top: 1px solid #1e293b;
+  background: rgba(250, 204, 21, 0.08);
+  border-radius: 0 0 7px 7px;
+}
+.psu-ac-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px 4px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #fde047;
+}
+.psu-ac-slot.is-short {
+  background: rgba(239, 68, 68, 0.28);
+}
+
+/* 安全電驛 SR 盤內常駐主體（頂部 DC 24V+/0V 供電端 ＋ 3 組絕緣乾接點 a1/a2/b1） */
+.sr-unit-box {
+  width: 158px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #1b2232 0%, #0e1422 100%);
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 9px;
+  gap: 6px;
+  user-select: none;
+  overflow: visible;
+}
+.sr-unit-box.is-live {
+  border-color: #fbbf24;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.28), 0 10px 26px rgba(0, 0, 0, 0.6);
+}
+.sr-unit-box.is-reversed {
+  border-color: #ef4444;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.55);
+}
+.sr-power-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 6px 4px 4px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+}
+.sr-pwr-pin {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 2px 2px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.08);
+}
+.sr-pwr-pin.is-short {
+  background: rgba(239, 68, 68, 0.28);
+}
+.sr-pwr-lbl {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+.sr-pwr-lbl.is-pos {
+  color: #fda4af;
+}
+.sr-pwr-lbl.is-gnd {
+  color: #7dd3fc;
+}
+.sr-unit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+  padding-bottom: 4px;
+}
+.sr-unit-head strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #fde68a;
+  line-height: 1.1;
+}
+.sr-unit-head span {
+  font-size: 8.5px;
+  color: #94a3b8;
+}
+.sr-unit-leds {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.sr-mini-led {
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 800;
+  background: #1e293b;
+  color: #64748b;
+  border: 1px solid #334155;
+}
+.sr-mini-led.is-pwr-on {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: #10b981;
+  color: #6ee7b7;
+}
+.sr-mini-led.is-safe-on {
+  background: rgba(34, 211, 238, 0.22);
+  border-color: #22d3ee;
+  color: #67e8f9;
+}
+.sr-mini-led.is-err {
+  background: rgba(239, 68, 68, 0.26);
+  border-color: #ef4444;
+  color: #fecaca;
+}
+
+/* PLC 內部 24V / 0V 在 Q1 規範停用提示樣式（依然保留 Handle 供違規偵測測試） */
+.fx-term-cell.is-disabled-internal {
+  opacity: 0.56;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(100, 116, 139, 0.14),
+    rgba(100, 116, 139, 0.14) 4px,
+    rgba(15, 23, 42, 0.6) 4px,
+    rgba(15, 23, 42, 0.6) 8px
+  );
+}
+.fx-internal-off-tag {
+  font-family: var(--font-sans);
+  font-size: 8px;
+  font-weight: 800;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  line-height: 1.25;
+}
+
+.audit-summary-row strong.is-bad {
+  color: #f87171;
 }
 
 @media (max-width: 1100px) {

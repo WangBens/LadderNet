@@ -73,4 +73,49 @@ describe('core-plant Q1PlantModel', () => {
     plant.applyAction('SET_SWITCH', 'NFB', false);
     expect(plant.getSnapshot().voltageReadoutV).toBe(0);
   });
+
+  it('Phase 2.10: stops spawning new items immediately on PB1 stop/clear even while M1 runs 5s, clears all belts to 0, and resumes only on PB2', () => {
+    const plant = new Q1PlantModel();
+
+    // 正常按 PB2 啟動並跑 3 秒讓 M1 進料 2 顆貨物
+    plant.applyAction('PRESS', 'PB2');
+    plant.applyAction('RELEASE', 'PB2');
+    for (let i = 0; i < 150; i += 1) {
+      plant.stepPhysics({ MC1: true, MC2: false, MC3: false }, 20);
+    }
+    const itemsBeforeStop = plant.getSnapshot().items;
+    expect(itemsBeforeStop.length).toBeGreaterThanOrEqual(1);
+    const maxIdBeforeStop = Math.max(...itemsBeforeStop.map((it) => it.id));
+
+    // 按下 PB1 停止／清料：即使 M1 續跑 5 秒清料，也絕不可再產生任何新貨物
+    plant.applyAction('PRESS', 'PB1');
+    plant.applyAction('RELEASE', 'PB1');
+    for (let i = 0; i < 250; i += 1) {
+      plant.stepPhysics({ MC1: true, MC2: true, MC3: true }, 20);
+      const curIds = plant.getSnapshot().items.map((it) => it.id);
+      for (const id of curIds) {
+        expect(id).toBeLessThanOrEqual(maxIdBeforeStop);
+      }
+    }
+
+    // 續跑 M2+M3 10 秒、M3 5 秒完成全線清料：三段輸送帶貨物必須完全歸零
+    for (let i = 0; i < 500; i += 1) {
+      plant.stepPhysics({ MC1: false, MC2: true, MC3: true }, 20);
+    }
+    for (let i = 0; i < 250; i += 1) {
+      plant.stepPhysics({ MC1: false, MC2: false, MC3: true }, 20);
+    }
+    expect(plant.getSnapshot().items).toHaveLength(0);
+
+    // 停機清料後若僅再度啟動 M1（未按 PB2）仍保持停料；按 PB2 後才恢復進料
+    plant.stepPhysics({ MC1: true, MC2: false, MC3: false }, 100);
+    expect(plant.getSnapshot().items).toHaveLength(0);
+
+    plant.applyAction('PRESS', 'PB2');
+    plant.applyAction('RELEASE', 'PB2');
+    for (let i = 0; i < 120; i += 1) {
+      plant.stepPhysics({ MC1: true, MC2: false, MC3: false }, 20);
+    }
+    expect(plant.getSnapshot().items.length).toBeGreaterThanOrEqual(1);
+  });
 });

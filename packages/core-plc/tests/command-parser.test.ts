@@ -262,11 +262,12 @@ describe('Phase 2.6: Smart Grid Command Application, Left-Rail Guard, 3+ Paralle
     expect(r0.vWires[1]![1]).toBe(true);
 
     // 接點與橫線嚴格互斥，且輸出欄永不寫 hWires
+    const outCol = r0.cols - 1;
     expect(r0.hWires[0]![0]).toBe(false);
     expect(r0.hWires[0]![1]).toBe(false);
     expect(r0.hWires[0]![2]).toBe(true);
-    expect(r0.hWires[0]![9]).toBe(true);
-    expect(r0.hWires[0]![10]).toBe(false);
+    expect(r0.hWires[0]![outCol - 1]).toBe(true);
+    expect(r0.hWires[0]![outCol]).toBe(false);
 
     // F4 轉換 0 錯誤並驗證 VM 實機邏輯行為
     const compiled = gridToAst(grid);

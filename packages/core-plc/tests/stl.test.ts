@@ -263,23 +263,26 @@ describe('Phase 2.8: Mitsubishi FX Step Ladder (STL S0–S99 / RET) & F4 Compact
     const compacted = astToGrid(compiled.program!);
     const vm = new PlcVM(compileLadderToDsl(compiled.program!));
 
-    // S0 未置位（X0=false）：監控中 R01 [STL S0] 與 R02 直驅橫線／Y0 皆不可亮起
+    // S0 未置位（X0=false）：監控中 R01 [STL S0] (col 0..1) 與 R02 直驅橫線／Y0 皆不可亮起
+    const outCol = compacted.rungs[2]!.cols - 1;
     vm.step({ X0: false }, 20);
     const flowOff = evaluateGridPowerFlow(compacted, vm.getMemorySnapshot());
     expect(flowOff.rungs[1]?.energizedCells[0]?.[0]).toBe(false);
+    expect(flowOff.rungs[1]?.energizedCells[0]?.[1]).toBe(false);
     expect(flowOff.rungs[2]?.energizedHWires[0]?.[0]).toBe(false);
-    expect(flowOff.rungs[2]?.energizedCells[0]?.[10]).toBe(false);
+    expect(flowOff.rungs[2]?.energizedCells[0]?.[outCol]).toBe(false);
 
-    // X0=true 置位 S0：R01 [STL S0] 與 R02 直驅橫線／Y0 同步高亮導通
+    // X0=true 置位 S0：R01 [STL S0] (col 0..1) 與 R02 直驅橫線／Y0 同步高亮導通
     vm.step({ X0: true }, 20);
     const memOn = vm.getMemorySnapshot();
     expect(memOn.S[0]).toBe(true);
     expect(memOn.Y['Y0']).toBe(true);
     const flowOn = evaluateGridPowerFlow(compacted, memOn);
     expect(flowOn.rungs[1]?.energizedCells[0]?.[0]).toBe(true);
+    expect(flowOn.rungs[1]?.energizedCells[0]?.[1]).toBe(true);
     expect(flowOn.rungs[2]?.energizedHWires[0]?.[0]).toBe(true);
-    expect(flowOn.rungs[2]?.energizedHWires[0]?.[9]).toBe(true);
-    expect(flowOn.rungs[2]?.energizedCells[0]?.[10]).toBe(true);
+    expect(flowOn.rungs[2]?.energizedHWires[0]?.[outCol - 1]).toBe(true);
+    expect(flowOn.rungs[2]?.energizedCells[0]?.[outCol]).toBe(true);
   });
 
   it('rejects MISSING_RET when STL is unclosed and INVALID_STL_PLACEMENT when RET appears outside STL', () => {
@@ -349,5 +352,42 @@ describe('Phase 2.8: Mitsubishi FX Step Ladder (STL S0–S99 / RET) & F4 Compact
     const isoRes = gridToAst({ rungs: [rIso] });
     expect(isoRes.ok).toBe(false);
     expect(isoRes.errors.some((e) => e.code === 'DANGLING_WIRE')).toBe(true);
+  });
+
+  it('Phase 2.10: handles 2-col [STL][S0] span (col 0..1) cleanly across command apply, Backspace, and gridToAst without false DANGLING_WIRE/SHORTED_CONTACT', () => {
+    const step1 = execCommands(['stl s0']);
+    // 放完雙欄 [STL][S0] 後游標應直接落於欄 2
+    expect(step1.cursor).toEqual({ rungIdx: 0, row: 0, col: 2 });
+
+    // 禁止於 (0, 1)（[STL][S0] 延伸格）放接點
+    const x0Parsed = parseLadderCommand('ld x0');
+    expect(x0Parsed.ok).toBe(true);
+    if (x0Parsed.ok) {
+      const blocked = applyLadderCommandToGrid(
+        step1.grid,
+        { rungIdx: 0, row: 0, col: 1 },
+        x0Parsed.command,
+      );
+      expect(blocked.ok).toBe(false);
+    }
+
+    // 緊接著從欄 2 接續打 x0 -> out y0 -> ret，應 0 錯誤通過 F4 並於 (0,1) 不誤報 DANGLING_WIRE / SHORTED_CONTACT
+    const seq = execCommands(['ld x0', 'out y0', 'ret'], step1.grid, step1.cursor);
+    // 即便人為在延伸格 (0, 1) 殘留 hWires[0][1]=true，亦不可誤報 DANGLING_WIRE 或 SHORTED_CONTACT
+    seq.grid.rungs[0]!.hWires[0]![1] = true;
+    const compiled = gridToAst(seq.grid);
+    expect(compiled.ok).toBe(true);
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.program?.rungs[0]?.stlState).toBe('S0');
+    expect(compiled.program?.rungs[0]?.condition).toEqual({ type: 'CONTACT_NO', operand: 'X0' });
+
+    // 若非法於 (0, 1) 硬塞接點，必須報 INVALID_STL_PLACEMENT
+    seq.grid.rungs[0]!.cells[0]![1] = {
+      kind: 'CONTACT',
+      node: { type: 'CONTACT_NO', operand: 'X1' },
+    };
+    const bad = gridToAst(seq.grid);
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.some((e) => e.code === 'INVALID_STL_PLACEMENT' && e.col === 1)).toBe(true);
   });
 });

@@ -113,6 +113,9 @@ function evaluateRungPowerFlow(
 
   if (isStlHeader) {
     flow.energizedCells[0]![0] = railLive;
+    if (cols > 1) {
+      flow.energizedCells[0]![1] = railLive;
+    }
   }
 
   // 非活躍 STL 區間內全部元件、橫線、縱線與線圈維持熄滅，避免與活躍區間之同名 OUT 視覺混淆
@@ -120,12 +123,13 @@ function evaluateRungPowerFlow(
     return { flow, nextStlState: effectiveStlState };
   }
 
-  const startCol = isStlHeader ? 1 : 0;
+  // [STL][Sx] 佔用左邊 col 0..1 兩格，步進副母線交點位於 col 2
+  const startCol = isStlHeader ? 2 : 0;
   const uf = new MonitorUnionFind();
   uf.find(LEFT_RAIL_ID);
 
   if (isStlHeader) {
-    uf.union(LEFT_RAIL_ID, 1); // (0, 1) 步進副母線起點
+    uf.union(LEFT_RAIL_ID, Math.min(2, outCol)); // (0, 2) 步進副母線起點
   }
 
   for (let r = 0; r < rows; r += 1) {

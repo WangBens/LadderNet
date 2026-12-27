@@ -115,6 +115,8 @@ export function runComplianceChecks(
             (n) =>
               n.type === 'POWER_POS' ||
               n.type === 'POWER_GND' ||
+              n.type === 'PSU_DC_POS' ||
+              n.type === 'PSU_DC_GND' ||
               n.type === 'POWER_AC_L' ||
               n.type === 'POWER_AC_N',
           )
@@ -182,17 +184,14 @@ export function runComplianceChecks(
         {},
       );
 
-      // 模擬該積熱電驛外線斷線：移除所有連接至該元件接點之導線
-      const compPinIds = new Set(
-        netlist.nodes
-          .filter((n) => n.type === 'CONTACT_PIN' && n.componentId === compId)
-          .map((n) => n.id),
-      );
+      // 模擬該積熱電驛接點開路／斷線：僅斷開該元件本身之動態接點（保留螺絲端子上的共線逐點串接）
       const brokenNetlist: Netlist = {
-        nodes: netlist.nodes,
-        edges: netlist.edges.filter(
-          (e) => !compPinIds.has(e.from) && !compPinIds.has(e.to),
+        nodes: netlist.nodes.map((n) =>
+          n.type === 'CONTACT_PIN' && n.componentId === compId
+            ? { ...n, componentId: undefined }
+            : n,
         ),
+        edges: netlist.edges,
       };
       const brokenRes = solveWiring(
         brokenNetlist,

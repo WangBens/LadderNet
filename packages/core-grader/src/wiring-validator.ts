@@ -23,7 +23,21 @@ export interface WiringStageValidationResult {
   ioMapping: IoMappingReport;
 }
 
+/**
+ * 題目級配線電源規範（可擴充至 01300 第 1～6 題）：
+ * - 明確規範是否使用外掛直流電源供應器（PSU）、是否停用 PLC 內部 DC 24V、是否須檢核 SR DC 24V 極性；
+ * - 明確定義每個輸出負載的額定電源域（AC 220V 黃線 或 DC 24V 藍線），確保各 Y / COM 群組電源域正確且不混接。
+ */
+export interface QuestionWiringPowerSpec {
+  questionId: string;
+  requiresExternalPsu: boolean;
+  allowPlcInternalDc24v: boolean;
+  requiresSrDcPower: boolean;
+  loadPowerDomains: Readonly<Record<string, 'AC' | 'DC'>>;
+}
+
 interface QuestionWiringSpec {
+  powerSpec: QuestionWiringPowerSpec;
   requiredInputs: ReadonlyArray<string>;
   requiredLoads: ReadonlyArray<string>;
   motorLoads: ReadonlyArray<string>;
@@ -34,6 +48,23 @@ interface QuestionWiringSpec {
 }
 
 const Q1_WIRING_SPEC: QuestionWiringSpec = {
+  powerSpec: {
+    questionId: 'q1',
+    requiresExternalPsu: true,
+    allowPlcInternalDc24v: false,
+    requiresSrDcPower: true,
+    loadPowerDomains: {
+      MC1: 'AC',
+      MC2: 'AC',
+      MC3: 'AC',
+      PL1: 'AC',
+      PL2: 'AC',
+      PL3: 'AC',
+      PL4: 'AC',
+      PL5: 'AC',
+      BZ: 'AC',
+    },
+  },
   requiredInputs: ['PB1', 'PB2', 'COS', 'TH1', 'TH2', 'TH3', 'SR'],
   requiredLoads: ['MC1', 'MC2', 'MC3', 'PL1', 'PL2', 'PL3', 'PL4', 'PL5', 'BZ'],
   motorLoads: ['MC1', 'MC2', 'MC3'],
@@ -53,15 +84,33 @@ function getSpecForQuestion(questionId: string): QuestionWiringSpec {
 }
 
 /**
- * 第 1 關外部接線確定性審核引擎（9 大項，純黑箱拓樸驗證，絕不綁定固定 X/Y 編號）：
+ * 查詢指定題目之外部配線電源與負載交直流規格（供前端與審核器單一真實來源共用）。
+ */
+export function getQuestionWiringPowerSpec(questionId = 'q1'): QuestionWiringPowerSpec {
+  return getSpecForQuestion(questionId).powerSpec;
+}
+
+/**
+ * 第 1 關外部接線確定性審核引擎（10 大項，純黑箱拓樸驗證，絕不綁定固定 X/Y 編號）：
  * - 支援自由指定 X/Y 位址、Sink/Source 極性、PB1/PB2/COS(3腳1或2)/SR 自由選接 NO 或 NC；
- * - 嚴格驗證交直流隔離、PLC L/N 交流受電、AC 220V 輸出迴路與直流藍線／交流黃線規範（含串聯中段導線）。
+ * - 嚴格驗證交直流隔離、PLC 與外掛 PSU 交流受電、Q1 停用 PLC 內部 DC 24V、安全電驛 SR 24VDC 極性、
+ *   每組 Y / COM 交直流電源域匹配與直流藍線／交流黃線規範。
  */
 export function validateWiringStage(
   netlist: Netlist,
   questionId = 'q1',
+  powerSpecOverride?: Partial<QuestionWiringPowerSpec>,
 ): WiringStageValidationResult {
-  const spec = getSpecForQuestion(questionId);
+  const baseSpec = getSpecForQuestion(questionId);
+  const powerSpec: QuestionWiringPowerSpec = {
+    ...baseSpec.powerSpec,
+    ...powerSpecOverride,
+    loadPowerDomains: {
+      ...baseSpec.powerSpec.loadPowerDomains,
+      ...(powerSpecOverride?.loadPowerDomains ?? {}),
+    },
+  };
+  const spec = baseSpec;
   const ioMapping = extractIoMapping(netlist);
   const checks: WiringStageCheckItem[] = [];
 
@@ -109,13 +158,14 @@ export function validateWiringStage(
     MC3: true,
   };
 
-  // === 項目 1：無交直流短路、混接與極性／位址衝突 ===
+  // === 項目 1：無交直流短路、混接、DC 電源衝突與極性／位址衝突 ===
   const idleSolve = solveWiring(netlist, normalInputs, {});
   const activeSolve = solveWiring(netlist, actuatedInputs, allYTrue);
   const criticalCodes = new Set([
     'SHORT_CIRCUIT',
     'AC_SHORT_CIRCUIT',
     'AC_DC_MIXED',
+    'DC_SOURCE_CONFLICT',
     'POLARITY_MISMATCH',
     'INVALID_ADDRESS',
   ]);
@@ -127,49 +177,110 @@ export function validateWiringStage(
 
   checks.push({
     id: 'CHECK_NO_SHORT_OR_CONFLICT',
-    title: '無交直流短路、混接與極性衝突',
+    title: '無交直流短路、混接與雙 DC 電源並聯衝突',
     passed: !hasShortOrConflict,
     detail: hasShortOrConflict
-      ? criticalDiags[0]?.message ?? '偵測到電源短路、交直流混接或極性衝突，請檢查導線'
-      : 'DC 24V 與 AC 220V 雙電源域靜態及全動作探測皆無短路與混接',
+      ? criticalDiags[0]?.message ?? '偵測到電源短路、交直流混接或雙直流電源衝突，請檢查導線'
+      : 'DC 24V 與 AC 220V 雙電源域靜態及全動作探測皆無短路、混接與電源衝突',
   });
 
-  // === 項目 2：PLC 交流電源受電（L / N 接入 AC 220V） ===
+  // === 項目 2：PLC 交流受電 ＋ 外掛直流電源供應器（PSU）受電與內部 24V 規範 ===
   const hasPlcAcTerminals =
     netlist.nodes.some((n) => n.type === 'PLC_AC_L') &&
     netlist.nodes.some((n) => n.type === 'PLC_AC_N');
-  const plcAcPowered = !hasShortOrConflict && (!hasPlcAcTerminals || ioMapping.plcAcPowered);
+  const hasPsuTerminals =
+    netlist.nodes.some((n) => n.type === 'PSU_AC_L') &&
+    netlist.nodes.some((n) => n.type === 'PSU_AC_N');
+
+  const plcAcOk = !hasPlcAcTerminals || ioMapping.plcAcPowered;
+  const psuAcOk = !powerSpec.requiresExternalPsu || (hasPsuTerminals && ioMapping.psuAcPowered);
+  const internalDcRuleOk = powerSpec.allowPlcInternalDc24v || !ioMapping.usesPlcInternalDc24v;
+  const powerSupplyPassed = !hasShortOrConflict && plcAcOk && psuAcOk && internalDcRuleOk;
+
+  const powerErrors: string[] = [];
+  if (hasShortOrConflict) {
+    powerErrors.push('請先排除短路、混接或雙 DC 電源衝突');
+  } else {
+    if (!plcAcOk) {
+      powerErrors.push('PLC 左側 L / N 尚未接入控制電源 AC 220V（請使用交流黃線）');
+    }
+    if (!psuAcOk) {
+      powerErrors.push(
+        '外掛直流電源供應器（PSU）AC L / N 尚未接入控制電源 AC 220V（未受電將無 DC 24V 輸出）',
+      );
+    }
+    if (!internalDcRuleOk) {
+      powerErrors.push(
+        '本題須統一使用外掛直流電源供應器（PSU），請勿接線至 PLC 內部 24V / 0V 端子',
+      );
+    }
+  }
 
   checks.push({
-    id: 'CHECK_PLC_AC_POWER',
-    title: 'PLC 交流電源受電（L / N 接 AC 220V）',
-    passed: plcAcPowered,
-    detail: hasShortOrConflict
-      ? '請先排除短路或交直流混接'
-      : plcAcPowered
-        ? 'PLC 左側 L / N 端子已正確接入 AC 220V 電源座'
-        : 'PLC 左側 L / N 尚未接入 AC 220V 電源座（請以交流黃線將左側 AC L / N 接至 PLC L / N）',
+    id: 'CHECK_PLC_AND_PSU_POWER',
+    title: '控制電源受電（PLC L/N ＋ 外掛 PSU 受電／停用內部 24V）',
+    passed: powerSupplyPassed,
+    detail: powerSupplyPassed
+      ? powerSpec.requiresExternalPsu
+        ? 'PLC 與外掛電源供應器（PSU）均已接入 AC 220V，且未誤接 PLC 內部 24V/0V'
+        : 'PLC 左側 L / N 端子已正確接入 AC 220V 控制電源'
+      : powerErrors.join('；'),
   });
 
-  // === 項目 3：S/S 輸入共用端直流極性明確（Sink 或 Source） ===
+  // === 項目 3：安全電驛（SR）DC 24V 供電與正負極性檢核 ===
+  const hasSrDcTerminals =
+    netlist.nodes.some((n) => n.type === 'SR_DC_POS') &&
+    netlist.nodes.some((n) => n.type === 'SR_DC_GND');
+  const srDcOk =
+    !powerSpec.requiresSrDcPower ||
+    (hasSrDcTerminals && ioMapping.srDcPowered && !ioMapping.srPolarityReversed);
+  const srDcPassed = !hasShortOrConflict && psuAcOk && internalDcRuleOk && srDcOk;
+
+  let srDcDetail = '安全電驛（SR）DC 24V+ / 0V 已正確接入外掛 PSU 24V 且極性無誤';
+  if (hasShortOrConflict) {
+    srDcDetail = '請先排除短路或電源衝突';
+  } else if (!psuAcOk) {
+    srDcDetail = '外掛 PSU 尚未接入 AC 220V，安全電驛（SR）無 DC 24V 供電';
+  } else if (!internalDcRuleOk) {
+    srDcDetail = '安全電驛（SR）須由外掛 PSU DC 24V 供電，不可使用 PLC 內部 24V';
+  } else if (ioMapping.srPolarityReversed) {
+    srDcDetail = '安全電驛（SR）DC 24V 電源極性反接！24V+ 端須接 PSU 24V+、0V 端須接 PSU 0V';
+  } else if (!srDcOk) {
+    srDcDetail =
+      '安全電驛（SR）尚未接入 DC 24V 電源（請以直流藍線將 PSU 24V+ → SR 24V+、PSU 0V → SR 0V）';
+  }
+
+  checks.push({
+    id: 'CHECK_SR_DC_POWER',
+    title: '安全電驛（SR）DC 24V 供電與正負極性',
+    passed: srDcPassed,
+    detail: srDcDetail,
+  });
+
+  // === 項目 4：S/S 輸入共用端直流極性明確（Sink 或 Source） ===
   const ssValid = ioMapping.polarity === 'SINK' || ioMapping.polarity === 'SOURCE';
+  const ssPassed = !hasShortOrConflict && psuAcOk && internalDcRuleOk && ssValid;
   checks.push({
     id: 'CHECK_SS_POWER',
     title: 'PLC 輸入共用端 S/S 直流電源接線',
-    passed: !hasShortOrConflict && ssValid,
+    passed: ssPassed,
     detail: hasShortOrConflict
       ? '請先排除短路或交直流混接'
-      : ssValid
-        ? `已偵測：${ioMapping.polarityLabel}`
-        : '尚未將 PLC 的 S/S 端子以直流藍線接至 24V（Sink 漏型）或 0V（Source 源型）',
+      : !psuAcOk
+        ? '請先接通外掛 PSU 交流電源以提供 DC 24V'
+        : !internalDcRuleOk
+          ? '本題 S/S 須接至外掛 PSU 的 24V+ 或 0V，請勿接 PLC 內部 24V/0V'
+          : ssValid
+            ? `已偵測：${ioMapping.polarityLabel}`
+            : '尚未將 PLC 的 S/S 端子以直流藍線接至 PSU 24V+（Sink 漏型）或 PSU 0V（Source 源型）',
   });
 
-  // === 項目 4：必備輸入元件完整且獨立接入 PLC 輸入點（允許 PB1/PB2/COS/SR 任選 NO/NC） ===
+  // === 項目 5：必備輸入元件完整且獨立接入 PLC 輸入點（允許 PB1/PB2/COS/SR 任選 NO/NC） ===
   const missingInputs: string[] = [];
-  const inputToXs = new Map<string, string[]>();
   const xToInputs = new Map<string, string[]>();
+  const canProbeInputs = !hasShortOrConflict && powerSupplyPassed && srDcPassed && ssValid;
 
-  if (!hasShortOrConflict && plcAcPowered && ssValid) {
+  if (canProbeInputs) {
     for (const compId of spec.requiredInputs) {
       const toggledVal = !Boolean(normalInputs[compId]);
       const probe = solveWiring(
@@ -188,7 +299,6 @@ export function validateWiringStage(
         }
       }
       changed.sort();
-      inputToXs.set(compId, changed);
       if (changed.length === 0) {
         missingInputs.push(compId);
       } else {
@@ -211,17 +321,15 @@ export function validateWiringStage(
   }
 
   const inputsPassed =
-    !hasShortOrConflict &&
-    plcAcPowered &&
-    ssValid &&
-    missingInputs.length === 0 &&
-    sharedInputConflicts.length === 0;
+    canProbeInputs && missingInputs.length === 0 && sharedInputConflicts.length === 0;
 
   let inputsDetail = '全 7 組必備輸入元件（PB1/PB2/COS/TH1–3/SR）皆已獨立接入 PLC 輸入端';
   if (hasShortOrConflict) {
     inputsDetail = '請先排除短路或交直流混接';
-  } else if (!plcAcPowered) {
-    inputsDetail = '請先接通 PLC 交流電源（L / N）以啟動輸入迴路偵測';
+  } else if (!powerSupplyPassed) {
+    inputsDetail = '請先完成 PLC 與外掛 PSU 電源接線以啟動輸入迴路偵測';
+  } else if (!srDcPassed) {
+    inputsDetail = '請先接通安全電驛（SR）DC 24V 正確極性電源';
   } else if (!ssValid) {
     inputsDetail = '請先完成 S/S 接線以偵測輸入迴路';
   } else if (missingInputs.length > 0) {
@@ -237,13 +345,13 @@ export function validateWiringStage(
     detail: inputsDetail,
   });
 
-  // === 項目 5：§4.2 TH1–TH3 須為 NC 斷線即跳脫 & §4.4 EMO 不得直連 PLC ===
+  // === 項目 6：§4.2 TH1–TH3 須為 NC 斷線即跳脫 & §4.4 EMO 不得直連 PLC ===
   const inputCompliance = runComplianceChecks(netlist, {
     emoForbiddenDirectIds: spec.emoForbiddenDirectIds,
     failSafeNcComponents: spec.failSafeNcComponents,
   });
   const inputCompliancePassed =
-    !hasShortOrConflict && plcAcPowered && ssValid && inputCompliance.failures.length === 0;
+    canProbeInputs && inputCompliance.failures.length === 0;
   checks.push({
     id: 'CHECK_INPUT_SAFETY_COMPLIANCE',
     title: '安全規範檢核（TH1–TH3 斷線跳脫 NC / EMO 不直連 PLC）',
@@ -252,14 +360,14 @@ export function validateWiringStage(
       ? 'TH1–TH3 均為 NC 斷線即跳脫接法，且 PB6(EMO) 未違規直連 PLC'
       : hasShortOrConflict
         ? '請先排除短路或交直流混接'
-        : !plcAcPowered
-          ? '請先接通 PLC 交流電源（L / N）'
+        : !powerSupplyPassed || !srDcPassed
+          ? '請先完成 PLC、外掛 PSU 與安全電驛電源接線'
           : !ssValid
             ? '請先完成 S/S 接線'
             : inputCompliance.failures.map((f) => f.errorMsg).join('；'),
   });
 
-  // === 項目 6：必備實體負載皆由獨立 Y 接入 AC 220V 控制迴路（探測 PL1–3 先令 MC1–3=true） ===
+  // === 項目 7：必備實體負載獨立接入 ＋ 每組 Y / COM 交直流電源域匹配（同 COM 禁止混接 AC/DC） ===
   const loadProbeInputs: Record<string, boolean> = {
     ...normalInputs,
     SR: true,
@@ -278,7 +386,8 @@ export function validateWiringStage(
     loadDrivers.set(load, []);
   }
 
-  if (!hasShortOrConflict && plcAcPowered) {
+  const canProbeOutputs = !hasShortOrConflict && powerSupplyPassed && srDcPassed;
+  if (canProbeOutputs) {
     for (const yAddr of allOutAddrs) {
       const res = solveWiring(netlist, loadProbeInputs, { [yAddr]: true });
       const drivenHere: string[] = [];
@@ -304,55 +413,73 @@ export function validateWiringStage(
     }
   }
 
-  // 若 Netlist 具備 AC 電源座，強制確認所有受控輸出負載皆歸屬 AC 220V 電源域（不可用 DC 24V 推 AC 器具）
-  const hasAcSupply =
-    netlist.nodes.some((n) => n.type === 'POWER_AC_L') &&
-    netlist.nodes.some((n) => n.type === 'POWER_AC_N');
-  const nonAcLoads: string[] = [];
-  if (hasAcSupply && !hasShortOrConflict && plcAcPowered) {
+  // 逐負載檢核 Y / COM 交直流電源域與題目規格 loadPowerDomains 一致，並禁止同 COM 混接 AC 與 DC 負載
+  const domainMismatchErrors: string[] = [];
+  const comExpectedDomains = new Map<string, Set<'AC' | 'DC'>>();
+
+  if (canProbeOutputs) {
     for (const load of spec.requiredLoads) {
       const yList = loadDrivers.get(load) ?? [];
       if (yList.length === 0) continue;
-      const mapped = ioMapping.outputs.find((o) => o.address === yList[0]);
-      if (mapped && mapped.powerDomain !== 'AC') {
-        nonAcLoads.push(`${load}(${yList[0]})`);
+      const expectedDomain = powerSpec.loadPowerDomains[load] ?? 'AC';
+      const yAddr = yList[0]!;
+      const mapped = ioMapping.outputs.find((o) => o.address === yAddr);
+      if (mapped !== undefined) {
+        const domSet = comExpectedDomains.get(mapped.comGroup) ?? new Set<'AC' | 'DC'>();
+        domSet.add(expectedDomain);
+        comExpectedDomains.set(mapped.comGroup, domSet);
+
+        if (mapped.powerDomain !== expectedDomain) {
+          domainMismatchErrors.push(
+            expectedDomain === 'AC'
+              ? `${load}(${yAddr}/${mapped.comGroup}) 額定為 AC 220V，但該 COM 誤接 ${mapped.powerDomain === 'DC' ? 'DC 直流' : '無效'}電源`
+              : `${load}(${yAddr}/${mapped.comGroup}) 額定為 DC 24V，但該 COM 誤接 ${mapped.powerDomain === 'AC' ? 'AC 交流' : '無效'}電源`,
+          );
+        }
+      }
+    }
+    for (const [comGroup, domSet] of comExpectedDomains.entries()) {
+      if (domSet.size > 1) {
+        domainMismatchErrors.push(
+          `共用端 ${comGroup} 同時混接 AC 與 DC 額定負載，請依交直流分組接至不同 COM`,
+        );
       }
     }
   }
 
   const loadsPassed =
-    !hasShortOrConflict &&
-    plcAcPowered &&
+    canProbeOutputs &&
     stuckOnLoads.length === 0 &&
     missingLoads.length === 0 &&
     sharedYConflicts.length === 0 &&
-    nonAcLoads.length === 0;
+    domainMismatchErrors.length === 0;
 
-  let loadsDetail = '全 9 組必備負載（MC1–3、PL1–5、BZ）皆已由獨立 Y 點接入 AC 220V 控制迴路';
+  let loadsDetail =
+    '全 9 組必備負載（MC1–3、PL1–5、BZ）皆由獨立 Y 接入符合規格之 AC 220V COM 群組（無交直流混用）';
   if (hasShortOrConflict) {
     loadsDetail = '請先排除短路或交直流混接';
-  } else if (!plcAcPowered) {
-    loadsDetail = '請先接通 PLC 交流電源（L / N）以檢核輸出迴路';
+  } else if (!powerSupplyPassed || !srDcPassed) {
+    loadsDetail = '請先完成 PLC、外掛 PSU 與安全電驛電源接線以檢核輸出迴路';
   } else if (stuckOnLoads.length > 0) {
     loadsDetail = `以下負載未經 PLC 輸出即常時通電：${stuckOnLoads.join('、')}`;
   } else if (missingLoads.length > 0) {
-    loadsDetail = `以下負載尚未構成完整受控迴路（請確認 COM 接 AC L、負載回 AC N 與 MC-a 串接）：${missingLoads.join('、')}`;
+    loadsDetail = `以下負載尚未構成完整受控迴路（請確認 COM 接 AC L、負載逐點串接回 AC N 與 MC-a 串接）：${missingLoads.join('、')}`;
   } else if (sharedYConflicts.length > 0) {
     loadsDetail = `偵測到多個負載共用同一輸出點：${sharedYConflicts.join('；')}，請分別接至獨立 Y 點`;
-  } else if (nonAcLoads.length > 0) {
-    loadsDetail = `以下輸出負載誤接於 DC 直流電源而非 AC 220V 控制迴路：${nonAcLoads.join('、')}`;
+  } else if (domainMismatchErrors.length > 0) {
+    loadsDetail = domainMismatchErrors.join('；');
   }
 
   checks.push({
     id: 'CHECK_REQUIRED_LOADS',
-    title: '必備輸出負載獨立接入 AC 迴路（MC1–3 / PL1–5 / BZ）',
+    title: '輸出負載與 Y/COM 交直流電源域匹配（MC1–3 / PL1–5 / BZ）',
     passed: loadsPassed,
     detail: loadsDetail,
   });
 
-  // === 項目 7：§4.1 PL1–PL3 須受對應 MC1–MC3 常開輔助接點介入（含防交叉誤配） ===
+  // === 項目 8：§4.1 PL1–PL3 須受對應 MC1–MC3 常開輔助接點介入（含防交叉誤配） ===
   const plInterlockErrors: string[] = [];
-  if (!hasShortOrConflict && plcAcPowered) {
+  if (canProbeOutputs) {
     for (const pair of spec.plMcPairs) {
       const whenOwnMcOff = solveWiring(
         netlist,
@@ -393,23 +520,23 @@ export function validateWiringStage(
     }
   } else {
     plInterlockErrors.push(
-      hasShortOrConflict ? '請先排除短路或混接' : '請先接通 PLC 交流電源（L / N）',
+      hasShortOrConflict ? '請先排除短路或混接' : '請先完成 PLC、PSU 與安全電驛電源接線',
     );
   }
 
   checks.push({
     id: 'CHECK_PL_MC_INTERLOCK',
     title: '指示燈串接接觸器輔助接點（§4.1 PL1–3 ↔ MC1–3）',
-    passed: !hasShortOrConflict && plcAcPowered && plInterlockErrors.length === 0,
+    passed: canProbeOutputs && plInterlockErrors.length === 0,
     detail:
-      !hasShortOrConflict && plcAcPowered && plInterlockErrors.length === 0
+      canProbeOutputs && plInterlockErrors.length === 0
         ? 'PL1–PL3 均已精確串接對應 MC1-a～MC3-a 常開輔助接點，符合 §4.1 規定'
         : plInterlockErrors.join('；'),
   });
 
-  // === 項目 8：安全電驛 SR 硬體切斷馬達（MC1–3）且不誤切警報指示（PL4/PL5/BZ） ===
+  // === 項目 9：安全電驛 SR 硬體切斷馬達（MC1–3）且不誤切警報指示（PL4/PL5/BZ） ===
   const srCutoffErrors: string[] = [];
-  if (!hasShortOrConflict && plcAcPowered) {
+  if (canProbeOutputs) {
     const srOffProbe = solveWiring(
       netlist,
       { ...normalInputs, SR: false, MC1: false, MC2: false, MC3: false },
@@ -432,21 +559,21 @@ export function validateWiringStage(
     }
   } else {
     srCutoffErrors.push(
-      hasShortOrConflict ? '請先排除短路或混接' : '請先接通 PLC 交流電源（L / N）',
+      hasShortOrConflict ? '請先排除短路或混接' : '請先完成 PLC、PSU 與安全電驛電源接線',
     );
   }
 
   checks.push({
     id: 'CHECK_SR_MOTOR_CUTOFF',
     title: '安全電驛硬體切斷馬達且保留警報燈供電',
-    passed: !hasShortOrConflict && plcAcPowered && srCutoffErrors.length === 0,
+    passed: canProbeOutputs && srCutoffErrors.length === 0,
     detail:
-      !hasShortOrConflict && plcAcPowered && srCutoffErrors.length === 0
+      canProbeOutputs && srCutoffErrors.length === 0
         ? 'SR 斷開時可強制硬體切斷 MC1–MC3，且 PL4 / PL5 / BZ 仍保持受電可閃爍鳴響'
         : srCutoffErrors.join('；'),
   });
 
-  // === 項目 9：交直流控制線色規範（DC 直流藍線 / AC 交流黃線，含串聯中段導線驗證） ===
+  // === 項目 10：交直流控制線色規範（DC 直流藍線 / AC 交流黃線，含 PSU 雙側與串聯中段導線） ===
   const colorDiags = hasShortOrConflict
     ? []
     : analyzeWireColors(netlist, { requireExplicitColor: true });
@@ -457,7 +584,7 @@ export function validateWiringStage(
   if (hasShortOrConflict) {
     wireColorsDetail = '請先排除短路或交直流混接後再檢查線色';
   } else if (!hasAnyWire) {
-    wireColorsDetail = '畫布尚無任何導線（DC 輸入請用藍線、AC 受電與輸出請用黃線）';
+    wireColorsDetail = '畫布尚無任何導線（DC 迴路請用藍線、AC 受電與輸出請用黃線）';
   } else if (colorDiags.length > 0) {
     const preview = colorDiags
       .slice(0, 3)
