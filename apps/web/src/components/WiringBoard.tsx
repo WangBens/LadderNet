@@ -8,16 +8,22 @@ import {
 } from '@laddernet/core-wiring';
 import {
   Background,
+  BaseEdge,
   ConnectionMode,
   Controls,
+  EdgeLabelRenderer,
+  getSmoothStepPath,
   Handle,
   Position,
   ReactFlow,
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useStore,
+  ViewportPortal,
   type Connection,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
 } from '@xyflow/react';
@@ -26,6 +32,7 @@ import {
   IconAlertOctagon,
   IconBolt,
   IconCheck,
+  IconPlayerTrackNext,
   IconPlus,
   IconRefresh,
   IconSwitchHorizontal,
@@ -42,6 +49,7 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
   PLC_COM_GROUPS,
@@ -51,6 +59,10 @@ import {
   type PlacedComponentState,
   type Q1ComponentId,
 } from '../store/wiringCatalog.js';
+import {
+  computeOrthogonalJunctionDots,
+  type OrthogonalEdgeInput,
+} from '../utils/wireGeometry.js';
 import {
   BzSymbolSvg,
   CosSymbolSvg,
@@ -64,17 +76,28 @@ import {
 } from './ElectricalSymbols.js';
 
 export type PinJunctionState = 'NONE' | 'DC_BLUE' | 'AC_YELLOW' | 'MIXED';
+export type SrRemoteLink = 'EMO_IN' | 'MC_OUT';
 
 interface BoardInteractionContextValue {
   pendingPinId: string | null;
+  snappedTargetPinId: string | null;
   junctionByPin: Record<string, PinJunctionState>;
-  onPinClick: (pinId: string) => void;
+  pinsCoveredByBusDot: Set<string>;
+  hoveredSrLink: SrRemoteLink | null;
+  setHoveredSrLink: (link: SrRemoteLink | null) => void;
+  onPinShortClick: (pinId: string) => void;
+  onQuickPlaceSrRemote: (link: SrRemoteLink) => void;
 }
 
 const BoardInteractionContext = createContext<BoardInteractionContextValue>({
   pendingPinId: null,
+  snappedTargetPinId: null,
   junctionByPin: {},
-  onPinClick: () => {},
+  pinsCoveredByBusDot: new Set(),
+  hoveredSrLink: null,
+  setHoveredSrLink: () => {},
+  onPinShortClick: () => {},
+  onQuickPlaceSrRemote: () => {},
 });
 
 interface TerminalHandleProps {
@@ -82,38 +105,71 @@ interface TerminalHandleProps {
   position: Position;
   className?: string;
   style?: CSSProperties;
+  compactHit?: boolean;
   isShort?: boolean;
   isActive?: boolean;
   title?: string;
 }
 
 /**
- * 統一接線端點 Handle：
- * - 支援滑鼠拖曳拉線（ConnectionMode.Loose，不限起迄方向）
- * - 支援點擊起點 → 跟隨預覽線 → 點擊終點（Click-to-Connect）
- * - 當 ≥ 2 條導線交會於該端點（如逐點串接分岔點）時，自動渲染同色實心接點小圓點（藍點／黃點／混接閃紅點）
+ * Phase 3.2 統一接線端點 Handle：
+ * - 透過 ::before 提供 26×26px（緊湊區 22×22px）透明擴大感應熱區 + nodrag 防誤拖節點
+ * - 精準區分短按（位移 < 5px 進入 Click-to-Connect 24px 磁吸預覽）與拖曳（位移 ≥ 5px 走 React Flow onConnect）
+ * - 母線已畫出幾何 T 字實心圓點之端點保持俐落空心圓，避免雙重圓點雜亂（混接錯誤仍一律閃紅警示）
  */
 function TerminalHandle({
   pinId,
   position,
   className = '',
   style,
+  compactHit = false,
   isShort = false,
   isActive = false,
   title,
 }: TerminalHandleProps) {
-  const { pendingPinId, junctionByPin, onPinClick } = useContext(BoardInteractionContext);
+  const {
+    pendingPinId,
+    snappedTargetPinId,
+    junctionByPin,
+    pinsCoveredByBusDot,
+    onPinShortClick,
+  } = useContext(BoardInteractionContext);
+
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const junction = junctionByPin[pinId] ?? 'NONE';
   const isPending = pendingPinId === pinId;
+  const isSnapTarget = snappedTargetPinId === pinId;
 
-  const junctionClass =
-    junction === 'DC_BLUE'
+  // 若母線交點已於鄰近繪製同色幾何 T 字點，端點本身不再疊畫重複圓點（MIXED 危險警示一律保留）
+  const showPinFallbackDot =
+    junction === 'MIXED' || (junction !== 'NONE' && !pinsCoveredByBusDot.has(pinId));
+
+  const junctionClass = !showPinFallbackDot
+    ? ''
+    : junction === 'DC_BLUE'
       ? 'is-jdot-blue'
       : junction === 'AC_YELLOW'
         ? 'is-jdot-yellow'
         : junction === 'MIXED'
           ? 'is-jdot-mixed'
           : '';
+
+  const handlePointerDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handlePointerUp = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    const start = pointerStartRef.current;
+    pointerStartRef.current = null;
+    if (start === null) return;
+    const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (dist < 5) {
+      e.stopPropagation();
+      onPinShortClick(pinId);
+    }
+  };
 
   return (
     <Handle
@@ -126,24 +182,251 @@ function TerminalHandle({
       title={
         title ??
         (isPending
-          ? `已選起點 ${pinId}，請點選另一端點完成連線（Esc 取消）`
-          : `拖曳或點擊端點 ${pinId} 連線`)
+          ? `已選起點 ${pinId}，移動至目標端點附近自動磁吸連線（Esc 取消）`
+          : `點擊或拖曳端點 ${pinId} 拉線`)
       }
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
       onClick={(e: ReactMouseEvent) => {
+        // 阻止短按泡泡觸發父節點選取或畫布取消事件（實際連線邏輯已於 onPointerUp < 5px 處理）
         e.stopPropagation();
-        onPinClick(pinId);
       }}
       className={[
         'fx-handle',
+        'nodrag',
+        compactHit ? 'is-compact-hit' : '',
         className,
         isActive ? 'is-active' : '',
         isShort ? 'is-short' : '',
         isPending ? 'is-pending' : '',
+        isSnapTarget ? 'is-snap-target' : '',
         junctionClass,
       ]
         .filter(Boolean)
         .join(' ')}
     />
+  );
+}
+
+interface OrthogonalWireEdgeData extends Record<string, unknown> {
+  wireColor: WireColor;
+  isShortEdge: boolean;
+  isWrongColor: boolean;
+  onUpdateWireColor: (edgeId: string, color: WireColor) => void;
+  onRemoveWire: (edgeId: string) => void;
+}
+
+/**
+ * Phase 3.2 自訂正交導線元件：
+ * - 直角正交折線（borderRadius: 0）＋ 18px 寬透明點擊／懸停感應帶
+ * - 左鍵選中導線時，於線段中點浮出緊湊微工具列（藍 DC / 黃 AC / × 刪除）
+ */
+function OrthogonalWireEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  style,
+  selected,
+  data,
+}: EdgeProps<Edge<OrthogonalWireEdgeData, 'orthogonalWire'>>) {
+  const [edgePath, labelX, labelY] = getSmoothStepPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+    borderRadius: 0,
+  });
+
+  const wireColor = data?.wireColor ?? 'DC_BLUE';
+
+  return (
+    <>
+      <BaseEdge id={id} path={edgePath} style={style} interactionWidth={18} />
+      {selected && data !== undefined && (
+        <EdgeLabelRenderer>
+          <div
+            className="wire-midpoint-toolbar nodrag nopan"
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            role="toolbar"
+            aria-label="導線快速操作"
+          >
+            <button
+              type="button"
+              className={`wire-mid-btn is-dc ${wireColor === 'DC_BLUE' ? 'is-cur' : ''}`}
+              title="切換為直流藍線 (DC)"
+              onClick={(e) => {
+                e.stopPropagation();
+                data.onUpdateWireColor(id, 'DC_BLUE');
+              }}
+            >
+              <span className="wire-swatch blue" /> 藍
+            </button>
+            <button
+              type="button"
+              className={`wire-mid-btn is-ac ${wireColor === 'AC_YELLOW' ? 'is-cur' : ''}`}
+              title="切換為交流黃線 (AC)"
+              onClick={(e) => {
+                e.stopPropagation();
+                data.onUpdateWireColor(id, 'AC_YELLOW');
+              }}
+            >
+              <span className="wire-swatch yellow" /> 黃
+            </button>
+            <button
+              type="button"
+              className="wire-mid-btn is-del"
+              title="刪除此導線（或對導線按右鍵直接秒刪）"
+              onClick={(e) => {
+                e.stopPropagation();
+                data.onRemoveWire(id);
+              }}
+            >
+              <IconX size={11} /> 刪
+            </button>
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+}
+
+const EDGE_TYPES = {
+  orthogonalWire: OrthogonalWireEdge,
+};
+
+interface WireJunctionOverlayProps {
+  netlistEdges: Netlist['edges'];
+  pinToNodeIdMap: Map<string, string>;
+  onCoveredPinsChange: (pins: Set<string>) => void;
+}
+
+/**
+ * Phase 3.2 真正幾何 T 字交點實心圓點疊層（ViewportPortal + pointer-events: none）：
+ * 僅於相同電氣網路的水平／垂直線段交會且四向射線 ≥ 3 處繪製同色實心小圓點，
+ * 不同電位十字無連接交叉處嚴格不畫點。
+ */
+function WireJunctionOverlay({
+  netlistEdges,
+  pinToNodeIdMap,
+  onCoveredPinsChange,
+}: WireJunctionOverlayProps) {
+  const layoutSig = useStore((s) => {
+    let sig = '';
+    s.nodeLookup.forEach((n, id) => {
+      const p = n.internals.positionAbsolute;
+      const hCount = n.internals.handleBounds?.source?.length ?? 0;
+      sig += `${id}:${Math.round(p.x)},${Math.round(p.y)},${hCount};`;
+    });
+    return sig;
+  });
+  const nodeLookup = useStore((s) => s.nodeLookup);
+
+  const computed = useMemo(() => {
+    const resolveHandlePoint = (
+      pinId: string,
+    ): { x: number; y: number; position: Position } | null => {
+      const nodeId = pinToNodeIdMap.get(pinId);
+      if (!nodeId) return null;
+      const internalNode = nodeLookup.get(nodeId);
+      if (!internalNode) return null;
+      const handles = [
+        ...(internalNode.internals.handleBounds?.source ?? []),
+        ...(internalNode.internals.handleBounds?.target ?? []),
+      ];
+      const h = handles.find((item) => item.id === pinId);
+      if (!h) return null;
+      const abs = internalNode.internals.positionAbsolute;
+      let x = abs.x + h.x;
+      let y = abs.y + h.y;
+      if (h.position === Position.Top) {
+        x += h.width / 2;
+      } else if (h.position === Position.Bottom) {
+        x += h.width / 2;
+        y += h.height;
+      } else if (h.position === Position.Left) {
+        y += h.height / 2;
+      } else if (h.position === Position.Right) {
+        x += h.width;
+        y += h.height / 2;
+      }
+      return { x, y, position: h.position };
+    };
+
+    const inputs: OrthogonalEdgeInput[] = [];
+    for (const wire of netlistEdges) {
+      const src = resolveHandlePoint(wire.from);
+      const tgt = resolveHandlePoint(wire.to);
+      if (src === null || tgt === null) continue;
+      const [svgPath] = getSmoothStepPath({
+        sourceX: src.x,
+        sourceY: src.y,
+        sourcePosition: src.position,
+        targetX: tgt.x,
+        targetY: tgt.y,
+        targetPosition: tgt.position,
+        borderRadius: 0,
+      });
+      inputs.push({
+        id: wire.id,
+        fromPin: wire.from,
+        toPin: wire.to,
+        wireColor: wire.wireColor === 'AC_YELLOW' ? 'AC_YELLOW' : 'DC_BLUE',
+        svgPath,
+      });
+    }
+
+    return computeOrthogonalJunctionDots(inputs);
+  }, [netlistEdges, pinToNodeIdMap, layoutSig, nodeLookup]);
+
+  const prevCoveredKeyRef = useRef<string>('');
+  useEffect(() => {
+    const key = Array.from(computed.pinsCoveredByBusDot).sort().join(',');
+    if (key !== prevCoveredKeyRef.current) {
+      prevCoveredKeyRef.current = key;
+      onCoveredPinsChange(computed.pinsCoveredByBusDot);
+    }
+  }, [computed.pinsCoveredByBusDot, onCoveredPinsChange]);
+
+  if (computed.dots.length === 0) return null;
+
+  return (
+    <ViewportPortal>
+      <svg
+        className="wire-junction-overlay-svg"
+        aria-hidden="true"
+      >
+        {computed.dots.map((dot, idx) => {
+          const fill =
+            dot.color === 'MIXED'
+              ? '#ef4444'
+              : dot.color === 'AC_YELLOW'
+                ? '#facc15'
+                : '#38bdf8';
+          return (
+            <circle
+              key={`${dot.netId}_${idx}_${dot.x}_${dot.y}`}
+              cx={dot.x}
+              cy={dot.y}
+              r={dot.color === 'MIXED' ? 5.2 : 4.2}
+              fill={fill}
+              stroke="#090e1a"
+              strokeWidth={1.3}
+              className={dot.color === 'MIXED' ? 'jdot-svg-mixed' : 'jdot-svg-solid'}
+            />
+          );
+        })}
+      </svg>
+    </ViewportPortal>
   );
 }
 
@@ -199,7 +482,9 @@ function ScrewVisual({ short, ac }: { short?: boolean; ac?: boolean }) {
 }
 
 /**
- * 盤內常駐主體 1：全盤唯一之控制電源 AC 220V (R1/L · T1/N)（以黃線正交分接供電至 PSU、PLC 與 C0–C5 / 負載回線）
+ * 盤內常駐主體 1（Phase 3.2 重製，對齊附圖二）：
+ * 標題與「控制電源」合併於頂部，讓 R1/L 與 T1/N 十字螺絲及出線端點直接切齊外框底緣，
+ * 黃線自端子正下方清楚直出，徹底杜絕卡片外框或文字遮擋導線！
  */
 function AcSourceNode({ data }: NodeProps<Node<AcSourceNodeData, 'acSource'>>) {
   const shortSet = new Set(data.shortNodeIds);
@@ -207,40 +492,41 @@ function AcSourceNode({ data }: NodeProps<Node<AcSourceNodeData, 'acSource'>>) {
   const nShort = shortSet.has('pwr_ac_n');
 
   return (
-    <div className="ac-source-box">
-      <div className="ac-source-head">AC 220V</div>
-      <div className="ac-source-pins is-horizontal">
-        <div className={`ac-source-col ${lShort ? 'is-short' : ''}`}>
+    <div className="ac-source-box is-flush-bottom">
+      <div className="ac-source-head">
+        <strong>AC 220V</strong>
+        <span>控制電源</span>
+      </div>
+      <div className="ac-source-pins is-horizontal is-flush">
+        <div className={`ac-source-col is-flush ${lShort ? 'is-short' : ''}`}>
           <span className="ac-pin-lbl">R1 / L</span>
           <ScrewVisual ac short={lShort} />
           <TerminalHandle
             pinId="pwr_ac_l"
             position={Position.Bottom}
-            className="bottom is-ac-pin"
+            className="bottom is-ac-pin is-flush-edge"
             isShort={lShort}
             title="單一控制電源 AC 220V 相線 R1 / L（交流黃線）"
           />
         </div>
-        <div className={`ac-source-col ${nShort ? 'is-short' : ''}`}>
+        <div className={`ac-source-col is-flush ${nShort ? 'is-short' : ''}`}>
           <span className="ac-pin-lbl">T1 / N</span>
           <ScrewVisual ac short={nShort} />
           <TerminalHandle
             pinId="pwr_ac_n"
             position={Position.Bottom}
-            className="bottom is-ac-pin"
+            className="bottom is-ac-pin is-flush-edge"
             isShort={nShort}
             title="單一控制電源 AC 220V 中性線 T1 / N（交流黃線）"
           />
         </div>
       </div>
-      <div className="ac-source-foot">單一控制電源</div>
     </div>
   );
 }
 
 /**
- * 盤內常駐主體 2：課本直立藍框 DC 24V POWER 電源供應器（對齊官方設備項次 21：左側由上而下 5 顆十字螺絲 L / N / G / 24V / 0V）
- * 須接入 AC L/N 受電後 DC OK 亮綠燈始產生有效 DC 24V / 0V 輸出，與 PLC 內部 +24V/0V 彼此隔離。
+ * 盤內常駐主體 2：課本直立藍框 DC 24V POWER 電源供應器（左側由上而下 5 顆十字螺絲 L / N / G / 24V / 0V）
  */
 function PsuUnitNode({ data }: NodeProps<Node<PsuUnitNodeData, 'psuUnit'>>) {
   const shortSet = new Set(data.shortNodeIds);
@@ -340,12 +626,13 @@ function PsuUnitNode({ data }: NodeProps<Node<PsuUnitNodeData, 'psuUnit'>>) {
 }
 
 /**
- * 盤內常駐主體 3：課本級 Safety Relay TYPE XPS-AF（對齊官方附圖）：
- * - 上方紅色虛線框「辦理單位已配妥」（內繪 CB1 並接 EMO → 20/21 → S11/S12，CB2 串接 EMO → 22/23 → S21/S22）
- * - 右側灰底螺絲端子 A1 / A2（24VDC 受電，對齊右側 DC 24V POWER 之 24V / 0V）
- * - 底部螺絲端子 13 / 14（EMO IN）、23 / 24（MC OUT，開放直接拉線）與已短接 S33 / S39
+ * 盤內常駐主體 3：課本級 Safety Relay TYPE XPS-AF（Phase 3.2 強化附圖一箭頭跨區聯動）：
+ * - 底部 13/14 (↓ ↓ EMO IN) 與 23/24 (↓ ↓ MC OUT) 繪製課本實心向下箭頭，
+ *   支援「雙向懸停聯動高亮」與「點擊快速擺放對應遠端接點 SR 13-14 / SR 23-24」，同時保留實機端子直接拉線！
  */
 function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
+  const { hoveredSrLink, setHoveredSrLink, onQuickPlaceSrRemote } =
+    useContext(BoardInteractionContext);
   const shortSet = new Set(data.shortNodeIds);
   const posShort = shortSet.has('sr_dc_pos');
   const gndShort = shortSet.has('sr_dc_gnd');
@@ -354,14 +641,12 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
     <div
       className={`xps-unit-wrap ${data.srDcPowered && data.safeReady ? 'is-live' : ''} ${data.srPolarityReversed ? 'is-reversed' : ''}`}
     >
-      {/* 上方紅色虛線框：辦理單位已配妥（CB1/CB2/EMO 雙通道迴路示意） */}
       <div className="xps-prewired-title">辦理單位已配妥</div>
       <div className="xps-prewired-box">
         <svg viewBox="0 0 184 96" className="xps-prewired-svg" aria-hidden="true">
           {/* CH1: CB1 並接 EMO 左 NC → 20 / 21 */}
           <line x1="25" y1="88" x2="25" y2="24" stroke="#cbd5e1" strokeWidth="1.7" />
           <line x1="25" y1="24" x2="62" y2="24" stroke="#cbd5e1" strokeWidth="1.7" />
-          {/* CB1 斷路器弧 */}
           <line x1="40" y1="24" x2="40" y2="40" stroke="#cbd5e1" strokeWidth="1.7" />
           <path d="M 40 40 A 9 9 0 0 1 40 58" fill="none" stroke="#f8fafc" strokeWidth="1.9" />
           <line x1="40" y1="58" x2="40" y2="70" stroke="#cbd5e1" strokeWidth="1.7" />
@@ -369,27 +654,23 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
           <text x="41" y="18" textAnchor="middle" fill="#e2e8f0" fontSize="9.5" fontWeight="700" fontFamily="monospace">
             CB1
           </text>
-          {/* EMO 左 NC 接點 */}
           <line x1="62" y1="24" x2="62" y2="41" stroke="#cbd5e1" strokeWidth="1.7" />
           <circle cx="62" cy="43" r="2.6" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.5" />
           <circle cx="62" cy="59" r="2.6" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.5" />
           <line x1="66" y1="40" x2="66" y2="62" stroke="#f8fafc" strokeWidth="1.9" />
           <line x1="62" y1="61" x2="62" y2="88" stroke="#cbd5e1" strokeWidth="1.7" />
 
-          {/* 雙通道機械連動虛線 */}
           <line x1="67" y1="51" x2="148" y2="51" stroke="#94a3b8" strokeWidth="1.4" strokeDasharray="3 2.5" />
 
           {/* CH2: 22 上繞經 CB2 串接 EMO 右 NC → 23 */}
           <line x1="108" y1="88" x2="108" y2="10" stroke="#cbd5e1" strokeWidth="1.7" />
           <line x1="108" y1="10" x2="144" y2="10" stroke="#cbd5e1" strokeWidth="1.7" />
           <line x1="144" y1="10" x2="144" y2="21" stroke="#cbd5e1" strokeWidth="1.7" />
-          {/* CB2 斷路器弧 */}
           <path d="M 144 21 A 8 8 0 0 1 144 37" fill="none" stroke="#f8fafc" strokeWidth="1.9" />
           <text x="157" y="24" textAnchor="start" fill="#e2e8f0" fontSize="9.5" fontWeight="700" fontFamily="monospace">
             CB2
           </text>
           <line x1="144" y1="37" x2="144" y2="44" stroke="#cbd5e1" strokeWidth="1.7" />
-          {/* EMO 右 NC 接點＋紅色蘑菇按鈕柄 */}
           <circle cx="144" cy="46" r="2.6" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.5" />
           <circle cx="144" cy="60" r="2.6" fill="#0b1120" stroke="#f8fafc" strokeWidth="1.5" />
           <line x1="148" y1="43" x2="148" y2="63" stroke="#f8fafc" strokeWidth="1.9" />
@@ -400,7 +681,6 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
           </text>
           <line x1="144" y1="62" x2="144" y2="88" stroke="#cbd5e1" strokeWidth="1.7" />
 
-          {/* 20 / 21 / 22 / 23 紅字接點編號 */}
           {[
             { x: 25, num: '20' },
             { x: 62, num: '21' },
@@ -417,9 +697,8 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
         </svg>
       </div>
 
-      {/* 下方藍色外框 Safety Relay TYPE XPS-AF 主體 */}
+      {/* 主體藍框 Safety Relay TYPE XPS-AF */}
       <div className="xps-body-box">
-        {/* 上排 S11 / S12 / S21 / S22 螺絲端子（受控於上方預配迴路） */}
         <div className="xps-top-terms">
           {(['S11', 'S12', 'S21', 'S22'] as const).map((lbl) => (
             <div key={lbl} className="xps-screw-col">
@@ -429,7 +708,6 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
           ))}
         </div>
 
-        {/* 中央本體：左側銘牌與 LED，右側灰底 A1 / A2 DC 24V 供電螺絲端子 */}
         <div className="xps-mid-section">
           <div className="xps-nameplate">
             <strong>Safety Relay</strong>
@@ -476,13 +754,13 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
           </div>
         </div>
 
-        {/* 下排實機螺絲端子：13 / 14 (EMO IN)、23 / 24 (MC OUT) 皆開放直接拉線 ＋ 已短接 S33–S39 */}
+        {/* 下排實機螺絲端子：13/14、23/24 開放直接拉線（22×22px 防重疊熱區）＋ 短接 S33–S39 */}
         <div className="xps-bottom-terms">
           {(
             [
-              { lbl: '13', pinId: 'xps_13', cls: 'is-dc-pin', tip: 'XPS-AF 本體 13 端子（EMO IN 常開接點，可直接拉線或使用託盤 SR 13-14 遠端符號）' },
+              { lbl: '13', pinId: 'xps_13', cls: 'is-dc-pin', tip: 'XPS-AF 本體 13 端子（可直接拉線，或點擊下方 EMO IN 箭頭快速擺放 SR 13-14 符號）' },
               { lbl: '14', pinId: 'xps_14', cls: 'is-dc-pin', tip: 'XPS-AF 本體 14 端子（EMO IN 常開接點）' },
-              { lbl: '23', pinId: 'xps_23', cls: 'is-ac-pin', tip: 'XPS-AF 本體 23 端子（MC OUT 常開接點，可直接拉線或使用託盤 SR 23-24 遠端符號）' },
+              { lbl: '23', pinId: 'xps_23', cls: 'is-ac-pin', tip: 'XPS-AF 本體 23 端子（可直接拉線，或點擊下方 MC OUT 箭頭快速擺放 SR 23-24 符號）' },
               { lbl: '24', pinId: 'xps_24', cls: 'is-ac-pin', tip: 'XPS-AF 本體 24 端子（MC OUT 常開接點）' },
             ] as const
           ).map((t) => {
@@ -494,6 +772,7 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
                 <TerminalHandle
                   pinId={t.pinId}
                   position={Position.Bottom}
+                  compactHit
                   className={`bottom ${t.cls}`}
                   isShort={isShort}
                   title={t.tip}
@@ -510,12 +789,54 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
             <ScrewVisual />
           </div>
         </div>
+      </div>
 
-        {/* 底部標註 EMO IN / MC OUT 與 S33–S39 短接線 */}
-        <div className="xps-bottom-captions">
-          <span className="xps-cap emo">EMO IN</span>
-          <span className="xps-cap mc">MC OUT</span>
-          <span className="xps-cap jumper" aria-hidden="true" />
+      {/* 附圖一課本級外部向下實心箭頭跨區參照條：EMO IN ↔ SR 13-14 / MC OUT ↔ SR 23-24 雙向懸停聯動＋點擊快放 */}
+      <div className="xps-arrow-ref-bar nodrag nopan">
+        <button
+          type="button"
+          className={`xps-arrow-ref-btn is-emo ${hoveredSrLink === 'EMO_IN' ? 'is-linked' : ''}`}
+          onMouseEnter={() => setHoveredSrLink('EMO_IN')}
+          onMouseLeave={() => setHoveredSrLink(null)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickPlaceSrRemote('EMO_IN');
+          }}
+          title="跨區參照 SR 13-14（懸停同步高亮畫布符號；點擊若未擺放則自動放置於建議位置）"
+        >
+          <svg viewBox="0 0 64 20" className="xps-down-arrows-svg" aria-hidden="true">
+            <line x1="16" y1="0" x2="16" y2="12" stroke="currentColor" strokeWidth="1.8" />
+            <polygon points="16,19 12,10 20,10" fill="currentColor" />
+            <line x1="48" y1="0" x2="48" y2="12" stroke="currentColor" strokeWidth="1.8" />
+            <polygon points="48,19 44,10 52,10" fill="currentColor" />
+          </svg>
+          <span>EMO</span>
+          <span>IN</span>
+        </button>
+
+        <button
+          type="button"
+          className={`xps-arrow-ref-btn is-mc ${hoveredSrLink === 'MC_OUT' ? 'is-linked' : ''}`}
+          onMouseEnter={() => setHoveredSrLink('MC_OUT')}
+          onMouseLeave={() => setHoveredSrLink(null)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickPlaceSrRemote('MC_OUT');
+          }}
+          title="跨區參照 SR 23-24（懸停同步高亮畫布符號；點擊若未擺放則自動放置於建議位置）"
+        >
+          <svg viewBox="0 0 64 20" className="xps-down-arrows-svg" aria-hidden="true">
+            <line x1="16" y1="0" x2="16" y2="12" stroke="currentColor" strokeWidth="1.8" />
+            <polygon points="16,19 12,10 20,10" fill="currentColor" />
+            <line x1="48" y1="0" x2="48" y2="12" stroke="currentColor" strokeWidth="1.8" />
+            <polygon points="48,19 44,10 52,10" fill="currentColor" />
+          </svg>
+          <span>MC</span>
+          <span>OUT</span>
+        </button>
+
+        <div className="xps-s33-jumper-wrap" aria-hidden="true">
+          <span className="xps-cap jumper" />
         </div>
       </div>
     </div>
@@ -523,10 +844,7 @@ function SrUnitNode({ data }: NodeProps<Node<SrUnitNodeData, 'srUnit'>>) {
 }
 
 /**
- * 盤內常駐主體 4：課本級三菱 FX 3G/3U MR PLC -- 第一題：
- * - 左側 AC INPUT：L / G / N（黃線）
- * - 上排 DC INPUT（22 格 × 50px）：灰底內部隔離 +24V / 0V / S/S ＋ X0–X22（藍線）
- * - 下排 RELAY OUTPUT（22 格 × 48px）：灰底共用端 C0(Y0) · C1(Y1) · C2(Y2–Y3) · C3(Y4–Y7) · C4(Y10–Y13) · C5(Y14–Y17)
+ * 盤內常駐主體 4：課本級三菱 FX 3G/3U MR PLC -- 第一題
  */
 function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
   const shortSet = new Set(data.shortNodeIds);
@@ -534,7 +852,6 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
 
   return (
     <div className="fx-plc-chassis">
-      {/* 左側開放接線之交流受電端 L / G / N */}
       <div className="fx-ac-strip">
         <div className="fx-ac-title">AC INPUT</div>
         <div className="fx-ac-terminals">
@@ -554,6 +871,7 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
                 <TerminalHandle
                   pinId={term.id}
                   position={Position.Left}
+                  compactHit
                   className="left is-ac-pin"
                   isShort={isShort}
                   title={`PLC 交流受電端 ${term.lbl}`}
@@ -567,9 +885,7 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
         <div className="fx-ac-sub">AC 220V</div>
       </div>
 
-      {/* 主機本體 */}
       <div className="fx-plc-main">
-        {/* 上排 DC 24V 輸入端子列（灰底 +24V / 0V / S/S ＋ X0–X22） */}
         <div className="fx-rail-row fx-top-rail">
           {[
             {
@@ -637,7 +953,6 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
           })}
         </div>
 
-        {/* PLC 中央銘牌（課本標誌：FX 3G/3U M R PLC -- 第一題） */}
         <div className="fx-plc-body-center">
           <div className="fx-brand">
             <span className="fx-model">FX 3G/3U M R PLC -- 第一題</span>
@@ -653,7 +968,6 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
           </div>
         </div>
 
-        {/* 下排 AC 繼電器輸出端子列（課本 FX3G/3U MR 真實分組：C0 / C1 / C2 / C3 / C4 / C5） */}
         <div className="fx-rail-row fx-bottom-rail">
           {PLC_COM_GROUPS.map((grp) => {
             const comShort = shortSet.has(grp.comId);
@@ -703,46 +1017,68 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
 }
 
 /**
- * Phase 2.10：全直式標準工業配線 SVG 電氣符號節點（18 顆現場元件一律上進下出垂直對齊）。
+ * Phase 3.2：全直式標準工業配線 SVG 電氣符號節點：
+ * - 單擊顯示清晰虛線選取框（可直接拖移位置）
+ * - 選取框右上角常駐明顯 × 刪除鈕（nodrag nopan + stopPropagation），PB/TH 左上角常駐精簡 a/b 切換鈕
+ * - SR 13-14 / SR 23-24 與左側 XPS-AF 底部箭頭雙向懸停聯動發光
  */
 function ElectricalSymbolNode({
   data,
+  selected,
 }: NodeProps<Node<SymbolDeviceNodeData, 'elecSymbol'>>) {
+  const { hoveredSrLink, setHoveredSrLink } = useContext(BoardInteractionContext);
   const spec = Q1_COMPONENT_BY_ID[data.compId];
   const shortSet = new Set(data.shortNodeIds);
 
-  // 1. 直式按鈕 PB1 / PB2 與直式積熱電驛 TH1–TH3（上端點 A、下端點 B 垂直置中 50%，右鍵原地切換 a/b 保留導線）
+  const selectionOverlay = selected ? (
+    <>
+      <button
+        type="button"
+        className="elec-sel-del nodrag nopan"
+        aria-label={`刪除 ${spec.shortLabel}`}
+        title={`刪除 ${spec.shortLabel} 及相連導線（或按 Delete）`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          data.onRemoveComponent(spec.id);
+        }}
+      >
+        <IconX size={11} />
+      </button>
+      {(spec.kind === 'PB' || spec.kind === 'TH') && (
+        <button
+          type="button"
+          className="elec-sel-ab nodrag nopan"
+          aria-label={`切換 ${spec.shortLabel} 常開常閉`}
+          title="原地切換常開 (a) / 常閉 (b) 接點（保留已連導線）"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            data.onToggleContactType(spec.id);
+          }}
+        >
+          <IconSwitchHorizontal size={9} />
+          <span>{(data.contactType ?? 'NO') === 'NO' ? 'a→b' : 'b→a'}</span>
+        </button>
+      )}
+    </>
+  ) : null;
+
+  // 1. 直式按鈕 PB1 / PB2 與直式積熱電驛 TH1–TH3
   if (spec.kind === 'PB' || spec.kind === 'TH') {
     const cType = data.contactType ?? 'NO';
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
     return (
       <div
-        className={`elec-node kind-vswitch kind-${spec.kind.toLowerCase()} ${data.active ? 'is-live' : ''}`}
+        className={`elec-node kind-vswitch kind-${spec.kind.toLowerCase()} ${data.active ? 'is-live' : ''} ${selected ? 'is-selected' : ''}`}
         onContextMenu={(e) => {
           e.preventDefault();
           data.onToggleContactType(spec.id);
         }}
-        title={`${spec.shortLabel}（右鍵可原地切換常開 a / 常閉 b 接點）`}
+        title={`${spec.shortLabel}（點擊選取拖移或右上角 × 刪除；右鍵可切換 a/b 接點）`}
       >
-        <div className="elec-hover-tools nodrag nopan">
-          <button
-            type="button"
-            className="elec-micro-tool"
-            onClick={() => data.onToggleContactType(spec.id)}
-            title="切換常開 (a) / 常閉 (b) 接點（保留已連導線）"
-          >
-            <IconSwitchHorizontal size={10} /> {cType === 'NO' ? 'a→b' : 'b→a'}
-          </button>
-          <button
-            type="button"
-            className="elec-micro-tool is-del"
-            onClick={() => data.onRemoveComponent(spec.id)}
-            title="從畫布移除此元件"
-          >
-            <IconX size={10} />
-          </button>
-        </div>
+        {selectionOverlay}
 
         <TerminalHandle
           pinId={pinA}
@@ -769,20 +1105,14 @@ function ElectricalSymbolNode({
     );
   }
 
-  // 2. 直式 COS 3 腳二段切換開關（上端 COM 50%、下左 1[NC] 25%、下右 2[NO] 75%）
+  // 2. 直式 COS 3 腳二段切換開關
   if (spec.kind === 'COS') {
     return (
-      <div className="elec-node kind-vcos" title="COS 直式二段切換開關（上 COM、下左 1、下右 2）">
-        <div className="elec-hover-tools nodrag nopan">
-          <button
-            type="button"
-            className="elec-micro-tool is-del"
-            onClick={() => data.onRemoveComponent('COS')}
-            title="從畫布移除 COS"
-          >
-            <IconX size={10} />
-          </button>
-        </div>
+      <div
+        className={`elec-node kind-vcos ${selected ? 'is-selected' : ''}`}
+        title="COS 直式二段切換開關（點擊選取拖移或右上角 × 刪除）"
+      >
+        {selectionOverlay}
 
         <TerminalHandle
           pinId="cos_com"
@@ -813,27 +1143,23 @@ function ElectricalSymbolNode({
     );
   }
 
-  // 2.5 直式 Safety Relay XPS-AF 遠端乾接點符號（SR 13-14 EMO IN / SR 23-24 MC OUT）
+  // 2.5 直式 Safety Relay XPS-AF 遠端乾接點符號（與左側 XPS-AF EMO IN / MC OUT 箭頭雙向懸停聯動高亮）
   if (spec.kind === 'SR_CONTACT' && spec.srTerminalPair !== undefined) {
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
     const isOutputSide = spec.zone === 'output';
     const pinCls = isOutputSide ? 'is-ac-pin' : 'is-dc-pin';
+    const myLink: SrRemoteLink = isOutputSide ? 'MC_OUT' : 'EMO_IN';
+    const isSrLinked = hoveredSrLink === myLink;
+
     return (
       <div
-        className={`elec-node kind-sr-contact ${data.active ? 'is-live' : ''}`}
-        title={`${spec.title}（等同左側 XPS-AF 本體下方 ${spec.srTerminalPair.join('/')} 端子）`}
+        className={`elec-node kind-sr-contact ${data.active ? 'is-live' : ''} ${selected ? 'is-selected' : ''} ${isSrLinked ? 'is-sr-linked' : ''}`}
+        onMouseEnter={() => setHoveredSrLink(myLink)}
+        onMouseLeave={() => setHoveredSrLink(null)}
+        title={`${spec.title}（與左側 XPS-AF 底部 ${isOutputSide ? 'MC OUT' : 'EMO IN'} 箭頭雙向聯動）`}
       >
-        <div className="elec-hover-tools nodrag nopan">
-          <button
-            type="button"
-            className="elec-micro-tool is-del"
-            onClick={() => data.onRemoveComponent(spec.id)}
-            title={`移除 ${spec.shortLabel}`}
-          >
-            <IconX size={10} />
-          </button>
-        </div>
+        {selectionOverlay}
 
         <TerminalHandle
           pinId={pinA}
@@ -847,7 +1173,7 @@ function ElectricalSymbolNode({
           topNum={spec.srTerminalPair[0]}
           bottomNum={spec.srTerminalPair[1]}
           compact={isOutputSide}
-          active={data.active}
+          active={data.active || isSrLinked}
         />
         <TerminalHandle
           pinId={pinB}
@@ -861,22 +1187,16 @@ function ElectricalSymbolNode({
     );
   }
 
-  // 3. 直式 MC1-a ~ MC3-a 常開輔助接點符號（上下垂直置中 50%）
+  // 3. 直式 MC1-a ~ MC3-a 常開輔助接點符號
   if (spec.kind === 'MC_AUX') {
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
     return (
-      <div className={`elec-node kind-mc-aux ${data.active ? 'is-live' : ''}`}>
-        <div className="elec-hover-tools nodrag nopan">
-          <button
-            type="button"
-            className="elec-micro-tool is-del"
-            onClick={() => data.onRemoveComponent(spec.id)}
-            title={`移除 ${spec.shortLabel}`}
-          >
-            <IconX size={10} />
-          </button>
-        </div>
+      <div
+        className={`elec-node kind-mc-aux ${data.active ? 'is-live' : ''} ${selected ? 'is-selected' : ''}`}
+        title={`${spec.shortLabel}（點擊選取拖移或右上角 × 刪除）`}
+      >
+        {selectionOverlay}
 
         <TerminalHandle
           pinId={pinA}
@@ -899,21 +1219,15 @@ function ElectricalSymbolNode({
     );
   }
 
-  // 4. 直式 MC 線圈圓圈 / PL 四角光芒指示燈 / BZ 四角閃電蜂鳴器（上下垂直置中 50%）
+  // 4. 直式 MC 線圈 / PL 指示燈 / BZ 蜂鳴器
   const pinA = spec.pinIds[0]!;
   const pinB = spec.pinIds[1]!;
   return (
-    <div className={`elec-node kind-load ${data.active ? 'is-live' : ''}`}>
-      <div className="elec-hover-tools nodrag nopan">
-        <button
-          type="button"
-          className="elec-micro-tool is-del"
-          onClick={() => data.onRemoveComponent(spec.id)}
-          title={`移除 ${spec.shortLabel}`}
-        >
-          <IconX size={10} />
-        </button>
-      </div>
+    <div
+      className={`elec-node kind-load ${data.active ? 'is-live' : ''} ${selected ? 'is-selected' : ''}`}
+      title={`${spec.shortLabel}（點擊選取拖移或右上角 × 刪除）`}
+    >
+      {selectionOverlay}
 
       <TerminalHandle
         pinId={pinA}
@@ -973,11 +1287,15 @@ interface WiringBoardProps {
   onRemoveComponent: (id: Q1ComponentId) => void;
   onToggleContactType: (id: Q1ComponentId) => void;
   onAddWire: (from: string, to: string, wireColor?: WireColor) => void;
+  onReconnectWire: (edgeId: string, newFrom: string, newTo: string) => void;
   onUpdateWireColor: (edgeId: string, wireColor: WireColor) => void;
   onRemoveWire: (edgeId: string) => void;
   onLoadGolden: () => void;
+  onSkipWiringToStage2: () => void;
   onClearWires: () => void;
 }
+
+const MAGNETIC_SNAP_RADIUS_PX = 24;
 
 function WiringBoardInner({
   netlist,
@@ -998,9 +1316,11 @@ function WiringBoardInner({
   onRemoveComponent,
   onToggleContactType,
   onAddWire,
+  onReconnectWire,
   onUpdateWireColor,
   onRemoveWire,
   onLoadGolden,
+  onSkipWiringToStage2,
   onClearWires,
 }: WiringBoardProps) {
   const reactFlow = useReactFlow<WiringCanvasNode, Edge>();
@@ -1008,7 +1328,15 @@ function WiringBoardInner({
 
   const [pendingPinId, setPendingPinId] = useState<string | null>(null);
   const [mouseInCanvas, setMouseInCanvas] = useState<{ x: number; y: number } | null>(null);
+  const [snappedTarget, setSnappedTarget] = useState<{
+    pinId: string;
+    x: number;
+    y: number;
+  } | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [selectedCompId, setSelectedCompId] = useState<Q1ComponentId | null>(null);
+  const [hoveredSrLink, setHoveredSrLink] = useState<SrRemoteLink | null>(null);
+  const [pinsCoveredByBusDot, setPinsCoveredByBusDot] = useState<Set<string>>(() => new Set());
 
   const shortNodeIds = useMemo(
     () =>
@@ -1028,7 +1356,7 @@ function WiringBoardInner({
     return ids;
   }, [netlist]);
 
-  // 統計各端點連線數與線色：≥ 2 條導線交會處渲染同色實心小圓點（混接閃紅點）
+  // 端點級備援交會統計（僅在無鄰近幾何 T 字母線點或混接錯誤時顯示）
   const junctionByPin = useMemo<Record<string, PinJunctionState>>(() => {
     const stats = new Map<string, { count: number; hasBlue: boolean; hasYellow: boolean }>();
     const bump = (pinId: string, color: WireColor | undefined): void => {
@@ -1062,25 +1390,27 @@ function WiringBoardInner({
     return map;
   }, [placedComponents]);
 
-  // 建立每個 WiringNode.id 對應至畫布 React Flow Node.id 的索引（4 座常駐主體 ＋ 18 顆現場元件）
+  // 若已選元件被刪除，同步清除選取狀態
+  useEffect(() => {
+    if (selectedCompId !== null && !placedById.has(selectedCompId)) {
+      setSelectedCompId(null);
+    }
+  }, [placedById, selectedCompId]);
+
   const pinToNodeIdMap = useMemo(() => {
     const map = new Map<string, string>();
-    // 1. 單一控制電源 AC 220V
     map.set('pwr_ac_l', 'ac_power_source');
     map.set('pwr_ac_n', 'ac_power_source');
-    // 2. 外掛直流電源供應器 PSU
     map.set('psu_ac_l', 'psu_unit');
     map.set('psu_ac_n', 'psu_unit');
     map.set('psu_dc_pos', 'psu_unit');
     map.set('psu_dc_gnd', 'psu_unit');
-    // 3. 安全電驛模組 XPS-AF（常駐盤內主體：右側 A1/A2 受電 ＋ 底部 13/14、23/24 實機螺絲端子）
     map.set('sr_dc_pos', 'sr_unit');
     map.set('sr_dc_gnd', 'sr_unit');
     map.set('xps_13', 'sr_unit');
     map.set('xps_14', 'sr_unit');
     map.set('xps_23', 'sr_unit');
     map.set('xps_24', 'sr_unit');
-    // 4. PLC 本體
     map.set('plc_ac_l', 'plc_unit');
     map.set('plc_ac_n', 'plc_unit');
     map.set('plc_ac_g', 'plc_unit');
@@ -1096,7 +1426,6 @@ function WiringBoardInner({
         map.set(`plc_${yAddr.toLowerCase()}`, 'plc_unit');
       }
     }
-    // 5. 現場元件
     for (const comp of placedComponents) {
       const spec = Q1_COMPONENT_BY_ID[comp.id];
       for (const pin of spec.pinIds) {
@@ -1152,7 +1481,7 @@ function WiringBoardInner({
     [plantSnapshot],
   );
 
-  // 鍵盤快捷鍵：1=直流藍線、2=交流黃線（嚴格防文字輸入框誤觸）、Esc 取消選取、Del 刪選中導線
+  // 鍵盤快捷鍵：1=藍線、2=黃線、Esc 取消、Delete/Backspace 刪除選中導線或選中現場元件（非輸入框且 preventDefault）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       const activeEl = document.activeElement;
@@ -1172,16 +1501,30 @@ function WiringBoardInner({
         onSetActiveWireColor('AC_YELLOW');
       } else if (e.key === 'Escape') {
         setPendingPinId(null);
+        setSnappedTarget(null);
         setSelectedEdgeId(null);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedEdgeId !== null) {
-        e.preventDefault();
-        onRemoveWire(selectedEdgeId);
-        setSelectedEdgeId(null);
+        setSelectedCompId(null);
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedEdgeId !== null) {
+          e.preventDefault();
+          onRemoveWire(selectedEdgeId);
+          setSelectedEdgeId(null);
+        } else if (selectedCompId !== null) {
+          e.preventDefault();
+          onRemoveComponent(selectedCompId);
+          setSelectedCompId(null);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onSetActiveWireColor, selectedEdgeId, onRemoveWire]);
+  }, [
+    onSetActiveWireColor,
+    selectedEdgeId,
+    selectedCompId,
+    onRemoveWire,
+    onRemoveComponent,
+  ]);
 
   useEffect(() => {
     if (selectedEdgeId !== null && !netlist.edges.some((e) => e.id === selectedEdgeId)) {
@@ -1189,26 +1532,60 @@ function WiringBoardInner({
     }
   }, [netlist.edges, selectedEdgeId]);
 
-  const handlePinClick = useCallback(
+  const handlePinShortClick = useCallback(
     (pinId: string) => {
       setSelectedEdgeId(null);
+      setSelectedCompId(null);
       setPendingPinId((prev) => {
-        if (prev === null) return pinId;
-        if (prev === pinId) return null;
+        if (prev === null) {
+          setSnappedTarget(null);
+          return pinId;
+        }
+        if (prev === pinId) {
+          setSnappedTarget(null);
+          return null;
+        }
         onAddWire(prev, pinId, activeWireColor);
+        setSnappedTarget(null);
         return null;
       });
     },
     [onAddWire, activeWireColor],
   );
 
+  const handleQuickPlaceSrRemote = useCallback(
+    (link: SrRemoteLink) => {
+      const targetId: Q1ComponentId = link === 'EMO_IN' ? 'SR_13_14' : 'SR_23_24';
+      if (!placedById.has(targetId)) {
+        onPlaceComponent(targetId);
+      }
+      setSelectedEdgeId(null);
+      setPendingPinId(null);
+      setSelectedCompId(targetId);
+    },
+    [placedById, onPlaceComponent],
+  );
+
   const interactionCtx = useMemo<BoardInteractionContextValue>(
     () => ({
       pendingPinId,
+      snappedTargetPinId: snappedTarget?.pinId ?? null,
       junctionByPin,
-      onPinClick: handlePinClick,
+      pinsCoveredByBusDot,
+      hoveredSrLink,
+      setHoveredSrLink,
+      onPinShortClick: handlePinShortClick,
+      onQuickPlaceSrRemote: handleQuickPlaceSrRemote,
     }),
-    [pendingPinId, junctionByPin, handlePinClick],
+    [
+      pendingPinId,
+      snappedTarget,
+      junctionByPin,
+      pinsCoveredByBusDot,
+      hoveredSrLink,
+      handlePinShortClick,
+      handleQuickPlaceSrRemote,
+    ],
   );
 
   const stateFingerprint = useMemo(() => {
@@ -1219,7 +1596,7 @@ function WiringBoardInner({
     const compKey = placedComponents
       .map((c) => `${c.id}:${c.contactType ?? ''}:${getDeviceActive(c.id) ? '1' : '0'}`)
       .join(',');
-    return `${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${plantSnapshot.controls.cosPosition}|${plantSnapshot.safetyRelay.safeReady ? '1' : '0'}|${shortNodeIds.join(',')}`;
+    return `${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${plantSnapshot.controls.cosPosition}|${plantSnapshot.safetyRelay.safeReady ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}`;
   }, [
     wiringResult.plcInputs,
     plcMemory,
@@ -1234,6 +1611,7 @@ function WiringBoardInner({
     plantSnapshot.controls.cosPosition,
     plantSnapshot.safetyRelay.safeReady,
     shortNodeIds,
+    selectedCompId,
   ]);
 
   const buildNodes = useCallback(
@@ -1245,12 +1623,12 @@ function WiringBoardInner({
         }
       }
 
-      // 4 座大型固定盤內主體直接常駐畫布（精準對齊課本 XPS-AF ↔ DC 24V POWER ↔ FX 3G/3U MR PLC 空間位置）
       const srNode: WiringCanvasNode = {
         id: 'sr_unit',
         type: 'srUnit',
         position: posMap.get('sr_unit') ?? { x: -415, y: 108 },
         draggable: false,
+        selectable: false,
         data: {
           srDcPowered,
           srPolarityReversed,
@@ -1264,14 +1642,16 @@ function WiringBoardInner({
         type: 'psuUnit',
         position: posMap.get('psu_unit') ?? { x: -112, y: 188 },
         draggable: false,
+        selectable: false,
         data: { psuAcPowered, shortNodeIds },
       };
 
       const acSourceNode: WiringCanvasNode = {
         id: 'ac_power_source',
         type: 'acSource',
-        position: posMap.get('ac_power_source') ?? { x: -8, y: 42 },
+        position: posMap.get('ac_power_source') ?? { x: -8, y: 50 },
         draggable: false,
+        selectable: false,
         data: { shortNodeIds },
       };
 
@@ -1280,6 +1660,7 @@ function WiringBoardInner({
         type: 'plcUnit',
         position: posMap.get('plc_unit') ?? { x: 130, y: 245 },
         draggable: false,
+        selectable: false,
         data: {
           xState: wiringResult.plcInputs,
           yState: plcMemory?.Y ?? {},
@@ -1296,6 +1677,7 @@ function WiringBoardInner({
           id: nodeId,
           type: 'elecSymbol',
           position: posMap.get(nodeId) ?? comp.position,
+          selected: selectedCompId === comp.id,
           data: {
             compId: comp.id,
             ...(comp.contactType !== undefined ? { contactType: comp.contactType } : {}),
@@ -1308,7 +1690,7 @@ function WiringBoardInner({
         };
       });
 
-      return [psuNode, acSourceNode, srNode, plcNode, ...devNodes];
+      return [srNode, psuNode, acSourceNode, plcNode, ...devNodes];
     },
     [
       wiringResult.plcInputs,
@@ -1321,6 +1703,7 @@ function WiringBoardInner({
       srPolarityReversed,
       allowPlcInternalDc24v,
       placedComponents,
+      selectedCompId,
       getDeviceActive,
       plantSnapshot.controls.cosPosition,
       plantSnapshot.safetyRelay.safeReady,
@@ -1337,8 +1720,24 @@ function WiringBoardInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateFingerprint]);
 
-  const edges = useMemo<Edge[]>(() => {
-    const result: Edge[] = [];
+  const handleMidpointUpdateColor = useCallback(
+    (edgeId: string, color: WireColor) => {
+      onUpdateWireColor(edgeId, color);
+      setSelectedEdgeId(null);
+    },
+    [onUpdateWireColor],
+  );
+
+  const handleMidpointRemove = useCallback(
+    (edgeId: string) => {
+      onRemoveWire(edgeId);
+      setSelectedEdgeId(null);
+    },
+    [onRemoveWire],
+  );
+
+  const edges = useMemo<Edge<OrthogonalWireEdgeData, 'orthogonalWire'>[]>(() => {
+    const result: Edge<OrthogonalWireEdgeData, 'orthogonalWire'>[] = [];
     for (const wire of netlist.edges) {
       const srcNode = pinToNodeIdMap.get(wire.from);
       const tgtNode = pinToNodeIdMap.get(wire.to);
@@ -1348,16 +1747,25 @@ function WiringBoardInner({
         wiringResult.shortCircuit && shortSet.has(wire.from) && shortSet.has(wire.to);
       const isWrongColor = wrongColorEdgeIds.has(wire.id);
       const isSelected = selectedEdgeId === wire.id;
-      const baseStroke = wire.wireColor === 'AC_YELLOW' ? '#facc15' : '#38bdf8';
+      const wireColor: WireColor = wire.wireColor === 'AC_YELLOW' ? 'AC_YELLOW' : 'DC_BLUE';
+      const baseStroke = wireColor === 'AC_YELLOW' ? '#facc15' : '#38bdf8';
 
       result.push({
         id: wire.id,
-        type: 'step',
+        type: 'orthogonalWire',
         source: srcNode,
         sourceHandle: wire.from,
         target: tgtNode,
         targetHandle: wire.to,
+        selected: isSelected,
         animated: isShortEdge,
+        data: {
+          wireColor,
+          isShortEdge,
+          isWrongColor,
+          onUpdateWireColor: handleMidpointUpdateColor,
+          onRemoveWire: handleMidpointRemove,
+        },
         style: isShortEdge
           ? { stroke: '#ef4444', strokeWidth: 3.8 }
           : {
@@ -1376,23 +1784,79 @@ function WiringBoardInner({
     shortSet,
     wrongColorEdgeIds,
     selectedEdgeId,
+    handleMidpointUpdateColor,
+    handleMidpointRemove,
   ]);
 
   const handleConnect = (conn: Connection): void => {
     if (conn.sourceHandle && conn.targetHandle) {
       onAddWire(conn.sourceHandle, conn.targetHandle, activeWireColor);
       setPendingPinId(null);
+      setSnappedTarget(null);
+    }
+  };
+
+  const handleReconnect = (oldEdge: Edge, newConnection: Connection): void => {
+    if (newConnection.sourceHandle && newConnection.targetHandle) {
+      onReconnectWire(oldEdge.id, newConnection.sourceHandle, newConnection.targetHandle);
+      setSelectedEdgeId(null);
+    }
+  };
+
+  const handleNodeClick = (_evt: ReactMouseEvent, node: WiringCanvasNode): void => {
+    if (pendingPinId !== null && snappedTarget !== null) {
+      onAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
+      setPendingPinId(null);
+      setSnappedTarget(null);
+      return;
+    }
+    if (node.id.startsWith('dev_')) {
+      const compId = node.id.slice(4) as Q1ComponentId;
+      setSelectedCompId(compId);
+      setSelectedEdgeId(null);
+    } else {
+      setSelectedCompId(null);
     }
   };
 
   const handleEdgeClick = (_evt: ReactMouseEvent, edge: Edge): void => {
+    if (pendingPinId !== null && snappedTarget !== null) {
+      onAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
+      setPendingPinId(null);
+      setSnappedTarget(null);
+      return;
+    }
     setPendingPinId(null);
+    setSnappedTarget(null);
+    setSelectedCompId(null);
     setSelectedEdgeId((prev) => (prev === edge.id ? null : edge.id));
+  };
+
+  const handleEdgeContextMenu = (evt: ReactMouseEvent, edge: Edge): void => {
+    evt.preventDefault();
+    evt.stopPropagation();
+    onRemoveWire(edge.id);
+    if (selectedEdgeId === edge.id) {
+      setSelectedEdgeId(null);
+    }
   };
 
   const handleEdgeDoubleClick = (_evt: ReactMouseEvent, edge: Edge): void => {
     onRemoveWire(edge.id);
     setSelectedEdgeId(null);
+  };
+
+  const handlePaneClick = (): void => {
+    if (pendingPinId !== null && snappedTarget !== null) {
+      onAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
+      setPendingPinId(null);
+      setSnappedTarget(null);
+      return;
+    }
+    setPendingPinId(null);
+    setSnappedTarget(null);
+    setSelectedEdgeId(null);
+    setSelectedCompId(null);
   };
 
   const handleNodeDragStop = (
@@ -1417,16 +1881,45 @@ function WiringBoardInner({
     const rawContact = e.dataTransfer.getData('application/laddernet-contact');
     const cType = rawContact === 'NO' || rawContact === 'NC' ? rawContact : undefined;
     const flowPos = reactFlow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    onPlaceComponent(rawId, { x: Math.round(flowPos.x - 36), y: Math.round(flowPos.y - 40) }, cType);
+    onPlaceComponent(rawId, { x: Math.round(flowPos.x - 26), y: Math.round(flowPos.y - 36) }, cType);
+    setSelectedCompId(rawId);
   };
 
   const handleLoadGoldenWithFit = (): void => {
     setPendingPinId(null);
+    setSnappedTarget(null);
     setSelectedEdgeId(null);
+    setSelectedCompId(null);
     onLoadGolden();
     window.setTimeout(() => {
       void reactFlow.fitView({ padding: 0.08, duration: 240 });
     }, 60);
+  };
+
+  const handleCanvasMouseMove = (e: ReactMouseEvent<HTMLDivElement>): void => {
+    if (pendingPinId === null || canvasWrapperRef.current === null) return;
+    const wrapperRect = canvasWrapperRef.current.getBoundingClientRect();
+    const mx = e.clientX - wrapperRect.left;
+    const my = e.clientY - wrapperRect.top;
+    setMouseInCanvas({ x: mx, y: my });
+
+    // 24px 磁吸目標端點搜尋
+    const handles = canvasWrapperRef.current.querySelectorAll<HTMLElement>(
+      '.fx-handle[data-pin-id]',
+    );
+    let best: { pinId: string; x: number; y: number; dist: number } | null = null;
+    for (const el of handles) {
+      const pid = el.getAttribute('data-pin-id');
+      if (!pid || pid === pendingPinId) continue;
+      const r = el.getBoundingClientRect();
+      const hx = r.left + r.width / 2 - wrapperRect.left;
+      const hy = r.top + r.height / 2 - wrapperRect.top;
+      const dist = Math.hypot(hx - mx, hy - my);
+      if (dist <= MAGNETIC_SNAP_RADIUS_PX && (best === null || dist < best.dist)) {
+        best = { pinId: pid, x: hx, y: hy, dist };
+      }
+    }
+    setSnappedTarget(best ? { pinId: best.pinId, x: best.x, y: best.y } : null);
   };
 
   const pendingOriginInCanvas = useMemo<{ x: number; y: number } | null>(() => {
@@ -1443,19 +1936,15 @@ function WiringBoardInner({
     };
   }, [pendingPinId, mouseInCanvas]);
 
-  const selectedWire = useMemo(
-    () => (selectedEdgeId ? netlist.edges.find((e) => e.id === selectedEdgeId) ?? null : null),
-    [selectedEdgeId, netlist.edges],
-  );
-
   const inputTrayItems = Q1_COMPONENT_CATALOG.filter((i) => i.zone === 'input');
   const outputTrayItems = Q1_COMPONENT_CATALOG.filter((i) => i.zone === 'output');
 
   const activeStrokeColor = activeWireColor === 'AC_YELLOW' ? '#facc15' : '#38bdf8';
+  const previewEnd = snappedTarget ?? mouseInCanvas;
 
   return (
     <div className="wiring-board-wrap">
-      {/* 頂部操作列：交直流選線工具 ＋ 示範接線 ＋ 清空 */}
+      {/* 頂部操作列：交直流選線工具 ＋ 示範接線 ＋ 一鍵跳過接線（專練程式）＋ 清空 */}
       <div className="sub-toolbar">
         <div className="sub-toolbar-left">
           <div className="wire-color-picker" role="group" aria-label="交直流選線工具">
@@ -1486,10 +1975,20 @@ function WiringBoardInner({
           </button>
           <button
             type="button"
+            className="btn-skip-wiring"
+            onClick={onSkipWiringToStage2}
+            title="自動套用標準接線並直接進入關卡 2 練習階梯圖程式"
+          >
+            <IconPlayerTrackNext size={14} /> 跳過接線（專練程式）→
+          </button>
+          <button
+            type="button"
             className="btn-secondary"
             onClick={() => {
               setPendingPinId(null);
+              setSnappedTarget(null);
               setSelectedEdgeId(null);
+              setSelectedCompId(null);
               onClearWires();
             }}
           >
@@ -1499,12 +1998,12 @@ function WiringBoardInner({
             type="button"
             className="btn-danger-outline"
             onClick={() => onAddWire('psu_dc_pos', 'psu_dc_gnd', 'DC_BLUE')}
-            title="拉一條 PSU DC 24V+ 直通 0V 導線測試即時短路紅線警示"
+            title="拉一條 DC 24V POWER 直通 0V 導線測試即時短路紅線警示"
           >
             <IconBolt size={14} /> 測試短路
           </button>
           <span className="hint-text">
-            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 現場元件 · {netlist.edges.length} 條導線（AC 220V / DC 24V POWER / XPS-AF / FX3G·3U PLC 已常駐畫布）
+            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 元件 · {netlist.edges.length} 條線（右鍵導線秒刪 · 左鍵改色/刪 · 拖端點重接）
           </span>
         </div>
 
@@ -1516,7 +2015,7 @@ function WiringBoardInner({
         )}
       </div>
 
-      {/* 無劇透全直式現場元件託盤（僅含 18 顆 X/Y 現場元件；AC/PSU/PLC/SR 常駐於畫布） */}
+      {/* 無劇透全直式現場元件託盤 */}
       <div className="comp-tray" role="region" aria-label="第 1 題現場電氣符號託盤">
         <div className="comp-tray-group">
           <span className="comp-tray-label">輸入端直式現場元件（請依符號自選 a 常開 / b 常閉）</span>
@@ -1571,7 +2070,7 @@ function WiringBoardInner({
                     placed
                       ? `${item.title} 已放置於畫布`
                       : item.kind === 'SR_CONTACT'
-                        ? `${item.title}（XPS-AF 遠端接點符號，可拖放使用，亦可直接從左側 XPS-AF 本體 13/14 端子拉線）`
+                        ? `${item.title}（XPS-AF 遠端接點符號，可拖放或點左側 EMO IN 箭頭快速擺放）`
                         : `拖曳或點擊放置 ${item.title}`
                   }
                 >
@@ -1605,7 +2104,7 @@ function WiringBoardInner({
                     placed
                       ? `${item.title} 已放置於畫布`
                       : item.kind === 'SR_CONTACT'
-                        ? `${item.title}（XPS-AF 遠端接點符號，可拖放使用，亦可直接從左側 XPS-AF 本體 23/24 端子拉線）`
+                        ? `${item.title}（XPS-AF 遠端接點符號，可拖放或點左側 MC OUT 箭頭快速擺放）`
                         : `拖曳或點擊放置 ${item.title}`
                   }
                 >
@@ -1619,71 +2118,29 @@ function WiringBoardInner({
         </div>
       </div>
 
-      {/* 標準電氣符號直連畫布（4 常駐盤內主體 ＋ 全直式現場符號 ＋ 同色實心接點小圓點） */}
+      {/* 標準電氣符號直連畫布（4 常駐主體 ＋ 幾何 T 字圓點疊層 ＋ 雙模磁吸拉線 ＋ 右鍵秒刪） */}
       <div
         className={`rf-canvas ${pendingPinId !== null ? 'is-click-wiring' : ''}`}
         ref={canvasWrapperRef}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
-        onMouseMove={(e) => {
-          if (pendingPinId === null || canvasWrapperRef.current === null) return;
-          const rect = canvasWrapperRef.current.getBoundingClientRect();
-          setMouseInCanvas({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-        }}
+        onMouseMove={handleCanvasMouseMove}
       >
-        {selectedWire !== null && (
-          <div className="wire-selected-bar" role="toolbar" aria-label="已選導線操作列">
-            <span className="wire-sel-label">
-              已選導線（{selectedWire.wireColor === 'AC_YELLOW' ? 'AC 黃線' : 'DC 藍線'}）
-            </span>
-            <button
-              type="button"
-              className={`wire-sel-btn is-dc ${selectedWire.wireColor !== 'AC_YELLOW' ? 'is-cur' : ''}`}
-              onClick={() => {
-                onUpdateWireColor(selectedWire.id, 'DC_BLUE');
-                setSelectedEdgeId(null);
-              }}
-            >
-              <span className="wire-swatch blue" /> 轉藍線 (DC)
-            </button>
-            <button
-              type="button"
-              className={`wire-sel-btn is-ac ${selectedWire.wireColor === 'AC_YELLOW' ? 'is-cur' : ''}`}
-              onClick={() => {
-                onUpdateWireColor(selectedWire.id, 'AC_YELLOW');
-                setSelectedEdgeId(null);
-              }}
-            >
-              <span className="wire-swatch yellow" /> 轉黃線 (AC)
-            </button>
-            <button
-              type="button"
-              className="wire-sel-btn is-del"
-              onClick={() => {
-                onRemoveWire(selectedWire.id);
-                setSelectedEdgeId(null);
-              }}
-            >
-              <IconTrash size={12} /> 刪除
-            </button>
-            <button
-              type="button"
-              className="wire-sel-close"
-              onClick={() => setSelectedEdgeId(null)}
-              title="取消選取 (Esc)"
-            >
-              <IconX size={12} />
-            </button>
-          </div>
-        )}
-
         {pendingPinId !== null && (
           <div className="click-wire-banner">
             <span
               className={`wire-swatch ${activeWireColor === 'AC_YELLOW' ? 'yellow' : 'blue'}`}
             />
             <span>
-              點擊目標端點完成連線（起點：<code>{pendingPinId}</code> · 按 <kbd>Esc</kbd> 或點空白處取消）
+              {snappedTarget !== null ? (
+                <>
+                  已磁吸目標 <code>{snappedTarget.pinId}</code>，點擊即連線（起點 <code>{pendingPinId}</code>）
+                </>
+              ) : (
+                <>
+                  移動至目標端點附近自動磁吸連線（起點：<code>{pendingPinId}</code> · 按 <kbd>Esc</kbd> 或點空白處取消）
+                </>
+              )}
             </span>
           </div>
         )}
@@ -1693,17 +2150,22 @@ function WiringBoardInner({
             nodes={nodes}
             edges={edges}
             nodeTypes={NODE_TYPES}
+            edgeTypes={EDGE_TYPES}
             onNodesChange={onNodesChange}
+            onNodeClick={handleNodeClick}
             onNodeDragStop={handleNodeDragStop}
             connectionMode={ConnectionMode.Loose}
-            connectionLineStyle={{ stroke: activeStrokeColor, strokeWidth: 2.6 }}
+            connectionRadius={26}
+            edgesReconnectable
+            reconnectRadius={20}
+            deleteKeyCode={null}
+            connectionLineStyle={{ stroke: activeStrokeColor, strokeWidth: 2.8 }}
             onConnect={handleConnect}
+            onReconnect={handleReconnect}
             onEdgeClick={handleEdgeClick}
+            onEdgeContextMenu={handleEdgeContextMenu}
             onEdgeDoubleClick={handleEdgeDoubleClick}
-            onPaneClick={() => {
-              setPendingPinId(null);
-              setSelectedEdgeId(null);
-            }}
+            onPaneClick={handlePaneClick}
             fitView
             fitViewOptions={{ padding: 0.08 }}
             minZoom={0.35}
@@ -1712,19 +2174,24 @@ function WiringBoardInner({
           >
             <Background color="#1e293b" gap={22} />
             <Controls />
+            <WireJunctionOverlay
+              netlistEdges={netlist.edges}
+              pinToNodeIdMap={pinToNodeIdMap}
+              onCoveredPinsChange={setPinsCoveredByBusDot}
+            />
           </ReactFlow>
         </BoardInteractionContext.Provider>
 
-        {pendingOriginInCanvas !== null && mouseInCanvas !== null && (
+        {pendingOriginInCanvas !== null && previewEnd !== null && (
           <svg className="click-wire-preview-svg" aria-hidden="true">
             <line
               x1={pendingOriginInCanvas.x}
               y1={pendingOriginInCanvas.y}
-              x2={mouseInCanvas.x}
-              y2={mouseInCanvas.y}
+              x2={previewEnd.x}
+              y2={previewEnd.y}
               stroke={activeStrokeColor}
-              strokeWidth="2.5"
-              strokeDasharray="6 4"
+              strokeWidth={snappedTarget !== null ? '3' : '2.4'}
+              strokeDasharray={snappedTarget !== null ? undefined : '6 4'}
             />
             <circle
               cx={pendingOriginInCanvas.x}
@@ -1732,6 +2199,16 @@ function WiringBoardInner({
               r="5"
               fill={activeStrokeColor}
             />
+            {snappedTarget !== null && (
+              <circle
+                cx={snappedTarget.x}
+                cy={snappedTarget.y}
+                r="8"
+                fill="none"
+                stroke={activeStrokeColor}
+                strokeWidth="2.4"
+              />
+            )}
           </svg>
         )}
       </div>

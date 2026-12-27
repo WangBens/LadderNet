@@ -5678,3 +5678,327 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================================================
+ * Phase 3.2: 關卡 1 接線盤視覺精修 ＋ 幾何 T 字圓點 ＋ 磁吸熱區與中點工具列
+ * ========================================================================= */
+
+/* 1. 擴大接線端點透明感應熱區（標準 26×26px / 緊湊區 22×22px）與磁吸發光 */
+.fx-handle {
+  overflow: visible !important;
+}
+.fx-handle::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: all;
+}
+.fx-handle.is-compact-hit::before {
+  inset: -6px;
+}
+.fx-handle.is-dc-pin:hover {
+  transform: scale(1.4);
+  background: rgba(56, 189, 248, 0.35) !important;
+  border-color: #7dd3fc !important;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.28), 0 0 12px #38bdf8 !important;
+}
+.fx-handle.is-ac-pin:hover {
+  transform: scale(1.4);
+  background: rgba(250, 204, 21, 0.35) !important;
+  border-color: #fef08a !important;
+  box-shadow: 0 0 0 5px rgba(250, 204, 21, 0.28), 0 0 12px #facc15 !important;
+}
+.fx-handle.is-snap-target {
+  transform: scale(1.55) !important;
+  background: #ffffff !important;
+  border-color: #22d3ee !important;
+  box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.42), 0 0 14px #22d3ee !important;
+  z-index: 30;
+}
+.fx-handle.is-ac-pin.is-snap-target {
+  border-color: #facc15 !important;
+  box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.42), 0 0 14px #facc15 !important;
+}
+
+/* 2. 導線 18px 寬透明點擊感應帶、懸停加粗發亮與中點浮動微工具列 */
+.react-flow__edge-interaction {
+  cursor: pointer !important;
+}
+.react-flow__edge .react-flow__edge-path {
+  transition: stroke-width 110ms ease, filter 110ms ease;
+}
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke-width: 3.8 !important;
+  filter: drop-shadow(0 0 5px rgba(248, 250, 252, 0.55));
+}
+.wire-midpoint-toolbar {
+  position: absolute;
+  pointer-events: all;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: rgba(11, 17, 32, 0.96);
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.72);
+}
+.wire-mid-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #334155;
+  background: #131d31;
+  color: #e2e8f0;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.wire-mid-btn.is-dc:hover,
+.wire-mid-btn.is-dc.is-cur {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.24);
+  color: #e0f2fe;
+}
+.wire-mid-btn.is-ac:hover,
+.wire-mid-btn.is-ac.is-cur {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.24);
+  color: #fef9c3;
+}
+.wire-mid-btn.is-del {
+  border-color: rgba(239, 68, 68, 0.6);
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+}
+.wire-mid-btn.is-del:hover {
+  background: #dc2626;
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+/* 3. 真正幾何 T 字交點實心圓點疊層（嚴格點擊穿透 pointer-events: none） */
+.wire-junction-overlay-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 20;
+}
+.jdot-svg-solid {
+  filter: drop-shadow(0 0 2.5px rgba(0, 0, 0, 0.75));
+}
+.jdot-svg-mixed {
+  animation: jdot-svg-pulse 0.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes jdot-svg-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* 4. 單擊元件虛線選取框 ＋ 右上角明顯 × 刪除鈕 ＋ 左上角 a/b 切換鈕 */
+.elec-node {
+  border-radius: 6px;
+  border: 1.5px dashed transparent;
+  transition: border-color 110ms ease, background 110ms ease, filter 120ms ease;
+}
+.elec-node:hover {
+  border-color: rgba(148, 163, 184, 0.4);
+}
+.elec-node.is-selected {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.09);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28), 0 0 14px rgba(56, 189, 248, 0.22);
+}
+.elec-sel-del {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  z-index: 35;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1.5px solid #fca5a5;
+  background: #dc2626;
+  color: #ffffff;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+}
+.elec-sel-del:hover {
+  background: #ef4444;
+  transform: scale(1.12);
+}
+.elec-sel-ab {
+  position: absolute;
+  top: -11px;
+  left: -12px;
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid #38bdf8;
+  background: #0c182d;
+  color: #bae6fd;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+}
+.elec-sel-ab:hover {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+/* 5. 重製 AC 220V 電源座（端子切齊底部外框，零藏線、零文字遮擋） */
+.ac-source-box.is-flush-bottom {
+  width: 132px;
+  padding: 6px 6px 0;
+  gap: 5px;
+}
+.ac-source-box.is-flush-bottom .ac-source-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  padding-bottom: 4px;
+}
+.ac-source-box.is-flush-bottom .ac-source-head strong {
+  font-size: 11px;
+  color: #fde047;
+}
+.ac-source-box.is-flush-bottom .ac-source-head span {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #eab308;
+}
+.ac-source-pins.is-flush {
+  gap: 5px;
+}
+.ac-source-col.is-flush {
+  padding: 4px 4px 10px;
+  border-radius: 4px 4px 0 0;
+}
+.ac-source-col.is-flush .fx-handle.is-flush-edge {
+  bottom: -5px !important;
+}
+
+/* 6. XPS-AF 課本實心向下箭頭跨區聯動列（EMO IN ↔ SR 13-14 / MC OUT ↔ SR 23-24） */
+.xps-arrow-ref-bar {
+  width: 218px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: start;
+  padding-top: 2px;
+}
+.xps-arrow-ref-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 0 2px 3px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.05;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+.xps-arrow-ref-btn.is-emo {
+  color: #7dd3fc;
+}
+.xps-arrow-ref-btn.is-mc {
+  color: #fde047;
+}
+.xps-arrow-ref-btn:hover,
+.xps-arrow-ref-btn.is-linked {
+  transform: translateY(1px);
+}
+.xps-arrow-ref-btn.is-emo:hover,
+.xps-arrow-ref-btn.is-emo.is-linked {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+.xps-arrow-ref-btn.is-mc:hover,
+.xps-arrow-ref-btn.is-mc.is-linked {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: #facc15;
+  color: #fef9c3;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
+}
+.xps-down-arrows-svg {
+  width: 64px;
+  height: 20px;
+  display: block;
+}
+.xps-s33-jumper-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 3px;
+}
+.elec-node.kind-sr-contact.is-sr-linked {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.75));
+}
+
+/* 7. 一鍵跳過接線（專練 PLC 程式）快捷按鈕 */
+.btn-skip-wiring {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.btn-skip-wiring:hover {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: #34d399;
+  color: #ecfdf5;
+}
+.btn-skip-wiring-side {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.btn-skip-wiring-side:hover {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  color: #ecfdf5;
+}

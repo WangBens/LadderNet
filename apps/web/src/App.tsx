@@ -62,10 +62,12 @@ export function App() {
   const removeComponent = useWiringStore((s) => s.removeComponent);
   const toggleComponentContactType = useWiringStore((s) => s.toggleComponentContactType);
   const addWire = useWiringStore((s) => s.addWire);
+  const reconnectWire = useWiringStore((s) => s.reconnectWire);
   const updateWireColor = useWiringStore((s) => s.updateWireColor);
   const removeWire = useWiringStore((s) => s.removeWire);
   const runWiringAudit = useWiringStore((s) => s.runWiringAudit);
   const loadGoldenWiring = useWiringStore((s) => s.loadGoldenWiring);
+  const skipWiringAndEnterStage2 = useWiringStore((s) => s.skipWiringAndEnterStage2);
   const clearWires = useWiringStore((s) => s.clearWires);
 
   const compiledProgram = useLadderStore((s) => s.compiledProgram);
@@ -350,9 +352,11 @@ export function App() {
               onRemoveComponent={removeComponent}
               onToggleContactType={toggleComponentContactType}
               onAddWire={addWire}
+              onReconnectWire={reconnectWire}
               onUpdateWireColor={updateWireColor}
               onRemoveWire={removeWire}
               onLoadGolden={loadGoldenWiring}
+              onSkipWiringToStage2={skipWiringAndEnterStage2}
               onClearWires={clearWires}
             />
           </section>
@@ -364,6 +368,7 @@ export function App() {
             allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}
             onRunAudit={runWiringAudit}
             onEnterStage2={() => navigateToStage(2)}
+            onSkipWiringToStage2={skipWiringAndEnterStage2}
           />
         </main>
       )}

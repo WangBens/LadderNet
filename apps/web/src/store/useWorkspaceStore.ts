@@ -479,10 +479,12 @@ interface WiringStoreState {
   removeComponent: (id: Q1ComponentId) => void;
   toggleComponentContactType: (id: Q1ComponentId) => void;
   addWire: (from: string, to: string, wireColor?: WireColor) => void;
+  reconnectWire: (edgeId: string, newFrom: string, newTo: string) => void;
   updateWireColor: (edgeId: string, wireColor: WireColor) => void;
   removeWire: (edgeId: string) => void;
   runWiringAudit: () => WiringStageValidationResult;
   loadGoldenWiring: () => void;
+  skipWiringAndEnterStage2: () => void;
   clearWires: () => void;
   importNetlist: (netlist: Netlist) => void;
 }
@@ -615,6 +617,23 @@ export const useWiringStore = create<WiringStoreState>()(
         syncAuditAfterMutation(state);
       }),
 
+    reconnectWire: (edgeId, newFrom, newTo) =>
+      set((state) => {
+        if (newFrom === newTo) return;
+        const target = state.netlist.edges.find((e) => e.id === edgeId);
+        if (!target) return;
+        const dup = state.netlist.edges.some(
+          (e) =>
+            e.id !== edgeId &&
+            ((e.from === newFrom && e.to === newTo) ||
+              (e.from === newTo && e.to === newFrom)),
+        );
+        if (dup) return;
+        target.from = newFrom;
+        target.to = newTo;
+        syncAuditAfterMutation(state);
+      }),
+
     updateWireColor: (edgeId, wireColor) =>
       set((state) => {
         const target = state.netlist.edges.find((e) => e.id === edgeId);
@@ -647,6 +666,20 @@ export const useWiringStore = create<WiringStoreState>()(
         state.netlist = createGoldenDemoNetlist();
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
+      }),
+
+    skipWiringAndEnterStage2: () =>
+      set((state) => {
+        const golden = createGoldenDemoNetlist();
+        const audit = validateWiringStage(cloneJson(golden), 'q1');
+        state.placedComponents = createDefaultPlacedComponents();
+        state.netlist = golden;
+        state.wiringAuditResult = audit;
+        state.wiringStagePassed = audit.passed;
+        if (audit.passed) {
+          state.stage2Unlocked = true;
+          state.stage = 2;
+        }
       }),
 
     clearWires: () =>

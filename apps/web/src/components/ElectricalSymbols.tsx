@@ -1,14 +1,14 @@
 /**
- * Phase 3.1：課本級標準工業配線全直式電氣符號純 SVG 元件庫（對齊 CNS / JIS 01300 與課本圖面規範）
+ * Phase 3.2：課本級標準工業配線全直式電氣符號純 SVG 元件庫（對齊 CNS / JIS 01300 與課本圖面規範）
  * - 所有 20 顆現場元件（PB、TH、COS、SR 13-14 / SR 23-24、MC 線圈、MC-a 輔點、PL 指示燈、BZ 蜂鳴器）
- *   皆採精算寬度之直式垂直對齊，可直接與 FX 3G/3U MR PLC 上下端子列形成零重疊正交接線。
+ *   皆採精算寬度之直式垂直對齊，元件名稱緊貼符號正旁（不漂浮至母線上方），SVG 啟用 overflow="visible" 防裁切。
  */
 
 interface SymbolColorProps {
   active?: boolean;
 }
 
-/** PB 按鈕開關直式符號（寬 48px × 高 76px，上下端點垂直對齊 x=24 = 50%） */
+/** PB 按鈕開關直式符號（寬 48px × 高 76px，上下端點垂直對齊 x=24 = 50%，名稱緊貼符號右側） */
 export function PbSymbolSvg({
   contactType,
   label,
@@ -20,20 +20,7 @@ export function PbSymbolSvg({
 }) {
   const stroke = active ? '#38bdf8' : '#e2e8f0';
   return (
-    <svg viewBox="0 0 48 76" className="elec-svg elec-svg-vswitch" aria-hidden="true">
-      {label !== undefined && (
-        <text
-          x="24"
-          y="-24"
-          textAnchor="middle"
-          fill="#fda4af"
-          fontSize="10"
-          fontWeight="800"
-          fontFamily="monospace"
-        >
-          {label}
-        </text>
-      )}
+    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vswitch" aria-hidden="true">
       <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
       <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
 
@@ -54,11 +41,25 @@ export function PbSymbolSvg({
 
       <circle cx="24" cy="21" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
       <circle cx="24" cy="55" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
+
+      {label !== undefined && (
+        <text
+          x={contactType === 'NC' ? '32' : '30'}
+          y="41.5"
+          textAnchor="start"
+          fill="#fda4af"
+          fontSize="8.8"
+          fontWeight="800"
+          fontFamily="monospace"
+        >
+          {label}
+        </text>
+      )}
     </svg>
   );
 }
 
-/** TH 積熱電驛過載接點直式符號（寬 48px × 高 76px，上下端點垂直對齊 x=24 = 50%） */
+/** TH 積熱電驛過載接點直式符號（寬 48px × 高 76px，上下端點垂直對齊 x=24 = 50%，名稱緊貼符號右側） */
 export function ThSymbolSvg({
   contactType,
   label,
@@ -70,20 +71,7 @@ export function ThSymbolSvg({
 }) {
   const stroke = tripped ? '#f87171' : '#e2e8f0';
   return (
-    <svg viewBox="0 0 48 76" className="elec-svg elec-svg-vth" aria-hidden="true">
-      {label !== undefined && (
-        <text
-          x="24"
-          y="-24"
-          textAnchor="middle"
-          fill="#fda4af"
-          fontSize="10"
-          fontWeight="800"
-          fontFamily="monospace"
-        >
-          {label}
-        </text>
-      )}
+    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vth" aria-hidden="true">
       <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
       <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
 
@@ -98,7 +86,7 @@ export function ThSymbolSvg({
       <line
         x1="12"
         y1="38"
-        x2={contactType === 'NO' ? 19 : 27}
+        x2={contactType === 'NO' ? 19 : 26}
         y2="38"
         stroke={stroke}
         strokeWidth="1.4"
@@ -132,12 +120,26 @@ export function ThSymbolSvg({
 
       <circle cx="24" cy="21" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
       <circle cx="24" cy="55" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
+
+      {label !== undefined && (
+        <text
+          x="31"
+          y="42"
+          textAnchor="start"
+          fill="#fda4af"
+          fontSize="8.8"
+          fontWeight="800"
+          fontFamily="monospace"
+        >
+          {label}
+        </text>
+      )}
     </svg>
   );
 }
 
 /**
- * Safety Relay XPS-AF 遠端常開乾接點直式符號（對齊課本圖面：雙平行橫板 ═，左側標 SR，右側標 13/14 或 23/24）
+ * Safety Relay XPS-AF 遠端常開乾接點直式符號（對齊課本圖面：雙平行橫板 ═，左側緊貼標 SR，右側標 13/14 或 23/24）
  * 寬 56px × 高 76px（上段輸入）/ 68px（下段輸出），中心 x=28 = 50%
  */
 export function SrContactSymbolSvg({
@@ -157,31 +159,24 @@ export function SrContactSymbolSvg({
   return (
     <svg
       viewBox={`0 0 56 ${h}`}
+      overflow="visible"
       className={`elec-svg ${compact ? 'elec-svg-vsr-out' : 'elec-svg-vsr-in'}`}
       aria-hidden="true"
     >
-      {!compact && (
-        <text
-          x="28"
-          y="-24"
-          textAnchor="middle"
-          fill="#fda4af"
-          fontSize="9.5"
-          fontWeight="800"
-          fontFamily="monospace"
-        >
-          PB6/EMO
-        </text>
-      )}
       <line x1="28" y1="2" x2="28" y2={mid - 5} stroke={stroke} strokeWidth="2.1" />
       <line x1="28" y1={mid + 5} x2="28" y2={h - 2} stroke={stroke} strokeWidth="2.1" />
       {/* 課本式平行接點雙橫線 */}
       <line x1="19" y1={mid - 5} x2="37" y2={mid - 5} stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
       <line x1="19" y1={mid + 5} x2="37" y2={mid + 5} stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
 
-      <text x="15" y={mid + 3.5} textAnchor="end" fill="#93c5fd" fontSize="10.5" fontWeight="800" fontFamily="monospace">
+      <text x="15" y={mid + 2} textAnchor="end" fill="#93c5fd" fontSize="10.5" fontWeight="800" fontFamily="monospace">
         SR
       </text>
+      {!compact && (
+        <text x="15" y={mid + 12.5} textAnchor="end" fill="#fda4af" fontSize="7.8" fontWeight="800" fontFamily="monospace">
+          EMO
+        </text>
+      )}
       <text x="41" y={mid - 3} textAnchor="start" fill="#93c5fd" fontSize="9.5" fontWeight="700" fontFamily="monospace">
         {topNum}
       </text>
@@ -192,7 +187,7 @@ export function SrContactSymbolSvg({
   );
 }
 
-/** COS 三腳二段切換開關直式符號（寬 96px × 高 76px：上 COM 50%，下左 1[正常操作] 25%，下右 2[BZ測試] 75%） */
+/** COS 三腳二段切換開關直式符號（寬 96px × 高 76px：上 COM 50%，下左 1[正常] 25%，下右 2[BZ] 75%，COS 緊貼樞軸旁） */
 export function CosSymbolSvg({
   position = '1',
   label = 'COS',
@@ -204,23 +199,25 @@ export function CosSymbolSvg({
   const activeArm = '#38bdf8';
   const isPos2 = position === '2';
   return (
-    <svg viewBox="0 0 96 76" className="elec-svg elec-svg-vcos" aria-hidden="true">
-      <text
-        x="48"
-        y="-24"
-        textAnchor="middle"
-        fill="#fda4af"
-        fontSize="10"
-        fontWeight="800"
-        fontFamily="monospace"
-      >
-        {label}
-      </text>
+    <svg viewBox="0 0 96 76" overflow="visible" className="elec-svg elec-svg-vcos" aria-hidden="true">
       {/* 頂部 COM 引線 (x=48 = 50%) */}
       <line x1="48" y1="2" x2="48" y2="15" stroke={stroke} strokeWidth="2.1" />
       {/* 底部左 1 (x=24 = 25%) 與右 2 (x=72 = 75%) 引線，精準對齊 X16 / X17 */}
       <line x1="24" y1="61" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
       <line x1="72" y1="61" x2="72" y2="74" stroke={stroke} strokeWidth="2.1" />
+
+      {/* 緊貼樞軸左側標註 COS */}
+      <text
+        x="39"
+        y="17"
+        textAnchor="end"
+        fill="#fda4af"
+        fontSize="9.5"
+        fontWeight="800"
+        fontFamily="monospace"
+      >
+        {label}
+      </text>
 
       {/* 切換擺臂 */}
       <line
@@ -246,7 +243,7 @@ export function CosSymbolSvg({
       <circle cx="24" cy="56.5" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
       <circle cx="72" cy="56.5" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
 
-      {/* 課本文字標示：1 正常操作 / 2 BZ 測試 */}
+      {/* 課本文字標示：1 正常 / 2 BZ */}
       <text x="15" y="42" textAnchor="middle" fill="#cbd5e1" fontSize="9" fontWeight="800" fontFamily="monospace">
         1
       </text>
@@ -273,7 +270,7 @@ export function McCoilSymbolSvg({
 }) {
   const stroke = active ? '#facc15' : '#e2e8f0';
   return (
-    <svg viewBox="0 0 46 68" className="elec-svg elec-svg-vload" aria-hidden="true">
+    <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vload" aria-hidden="true">
       <line x1="23" y1="2" x2="23" y2="16" stroke={stroke} strokeWidth="2.1" />
       <line x1="23" y1="52" x2="23" y2="66" stroke={stroke} strokeWidth="2.1" />
       <circle
@@ -299,7 +296,7 @@ export function McCoilSymbolSvg({
   );
 }
 
-/** MC-a 獨立常開輔助接點直式符號（對齊課本圖面：雙平行橫板 ═，寬 46px × 高 68px，上下對齊 x=23 = 50%） */
+/** MC-a 獨立常開輔助接點直式符號（對齊課本圖面：雙平行橫板 ═，寬 46px × 高 68px，名稱緊貼接點下緣） */
 export function McAuxSymbolSvg({
   label,
   active = false,
@@ -310,7 +307,7 @@ export function McAuxSymbolSvg({
   const stroke = active ? '#facc15' : '#e2e8f0';
   const shortCode = label.replace('-a', '');
   return (
-    <svg viewBox="0 0 46 68" className="elec-svg elec-svg-vaux" aria-hidden="true">
+    <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vaux" aria-hidden="true">
       <line x1="23" y1="2" x2="23" y2="28" stroke={stroke} strokeWidth="2.1" />
       <line x1="23" y1="38" x2="23" y2="66" stroke={stroke} strokeWidth="2.1" />
       <line x1="13" y1="28" x2="33" y2="28" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
@@ -340,7 +337,7 @@ export function PlSymbolSvg({
 }) {
   const stroke = active ? '#fef08a' : '#e2e8f0';
   return (
-    <svg viewBox="0 0 46 68" className="elec-svg elec-svg-vload" aria-hidden="true">
+    <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vload" aria-hidden="true">
       <line x1="23" y1="2" x2="23" y2="19" stroke={stroke} strokeWidth="2.1" />
       <line x1="23" y1="49" x2="23" y2="66" stroke={stroke} strokeWidth="2.1" />
       {/* 四角 45° 斜射光芒 */}
@@ -375,7 +372,7 @@ export function PlSymbolSvg({
 export function BzSymbolSvg({ active = false }: SymbolColorProps) {
   const stroke = active ? '#fb923c' : '#e2e8f0';
   return (
-    <svg viewBox="0 0 56 68" className="elec-svg elec-svg-vbz" aria-hidden="true">
+    <svg viewBox="0 0 56 68" overflow="visible" className="elec-svg elec-svg-vbz" aria-hidden="true">
       <line x1="28" y1="2" x2="28" y2="18" stroke={stroke} strokeWidth="2.1" />
       <line x1="28" y1="50" x2="28" y2="66" stroke={stroke} strokeWidth="2.1" />
       <polyline points="16,22 10,18 13,14 6,9" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />

@@ -4,6 +4,7 @@ import {
   IconArrowRight,
   IconCheck,
   IconClipboardCheck,
+  IconPlayerTrackNext,
   IconLock,
   IconShieldCheck,
   IconX,
@@ -16,6 +17,7 @@ interface WiringAuditPanelProps {
   allowPlcInternalDc24v: boolean;
   onRunAudit: () => void;
   onEnterStage2: () => void;
+  onSkipWiringToStage2: () => void;
 }
 
 export function WiringAuditPanel({
@@ -25,6 +27,7 @@ export function WiringAuditPanel({
   allowPlcInternalDc24v,
   onRunAudit,
   onEnterStage2,
+  onSkipWiringToStage2,
 }: WiringAuditPanelProps) {
   const wiredInputCount = liveIoMapping.inputs.filter((i) => i.wired).length;
   const wiredOutputCount = liveIoMapping.outputs.filter((o) => o.wired).length;
@@ -119,9 +122,19 @@ export function WiringAuditPanel({
             <IconShieldCheck size={16} /> 進入關卡 2：撰寫階梯圖 <IconArrowRight size={15} />
           </button>
         ) : (
-          <div className="stage2-locked-hint">
-            <IconLock size={13} /> 通過全部 10 項接線審核後即可解鎖關卡 2
-          </div>
+          <>
+            <button
+              type="button"
+              className="btn-skip-wiring-side"
+              onClick={onSkipWiringToStage2}
+              title="一鍵套用課本標準接線並直接進入關卡 2 練習階梯圖"
+            >
+              <IconPlayerTrackNext size={15} /> 一鍵跳過接線（專練 PLC 程式）
+            </button>
+            <div className="stage2-locked-hint">
+              <IconLock size={13} /> 通過全部 10 項接線審核或點上方跳過即可進入關卡 2
+            </div>
+          </>
         )}
       </div>
 
