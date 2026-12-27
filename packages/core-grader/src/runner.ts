@@ -68,7 +68,23 @@ export function stepClosedLoop(
 
   const plcOutputs = vm.step(wiringPre.plcInputs, dtMs);
 
-  const postPass1 = solver.solve(preInputs, plcOutputs);
+  let outputsChanged = false;
+  for (const k in plcOutputs) {
+    if (Boolean(plcOutputs[k]) !== Boolean(prevPlcOutputs[k])) {
+      outputsChanged = true;
+      break;
+    }
+  }
+  if (!outputsChanged) {
+    for (const k in prevPlcOutputs) {
+      if (Boolean(prevPlcOutputs[k]) !== Boolean(plcOutputs[k])) {
+        outputsChanged = true;
+        break;
+      }
+    }
+  }
+
+  const postPass1 = outputsChanged ? solver.solve(preInputs, plcOutputs) : wiringPre;
   if (postPass1.shortCircuit || !postPass1.ok) {
     return {
       wiringPre,
@@ -154,30 +170,16 @@ function runSingleCase(
     const samples: Array<Record<string, boolean>> = [];
 
     for (let t = 0; t < ticks; t += 1) {
-      const tickRes = stepClosedLoop(
-        plant,
-        solver,
-        vm,
-        lastPlcOutputs,
-        HEADLESS_DT_MS,
-      );
-      virtualTimeMs += HEADLESS_DT_MS;
-
-      const badSolve =
-        tickRes.wiringPre.shortCircuit || !tickRes.wiringPre.ok
-          ? tickRes.wiringPre
-          : tickRes.wiringPost.shortCircuit || !tickRes.wiringPost.ok
-            ? tickRes.wiringPost
-            : null;
-
-      if (badSolve !== null) {
-        const diag = badSolve.diagnostics[0];
+      const preInputs = plant.getPhysicalInputs();
+      const wiringPre = solver.solve(preInputs, lastPlcOutputs);
+      if (wiringPre.shortCircuit || !wiringPre.ok) {
+        const diag = wiringPre.diagnostics[0];
         return {
           samples,
           fatal: {
             caseName: testCase.caseName,
             stepIndex: -1,
-            timeMs: virtualTimeMs,
+            timeMs: virtualTimeMs + HEADLESS_DT_MS,
             tier: 'PRIMARY',
             failCode: diag?.code ?? 'WIRING_ERROR',
             errorMsg: diag?.message ?? '外部接線異常，模擬中止',
@@ -188,9 +190,86 @@ function runSingleCase(
         };
       }
 
-      lastPlcOutputs = tickRes.plcOutputs;
+      const plcOutputs = vm.step(wiringPre.plcInputs, HEADLESS_DT_MS);
+
+      let outputsChanged = false;
+      for (const k in plcOutputs) {
+        if (Boolean(plcOutputs[k]) !== Boolean(lastPlcOutputs[k])) {
+          outputsChanged = true;
+          break;
+        }
+      }
+      if (!outputsChanged) {
+        for (const k in lastPlcOutputs) {
+          if (Boolean(lastPlcOutputs[k]) !== Boolean(plcOutputs[k])) {
+            outputsChanged = true;
+            break;
+          }
+        }
+      }
+
+      const postPass1 = outputsChanged ? solver.solve(preInputs, plcOutputs) : wiringPre;
+      if (postPass1.shortCircuit || !postPass1.ok) {
+        const diag = postPass1.diagnostics[0];
+        return {
+          samples,
+          fatal: {
+            caseName: testCase.caseName,
+            stepIndex: -1,
+            timeMs: virtualTimeMs + HEADLESS_DT_MS,
+            tier: 'PRIMARY',
+            failCode: diag?.code ?? 'WIRING_ERROR',
+            errorMsg: diag?.message ?? '外部接線異常，模擬中止',
+            failedComponent: diag?.involvedNodeIds?.[0] ?? 'WIRING',
+            expected: '控制迴路無短路且極性正確',
+            actual: diag?.code ?? 'WIRING_ERROR',
+          },
+        };
+      }
+
+      const mcChanged =
+        Boolean(postPass1.plantLoads.MC1) !== Boolean(preInputs.MC1) ||
+        Boolean(postPass1.plantLoads.MC2) !== Boolean(preInputs.MC2) ||
+        Boolean(postPass1.plantLoads.MC3) !== Boolean(preInputs.MC3);
+
+      plant.syncContactorFeedback(postPass1.plantLoads);
+      const wiringPost = mcChanged
+        ? solver.solve(plant.getPhysicalInputs(), plcOutputs)
+        : postPass1;
+      if (wiringPost.shortCircuit || !wiringPost.ok) {
+        const diag = wiringPost.diagnostics[0];
+        return {
+          samples,
+          fatal: {
+            caseName: testCase.caseName,
+            stepIndex: -1,
+            timeMs: virtualTimeMs + HEADLESS_DT_MS,
+            tier: 'PRIMARY',
+            failCode: diag?.code ?? 'WIRING_ERROR',
+            errorMsg: diag?.message ?? '外部接線異常，模擬中止',
+            failedComponent: diag?.involvedNodeIds?.[0] ?? 'WIRING',
+            expected: '控制迴路無短路且極性正確',
+            actual: diag?.code ?? 'WIRING_ERROR',
+          },
+        };
+      }
+
+      plant.stepPhysics(wiringPost.plantLoads, HEADLESS_DT_MS);
+      virtualTimeMs += HEADLESS_DT_MS;
+      lastPlcOutputs = plcOutputs;
+
       if (collectSamples) {
-        samples.push({ ...tickRes.plantSnapshot.loads });
+        samples.push({
+          MC1: wiringPost.plantLoads.MC1 === true,
+          MC2: wiringPost.plantLoads.MC2 === true,
+          MC3: wiringPost.plantLoads.MC3 === true,
+          PL1: wiringPost.plantLoads.PL1 === true,
+          PL2: wiringPost.plantLoads.PL2 === true,
+          PL3: wiringPost.plantLoads.PL3 === true,
+          PL4: wiringPost.plantLoads.PL4 === true,
+          PL5: wiringPost.plantLoads.PL5 === true,
+          BZ: wiringPost.plantLoads.BZ === true,
+        });
       }
     }
 

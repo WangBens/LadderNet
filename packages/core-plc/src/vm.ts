@@ -20,14 +20,27 @@ interface CompiledVmInstruction {
   rungIndex: number;
   op: PlcInstruction['op'];
   target?: ParsedDevice;
+  targetBitKey?: string;
   preset?: number;
   zrstTargets?: ParsedDevice[];
 }
 
 interface StlBlockOwned {
-  outTargets: ParsedDevice[];
+  outTargets: Array<{ dev: ParsedDevice; bitKey: string }>;
   timerIndices: number[];
-  pulseSteps: Array<{ step: number; target: ParsedDevice }>;
+  pulseSteps: Array<{ step: number; target: ParsedDevice; bitKey: string }>;
+}
+
+const normalizedXCache = new Map<string, string | null>();
+function normalizeInputX(rawKey: string): string | null {
+  let cached = normalizedXCache.get(rawKey);
+  if (cached === undefined) {
+    cached = normalizeOctalAddress(rawKey, 'X');
+    if (normalizedXCache.size < 512) {
+      normalizedXCache.set(rawKey, cached);
+    }
+  }
+  return cached;
 }
 
 function deviceBitKey(dev: ParsedDevice): string {
@@ -90,6 +103,7 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
         throw new InvalidAddressError('', `指令 ${inst.op} 缺少操作數`, inst.rungIndex);
       }
       base.target = assertWritableCoilOperand(inst.operand, ['Y', 'M', 'S'], inst.op, inst.rungIndex);
+      base.targetBitKey = deviceBitKey(base.target);
       return base;
     }
 
@@ -107,6 +121,7 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
         throw new InvalidAddressError('', `指令 ${inst.op} 缺少操作數`, inst.rungIndex);
       }
       base.target = assertWritableCoilOperand(inst.operand, ['Y', 'M'], inst.op, inst.rungIndex);
+      base.targetBitKey = deviceBitKey(base.target);
       return base;
     }
 
@@ -180,12 +195,15 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
 export class PlcVM {
   private readonly program: CompiledVmInstruction[];
   private readonly stlBlocks: Map<number, StlBlockOwned>;
+  private readonly hasStlBlocks: boolean;
+  private readonly evalStack: boolean[] = [];
   private prevStlActive: Set<number>;
   private mem: PlcMemory;
 
   constructor(instructions: ReadonlyArray<PlcInstruction>) {
     this.program = instructions.map(validateAndPrepareInstruction);
     this.stlBlocks = this.indexStlBlocks();
+    this.hasStlBlocks = this.stlBlocks.size > 0;
     this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
     this.seedProgramOutputs();
@@ -217,13 +235,20 @@ export class PlcVM {
 
       const owned = map.get(curStl)!;
       if (inst.op === 'OUT' && inst.target !== undefined && inst.target.family !== 'S') {
-        owned.outTargets.push(inst.target);
+        owned.outTargets.push({
+          dev: inst.target,
+          bitKey: inst.targetBitKey ?? deviceBitKey(inst.target),
+        });
       } else if (inst.op === 'TMR' && inst.target !== undefined) {
         if (!owned.timerIndices.includes(inst.target.value)) {
           owned.timerIndices.push(inst.target.value);
         }
       } else if ((inst.op === 'PLS' || inst.op === 'PLF') && inst.target !== undefined) {
-        owned.pulseSteps.push({ step: inst.step, target: inst.target });
+        owned.pulseSteps.push({
+          step: inst.step,
+          target: inst.target,
+          bitKey: inst.targetBitKey ?? deviceBitKey(inst.target),
+        });
       }
     }
 
@@ -413,15 +438,15 @@ export class PlcVM {
 
     // === 階段 1：輸入取樣與系統特殊繼電器更新 ===
     const nextX: Record<string, boolean> = {};
-    for (const [rawKey, rawVal] of Object.entries(inputs)) {
-      const normalized = normalizeOctalAddress(rawKey, 'X');
+    for (const rawKey in inputs) {
+      const normalized = normalizeInputX(rawKey);
       if (normalized === null) {
         throw new InvalidAddressError(
           rawKey,
           `vm.step 輸入包含無效的八進位輸入位址：${rawKey}（合法範圍 X0~X37，禁止 8/9）`,
         );
       }
-      nextX[normalized] = Boolean(rawVal);
+      nextX[normalized] = Boolean(inputs[rawKey]);
     }
     this.mem.X = nextX;
 
@@ -429,84 +454,76 @@ export class PlcVM {
       this.mem.elapsedMs += dtMs;
     }
 
-    this.mem.M[8000] = true;
-    this.mem.M[8002] = this.mem.scanCount === 0;
-    this.mem.M[8011] = Math.floor(this.mem.elapsedMs / 5) % 2 === 0;
-    this.mem.M[8012] = Math.floor(this.mem.elapsedMs / 50) % 2 === 0;
-    this.mem.M[8013] = Math.floor(this.mem.elapsedMs / 500) % 2 === 0;
-    this.mem.M[8014] = Math.floor(this.mem.elapsedMs / 30000) % 2 === 0;
+    const elapsedMs = this.mem.elapsedMs;
+    const memM = this.mem.M;
+    memM[8000] = true;
+    memM[8002] = this.mem.scanCount === 0;
+    memM[8011] = Math.floor(elapsedMs / 5) % 2 === 0;
+    memM[8012] = Math.floor(elapsedMs / 50) % 2 === 0;
+    memM[8013] = Math.floor(elapsedMs / 500) % 2 === 0;
+    memM[8014] = Math.floor(elapsedMs / 30000) % 2 === 0;
 
     // === 階段 2：指令執行 ===
-    const stack: boolean[] = [];
-    let activeRungIndex: number | null = null;
+    const stack = this.evalStack;
+    stack.length = 0;
+    let activeRungIndex = -1;
     let activeStl: number | null = null;
     let stlZoneActive = true;
 
-    const pendingStlReset = new Set<number>();
-    const enteredActiveStlThisScan = new Set<number>();
-    const mainBusOutWritten = new Set<string>();
-    const mainBusTimersDriven = new Set<number>();
-    const stlOutWritten = new Map<number, Set<string>>();
-    const stlTimersDriven = new Map<number, Set<number>>();
+    const hasStlBlocks = this.hasStlBlocks;
+    let pendingStlReset: Set<number> | null = null;
+    let enteredActiveStlThisScan: Set<number> | null = null;
+    let mainBusOutWritten: Set<string> | null = null;
+    let mainBusTimersDriven: Set<number> | null = null;
+    let stlOutWritten: Map<number, Set<string>> | null = null;
+    let stlTimersDriven: Map<number, Set<number>> | null = null;
 
-    const recordOutWritten = (dev: ParsedDevice): void => {
-      const key = deviceBitKey(dev);
-      if (activeStl === null) {
-        mainBusOutWritten.add(key);
-      } else {
-        let set = stlOutWritten.get(activeStl);
-        if (set === undefined) {
-          set = new Set<string>();
-          stlOutWritten.set(activeStl, set);
+    if (hasStlBlocks) {
+      pendingStlReset = new Set<number>();
+      enteredActiveStlThisScan = new Set<number>();
+      mainBusOutWritten = new Set<string>();
+      mainBusTimersDriven = new Set<number>();
+      stlOutWritten = new Map<number, Set<string>>();
+      stlTimersDriven = new Map<number, Set<number>>();
+    }
+
+    const program = this.program;
+    const progLen = program.length;
+    for (let i = 0; i < progLen; i += 1) {
+      const inst = program[i]!;
+      const op = inst.op;
+
+      if (op === 'END') {
+        if (activeStl !== null && pendingStlReset !== null && pendingStlReset.has(activeStl)) {
+          this.mem.S[activeStl] = false;
+          pendingStlReset.delete(activeStl);
         }
-        set.add(key);
-      }
-    };
-
-    const recordTimerDriven = (timerIndex: number): void => {
-      if (activeStl === null) {
-        mainBusTimersDriven.add(timerIndex);
-      } else {
-        let set = stlTimersDriven.get(activeStl);
-        if (set === undefined) {
-          set = new Set<number>();
-          stlTimersDriven.set(activeStl, set);
-        }
-        set.add(timerIndex);
-      }
-    };
-
-    // 邊界防呆 #1：離開活躍 STL Sa 區間時才執行延遲復位，確保同區間後續階梯當週期完整執行
-    const flushExitingStl = (): void => {
-      if (activeStl !== null && pendingStlReset.has(activeStl)) {
-        this.mem.S[activeStl] = false;
-        pendingStlReset.delete(activeStl);
-      }
-    };
-
-    for (const inst of this.program) {
-      if (inst.op === 'END') {
-        flushExitingStl();
         stack.length = 0;
         activeStl = null;
         stlZoneActive = true;
         break;
       }
 
-      if (inst.op === 'STL') {
-        flushExitingStl();
+      if (op === 'STL') {
+        if (activeStl !== null && pendingStlReset !== null && pendingStlReset.has(activeStl)) {
+          this.mem.S[activeStl] = false;
+          pendingStlReset.delete(activeStl);
+        }
         stack.length = 0;
         activeRungIndex = inst.rungIndex;
         activeStl = inst.target!.value;
         stlZoneActive = this.mem.S[activeStl] === true;
-        if (stlZoneActive) {
+        if (stlZoneActive && enteredActiveStlThisScan !== null) {
           enteredActiveStlThisScan.add(activeStl);
         }
         continue;
       }
 
-      if (inst.op === 'RET') {
-        flushExitingStl();
+      if (op === 'RET') {
+        if (activeStl !== null && pendingStlReset !== null && pendingStlReset.has(activeStl)) {
+          this.mem.S[activeStl] = false;
+          pendingStlReset.delete(activeStl);
+        }
         stack.length = 0;
         activeRungIndex = inst.rungIndex;
         activeStl = null;
@@ -520,12 +537,12 @@ export class PlcVM {
       }
 
       // 跨 Rung 切換時強制清空堆疊，確保各階梯運算完全隔離
-      if (activeRungIndex !== null && inst.rungIndex !== activeRungIndex) {
+      if (activeRungIndex !== -1 && inst.rungIndex !== activeRungIndex) {
         stack.length = 0;
       }
       activeRungIndex = inst.rungIndex;
 
-      switch (inst.op) {
+      switch (op) {
         case 'LD': {
           stack.push(this.readBit(inst.target!));
           break;
@@ -558,7 +575,7 @@ export class PlcVM {
         case 'LDF': {
           const val = this.readBit(inst.target!);
           const prev = this.mem.edgePrev[inst.step] ?? false;
-          const edge = inst.op === 'LDP' ? !prev && val : prev && !val;
+          const edge = op === 'LDP' ? !prev && val : prev && !val;
           this.mem.edgePrev[inst.step] = val;
           stack.push(edge);
           break;
@@ -567,7 +584,7 @@ export class PlcVM {
         case 'ANDF': {
           const val = this.readBit(inst.target!);
           const prev = this.mem.edgePrev[inst.step] ?? false;
-          const edge = inst.op === 'ANDP' ? !prev && val : prev && !val;
+          const edge = op === 'ANDP' ? !prev && val : prev && !val;
           this.mem.edgePrev[inst.step] = val;
           const a = this.popStack(stack, inst);
           stack.push(a && edge);
@@ -577,7 +594,7 @@ export class PlcVM {
         case 'ORF': {
           const val = this.readBit(inst.target!);
           const prev = this.mem.edgePrev[inst.step] ?? false;
-          const edge = inst.op === 'ORP' ? !prev && val : prev && !val;
+          const edge = op === 'ORP' ? !prev && val : prev && !val;
           this.mem.edgePrev[inst.step] = val;
           const a = this.popStack(stack, inst);
           stack.push(a || edge);
@@ -615,28 +632,43 @@ export class PlcVM {
         }
         case 'OUT': {
           const top = this.peekStack(stack, inst);
-          if (activeStl !== null && inst.target!.family === 'S') {
+          const target = inst.target!;
+          if (activeStl !== null && target.family === 'S') {
             // 三菱 FX 步進區間內 OUT Sb 為狀態轉移（等同 SET Sb 並延遲復位來源 Sa）
             if (top) {
-              this.writeBit(inst.target!, true);
-              if (inst.target!.value !== activeStl) {
+              this.writeBit(target, true);
+              if (target.value !== activeStl && pendingStlReset !== null) {
                 pendingStlReset.add(activeStl);
               }
             }
           } else {
-            this.writeBit(inst.target!, top);
-            recordOutWritten(inst.target!);
+            this.writeBit(target, top);
+            if (hasStlBlocks) {
+              const key = inst.targetBitKey ?? deviceBitKey(target);
+              if (activeStl === null) {
+                mainBusOutWritten!.add(key);
+              } else {
+                let set = stlOutWritten!.get(activeStl);
+                if (set === undefined) {
+                  set = new Set<string>();
+                  stlOutWritten!.set(activeStl, set);
+                }
+                set.add(key);
+              }
+            }
           }
           break;
         }
         case 'SET': {
           const top = this.peekStack(stack, inst);
           if (top) {
-            this.writeBit(inst.target!, true);
+            const target = inst.target!;
+            this.writeBit(target, true);
             if (
               activeStl !== null &&
-              inst.target!.family === 'S' &&
-              inst.target!.value !== activeStl
+              target.family === 'S' &&
+              target.value !== activeStl &&
+              pendingStlReset !== null
             ) {
               pendingStlReset.add(activeStl);
             }
@@ -653,8 +685,20 @@ export class PlcVM {
         case 'TMR': {
           const top = this.peekStack(stack, inst);
           const presetMs = (inst.preset ?? 0) * 100;
-          const timer = this.getOrCreateTimer(inst.target!.value, presetMs);
-          recordTimerDriven(inst.target!.value);
+          const timerIdx = inst.target!.value;
+          const timer = this.getOrCreateTimer(timerIdx, presetMs);
+          if (hasStlBlocks) {
+            if (activeStl === null) {
+              mainBusTimersDriven!.add(timerIdx);
+            } else {
+              let set = stlTimersDriven!.get(activeStl);
+              if (set === undefined) {
+                set = new Set<number>();
+                stlTimersDriven!.set(activeStl, set);
+              }
+              set.add(timerIdx);
+            }
+          }
           if (top) {
             timer.en = true;
             if (presetMs === 0) {
@@ -688,10 +732,23 @@ export class PlcVM {
         case 'PLF': {
           const top = this.peekStack(stack, inst);
           const prev = this.mem.edgePrev[inst.step] ?? false;
-          const edge = inst.op === 'PLS' ? !prev && top : prev && !top;
+          const edge = op === 'PLS' ? !prev && top : prev && !top;
           this.mem.edgePrev[inst.step] = top;
-          this.writeBit(inst.target!, edge);
-          recordOutWritten(inst.target!);
+          const target = inst.target!;
+          this.writeBit(target, edge);
+          if (hasStlBlocks) {
+            const key = inst.targetBitKey ?? deviceBitKey(target);
+            if (activeStl === null) {
+              mainBusOutWritten!.add(key);
+            } else {
+              let set = stlOutWritten!.get(activeStl);
+              if (set === undefined) {
+                set = new Set<string>();
+                stlOutWritten!.set(activeStl, set);
+              }
+              set.add(key);
+            }
+          }
           break;
         }
         case 'ALTP': {
@@ -716,16 +773,16 @@ export class PlcVM {
     }
 
     // === 階段 2 收尾：已關閉 STL 狀態區間之普通 OUT / TMR / PLS / PLF 自動清除（保留 SET 與 CNT） ===
-    if (this.stlBlocks.size > 0) {
-      const stillActiveOutKeys = new Set<string>(mainBusOutWritten);
-      const stillActiveTimers = new Set<number>(mainBusTimersDriven);
+    if (hasStlBlocks) {
+      const stillActiveOutKeys = new Set<string>(mainBusOutWritten!);
+      const stillActiveTimers = new Set<number>(mainBusTimersDriven!);
 
       for (const s of this.stlBlocks.keys()) {
         if (this.mem.S[s] === true) {
-          for (const k of stlOutWritten.get(s) ?? []) {
+          for (const k of stlOutWritten!.get(s) ?? []) {
             stillActiveOutKeys.add(k);
           }
-          for (const t of stlTimersDriven.get(s) ?? []) {
+          for (const t of stlTimersDriven!.get(s) ?? []) {
             stillActiveTimers.add(t);
           }
         }
@@ -733,10 +790,10 @@ export class PlcVM {
 
       for (const [s, owned] of this.stlBlocks.entries()) {
         const isActiveNow = this.mem.S[s] === true;
-        if (!isActiveNow && (this.prevStlActive.has(s) || enteredActiveStlThisScan.has(s))) {
-          for (const dev of owned.outTargets) {
-            if (!stillActiveOutKeys.has(deviceBitKey(dev))) {
-              this.writeBit(dev, false);
+        if (!isActiveNow && (this.prevStlActive.has(s) || enteredActiveStlThisScan!.has(s))) {
+          for (const entry of owned.outTargets) {
+            if (!stillActiveOutKeys.has(entry.bitKey)) {
+              this.writeBit(entry.dev, false);
             }
           }
           for (const tIdx of owned.timerIndices) {
@@ -752,7 +809,7 @@ export class PlcVM {
           }
           for (const pulse of owned.pulseSteps) {
             this.mem.edgePrev[pulse.step] = false;
-            if (!stillActiveOutKeys.has(deviceBitKey(pulse.target))) {
+            if (!stillActiveOutKeys.has(pulse.bitKey)) {
               this.writeBit(pulse.target, false);
             }
           }

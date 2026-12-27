@@ -81,6 +81,15 @@ function canonicalEdgeKey(a: string, b: string): string {
 }
 
 function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
+  if (res.diagnostics.length === 0) {
+    return {
+      ok: res.ok,
+      shortCircuit: res.shortCircuit,
+      diagnostics: [],
+      plcInputs: { ...res.plcInputs },
+      plantLoads: { ...res.plantLoads },
+    };
+  }
   return {
     ok: res.ok,
     shortCircuit: res.shortCircuit,
@@ -551,10 +560,19 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
   const srContactPairs = activeContactPairs.filter((p) => p.componentId === 'SR');
 
   let mountedDynamicEdges: Array<[string, string]> = [];
-  let lastStateKey: string | null = null;
-  let lastResult: WiringSolveResult | null = null;
+  const resultCache = new Map<string, WiringSolveResult>();
+  const MAX_CACHE_SIZE = 512;
+
+  const cacheAndReturn = (key: string, res: WiringSolveResult): WiringSolveResult => {
+    if (resultCache.size >= MAX_CACHE_SIZE) {
+      resultCache.clear();
+    }
+    resultCache.set(key, res);
+    return cloneSolveResult(res);
+  };
 
   const normalizedYCache = new Map<string, string | null>();
+  const canonicalOutAddrs = new Set<string>(plcOutEntries.map((e) => e.addr));
   const getNormalizedY = (raw: string): string | null => {
     let cached = normalizedYCache.get(raw);
     if (cached === undefined) {
@@ -569,19 +587,25 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
       physicalInputs: Record<string, boolean>,
       plcOutputs: Record<string, boolean>,
     ): WiringSolveResult {
-      const diagnostics: WiringDiagnostic[] =
+      let diagnostics: WiringDiagnostic[] =
         staticDiagnostics.length > 0 ? [...staticDiagnostics] : [];
-      const normalizedPlcOutputs: Record<string, boolean> = {};
+      let effectivePlcOutputs: Record<string, boolean> = plcOutputs;
+      let copiedOutputs = false;
 
-      for (const [rawAddr, state] of Object.entries(plcOutputs)) {
+      for (const rawAddr in plcOutputs) {
+        if (canonicalOutAddrs.has(rawAddr)) continue;
         const normalized = getNormalizedY(rawAddr);
         if (normalized === null) {
           diagnostics.push({
             code: 'INVALID_ADDRESS',
             message: `plcOutputs 包含無效的八進位輸出位址：${rawAddr}（合法範圍 Y0~Y37，禁止 8/9）`,
           });
-        } else {
-          normalizedPlcOutputs[normalized] = state;
+        } else if (normalized !== rawAddr) {
+          if (!copiedOutputs) {
+            effectivePlcOutputs = { ...plcOutputs };
+            copiedOutputs = true;
+          }
+          effectivePlcOutputs[normalized] = Boolean(plcOutputs[rawAddr]);
         }
       }
 
@@ -606,11 +630,12 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
       stateKey += '|';
       for (let i = 0; i < plcOutEntries.length; i += 1) {
         const outEntry = plcOutEntries[i]!;
-        stateKey += normalizedPlcOutputs[outEntry.addr] === true ? '1' : '0';
+        stateKey += effectivePlcOutputs[outEntry.addr] === true ? '1' : '0';
       }
 
-      if (stateKey === lastStateKey && lastResult !== null) {
-        return cloneSolveResult(lastResult);
+      const cachedResult = resultCache.get(stateKey);
+      if (cachedResult !== undefined) {
+        return cloneSolveResult(cachedResult);
       }
 
       // 卸載舊動態邊
@@ -634,7 +659,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
 
       for (let i = 0; i < plcOutEntries.length; i += 1) {
         const outEntry = plcOutEntries[i]!;
-        if (normalizedPlcOutputs[outEntry.addr] !== true) {
+        if (effectivePlcOutputs[outEntry.addr] !== true) {
           continue;
         }
         for (const comId of outEntry.comIds) {
@@ -646,47 +671,49 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         }
       }
 
-      const preAcLBfs = bfsFromSources(graph, powerAcLIds);
-      const preAcNBfs = bfsFromSources(graph, powerAcNIds);
-      const psuAcPoweredPre =
-        !hasExternalPsu ||
-        (psuAcLIds.some((id) => preAcLBfs.visited.has(id)) &&
-          psuAcNIds.some((id) => preAcNBfs.visited.has(id))) ||
-        (psuAcLIds.some((id) => preAcNBfs.visited.has(id)) &&
-          psuAcNIds.some((id) => preAcLBfs.visited.has(id)));
+      let srDcPowered = true;
+      let srPolarityReversed = false;
+      if (hasSrDcPowerPins) {
+        const preAcLBfs = bfsFromSources(graph, powerAcLIds);
+        const preAcNBfs = bfsFromSources(graph, powerAcNIds);
+        const psuAcPoweredPre =
+          !hasExternalPsu ||
+          (psuAcLIds.some((id) => preAcLBfs.visited.has(id)) &&
+            psuAcNIds.some((id) => preAcNBfs.visited.has(id))) ||
+          (psuAcLIds.some((id) => preAcNBfs.visited.has(id)) &&
+            psuAcNIds.some((id) => preAcLBfs.visited.has(id)));
 
-      const preIntPosBfs = bfsFromSources(graph, powerPosIds);
-      const preIntGndBfs = bfsFromSources(graph, powerGndIds);
-      const prePsuPosBfs = bfsFromSources(graph, psuDcPosIds);
-      const prePsuGndBfs = bfsFromSources(graph, psuDcGndIds);
+        const preIntPosBfs = bfsFromSources(graph, powerPosIds);
+        const preIntGndBfs = bfsFromSources(graph, powerGndIds);
+        const prePsuPosBfs = bfsFromSources(graph, psuDcPosIds);
+        const prePsuGndBfs = bfsFromSources(graph, psuDcGndIds);
 
-      // 安全電驛 SR DC 24V 正負極性檢查（24V+ 須接同電源域 24V+、0V 須接同電源域 0V；反接視為斷電 Fail-Safe）
-      const srOnPsuCorrect =
-        psuAcPoweredPre &&
-        psuDcPosIds.length > 0 &&
-        psuDcGndIds.length > 0 &&
-        srDcPosIds.some((id) => prePsuPosBfs.visited.has(id)) &&
-        srDcGndIds.some((id) => prePsuGndBfs.visited.has(id));
-      const srOnPsuReversed =
-        psuAcPoweredPre &&
-        psuDcPosIds.length > 0 &&
-        psuDcGndIds.length > 0 &&
-        srDcPosIds.some((id) => prePsuGndBfs.visited.has(id)) &&
-        srDcGndIds.some((id) => prePsuPosBfs.visited.has(id));
-      const srOnIntCorrect =
-        powerPosIds.length > 0 &&
-        powerGndIds.length > 0 &&
-        srDcPosIds.some((id) => preIntPosBfs.visited.has(id)) &&
-        srDcGndIds.some((id) => preIntGndBfs.visited.has(id));
-      const srOnIntReversed =
-        powerPosIds.length > 0 &&
-        powerGndIds.length > 0 &&
-        srDcPosIds.some((id) => preIntGndBfs.visited.has(id)) &&
-        srDcGndIds.some((id) => preIntPosBfs.visited.has(id));
+        const srOnPsuCorrect =
+          psuAcPoweredPre &&
+          psuDcPosIds.length > 0 &&
+          psuDcGndIds.length > 0 &&
+          srDcPosIds.some((id) => prePsuPosBfs.visited.has(id)) &&
+          srDcGndIds.some((id) => prePsuGndBfs.visited.has(id));
+        const srOnPsuReversed =
+          psuAcPoweredPre &&
+          psuDcPosIds.length > 0 &&
+          psuDcGndIds.length > 0 &&
+          srDcPosIds.some((id) => prePsuGndBfs.visited.has(id)) &&
+          srDcGndIds.some((id) => prePsuPosBfs.visited.has(id));
+        const srOnIntCorrect =
+          powerPosIds.length > 0 &&
+          powerGndIds.length > 0 &&
+          srDcPosIds.some((id) => preIntPosBfs.visited.has(id)) &&
+          srDcGndIds.some((id) => preIntGndBfs.visited.has(id));
+        const srOnIntReversed =
+          powerPosIds.length > 0 &&
+          powerGndIds.length > 0 &&
+          srDcPosIds.some((id) => preIntGndBfs.visited.has(id)) &&
+          srDcGndIds.some((id) => preIntPosBfs.visited.has(id));
 
-      const srDcPowered = !hasSrDcPowerPins || srOnPsuCorrect || srOnIntCorrect;
-      const srPolarityReversed =
-        hasSrDcPowerPins && !srDcPowered && (srOnPsuReversed || srOnIntReversed);
+        srDcPowered = srOnPsuCorrect || srOnIntCorrect;
+        srPolarityReversed = !srDcPowered && (srOnPsuReversed || srOnIntReversed);
+      }
 
       // Pass 2：掛載 SR 乾接點（若 SR 未受電或極性反接，Fail-Safe 強制失磁：NO 斷開、NC 閉合）
       const effectiveSrActuated = srDcPowered && physicalInputs['SR'] === true;
@@ -708,9 +735,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
           plcInputs: {},
           plantLoads: {},
         };
-        lastStateKey = stateKey;
-        lastResult = shortRes;
-        return cloneSolveResult(shortRes);
+        return cacheAndReturn(stateKey, shortRes);
       };
 
       // 3A. DC 24V 短路偵測（PLC 內部 DC 域與外掛 PSU DC 域分別檢查）
@@ -884,9 +909,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
             plcInputs,
             plantLoads,
           };
-          lastStateKey = stateKey;
-          lastResult = unpowered;
-          return cloneSolveResult(unpowered);
+          return cacheAndReturn(stateKey, unpowered);
         }
       }
 
@@ -1018,9 +1041,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         plcInputs,
         plantLoads,
       };
-      lastStateKey = stateKey;
-      lastResult = solved;
-      return cloneSolveResult(solved);
+      return cacheAndReturn(stateKey, solved);
     },
   };
 }

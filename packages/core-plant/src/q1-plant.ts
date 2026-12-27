@@ -16,6 +16,7 @@ const MOTOR_TRAVEL_MS = {
   M3: 5000,
 } as const;
 
+const MOTOR_KEYS: ReadonlyArray<'M1' | 'M2' | 'M3'> = ['M1', 'M2', 'M3'];
 const ITEM_SPAWN_INTERVAL_MS = 2200;
 const MAX_CONVEYOR_ITEMS = 12;
 
@@ -293,17 +294,15 @@ export class Q1PlantModel {
   public stepPhysics(plantLoads: Record<string, boolean>, dtMs: number): void {
     const powered = this.controls.nfbOn;
 
-    this.loads = {
-      MC1: powered && Boolean(plantLoads.MC1),
-      MC2: powered && Boolean(plantLoads.MC2),
-      MC3: powered && Boolean(plantLoads.MC3),
-      PL1: powered && Boolean(plantLoads.PL1),
-      PL2: powered && Boolean(plantLoads.PL2),
-      PL3: powered && Boolean(plantLoads.PL3),
-      PL4: powered && Boolean(plantLoads.PL4),
-      PL5: powered && Boolean(plantLoads.PL5),
-      BZ: powered && Boolean(plantLoads.BZ),
-    };
+    this.loads.MC1 = powered && Boolean(plantLoads.MC1);
+    this.loads.MC2 = powered && Boolean(plantLoads.MC2);
+    this.loads.MC3 = powered && Boolean(plantLoads.MC3);
+    this.loads.PL1 = powered && Boolean(plantLoads.PL1);
+    this.loads.PL2 = powered && Boolean(plantLoads.PL2);
+    this.loads.PL3 = powered && Boolean(plantLoads.PL3);
+    this.loads.PL4 = powered && Boolean(plantLoads.PL4);
+    this.loads.PL5 = powered && Boolean(plantLoads.PL5);
+    this.loads.BZ = powered && Boolean(plantLoads.BZ);
 
     this.motors.M1.running = this.loads.MC1;
     this.motors.M2.running = this.loads.MC2;
@@ -313,9 +312,8 @@ export class Q1PlantModel {
       return;
     }
 
-    const motorKeys: ReadonlyArray<'M1' | 'M2' | 'M3'> = ['M1', 'M2', 'M3'];
-    for (const key of motorKeys) {
-      const m = this.motors[key];
+    for (let i = 0; i < 3; i += 1) {
+      const m = this.motors[MOTOR_KEYS[i]!];
       if (m.running) {
         m.angleDeg = (m.angleDeg + dtMs * 0.36) % 360;
         m.beltOffset = (m.beltOffset + (dtMs / m.travelDurationMs) * 100) % 100;
@@ -335,9 +333,14 @@ export class Q1PlantModel {
       !anyThTripped;
     if (canSpawn) {
       this.spawnCooldownMs -= dtMs;
-      const seg1HasStartItem = this.items.some(
-        (item) => item.segment === 1 && item.progress < 32,
-      );
+      let seg1HasStartItem = false;
+      for (let i = 0; i < this.items.length; i += 1) {
+        const item = this.items[i]!;
+        if (item.segment === 1 && item.progress < 32) {
+          seg1HasStartItem = true;
+          break;
+        }
+      }
       if (
         this.spawnCooldownMs <= 0 &&
         !seg1HasStartItem &&
@@ -349,35 +352,38 @@ export class Q1PlantModel {
     }
 
     // 推進各段輸送帶上之工件，完成段末移載與離場清除
-    const remaining: ConveyorItem[] = [];
-    for (const item of this.items) {
-      const segMotor =
-        item.segment === 1
-          ? this.motors.M1
-          : item.segment === 2
-            ? this.motors.M2
-            : this.motors.M3;
+    if (this.items.length > 0) {
+      const remaining: ConveyorItem[] = [];
+      for (let i = 0; i < this.items.length; i += 1) {
+        const item = this.items[i]!;
+        const segMotor =
+          item.segment === 1
+            ? this.motors.M1
+            : item.segment === 2
+              ? this.motors.M2
+              : this.motors.M3;
 
-      if (segMotor.running) {
-        item.progress += (dtMs / segMotor.travelDurationMs) * 100;
-      }
+        if (segMotor.running) {
+          item.progress += (dtMs / segMotor.travelDurationMs) * 100;
+        }
 
-      if (item.progress >= 100) {
-        if (item.segment === 1) {
-          item.segment = 2;
-          item.progress -= 100;
-          remaining.push(item);
-        } else if (item.segment === 2) {
-          item.segment = 3;
-          item.progress -= 100;
+        if (item.progress >= 100) {
+          if (item.segment === 1) {
+            item.segment = 2;
+            item.progress -= 100;
+            remaining.push(item);
+          } else if (item.segment === 2) {
+            item.segment = 3;
+            item.progress -= 100;
+            remaining.push(item);
+          }
+          // segment === 3 且 progress >= 100：工件已離場清除
+        } else {
           remaining.push(item);
         }
-        // segment === 3 且 progress >= 100：工件已離場清除
-      } else {
-        remaining.push(item);
       }
+      this.items = remaining;
     }
-    this.items = remaining;
   }
 
   public getSnapshot(): Q1PlantSnapshot {
