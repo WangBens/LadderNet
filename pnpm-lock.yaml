@@ -175,6 +175,9 @@ importers:
       '@laddernet/core-plc':
         specifier: workspace:*
         version: link:packages/core-plc
+      '@laddernet/core-slicer':
+        specifier: workspace:*
+        version: link:packages/core-slicer
       '@laddernet/core-wiring':
         specifier: workspace:*
         version: link:packages/core-wiring
@@ -199,6 +202,9 @@ importers:
       '@laddernet/core-plc':
         specifier: workspace:*
         version: link:../../packages/core-plc
+      '@laddernet/core-slicer':
+        specifier: workspace:*
+        version: link:../../packages/core-slicer
       '@laddernet/core-wiring':
         specifier: workspace:*
         version: link:../../packages/core-wiring
@@ -270,6 +276,18 @@ importers:
   packages/core-plant: {}
 
   packages/core-plc: {}
+
+  packages/core-slicer:
+    dependencies:
+      '@laddernet/core-grader':
+        specifier: workspace:*
+        version: link:../core-grader
+      '@laddernet/core-plc':
+        specifier: workspace:*
+        version: link:../core-plc
+      '@laddernet/core-wiring':
+        specifier: workspace:*
+        version: link:../core-wiring
 
   packages/core-wiring:
     dependencies:

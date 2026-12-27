@@ -50,5 +50,6 @@ plc-01300-platform/
 
 ## 4. 程式碼品質與交付標準
 - 全面開啟 TypeScript `strict: true`，禁止使用 `any`。
-- 所有跨層資料契約（`Netlist`、`LadderProgram`、`PlcInstruction`、`Testbench`、`FailureReportItem`）一律以 `docs/ISA_AND_CONTRACTS.md` 定義為唯一標準，並須保持純 JSON 可序列化。
+- 所有跨層資料契約（`Netlist`、`LadderProgram`、`PlcInstruction`、`Testbench`、`FailureReportItem`、`DebugSlice`）一律以 `docs/ISA_AND_CONTRACTS.md` 定義為唯一標準，並須保持純 JSON 可序列化。
+- 嚴禁將任何 LLM API Key、Token 或超大型合成資料檔（`ai-pipeline/output/*.jsonl`）寫入程式碼或提交至 Git 儲存庫；前端 BYOK 金鑰僅可儲存於使用者本機瀏覽器 `localStorage`。
 - 每個 Phase 開始寫程式前，先提出簡明實作計畫（Implementation Plan），再執行實作與測試。

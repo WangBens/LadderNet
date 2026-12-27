@@ -8,6 +8,7 @@ export default defineConfig({
       '@laddernet/core-plc': resolve(__dirname, 'packages/core-plc/src/index.ts'),
       '@laddernet/core-plant': resolve(__dirname, 'packages/core-plant/src/index.ts'),
       '@laddernet/core-grader': resolve(__dirname, 'packages/core-grader/src/index.ts'),
+      '@laddernet/core-slicer': resolve(__dirname, 'packages/core-slicer/src/index.ts'),
       '@laddernet/questions': resolve(__dirname, 'data/questions/src/index.ts'),
     },
   },

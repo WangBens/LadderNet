@@ -9,3 +9,6 @@ coverage/
 !.env.example
 .DS_Store
 Thumbs.db
+ai-pipeline/output/
+ai-pipeline/**/__pycache__/
+*.pyc

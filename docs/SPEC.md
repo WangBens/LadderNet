@@ -139,10 +139,10 @@ AST 經深度優先走訪（DFS）後編譯為線性指令表（PLC-DSL），同
 - **批改邏輯**：依據勞動部 01300 官方評分標準（區分 `PRIMARY` 主要功能與 `SECONDARY` 次要功能）與考場異常測試情境，每題定義標準 Testbench JSON，包含正常操作、互鎖衝突、急停中斷、過載跳脫復歸與安全電驛測試。
 - **毫秒級加速驗收**：交卷後於背景啟動無頭 VM 實例，以 `dtMs = 20` 連續推進虛擬時間，於數十毫秒內完成數十秒的時序檢核（含指示燈恆亮與 1Hz 閃爍邊緣計數），輸出結構化 `FailureReport`。
 
-### 3.6 模組六：跨層 AI 除錯助教與模型訓練管線
-1. **反向程式切片（Program Slicing）**：依據 `FailureReport` 中出錯的實體元件 → 反查 Netlist 找到對應 PLC 輸出 `Y` → 遞迴擷取所有直接或間接影響該 `Y` 的階梯圖行數（含關聯 `M/T/C`）與輸入接線摘要，將 60–80 行精簡為約 10–20 行關鍵切片後再送入模型。
-2. **AI 請求輸入結構**：題目規格摘要 ＋ 相關外部接線摘要（含 NO/NC） ＋ PLC-DSL 切片（附行號） ＋ 自動批改失敗日誌。
-3. **合成錯題資料集與 LoRA 微調**：針對 6 題建立多種標準解法與接線變體 → Python 腳本自動注入常見錯誤變異 → 經 Headless Testbench 產出真實 `FailureReport` → 生成 2,000–5,000 筆台灣技檢術語除錯樣本 → 以 `Qwen2.5-Coder-7B` 或 `Qwen3` 透過 `MLX-LM` / `Unsloth` 微調，上線以 `vLLM` ＋ 請求佇列 ＋ `(questionId + failCode + sliceHash)` 快取控管成本。
+### 3.6 模組六：跨層 AI 除錯助教與模型訓練管線（Phase 3）
+1. **反向程式切片（`packages/core-slicer`，零 DOM 依賴）**：依據 `FailureReport` 中出錯的實體元件 → 以 `extractIoMapping(netlist)` 反查對應 PLC 輸出 `Y`（遇 `PL1–PL3` 串接 `MC` 輔點時一併連動納入對應 `MC` 線圈輸出）→ 遞迴擷取直接／間接影響該 `Y` 之階梯圖行數（原生支援 `ZRST` 區間展開與 `STL`/`RET` 步進區間，並以 `maxStlHops` 上限防止循環步進圖膨脹）與相關輸入接線摘要，產出精簡切片與純 TS 64-bit FNV-1a 指紋 `sliceHash`。
+2. **前端 BYOK 跨層除錯面板（`apps/web`）**：支援 **OpenAI 相容 API**、**Google Gemini API**（採 `x-goog-api-key` Header）與 **本機 Ollama**，API Key 與設定僅存於瀏覽器 `localStorage`（絕不寫入程式碼或 repo）；透明顯示官方 01300 靜態 RAG 片段、外部接線摘要與精簡 PLC-DSL 切片，支援 `(questionId + failCode + sliceHash)` 本機快取、離線靜態跨層提示降級（含 `NC` 接線配 `ANI` 雙重反轉偵測與 Ollama CORS 排查指引）與一鍵複製完整 Prompt。
+3. **合成錯題資料集與 LoRA 微調管線（`ai-pipeline/`）**：以第 1 題「傳統型」與「步進 `STL`」雙黃金程式及自由接線變體為種子 → Python 腳本（支援 `--seed` 可重現）系統性注入 12 大類常見考生錯誤 → 透過 Node Headless CLI（支援 `--batch` NDJSON 串流）產出真實 `FailureReport` ＋ `DebugSlice` ＋ LoRA 就緒之 `promptMessages`，先產出 ≥ 500 筆驗證語料（大型 `.jsonl` 納入 `.gitignore`，僅留精選樣本入庫），供 Phase 4 擴展至全 6 題並以 `MLX-LM` / `Unsloth` 微調。
 
 ---
 

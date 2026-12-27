@@ -188,6 +188,7 @@ export function LadderEditor({
   const convertF4 = useLadderStore((s) => s.convertF4);
   const markAllDirtyAfterHistory = useLadderStore((s) => s.markAllDirtyAfterHistory);
   const loadGoldenProgram = useLadderStore((s) => s.loadGoldenProgram);
+  const loadGoldenStlProgram = useLadderStore((s) => s.loadGoldenStlProgram);
   const clearProgram = useLadderStore((s) => s.clearProgram);
 
   const [stampTool, setStampTool] = useState<StampTool>('NONE');
@@ -1351,8 +1352,21 @@ export function LadderEditor({
               loadGoldenProgram();
               editorRef.current?.focus();
             }}
+            title="載入第 1 題黃金示範程式（傳統輔助繼電器寫法）"
           >
-            <IconRefresh size={13} /> 示範程式
+            <IconRefresh size={13} /> 示範程式（傳統型）
+          </button>
+          <button
+            type="button"
+            className="btn-secondary btn-stl-demo"
+            onClick={() => {
+              setCmdBar(null);
+              loadGoldenStlProgram();
+              editorRef.current?.focus();
+            }}
+            title="載入第 1 題黃金示範程式（三菱 FX 步進階梯圖 STL/RET，7 色步進狀態）"
+          >
+            <IconRefresh size={13} /> 示範程式（步進 STL）
           </button>
           <button
             type="button"

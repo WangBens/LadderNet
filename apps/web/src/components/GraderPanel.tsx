@@ -1,19 +1,26 @@
-import type { GradeReport } from '@laddernet/core-grader';
-import type { PlcMemory } from '@laddernet/core-plc';
-import type { IoMappingReport } from '@laddernet/core-wiring';
+import type { FailureReportItem, GradeReport } from '@laddernet/core-grader';
+import type { LadderProgram, PlcMemory } from '@laddernet/core-plc';
+import type { IoMappingReport, Netlist } from '@laddernet/core-wiring';
 import {
   IconCheck,
   IconChevronDown,
   IconChevronRight,
   IconClipboardList,
   IconPlayerPlay,
+  IconRobot,
+  IconSettings,
+  IconSparkles,
   IconTable,
   IconX,
 } from '@tabler/icons-react';
 import { useState } from 'react';
+import { AiDebugModal } from './AiDebugModal.js';
 import { IoReferenceTable } from './IoReferenceTable.js';
 
 interface GraderPanelProps {
+  questionId: string;
+  netlist: Netlist;
+  program: LadderProgram;
   report: GradeReport | null;
   isGrading: boolean;
   onRunGrade: () => void;
@@ -27,6 +34,9 @@ interface GraderPanelProps {
 type RightTab = 'io' | 'grade';
 
 export function GraderPanel({
+  questionId,
+  netlist,
+  program,
   report,
   isGrading,
   onRunGrade,
@@ -38,6 +48,11 @@ export function GraderPanel({
 }: GraderPanelProps) {
   const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const [aiModalState, setAiModalState] = useState<{
+    open: boolean;
+    failure: FailureReportItem | null;
+    openSettings: boolean;
+  }>({ open: false, failure: null, openSettings: false });
 
   const wiredCount =
     ioMapping.inputs.filter((i) => i.wired).length +
@@ -73,16 +88,28 @@ export function GraderPanel({
             <span className="mini-grade-pill idle">尚未交卷批改</span>
           )}
         </div>
-        <button
-          type="button"
-          className="btn-grade"
-          onClick={handleGradeClick}
-          disabled={isGrading || !canGrade}
-          title={canGrade ? '以 dt=20ms 無頭加速執行 11 大項評分' : '請先通過接線審核與階梯圖 F4 轉換'}
-        >
-          <IconPlayerPlay size={14} />
-          {isGrading ? '批改中...' : '交卷批改'}
-        </button>
+        <div className="grader-header-actions">
+          <button
+            type="button"
+            className="btn-ai-settings-mini"
+            onClick={() =>
+              setAiModalState({ open: true, failure: null, openSettings: true })
+            }
+            title="設定 BYOK AI 除錯端點（Gemini / OpenAI 相容 / 本機 Ollama）"
+          >
+            <IconSettings size={13} /> AI 設定
+          </button>
+          <button
+            type="button"
+            className="btn-grade"
+            onClick={handleGradeClick}
+            disabled={isGrading || !canGrade}
+            title={canGrade ? '以 dt=20ms 無頭加速執行 11 大項評分' : '請先通過接線審核與階梯圖 F4 轉換'}
+          >
+            <IconPlayerPlay size={14} />
+            {isGrading ? '批改中...' : '交卷批改'}
+          </button>
+        </div>
       </div>
 
       {/* 雙分頁切換：黑箱自動批改 (11 大項) / 即時 I/O 燈號對照 */}
@@ -199,6 +226,23 @@ export function GraderPanel({
                             <span>預期：{f.expected}</span>
                             <span>實際：{f.actual}</span>
                           </div>
+                          <div className="failure-actions">
+                            <button
+                              type="button"
+                              className="btn-ai-debug"
+                              onClick={() =>
+                                setAiModalState({
+                                  open: true,
+                                  failure: f,
+                                  openSettings: false,
+                                })
+                              }
+                              title="以 core-slicer 反向切片＋外部接線摘要進行跨層 AI 除錯（支援離線靜態提示與 BYOK）"
+                            >
+                              <IconSparkles size={13} />
+                              <IconRobot size={13} /> AI 跨層除錯
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -208,6 +252,19 @@ export function GraderPanel({
             })}
           </div>
         </div>
+      )}
+
+      {aiModalState.open && (
+        <AiDebugModal
+          failure={aiModalState.failure}
+          questionId={questionId}
+          netlist={netlist}
+          program={program}
+          initialOpenSettings={aiModalState.openSettings}
+          onClose={() =>
+            setAiModalState({ open: false, failure: null, openSettings: false })
+          }
+        />
       )}
     </aside>
   );

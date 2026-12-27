@@ -17,6 +17,7 @@
     "@laddernet/core-grader": "workspace:*",
     "@laddernet/core-plant": "workspace:*",
     "@laddernet/core-plc": "workspace:*",
+    "@laddernet/core-slicer": "workspace:*",
     "@laddernet/core-wiring": "workspace:*",
     "@laddernet/questions": "workspace:*",
     "typescript": "^5.8.2",

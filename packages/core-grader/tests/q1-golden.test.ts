@@ -3,6 +3,7 @@ import type { LadderProgram } from '@laddernet/core-plc';
 import type { Netlist } from '@laddernet/core-wiring';
 import {
   q1GoldenLadder,
+  q1GoldenLadderStl,
   q1GoldenNetlist,
   q1TestbenchSuite,
 } from '@laddernet/questions';
@@ -141,5 +142,22 @@ describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance 
     const report = runTestbench(q1GoldenNetlist, brokenLadder, q1TestbenchSuite);
     expect(report.secondaryFailed).toBeGreaterThan(0);
     expect(report.failures.some((f) => f.failCode === 'ERR_Q1_STOP_STAGE1')).toBe(true);
+  });
+
+  it('Phase 3: Q1 STL step-ladder golden solution passes 100% of all 11 official cases (157/157 primary, 0/65 secondary)', () => {
+    const start = Date.now();
+    const report = runTestbench(q1GoldenNetlist, q1GoldenLadderStl, q1TestbenchSuite, {
+      nowMs: () => Date.now(),
+    });
+    const wallMs = Date.now() - start;
+
+    expect(report.failures).toEqual([]);
+    expect(report.passed).toBe(true);
+    expect(report.primaryTotal).toBe(157);
+    expect(report.primaryFailed).toBe(0);
+    expect(report.secondaryTotal).toBe(65);
+    expect(report.secondaryFailed).toBe(0);
+    expect(report.caseResults).toHaveLength(12);
+    expect(wallMs).toBeLessThan(1500);
   });
 });

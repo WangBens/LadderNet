@@ -470,6 +470,9 @@ export function App() {
           </section>
 
           <GraderPanel
+            questionId={q1TestbenchSuite.questionId}
+            netlist={netlist}
+            program={compiledProgram}
             report={gradeReport}
             isGrading={isGrading}
             onRunGrade={handleRunGrade}

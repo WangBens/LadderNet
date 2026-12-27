@@ -1,0 +1,227 @@
+import type { FailureReportItem } from '@laddernet/core-grader';
+import type { ConditionNode, LadderRung } from '@laddernet/core-plc';
+import type {
+  CrossLayerHint,
+  SliceInputWiringSummary,
+  SliceOutputWiringSummary,
+} from './types.js';
+
+interface ContactUsage {
+  rungIndex: number;
+  operand: string;
+  kind: 'NO' | 'NC' | 'PULSE_UP' | 'PULSE_DOWN';
+}
+
+function collectConditionContactUsages(
+  node: ConditionNode | null | undefined,
+  rungIndex: number,
+  out: ContactUsage[],
+): void {
+  if (node === null || node === undefined) return;
+  switch (node.type) {
+    case 'CONTACT_NO':
+      out.push({ rungIndex, operand: node.operand.trim().toUpperCase(), kind: 'NO' });
+      return;
+    case 'CONTACT_NC':
+      out.push({ rungIndex, operand: node.operand.trim().toUpperCase(), kind: 'NC' });
+      return;
+    case 'CONTACT_PULSE_UP':
+      out.push({ rungIndex, operand: node.operand.trim().toUpperCase(), kind: 'PULSE_UP' });
+      return;
+    case 'CONTACT_PULSE_DOWN':
+      out.push({ rungIndex, operand: node.operand.trim().toUpperCase(), kind: 'PULSE_DOWN' });
+      return;
+    case 'INV':
+      return;
+    case 'SERIES':
+    case 'PARALLEL':
+      for (const child of node.children) {
+        collectConditionContactUsages(child, rungIndex, out);
+      }
+      return;
+  }
+}
+
+export interface HintDetectionInput {
+  failure: FailureReportItem;
+  slicedRungs: ReadonlyArray<{ rung: LadderRung; stlContext?: string }>;
+  relevantInputs: ReadonlyArray<SliceInputWiringSummary>;
+  relevantOutputs: ReadonlyArray<SliceOutputWiringSummary>;
+  targetOutputs: ReadonlyArray<string>;
+}
+
+/**
+ * 確定性跨層靜態規則檢測器：
+ * 在不依賴任何外部 LLM 的情況下，提供高可信度跨層除錯線索（同時強化 AI Prompt 與離線降級體驗）。
+ */
+export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint[] {
+  const hints: CrossLayerHint[] = [];
+  const { failure, slicedRungs, relevantInputs, relevantOutputs, targetOutputs } = input;
+
+  // 1. §4 合規失敗直接定位
+  if (
+    failure.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' ||
+    failure.failCode === 'ERR_EMO_DIRECT_TO_PLC' ||
+    failure.failCode === 'ERR_TH_NOT_FAILSAFE_NC'
+  ) {
+    hints.push({
+      code: 'COMPLIANCE_WIRING_FAULT',
+      severity: 'HIGH',
+      title: '外部配線違反官方 §4 硬體安全規定',
+      detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。此項屬於外部接線盤硬體配置問題，需回到「關卡 1：外部接線」調整實體接點或串接保護。`,
+      relatedDevices: [failure.failedComponent],
+    });
+  }
+
+  // 2. 目標實體負載無對應有效 PLC 輸出接線
+  if (
+    targetOutputs.length === 0 &&
+    /^(MC|PL|BZ|SV)/i.test(failure.failedComponent)
+  ) {
+    hints.push({
+      code: 'MISSING_OUTPUT_WIRING',
+      severity: 'HIGH',
+      title: `實體負載 ${failure.failedComponent} 尚未形成有效 PLC 輸出迴路`,
+      detail: `在外部接線網表中找不到驅動 ${failure.failedComponent} 的有效 PLC 輸出 Y 迴路，請確認對應 Y 端子、COM 供電端與中性線 N 是否接妥。`,
+      relatedDevices: [failure.failedComponent],
+    });
+  }
+
+  // 3. 檢查切片內所有 X 接點使用方式，偵測「外部接 NC 又寫常閉（LDI/ANI/ORI）」雙重反轉風險
+  const usages: ContactUsage[] = [];
+  for (const { rung } of slicedRungs) {
+    collectConditionContactUsages(rung.condition, rung.rungIndex, usages);
+    for (const branch of rung.outputs) {
+      collectConditionContactUsages(branch.condition, rung.rungIndex, usages);
+    }
+  }
+
+  const inputByAddr = new Map<string, SliceInputWiringSummary>();
+  for (const inp of relevantInputs) {
+    inputByAddr.set(inp.address, inp);
+  }
+
+  // 3a. 外部接單一 NC 接點，但在切片階梯中以常閉接點 (LDI/ANI/ORI) 讀取
+  const flaggedNcAddrs = new Set<string>();
+  for (const u of usages) {
+    if (u.kind !== 'NC') continue;
+    const inp = inputByAddr.get(u.operand);
+    if (inp === undefined) continue;
+    const isExternalNc =
+      inp.contacts.length === 1 && inp.contacts[0]?.contactType === 'NC';
+    if (!isExternalNc || flaggedNcAddrs.has(u.operand)) continue;
+
+    const compId = inp.contacts[0]!.componentId;
+    // 若該階梯本身正在直接驅動馬達／燈號輸出（OUT Y），或該接點是非 TH 的按鈕（如 PB1/PB2），雙重反轉風險最高
+    const rungEntry = slicedRungs.find((r) => r.rung.rungIndex === u.rungIndex);
+    const drivesMotorOrLatch =
+      rungEntry !== undefined &&
+      rungEntry.rung.outputs.some(
+        (b) =>
+          b.output.type === 'COIL_OUT' &&
+          b.output.operand.toUpperCase().startsWith('Y'),
+      );
+    const isPushButtonOrSr = /^(PB|SR|EMO|EMS)/i.test(compId);
+    if (drivesMotorOrLatch || isPushButtonOrSr) {
+      flaggedNcAddrs.add(u.operand);
+      hints.push({
+        code: 'NC_CONTACT_DOUBLE_INVERSION',
+        severity: 'HIGH',
+        title: `跨層雙重反轉警告：${u.operand} 外部接常閉（NC）且階梯 R${u.rungIndex} 使用常閉接點`,
+        detail: `外部接線顯示 ${u.operand} 連接「${inp.chainLabel}」（平時未動作即為 ON），但第 R${u.rungIndex} 階梯使用常閉接點（LDI/ANI/ORI ${u.operand}），會造成平時導通條件反轉為 FALSE。請確認是否應改為常開接點（LD/AND ${u.operand}）或調整外部接點型式。`,
+        relatedDevices: [u.operand, compId],
+      });
+    }
+  }
+
+  // 3b. 外部 TH1~TH3 若誤接為 NO 接點（卻在程式中被當成常態導通 NC 使用）
+  for (const inp of relevantInputs) {
+    const first = inp.contacts[0];
+    if (
+      first !== undefined &&
+      /^TH[1-3]$/i.test(first.componentId) &&
+      first.contactType === 'NO'
+    ) {
+      hints.push({
+        code: 'NO_CONTACT_EXPECTED_NC',
+        severity: 'HIGH',
+        title: `積熱電驛 ${first.componentId} 外部誤接常開（NO）`,
+        detail: `${inp.address} 目前連接「${inp.chainLabel}」，依 01300 官方 §4.2 斷線即跳脫（Fail-Safe）規定，TH1–TH3 須接常閉 b 接點（NC），否則正常運轉與過載邏輯皆會顛倒。`,
+        relatedDevices: [inp.address, first.componentId],
+      });
+    }
+  }
+
+  // 4. 偵測切片內的雙線圈後蓋前覆蓋（相同 Y 或 M 在兩個以上非互斥 STL 區間使用 OUT）
+  const outWriters = new Map<string, Array<{ rungIndex: number; stlContext?: string }>>();
+  for (const { rung, stlContext } of slicedRungs) {
+    for (const branch of rung.outputs) {
+      if (branch.output.type === 'COIL_OUT') {
+        const target = branch.output.operand.trim().toUpperCase();
+        if (target.startsWith('Y') || target.startsWith('M')) {
+          const list = outWriters.get(target) ?? [];
+          list.push(
+            stlContext !== undefined
+              ? { rungIndex: rung.rungIndex, stlContext }
+              : { rungIndex: rung.rungIndex },
+          );
+          outWriters.set(target, list);
+        }
+      }
+    }
+  }
+
+  for (const [dev, writers] of outWriters.entries()) {
+    if (writers.length < 2) continue;
+    // 不同 STL 區間允許合法重複 OUT；只有同為主母線（undefined）或同一 STL 區間出現多次 OUT，或主母線與 STL 混寫，才屬雙線圈覆蓋
+    const mainBusWriters = writers.filter((w) => w.stlContext === undefined);
+    const sameStlDuplicates = new Map<string, number[]>();
+    for (const w of writers) {
+      if (w.stlContext !== undefined) {
+        const arr = sameStlDuplicates.get(w.stlContext) ?? [];
+        arr.push(w.rungIndex);
+        sameStlDuplicates.set(w.stlContext, arr);
+      }
+    }
+
+    const hasSameStlDup = Array.from(sameStlDuplicates.values()).some((arr) => arr.length >= 2);
+    const hasMainConflict = mainBusWriters.length >= 2 || (mainBusWriters.length >= 1 && sameStlDuplicates.size >= 1);
+
+    if (hasMainConflict || hasSameStlDup) {
+      const rungLabels = writers.map((w) => `R${w.rungIndex}`).join('、');
+      hints.push({
+        code: 'DOUBLE_COIL_OVERRIDE',
+        severity: 'HIGH',
+        title: `偵測到雙線圈覆蓋（後蓋前）：OUT ${dev}`,
+        detail: `切片中共有 ${writers.length} 處階梯（${rungLabels}）對 ${dev} 執行普通輸出 OUT，依 PLC 掃描「後蓋前」規則，前者運算結果會被後者無條件覆寫，請合併條件於單一 OUT 或改以 SET/RST（或互斥 STL 步進區間）控制。`,
+        relatedDevices: [dev],
+      });
+    }
+  }
+
+  // 5. 外部 COM 安全保護與輔點串接資訊（提醒檢查實體層連動）
+  for (const out of relevantOutputs) {
+    if (out.comContacts.length > 0) {
+      const cText = out.comContacts.map((c) => `${c.componentId}(${c.contactType})`).join(' + ');
+      hints.push({
+        code: 'COM_SAFETY_INTERLOCK',
+        severity: 'INFO',
+        title: `${out.address}（${out.comGroup}）受外部硬體接點 ${cText} 串聯切斷`,
+        detail: `即使 PLC 內部 ${out.address}=ON，若外部 ${cText} 未閉合（例如安全電驛 SR 處於急停或 CB1/CB2 故障鎖定），實體負載 ${out.loadIds.join('/')} 仍無法得電。`,
+        relatedDevices: [out.address, ...out.loadIds, ...out.comContacts.map((c) => c.componentId)],
+      });
+    }
+    if (out.seriesContacts.length > 0) {
+      const sText = out.seriesContacts.map((c) => `${c.componentId}(${c.contactType})`).join(' + ');
+      hints.push({
+        code: 'AUX_CONTACT_INTERLOCK',
+        severity: 'INFO',
+        title: `實體負載 ${out.loadIds.join('/')} 外部串接輔助接點 ${sText}`,
+        detail: `外部接線顯示 ${out.address} → ${out.chainLabel}，故欲點亮 ${out.loadIds.join('/')}，須同時確保對應接觸器線圈吸合（使 ${sText} 閉合）且 ${out.address} 導通。`,
+        relatedDevices: [out.address, ...out.loadIds, ...out.seriesContacts.map((c) => c.componentId)],
+      });
+    }
+  }
+
+  return hints;
+}

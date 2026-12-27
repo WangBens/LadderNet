@@ -15,7 +15,11 @@ import {
   type ParsedCommandPlacement,
 } from '@laddernet/core-plc';
 import type { Netlist, WireColor, WiringEdge } from '@laddernet/core-wiring';
-import { q1GoldenLadder, q1GoldenNetlist } from '@laddernet/questions';
+import {
+  q1GoldenLadder,
+  q1GoldenLadderStl,
+  q1GoldenNetlist,
+} from '@laddernet/questions';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
@@ -107,6 +111,7 @@ interface LadderStoreState {
   convertF4: () => { ok: boolean; isEmpty: boolean };
   markAllDirtyAfterHistory: () => void;
   loadGoldenProgram: () => void;
+  loadGoldenStlProgram: () => void;
   clearProgram: () => void;
   importAstProgram: (program: LadderProgram) => void;
 }
@@ -392,6 +397,21 @@ export const useLadderStore = create<LadderStoreState>()(
           state.grid = loaded;
           state.compiledProgram = cloneJson(q1GoldenLadder);
           // 載入示範程式後標記待按 F4 轉換以確認解鎖關卡 3（與關卡 1 示範接線一致）
+          state.dirtyRungIndices = loaded.rungs
+            .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
+            .filter((i) => i >= 0);
+          state.gridErrors = [];
+          state.cursor = { rungIdx: 0, row: 0, col: 0 };
+        }),
+
+      loadGoldenStlProgram: () =>
+        set((state) => {
+          const loaded = ensureTrailingBlankRung(
+            astToGrid(q1GoldenLadderStl, DEFAULT_GRID_COLS),
+            DEFAULT_GRID_COLS,
+          );
+          state.grid = loaded;
+          state.compiledProgram = cloneJson(q1GoldenLadderStl);
           state.dirtyRungIndices = loaded.rungs
             .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
             .filter((i) => i >= 0);

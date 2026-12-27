@@ -573,7 +573,82 @@ export interface WiringStageValidationResult {
 
 ---
 
-## 5. Phase 1 必備 Vitest 驗收測試清單
+## 5. 反向靜態程式切片器契約（`packages/core-slicer`，Phase 3）
+
+> 純 TypeScript、零 DOM 依賴、零 `node:crypto` 依賴（Browser / Node.js 雙環境輸出 100% 一致）。
+
+```ts
+export interface SliceInputWiringSummary {
+  address: string;            // 正規化八進位輸入位址，例如 "X3"
+  chainLabel: string;         // 例如 "TH1 (NC)"、"COS (位置2/NO)"
+  contacts: IoContactRef[];   // 結構化開關接點清單
+}
+
+export interface SliceOutputWiringSummary {
+  address: string;            // 正規化八進位輸出位址，例如 "Y4"
+  comGroup: string;           // 例如 "COM2"
+  powerDomain: PowerDomain;   // 'AC' | 'DC' | 'NONE'
+  loadIds: string[];          // 驅動的實體負載，例如 ["PL1"]
+  seriesContacts: IoContactRef[]; // 串接輔點（例如 MC1 NO）
+  comContacts: IoContactRef[];    // COM 電源側保護接點（例如 SR NO）
+  chainLabel: string;         // 例如 "MC1(NO) → PL1"
+}
+
+export interface SlicedRungEntry {
+  rungIndex: number;
+  comment?: string;
+  stlContext?: string;        // 該階梯所屬之步進狀態（如 "S20"）
+  isStlHeader?: boolean;      // 是否為 [STL Sx] 標題列
+  isRet?: boolean;            // 是否為 [RET] 結束列
+  dslText: string;            // 附原始步序號之 PLC-DSL 指令片段
+}
+
+export type CrossLayerHintCode =
+  | 'NC_CONTACT_DOUBLE_INVERSION'
+  | 'NO_CONTACT_EXPECTED_NC'
+  | 'MISSING_OUTPUT_WIRING'
+  | 'COM_SAFETY_INTERLOCK'
+  | 'AUX_CONTACT_INTERLOCK'
+  | 'STL_TRANSITION_SCOPE'
+  | 'DOUBLE_COIL_OVERRIDE'
+  | 'COMPLIANCE_WIRING_FAULT';
+
+export interface CrossLayerHint {
+  code: CrossLayerHintCode;
+  severity: 'HIGH' | 'MEDIUM' | 'INFO';
+  title: string;
+  detail: string;
+  relatedDevices: string[];
+}
+
+export interface SliceOptions {
+  questionId?: string;
+  /** 步進狀態（S0–S99）反向展開最大跳數上限，防止循環 SFC 拉入整份程式（預設 2） */
+  maxStlHops?: number;
+}
+
+export interface DebugSlice {
+  questionId: string;
+  failCode: string;
+  failedComponent: string;
+  targetOutputs: string[];
+  includedRungIndices: number[];
+  totalRungCount: number;
+  rungs: SlicedRungEntry[];
+  dslSliceText: string;
+  relevantInputs: SliceInputWiringSummary[];
+  relevantOutputs: SliceOutputWiringSummary[];
+  wiringSummaryText: string;
+  trackedDevices: string[];
+  staticHints: CrossLayerHint[];
+  /** 純 TS 64-bit FNV-1a 十六進位指紋，供 (questionId + failCode + sliceHash) 快取 */
+  sliceHash: string;
+}
+```
+
+---
+
+## 6. Phase 1 必備 Vitest 驗收測試清單
 
 Antigravity 完成 Phase 1 後，以下測試案例必須全數實作並通過：
 1. **八進位驗證**：`X0`, `X7`, `X10`, `Y17` 合法；`X8`, `X9`, `Y18`, `Y29` 拋出錯誤。
