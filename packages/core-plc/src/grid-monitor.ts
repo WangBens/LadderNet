@@ -286,6 +286,8 @@ export function evaluateGridPowerFlow(
   memory: PlcMemory | null,
   dirtyRungIndices?: ReadonlySet<number>,
 ): GridPowerFlow {
+  const isUnpowered =
+    memory === null || memory.powered === false || memory.M[8000] === false;
   let activeStlState: string | null = null;
   const rungs: RungPowerFlow[] = [];
 
@@ -293,8 +295,8 @@ export function evaluateGridPowerFlow(
     const rung = grid.rungs[idx]!;
     const headSym = rung.cells[0]?.[0] ?? null;
 
-    if (memory === null || dirtyRungIndices?.has(idx)) {
-      // 即使該列暫停高亮，仍同步追蹤 STL/RET 邊界以免影響後續階梯狀態歸屬
+    if (isUnpowered || dirtyRungIndices?.has(idx)) {
+      // 即使該列暫停高亮或 PLC 斷電，仍同步追蹤 STL/RET 邊界以免影響後續階梯狀態歸屬
       if (headSym?.kind === 'RET') activeStlState = null;
       else if (headSym?.kind === 'STL') activeStlState = headSym.operand;
       rungs.push(createBlankRungFlow(rung.rows, rung.cols));

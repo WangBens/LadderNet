@@ -6,6 +6,13 @@ import {
   type Netlist,
 } from '@laddernet/core-wiring';
 import { runComplianceChecks } from './compliance.js';
+import {
+  getQuestionCore,
+  type QuestionWiringPowerSpec,
+  type QuestionWiringSpec,
+} from './question-registry.js';
+
+export type { QuestionWiringPowerSpec, QuestionWiringSpec };
 
 export interface WiringStageCheckItem {
   id: string;
@@ -23,69 +30,8 @@ export interface WiringStageValidationResult {
   ioMapping: IoMappingReport;
 }
 
-/**
- * 題目級配線電源規範（可擴充至 01300 第 1～6 題）：
- * - 明確規範是否使用外掛直流電源供應器（PSU）、是否停用 PLC 內部 DC 24V、是否須檢核 SR DC 24V 極性；
- * - 明確定義每個輸出負載的額定電源域（AC 220V 黃線 或 DC 24V 藍線），確保各 Y / COM 群組電源域正確且不混接。
- */
-export interface QuestionWiringPowerSpec {
-  questionId: string;
-  requiresExternalPsu: boolean;
-  allowPlcInternalDc24v: boolean;
-  requiresSrDcPower: boolean;
-  loadPowerDomains: Readonly<Record<string, 'AC' | 'DC'>>;
-}
-
-interface QuestionWiringSpec {
-  powerSpec: QuestionWiringPowerSpec;
-  requiredInputs: ReadonlyArray<string>;
-  requiredLoads: ReadonlyArray<string>;
-  motorLoads: ReadonlyArray<string>;
-  alarmLoadsKeepAliveOnSrOff: ReadonlyArray<string>;
-  plMcPairs: ReadonlyArray<{ lampId: string; contactorId: string }>;
-  emoForbiddenDirectIds: string[];
-  failSafeNcComponents: string[];
-}
-
-const Q1_WIRING_SPEC: QuestionWiringSpec = {
-  powerSpec: {
-    questionId: 'q1',
-    requiresExternalPsu: true,
-    /**
-     * Phase 3.1：同時允許課本標準隔離寫法（PLC 內部 +24V/0V 獨立驅動 S/S + X，
-     * 外掛 DC 24V POWER 專供安全電驛 XPS-AF A1/A2）或全直流皆由外掛 PSU 供電；
-     * 兩組直流域嚴格隔離，若跨接並聯仍立刻觸發 DC_SOURCE_CONFLICT。
-     */
-    allowPlcInternalDc24v: true,
-    requiresSrDcPower: true,
-    loadPowerDomains: {
-      MC1: 'AC',
-      MC2: 'AC',
-      MC3: 'AC',
-      PL1: 'AC',
-      PL2: 'AC',
-      PL3: 'AC',
-      PL4: 'AC',
-      PL5: 'AC',
-      BZ: 'AC',
-    },
-  },
-  requiredInputs: ['PB1', 'PB2', 'COS', 'TH1', 'TH2', 'TH3', 'SR'],
-  requiredLoads: ['MC1', 'MC2', 'MC3', 'PL1', 'PL2', 'PL3', 'PL4', 'PL5', 'BZ'],
-  motorLoads: ['MC1', 'MC2', 'MC3'],
-  alarmLoadsKeepAliveOnSrOff: ['PL4', 'PL5', 'BZ'],
-  plMcPairs: [
-    { lampId: 'PL1', contactorId: 'MC1' },
-    { lampId: 'PL2', contactorId: 'MC2' },
-    { lampId: 'PL3', contactorId: 'MC3' },
-  ],
-  emoForbiddenDirectIds: ['PB6', 'EMO', 'EMS'],
-  failSafeNcComponents: ['TH1', 'TH2', 'TH3'],
-};
-
 function getSpecForQuestion(questionId: string): QuestionWiringSpec {
-  if (questionId === 'q1') return Q1_WIRING_SPEC;
-  return Q1_WIRING_SPEC;
+  return getQuestionCore(questionId).wiringSpec;
 }
 
 /**

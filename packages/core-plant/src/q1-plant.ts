@@ -3,6 +3,7 @@ import type {
   ConveyorItem,
   MotorState,
   PhysicalActionType,
+  PlantModel,
   Q1ControlInputs,
   Q1LoadsState,
   Q1PlantSnapshot,
@@ -97,7 +98,7 @@ function parseVsPosition(value: string | boolean | undefined): VoltmeterSelector
  * 工業配線乙級 01300 第一題「自動啟閉控制」實體機台與三段輸送帶物理模型。
  * 純 TypeScript、無 DOM、不感知任何 PLC X/Y 位址（嚴格遵守三層解耦）。
  */
-export class Q1PlantModel {
+export class Q1PlantModel implements PlantModel<Q1PlantSnapshot> {
   private controls: Q1ControlInputs;
   private readonly safetyRelay: SafetyRelayModel;
   private loads: Q1LoadsState;
@@ -272,20 +273,26 @@ export class Q1PlantModel {
     };
   }
 
+  public isMainPowerOn(): boolean {
+    return this.controls.nfbOn;
+  }
+
   /**
    * 單週期內於兩次 solveWiring() 之間即時同步 MC1~MC3 輔助接點狀態，
-   * 消除接觸器吸合與 PL1~PL3 燈號間 1 週期視覺延遲。
+   * 消除接觸器吸合與 PL1~PL3 燈號間 1 週期視覺延遲；回傳本週期是否有接觸器狀態變化。
    */
-  public syncContactorFeedback(plantLoads: Record<string, boolean>): void {
-    if (!this.controls.nfbOn) {
-      this.loads.MC1 = false;
-      this.loads.MC2 = false;
-      this.loads.MC3 = false;
-      return;
-    }
-    this.loads.MC1 = Boolean(plantLoads.MC1);
-    this.loads.MC2 = Boolean(plantLoads.MC2);
-    this.loads.MC3 = Boolean(plantLoads.MC3);
+  public syncContactorFeedback(plantLoads: Record<string, boolean>): boolean {
+    const nextMc1 = this.controls.nfbOn && Boolean(plantLoads.MC1);
+    const nextMc2 = this.controls.nfbOn && Boolean(plantLoads.MC2);
+    const nextMc3 = this.controls.nfbOn && Boolean(plantLoads.MC3);
+    const changed =
+      nextMc1 !== this.loads.MC1 ||
+      nextMc2 !== this.loads.MC2 ||
+      nextMc3 !== this.loads.MC3;
+    this.loads.MC1 = nextMc1;
+    this.loads.MC2 = nextMc2;
+    this.loads.MC3 = nextMc3;
+    return changed;
   }
 
   /**

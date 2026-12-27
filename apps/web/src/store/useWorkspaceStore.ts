@@ -15,14 +15,10 @@ import {
   type ParsedCommandPlacement,
 } from '@laddernet/core-plc';
 import type { Netlist, WireColor, WiringEdge } from '@laddernet/core-wiring';
-import {
-  q1GoldenLadder,
-  q1GoldenLadderStl,
-  q1GoldenNetlist,
-} from '@laddernet/questions';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
+import { getQuestionUi } from '../questions/registry.js';
 import {
   applyLadderCommandToGrid,
   backspaceAtGridCursor,
@@ -44,9 +40,7 @@ import {
   type GridCursor,
 } from './gridEditOps.js';
 import {
-  createDefaultPlacedComponents,
   createNodesForComponent,
-  createPlcAndPowerBaseNodes,
   Q1_COMPONENT_BY_ID,
   type PlacedComponentState,
   type Q1ComponentId,
@@ -56,15 +50,15 @@ function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-export function createEmptyExamNetlist(): Netlist {
+export function createEmptyExamNetlist(questionId = 'q1'): Netlist {
   return {
-    nodes: createPlcAndPowerBaseNodes(),
+    nodes: getQuestionUi(questionId).wiringCatalog.createBaseNodes(),
     edges: [],
   };
 }
 
-export function createGoldenDemoNetlist(): Netlist {
-  return cloneJson(q1GoldenNetlist);
+export function createGoldenDemoNetlist(questionId = 'q1'): Netlist {
+  return cloneJson(getQuestionUi(questionId).goldenNetlist);
 }
 
 function addDirty(list: number[], rungIdx: number): number[] {
@@ -390,12 +384,13 @@ export const useLadderStore = create<LadderStoreState>()(
 
       loadGoldenProgram: () =>
         set((state) => {
+          const qDef = getQuestionUi(useWiringStore.getState().activeQuestionId);
           const loaded = ensureTrailingBlankRung(
-            astToGrid(q1GoldenLadder, DEFAULT_GRID_COLS),
+            astToGrid(qDef.goldenLadder, DEFAULT_GRID_COLS),
             DEFAULT_GRID_COLS,
           );
           state.grid = loaded;
-          state.compiledProgram = cloneJson(q1GoldenLadder);
+          state.compiledProgram = cloneJson(qDef.goldenLadder);
           // 載入示範程式後標記待按 F4 轉換以確認解鎖關卡 3（與關卡 1 示範接線一致）
           state.dirtyRungIndices = loaded.rungs
             .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
@@ -406,12 +401,13 @@ export const useLadderStore = create<LadderStoreState>()(
 
       loadGoldenStlProgram: () =>
         set((state) => {
+          const qDef = getQuestionUi(useWiringStore.getState().activeQuestionId);
           const loaded = ensureTrailingBlankRung(
-            astToGrid(q1GoldenLadderStl, DEFAULT_GRID_COLS),
+            astToGrid(qDef.goldenLadderStl, DEFAULT_GRID_COLS),
             DEFAULT_GRID_COLS,
           );
           state.grid = loaded;
-          state.compiledProgram = cloneJson(q1GoldenLadderStl);
+          state.compiledProgram = cloneJson(qDef.goldenLadderStl);
           state.dirtyRungIndices = loaded.rungs
             .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
             .filter((i) => i >= 0);
@@ -457,6 +453,7 @@ export const useLadderStore = create<LadderStoreState>()(
 export type ExamStage = 0 | 1 | 2 | 3;
 
 interface WiringStoreState {
+  activeQuestionId: string;
   stage: ExamStage;
   /** 是否曾通過關卡 1 審核（解鎖關卡 2 自由導覽） */
   stage2Unlocked: boolean;
@@ -468,6 +465,7 @@ interface WiringStoreState {
   placedComponents: PlacedComponentState[];
   netlist: Netlist;
 
+  setActiveQuestion: (questionId: string) => void;
   setStage: (stage: ExamStage) => void;
   setActiveWireColor: (color: WireColor) => void;
   placeComponent: (
@@ -491,7 +489,7 @@ interface WiringStoreState {
 
 function syncAuditAfterMutation(state: WiringStoreState): void {
   if (state.wiringStagePassed || state.wiringAuditResult !== null) {
-    const res = validateWiringStage(cloneJson(state.netlist), 'q1');
+    const res = validateWiringStage(cloneJson(state.netlist), state.activeQuestionId);
     state.wiringAuditResult = res;
     state.wiringStagePassed = res.passed;
   }
@@ -499,13 +497,26 @@ function syncAuditAfterMutation(state: WiringStoreState): void {
 
 export const useWiringStore = create<WiringStoreState>()(
   immer((set, get) => ({
+    activeQuestionId: 'q1',
     stage: 1,
     stage2Unlocked: false,
     wiringStagePassed: false,
     wiringAuditResult: null,
     activeWireColor: 'DC_BLUE',
     placedComponents: [],
-    netlist: createEmptyExamNetlist(),
+    netlist: createEmptyExamNetlist('q1'),
+
+    setActiveQuestion: (questionId) =>
+      set((state) => {
+        const qDef = getQuestionUi(questionId);
+        state.activeQuestionId = qDef.questionId;
+        state.stage = 1;
+        state.stage2Unlocked = false;
+        state.wiringStagePassed = false;
+        state.wiringAuditResult = null;
+        state.placedComponents = [];
+        state.netlist = createEmptyExamNetlist(qDef.questionId);
+      }),
 
     setStage: (stage) =>
       set((state) => {
@@ -653,7 +664,8 @@ export const useWiringStore = create<WiringStoreState>()(
       }),
 
     runWiringAudit: () => {
-      const result = validateWiringStage(cloneJson(get().netlist), 'q1');
+      const qId = get().activeQuestionId;
+      const result = validateWiringStage(cloneJson(get().netlist), qId);
       set((state) => {
         state.wiringAuditResult = result;
         state.wiringStagePassed = result.passed;
@@ -666,17 +678,19 @@ export const useWiringStore = create<WiringStoreState>()(
 
     loadGoldenWiring: () =>
       set((state) => {
-        state.placedComponents = createDefaultPlacedComponents();
-        state.netlist = createGoldenDemoNetlist();
+        const qDef = getQuestionUi(state.activeQuestionId);
+        state.placedComponents = qDef.wiringCatalog.createDefaultPlacedComponents();
+        state.netlist = createGoldenDemoNetlist(state.activeQuestionId);
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
       }),
 
     skipWiringAndEnterStage2: () =>
       set((state) => {
-        const golden = createGoldenDemoNetlist();
-        const audit = validateWiringStage(cloneJson(golden), 'q1');
-        state.placedComponents = createDefaultPlacedComponents();
+        const qDef = getQuestionUi(state.activeQuestionId);
+        const golden = createGoldenDemoNetlist(state.activeQuestionId);
+        const audit = validateWiringStage(cloneJson(golden), state.activeQuestionId);
+        state.placedComponents = qDef.wiringCatalog.createDefaultPlacedComponents();
         state.netlist = golden;
         state.wiringAuditResult = audit;
         state.wiringStagePassed = audit.passed;
@@ -689,7 +703,7 @@ export const useWiringStore = create<WiringStoreState>()(
     clearWires: () =>
       set((state) => {
         state.placedComponents = [];
-        state.netlist = createEmptyExamNetlist();
+        state.netlist = createEmptyExamNetlist(state.activeQuestionId);
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
         state.stage = 1;
@@ -697,8 +711,9 @@ export const useWiringStore = create<WiringStoreState>()(
 
     importNetlist: (netlist) =>
       set((state) => {
+        const qDef = getQuestionUi(state.activeQuestionId);
         state.netlist = cloneJson(netlist);
-        state.placedComponents = createDefaultPlacedComponents();
+        state.placedComponents = qDef.wiringCatalog.createDefaultPlacedComponents();
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
       }),

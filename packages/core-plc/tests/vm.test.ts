@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { astToGrid } from '../src/ast-to-grid.js';
 import { compileLadderToDsl } from '../src/compiler.js';
+import { evaluateGridPowerFlow } from '../src/grid-monitor.js';
 import {
   InvalidAddressError,
   VmRuntimeError,
@@ -522,5 +524,102 @@ describe('core-plc PlcVM execution semantics', () => {
     expect(snap.T[250]?.done).toBe(false);
     expect(snap.M[499]).toBe(true);
     expect(out.Y0).toBe(false);
+  });
+
+  it('Phase 3.5: supports powerOff() blackout (M8000=false, grid flow dark) and powerCycle() cold restart (clears M/S/T0-245/C, preserves T246-T255, re-arms M8002)', () => {
+    const program: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'M8002' },
+          outputs: [
+            { output: { type: 'COIL_SET', operand: 'S0' } },
+            { output: { type: 'COIL_SET', operand: 'M10' } },
+          ],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [
+            { output: { type: 'COIL_SET', operand: 'M1' } },
+            { output: { type: 'COIL_SET', operand: 'S20' } },
+            { output: { type: 'COIL_TMR', operand: 'T0', preset: 20 } },
+            { output: { type: 'COIL_TMR', operand: 'T250', preset: 20 } },
+            { output: { type: 'COIL_CNT', operand: 'C0', preset: 5 } },
+            { output: { type: 'COIL_OUT', operand: 'Y0' } },
+          ],
+        },
+        {
+          rungIndex: 2,
+          condition: { type: 'CONTACT_NO', operand: 'M8000' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y1' } }],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+    const grid = astToGrid(program);
+
+    // 初始掃描：M8002 置位 S0 與 M10；X0 推動 M1/S20/T0/T250/C0/Y0/Y1
+    for (let i = 0; i < 20; i += 1) {
+      vm.step({ X0: true }, 20);
+    }
+    let snap = vm.getMemorySnapshot();
+    expect(snap.powered).toBe(true);
+    expect(snap.M[8000]).toBe(true);
+    expect(snap.M[8002]).toBe(false);
+    expect(snap.M[1]).toBe(true);
+    expect(snap.S[20]).toBe(true);
+    expect(snap.T[0]?.accMs).toBeGreaterThan(0);
+    expect(snap.T[250]?.accMs).toBeGreaterThan(0);
+    expect(snap.C[0]?.acc).toBe(1);
+    expect(snap.Y.Y0).toBe(true);
+    expect(snap.Y.Y1).toBe(true);
+
+    const retainedAccBeforeOff = snap.T[250]!.accMs;
+
+    // 1. NFB 斷電（powerOff）：全部 Y 強制歸零、M8000=false、階梯圖電力流全部熄滅
+    const offOut = vm.powerOff(20);
+    expect(vm.isPowered()).toBe(false);
+    expect(offOut.Y0).toBe(false);
+    expect(offOut.Y1).toBe(false);
+    snap = vm.getMemorySnapshot();
+    expect(snap.powered).toBe(false);
+    expect(snap.M[8000]).toBe(false);
+    expect(snap.T[250]?.accMs).toBe(retainedAccBeforeOff);
+    expect(snap.T[250]?.en).toBe(false);
+
+    const darkFlow = evaluateGridPowerFlow(grid, snap);
+    for (const rungFlow of darkFlow.rungs) {
+      expect(rungFlow.energizedCells.flat().every((v) => v === false)).toBe(true);
+      expect(rungFlow.energizedHWires.flat().every((v) => v === false)).toBe(true);
+      expect(rungFlow.energizedVWires.flat().every((v) => v === false)).toBe(true);
+    }
+
+    // 2. NFB 復電冷重啟（powerCycle）：清非積算元件、保留 T250、重新武裝 M8002
+    vm.powerCycle();
+    expect(vm.isPowered()).toBe(true);
+    const preBootSnap = vm.getMemorySnapshot();
+    expect(preBootSnap.T[0]).toBeUndefined(); // powerCycle 立刻清除通用計時器 T0
+    expect(preBootSnap.T[250]?.accMs).toBe(retainedAccBeforeOff); // 積算計時器 T250 完整保留！
+
+    const bootOut = vm.step({ X0: false }, 20);
+    snap = vm.getMemorySnapshot();
+    expect(snap.M[8000]).toBe(true);
+    expect(snap.M[8002]).toBe(true); // 復電首週期觸發開機脈波！
+    expect(snap.S[0]).toBe(true); // 由 M8002 重新置位
+    expect(snap.M[10]).toBe(true); // 由 M8002 重新置位
+    expect(snap.M[1]).toBeUndefined(); // 一般輔助繼電器已清除
+    expect(snap.S[20]).toBeUndefined(); // 舊步進狀態已清除
+    expect(snap.T[0]?.accMs ?? 0).toBe(0); // 通用計時器 T0 已歸零
+    expect(snap.T[0]?.done ?? false).toBe(false);
+    expect(snap.C[0]?.acc ?? 0).toBe(0); // 一般計數器 C0 已清除
+    expect(snap.T[250]?.accMs).toBe(retainedAccBeforeOff); // 積算計時器 T250 復電後仍完整保留！
+    expect(bootOut.Y0).toBe(false);
+    expect(bootOut.Y1).toBe(true);
+
+    // 復電次週期：M8002 歸零
+    vm.step({ X0: false }, 20);
+    expect(vm.getMemorySnapshot().M[8002]).toBe(false);
   });
 });

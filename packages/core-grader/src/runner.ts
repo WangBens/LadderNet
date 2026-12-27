@@ -1,4 +1,4 @@
-import { Q1PlantModel, type Q1PlantSnapshot } from '@laddernet/core-plant';
+import type { PlantModel, Q1PlantSnapshot } from '@laddernet/core-plant';
 import {
   CompileError,
   compileLadderToDsl,
@@ -13,6 +13,7 @@ import {
   type WiringSolver,
 } from '@laddernet/core-wiring';
 import { runComplianceChecks } from './compliance.js';
+import { getQuestionCore } from './question-registry.js';
 import { evaluateSignalWindow } from './signal-analyzer.js';
 import type {
   CaseGradeResult,
@@ -27,43 +28,83 @@ import type {
 /** Headless 批改強制鎖定步長（AGENT_RULES.md §2.4） */
 export const HEADLESS_DT_MS = 20;
 
-export interface ClosedLoopTickResult {
+export interface ClosedLoopTickResult<TSnapshot = Q1PlantSnapshot> {
   wiringPre: WiringSolveResult;
   wiringPost: WiringSolveResult;
   plcOutputs: Record<string, boolean>;
-  plantSnapshot: Q1PlantSnapshot;
+  plantSnapshot: TSnapshot;
 }
 
+const MAX_CONTACTOR_CONVERGENCE_PASSES = 3;
+
 /**
- * 單步三層閉迴路推進函式（供 Headless 批改與前端即時模擬共用）：
- * 1. solveWiring #0（輸入取樣）
- * 2. PlcVM.step（嚴格三階段掃描）
- * 3. solveWiring #1（計算 MC 線圈激磁）
- * 4. plant.syncContactorFeedback（單週期內同步 MC 輔助接點狀態）
- * 5. solveWiring #2（收斂 PL1~PL3 最終燈號）
- * 6. plant.stepPhysics（推進馬達與三段輸送帶物理狀態）
+ * 單步三層閉迴路推進函式（供 Headless 批改與前端即時模擬共用，支援跨題泛化 PlantModel）：
+ * 1. solveWiring #0（輸入取樣與安全／短路檢驗）
+ * 2. NFB / AC 電源狀態判定：
+ *    - 斷電中：呼叫 vm.powerOff()（停止掃描、強制 Y 全 OFF、熄滅 M8000）並歸零全部負載；
+ *    - NFB OFF → ON 復電瞬間：自動呼叫 vm.powerCycle()（重觸發 M8002、保留積算計時器 T246–T255）
+ * 3. PlcVM.step（嚴格三階段掃描）
+ * 4. 動態接觸器收斂迴圈（最多 3 次不動點收斂）：同週期支援外部 MC 常閉互鎖與 PL 輔助接點指示
+ * 5. plant.stepPhysics（推進物理模型狀態）
  */
-export function stepClosedLoop(
-  plant: Q1PlantModel,
+export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
+  plant: PlantModel<TSnapshot>,
   netlistOrSolver: Netlist | WiringSolver,
   vm: PlcVM,
   prevPlcOutputs: Record<string, boolean>,
   dtMs: number,
-): ClosedLoopTickResult {
+): ClosedLoopTickResult<TSnapshot> {
   const solver: WiringSolver =
     'solve' in netlistOrSolver
       ? netlistOrSolver
       : createWiringSolver(netlistOrSolver);
 
+  const mainPowerOn = plant.isMainPowerOn();
   const preInputs = plant.getPhysicalInputs();
   const wiringPre = solver.solve(preInputs, prevPlcOutputs);
-  if (wiringPre.shortCircuit || !wiringPre.ok) {
+  const plcAcMissing = wiringPre.diagnostics.some(
+    (d) => d.code === 'MISSING_PLC_AC_POWER',
+  );
+
+  if (wiringPre.shortCircuit || (!wiringPre.ok && !plcAcMissing)) {
     return {
       wiringPre,
       wiringPost: wiringPre,
       plcOutputs: prevPlcOutputs,
       plantSnapshot: plant.getSnapshot(),
     };
+  }
+
+  // 主斷路器 NFB OFF 或 PLC 失電：停止 PLC 掃描、強制全輸出與物理負載歸零
+  const plcPowered = mainPowerOn && !plcAcMissing;
+  if (!plcPowered) {
+    const offOutputs = vm.powerOff(dtMs);
+    plant.syncContactorFeedback({});
+    plant.stepPhysics({}, dtMs);
+    const zeroLoads: Record<string, boolean> = {};
+    for (const k of Object.keys(wiringPre.plantLoads)) {
+      zeroLoads[k] = false;
+    }
+    const zeroInputs: Record<string, boolean> = {};
+    for (const k of Object.keys(wiringPre.plcInputs)) {
+      zeroInputs[k] = false;
+    }
+    const wiringOff: WiringSolveResult = {
+      ...wiringPre,
+      plcInputs: zeroInputs,
+      plantLoads: zeroLoads,
+    };
+    return {
+      wiringPre: wiringOff,
+      wiringPost: wiringOff,
+      plcOutputs: offOutputs,
+      plantSnapshot: plant.getSnapshot(),
+    };
+  }
+
+  // NFB OFF → ON（或 PLC 重新受電）：自動執行冷重啟，清非積算元件並重新觸發 M8002
+  if (!vm.isPowered()) {
+    vm.powerCycle();
   }
 
   const plcOutputs = vm.step(wiringPre.plcInputs, dtMs);
@@ -84,40 +125,38 @@ export function stepClosedLoop(
     }
   }
 
-  const postPass1 = outputsChanged ? solver.solve(preInputs, plcOutputs) : wiringPre;
-  if (postPass1.shortCircuit || !postPass1.ok) {
+  let curWiring = outputsChanged ? solver.solve(preInputs, plcOutputs) : wiringPre;
+  if (curWiring.shortCircuit || !curWiring.ok) {
     return {
       wiringPre,
-      wiringPost: postPass1,
+      wiringPost: curWiring,
       plcOutputs,
       plantSnapshot: plant.getSnapshot(),
     };
   }
 
-  // 同步 MC1~MC3 輔助接點；僅在接觸器狀態變更時才需第二次求解，確保同週期收斂且零浪費
-  const mcChanged =
-    Boolean(postPass1.plantLoads.MC1) !== Boolean(preInputs.MC1) ||
-    Boolean(postPass1.plantLoads.MC2) !== Boolean(preInputs.MC2) ||
-    Boolean(postPass1.plantLoads.MC3) !== Boolean(preInputs.MC3);
-
-  plant.syncContactorFeedback(postPass1.plantLoads);
-  const wiringPost = mcChanged
-    ? solver.solve(plant.getPhysicalInputs(), plcOutputs)
-    : postPass1;
-  if (wiringPost.shortCircuit || !wiringPost.ok) {
-    return {
-      wiringPre,
-      wiringPost,
-      plcOutputs,
-      plantSnapshot: plant.getSnapshot(),
-    };
+  // 泛化接觸器輔助接點不動點收斂（同時支援 MC 常閉外部互鎖與 PL 運轉指示串接）
+  for (let pass = 0; pass < MAX_CONTACTOR_CONVERGENCE_PASSES; pass += 1) {
+    const mcChanged = plant.syncContactorFeedback(curWiring.plantLoads);
+    if (!mcChanged) {
+      break;
+    }
+    curWiring = solver.solve(plant.getPhysicalInputs(), plcOutputs);
+    if (curWiring.shortCircuit || !curWiring.ok) {
+      return {
+        wiringPre,
+        wiringPost: curWiring,
+        plcOutputs,
+        plantSnapshot: plant.getSnapshot(),
+      };
+    }
   }
 
-  plant.stepPhysics(wiringPost.plantLoads, dtMs);
+  plant.stepPhysics(curWiring.plantLoads, dtMs);
 
   return {
     wiringPre,
-    wiringPost,
+    wiringPost: curWiring,
     plcOutputs,
     plantSnapshot: plant.getSnapshot(),
   };
@@ -147,11 +186,13 @@ function resolveWindowMs(
 }
 
 function runSingleCase(
+  questionId: string,
   solver: WiringSolver,
   instructions: ReadonlyArray<PlcInstruction>,
   testCase: TestbenchCase,
 ): { result: CaseGradeResult; simulatedMs: number } {
-  const plant = new Q1PlantModel();
+  const questionCore = getQuestionCore(questionId);
+  const plant = questionCore.createPlant();
   const vm = new PlcVM(instructions);
   let lastPlcOutputs: Record<string, boolean> = {};
   let virtualTimeMs = 0;
@@ -170,10 +211,21 @@ function runSingleCase(
     const samples: Array<Record<string, boolean>> = [];
 
     for (let t = 0; t < ticks; t += 1) {
-      const preInputs = plant.getPhysicalInputs();
-      const wiringPre = solver.solve(preInputs, lastPlcOutputs);
-      if (wiringPre.shortCircuit || !wiringPre.ok) {
-        const diag = wiringPre.diagnostics[0];
+      const tick = stepClosedLoop(
+        plant,
+        solver,
+        vm,
+        lastPlcOutputs,
+        HEADLESS_DT_MS,
+      );
+      const errWiring =
+        tick.wiringPre.shortCircuit || !tick.wiringPre.ok
+          ? tick.wiringPre
+          : tick.wiringPost.shortCircuit || !tick.wiringPost.ok
+            ? tick.wiringPost
+            : null;
+      if (errWiring !== null) {
+        const diag = errWiring.diagnostics[0];
         return {
           samples,
           fatal: {
@@ -190,86 +242,11 @@ function runSingleCase(
         };
       }
 
-      const plcOutputs = vm.step(wiringPre.plcInputs, HEADLESS_DT_MS);
-
-      let outputsChanged = false;
-      for (const k in plcOutputs) {
-        if (Boolean(plcOutputs[k]) !== Boolean(lastPlcOutputs[k])) {
-          outputsChanged = true;
-          break;
-        }
-      }
-      if (!outputsChanged) {
-        for (const k in lastPlcOutputs) {
-          if (Boolean(lastPlcOutputs[k]) !== Boolean(plcOutputs[k])) {
-            outputsChanged = true;
-            break;
-          }
-        }
-      }
-
-      const postPass1 = outputsChanged ? solver.solve(preInputs, plcOutputs) : wiringPre;
-      if (postPass1.shortCircuit || !postPass1.ok) {
-        const diag = postPass1.diagnostics[0];
-        return {
-          samples,
-          fatal: {
-            caseName: testCase.caseName,
-            stepIndex: -1,
-            timeMs: virtualTimeMs + HEADLESS_DT_MS,
-            tier: 'PRIMARY',
-            failCode: diag?.code ?? 'WIRING_ERROR',
-            errorMsg: diag?.message ?? '外部接線異常，模擬中止',
-            failedComponent: diag?.involvedNodeIds?.[0] ?? 'WIRING',
-            expected: '控制迴路無短路且極性正確',
-            actual: diag?.code ?? 'WIRING_ERROR',
-          },
-        };
-      }
-
-      const mcChanged =
-        Boolean(postPass1.plantLoads.MC1) !== Boolean(preInputs.MC1) ||
-        Boolean(postPass1.plantLoads.MC2) !== Boolean(preInputs.MC2) ||
-        Boolean(postPass1.plantLoads.MC3) !== Boolean(preInputs.MC3);
-
-      plant.syncContactorFeedback(postPass1.plantLoads);
-      const wiringPost = mcChanged
-        ? solver.solve(plant.getPhysicalInputs(), plcOutputs)
-        : postPass1;
-      if (wiringPost.shortCircuit || !wiringPost.ok) {
-        const diag = wiringPost.diagnostics[0];
-        return {
-          samples,
-          fatal: {
-            caseName: testCase.caseName,
-            stepIndex: -1,
-            timeMs: virtualTimeMs + HEADLESS_DT_MS,
-            tier: 'PRIMARY',
-            failCode: diag?.code ?? 'WIRING_ERROR',
-            errorMsg: diag?.message ?? '外部接線異常，模擬中止',
-            failedComponent: diag?.involvedNodeIds?.[0] ?? 'WIRING',
-            expected: '控制迴路無短路且極性正確',
-            actual: diag?.code ?? 'WIRING_ERROR',
-          },
-        };
-      }
-
-      plant.stepPhysics(wiringPost.plantLoads, HEADLESS_DT_MS);
       virtualTimeMs += HEADLESS_DT_MS;
-      lastPlcOutputs = plcOutputs;
+      lastPlcOutputs = tick.plcOutputs;
 
       if (collectSamples) {
-        samples.push({
-          MC1: wiringPost.plantLoads.MC1 === true,
-          MC2: wiringPost.plantLoads.MC2 === true,
-          MC3: wiringPost.plantLoads.MC3 === true,
-          PL1: wiringPost.plantLoads.PL1 === true,
-          PL2: wiringPost.plantLoads.PL2 === true,
-          PL3: wiringPost.plantLoads.PL3 === true,
-          PL4: wiringPost.plantLoads.PL4 === true,
-          PL5: wiringPost.plantLoads.PL5 === true,
-          BZ: wiringPost.plantLoads.BZ === true,
-        });
+        samples.push({ ...tick.wiringPost.plantLoads });
       }
     }
 
@@ -498,7 +475,12 @@ export function runTestbench(
   // 2. 預編譯一次 Netlist 求解器，並依序執行所有 TestbenchCase（各案以全新 Plant + VM 隔離）
   const sharedSolver = createWiringSolver(netlist);
   for (const testCase of suite.cases) {
-    const { result, simulatedMs } = runSingleCase(sharedSolver, instructions, testCase);
+    const { result, simulatedMs } = runSingleCase(
+      suite.questionId,
+      sharedSolver,
+      instructions,
+      testCase,
+    );
     simulatedVirtualMs += simulatedMs;
     primaryTotal += result.primaryTotal;
     primaryFailed += result.primaryFailed;

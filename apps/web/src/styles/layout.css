@@ -1,0 +1,700 @@
+/* === Top Bar === */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  background: #0f172a;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+/* === 三關卡闖關式 Stepper === */
+.stage-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  background: #090f1d;
+  border: 1px solid #1e293b;
+  flex-shrink: 0;
+}
+.stage-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: 140ms ease;
+}
+.stage-step:hover:not(:disabled) {
+  background: #162238;
+  color: var(--text);
+}
+.stage-step.is-active {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+.stage-step.is-passed .step-num {
+  background: #059669;
+  color: #ecfdf5;
+}
+.stage-step.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  display: inline-grid;
+  place-items: center;
+}
+.stepper-arrow {
+  color: #475569;
+}
+.stage1-status-pill .pill-ok {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+  font-size: 11px;
+  font-weight: 600;
+}
+.stage1-status-pill .pill-pending {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 11px;
+}
+
+.brand-block {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #0284c7, #22d3ee);
+  color: #0b1120;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.brand-block h1 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.brand-sub {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.sim-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  padding: 2px 8px;
+  border-right: 1px solid var(--border);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-run,
+.btn-stop-sim,
+.btn-grade,
+.btn-primary,
+.btn-secondary,
+.btn-danger-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: 120ms ease;
+}
+
+.btn-run {
+  background: #059669;
+  color: #fff;
+}
+.btn-run:hover:not(:disabled) {
+  background: #10b981;
+}
+.btn-run:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-stop-sim {
+  background: #dc2626;
+  color: #fff;
+}
+.btn-stop-sim:hover {
+  background: #ef4444;
+}
+
+.btn-grade,
+.btn-primary {
+  background: #0284c7;
+  color: #fff;
+}
+.btn-grade:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  background: #0ea5e9;
+}
+.btn-primary:disabled,
+.btn-grade:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+.btn-secondary:hover {
+  border-color: var(--blue);
+  color: #fff;
+}
+.btn-secondary.btn-active {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.btn-danger-outline {
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.btn-danger-outline:hover {
+  background: rgba(239, 68, 68, 0.22);
+}
+
+.short-circuit-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: rgba(220, 38, 38, 0.22);
+  border-bottom: 1px solid #ef4444;
+  color: #fecaca;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+/* === Workbench Grid === */
+.workbench-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  flex: 1;
+  min-height: 0;
+}
+
+.workspace-main {
+  display: grid;
+  grid-template-rows: auto minmax(260px, 1fr);
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+
+.stage-1-layout {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.stage-2-layout {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.stage1-canvas-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+
+.upper-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-bottom: 1px solid var(--border);
+}
+.stage2-plant-pane {
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: 46vh;
+}
+
+.pane-tabs {
+  display: flex;
+  background: #0f172a;
+  border-bottom: 1px solid var(--border);
+  padding: 0 10px;
+  gap: 4px;
+}
+
+.pane-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pane-tab.is-active {
+  color: var(--cyan);
+  border-bottom-color: var(--cyan);
+}
+
+.tab-dot-red {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 8px var(--red);
+}
+
+.upper-pane-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+
+/* === Modal === */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.72);
+  display: grid;
+  place-items: center;
+  z-index: 50;
+}
+.modal-card {
+  width: 380px;
+  background: #111827;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+.modal-card h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.field-label input,
+.field-label select {
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #0b1120;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.field-error {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid var(--red);
+  color: #fecaca;
+  font-size: 11px;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+
+/* ============================================================
+   Phase 2.8：STL / RET 步進視覺 ＋ 三關卡全連通專用版面
+   ============================================================ */
+
+.stage-2-coding-layout,
+.stage-3-layout {
+  grid-template-columns: minmax(0, 1fr) 365px;
+}
+
+.stage2-full-ladder {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+
+.stage2-gate-box {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: #0a101d;
+  flex-shrink: 0;
+}
+
+.btn-enter-stage3 {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid #10b981;
+  background: #059669;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.btn-enter-stage3:hover {
+  background: #10b981;
+}
+
+.mini-grade-pill.warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+/* 關卡 3 主視圖與頁籤 */
+.stage3-main-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+
+.stage3-sync-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(245, 158, 11, 0.16);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.stage3-sync-banner .sync-msg {
+  flex: 1;
+}
+.btn-sync-jump {
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.25);
+  color: #fffbeb;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.btn-sync-jump:hover {
+  background: #d97706;
+}
+
+.stage3-view-tabs {
+  display: flex;
+  background: #0f172a;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.stage3-view-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.ladder-toolbar.readonly-bar {
+  background: #0d1629;
+  padding: 6px 10px;
+}
+.readonly-monitor-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+
+
+/* 1. 鍵盤提示微型膠囊（F 全覽 / Space 暫停） */
+.inline-kbd {
+  display: inline-block;
+  padding: 0 4px;
+  margin-left: 2px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: inherit;
+  line-height: 1.35;
+}
+
+
+/* 4. 全局暫停定格（PAUSE / RESUME）按鈕與狀態標籤 */
+.sim-clock.is-paused {
+  border-color: rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.14);
+}
+.sim-clock.is-paused span:first-child {
+  color: #fde68a;
+}
+.btn-pause-sim,
+.btn-resume-sim {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.btn-pause-sim {
+  border: 1px solid rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+.btn-pause-sim:hover {
+  background: rgba(245, 158, 11, 0.32);
+  color: #ffffff;
+}
+.btn-resume-sim {
+  border: 1px solid #10b981;
+  background: rgba(16, 185, 129, 0.24);
+  color: #a7f3d0;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+}
+.btn-resume-sim:hover {
+  background: rgba(16, 185, 129, 0.38);
+  color: #ffffff;
+}
+.tag-paused {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.24);
+  border: 1px solid #f59e0b;
+  color: #fef3c7;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.door-header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-pause-mini {
+  border-color: rgba(245, 158, 11, 0.6) !important;
+  color: #fde68a !important;
+  background: rgba(245, 158, 11, 0.14) !important;
+}
+.btn-resume-mini {
+  border-color: #10b981 !important;
+  color: #a7f3d0 !important;
+  background: rgba(16, 185, 129, 0.24) !important;
+}
+.plant-panel.is-sim-paused .control-door-panel {
+  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.55);
+}
+
+
+/* 6. 頂部 Stepper 獨立「0 題目動作導覽」按鈕與分隔線 */
+.stage-step.is-guide-mode {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.1);
+  color: #bae6fd;
+}
+.stage-step.is-guide-mode:hover {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.2);
+  color: #f0f9ff;
+}
+.stage-step.is-guide-mode.is-active {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(99, 102, 241, 0.3));
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+}
+.stepper-divider {
+  width: 1px;
+  height: 20px;
+  background: #334155;
+  margin: 0 4px;
+}
+.btn-guide-to-exam {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid #10b981;
+  background: rgba(16, 185, 129, 0.2);
+  color: #a7f3d0;
+  font-size: 12px;
+  font-weight: 800;
+}
+.btn-guide-to-exam:hover {
+  background: rgba(16, 185, 129, 0.34);
+  color: #ffffff;
+}
+
+.top-bar {
+  padding: 6px 14px;
+}
+.brand-block h1 {
+  font-size: 16px;
+}
+.brand-sub {
+  font-size: 12px;
+}
+.stage-step {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+.step-num {
+  width: 20px;
+  height: 20px;
+  font-size: 11.5px;
+}
+.sim-clock {
+  font-size: 11.5px;
+  padding: 2px 6px;
+}
+.stage1-status-pill .pill-ok,
+.stage1-status-pill .pill-pending {
+  font-size: 12.5px;
+}
+.pane-tab {
+  font-size: 13.5px;
+  padding: 8px 14px;
+}
+.lower-pane-header strong {
+  font-size: 15px;
+}
+.lower-pane-header .shortcut-hint {
+  font-size: 12.5px;
+}
+
+
+/* Phase 3.5: Stage 3 plant + dynamic DeviceWatchBar flex stack */
+.stage3-plant-stack {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.stage3-plant-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.device-watch-bar.is-unpowered {
+  opacity: 0.62;
+}
+@media (max-width: 1540px) {
+  .brand-sub {
+    display: none;
+  }
+}
+@media (max-width: 1380px) {
+  .top-bar {
+    gap: 6px;
+    padding: 5px 10px;
+  }
+  .brand-logo {
+    width: 30px;
+    height: 30px;
+  }
+  .brand-block {
+    gap: 6px;
+  }
+  .brand-block h1 {
+    font-size: 14.5px;
+  }
+  .stage-stepper {
+    gap: 2px;
+    padding: 2px 4px;
+  }
+  .stage-step {
+    font-size: 12px;
+    padding: 4px 7px;
+    gap: 4px;
+  }
+  .sim-controls {
+    gap: 5px;
+  }
+  .sim-clock {
+    font-size: 10.5px;
+    padding: 1px 5px;
+  }
+  .top-bar .btn-pause-sim,
+  .top-bar .btn-resume-sim,
+  .top-bar .btn-danger,
+  .top-bar .btn-primary,
+  .top-bar .btn-secondary {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+}

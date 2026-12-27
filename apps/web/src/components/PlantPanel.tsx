@@ -4,8 +4,6 @@ import type {
   VoltmeterSelector,
 } from '@laddernet/core-plant';
 import {
-  IconPlayerPause,
-  IconPlayerPlay,
   IconShieldCheck,
   IconShieldX,
   IconVolume,
@@ -35,8 +33,6 @@ interface PlantPanelProps {
   isRunning: boolean;
   /** Phase 3.3：是否處於手動／自動暫停定格狀態 */
   isPaused?: boolean;
-  /** Phase 3.3：可選暫停／繼續切換回呼（於盤面標頭提供快捷定格鈕） */
-  onTogglePause?: () => void;
   /** Phase 3.3：互動教學模式欲高亮度框選之目標元件 */
   highlightedTarget?: GuideControlTarget | null;
   /** Phase 3.3：顯示於目標元件上方之指向操作提示 */
@@ -86,7 +82,6 @@ export function PlantPanel({
   snapshot,
   isRunning,
   isPaused = false,
-  onTogglePause,
   highlightedTarget = null,
   highlightHint = null,
   minMomentaryPulseMs = 160,
@@ -259,17 +254,6 @@ export function PlantPanel({
               ) : null}
             </div>
             <div className="door-header-controls">
-              {onTogglePause !== undefined && isRunning && (
-                <button
-                  type="button"
-                  className={`btn-mini ${isPaused ? 'btn-resume-mini' : 'btn-pause-mini'}`}
-                  onClick={onTogglePause}
-                  title="暫停／繼續定格觀察（快捷鍵 Space）"
-                >
-                  {isPaused ? <IconPlayerPlay size={12} /> : <IconPlayerPause size={12} />}
-                  {isPaused ? '繼續' : '暫停'}
-                </button>
-              )}
               <button
                 type="button"
                 className={`btn-mini ${buzzerSoundEnabled ? 'btn-active' : ''}`}

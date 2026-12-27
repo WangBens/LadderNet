@@ -80,3 +80,7 @@ export {
   type TimerState,
 } from './types.js';
 export { PlcVM } from './vm.js';
+export {
+  extractProgramWatchDevices,
+  type WatchDeviceSpec,
+} from './watch.js';

@@ -1,5 +1,4 @@
 import type { PhysicalActionType } from '@laddernet/core-plant';
-import { q1GoldenLadderStl, q1GoldenNetlist } from '@laddernet/questions';
 import {
   IconAlertTriangle,
   IconBook2,
@@ -17,34 +16,25 @@ import {
   IconSparkles,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Q1_OFFICIAL_RUBRIC_ITEMS,
-  Q1_OTHER_DEFECT_RULES,
-  Q1_RUBRIC_BY_ID,
-  Q1_TUTORIAL_UNITS,
-  type RubricCaseId,
-  type TutorialUnitSpec,
+import type {
+  RubricCaseId,
+  TutorialUnitSpec,
 } from '../data/q1ActionGuideData.js';
 import {
   useSimulationLoop,
   type SimSpeedMultiplier,
 } from '../hooks/useSimulationLoop.js';
+import { getQuestionUi } from '../questions/registry.js';
+import { DeviceWatchBar } from './DeviceWatchBar.js';
 import { PlantPanel } from './PlantPanel.js';
 
 type GuideMode = 'tutorial' | 'free';
 type StepPhase = 'AWAIT_ACTION' | 'OBSERVING' | 'STEP_DONE';
 
 interface ActionGuideViewProps {
+  questionId?: string;
   onGoToStage1: () => void;
 }
-
-const RETENTIVE_TIMERS = [
-  { id: 'T250', index: 250, label: 'M1→M2', presetSec: 5.0 },
-  { id: 'T251', index: 251, label: 'M2→M3', presetSec: 10.0 },
-  { id: 'T252', index: 252, label: '清M1', presetSec: 5.0 },
-  { id: 'T253', index: 253, label: '清M2', presetSec: 10.0 },
-  { id: 'T254', index: 254, label: '清M3', presetSec: 5.0 },
-] as const;
 
 const SPEEDS: readonly SimSpeedMultiplier[] = [1, 2, 4];
 
@@ -56,10 +46,23 @@ const SPEEDS: readonly SimSpeedMultiplier[] = [1, 2, 4];
  * - 右側單步聚焦：預設只顯示當前步驟 1～3 列（含進行中子列即時高亮），附摺疊鍵可展開全表，
  *   下方直接以精煉大字呈現「💡 工廠實務：為什麼這樣設計？」。
  */
-export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
-  const sim = useSimulationLoop(q1GoldenNetlist, q1GoldenLadderStl, {
-    autoStart: false,
-  });
+export function ActionGuideView({
+  questionId = 'q1',
+  onGoToStage1,
+}: ActionGuideViewProps) {
+  const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
+  const {
+    otherDefectRules,
+    rubricItems,
+    rubricById,
+    tutorialUnits,
+  } = questionUi.actionGuide;
+
+  const sim = useSimulationLoop(
+    questionUi.goldenNetlist,
+    questionUi.goldenLadderStl,
+    { autoStart: false },
+  );
 
   const [mode, setMode] = useState<GuideMode>('tutorial');
   const [unitIdx, setUnitIdx] = useState<number>(0);
@@ -74,17 +77,17 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
   const [otherDefectsOpen, setOtherDefectsOpen] = useState<boolean>(false);
 
   const currentUnit: TutorialUnitSpec =
-    Q1_TUTORIAL_UNITS[unitIdx] ?? Q1_TUTORIAL_UNITS[0]!;
+    tutorialUnits[unitIdx] ?? tutorialUnits[0]!;
   const currentStep = currentUnit.steps[stepIdx] ?? currentUnit.steps[0]!;
-  const currentRubric = Q1_RUBRIC_BY_ID[currentStep.rubricCaseId];
+  const currentRubric = rubricById[currentStep.rubricCaseId];
 
   const isLastStepInUnit = stepIdx >= currentUnit.steps.length - 1;
-  const isLastUnit = unitIdx >= Q1_TUTORIAL_UNITS.length - 1;
+  const isLastUnit = unitIdx >= tutorialUnits.length - 1;
 
   // 啟動並初始化指定互動教學單元（重置 → 20ms 步長預熱 → 依步驟自動暫停等待操作）
   const initTutorialUnit = useCallback(
     (targetUnitIdx: number) => {
-      const unit = Q1_TUTORIAL_UNITS[targetUnitIdx] ?? Q1_TUTORIAL_UNITS[0]!;
+      const unit = tutorialUnits[targetUnitIdx] ?? tutorialUnits[0]!;
       const firstStep = unit.steps[0]!;
       const shouldPause = firstStep.autoPauseBeforeAction;
 
@@ -104,7 +107,7 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
       setPhase(shouldPause ? 'AWAIT_ACTION' : 'OBSERVING');
       setShowFullRubric(false);
     },
-    [sim],
+    [sim, tutorialUnits],
   );
 
   // 首次掛載：初始化單元一
@@ -340,26 +343,6 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
     });
   };
 
-  // 即時積算計時器 T250–T254 讀數
-  const timerReadouts = useMemo(() => {
-    const timers = sim.plcMemory?.T ?? {};
-    return RETENTIVE_TIMERS.map((meta) => {
-      const tState = timers[meta.index];
-      const accMs = tState?.accMs ?? 0;
-      const curSec = (accMs / 1000).toFixed(1);
-      const active = tState?.en === true;
-      const done = tState?.done === true;
-      const retained = !active && accMs > 0 && !done;
-      return {
-        ...meta,
-        curSec,
-        active,
-        done,
-        retained,
-      };
-    });
-  }, [sim.plcMemory]);
-
   const highlightedTarget =
     mode === 'tutorial' && phase === 'AWAIT_ACTION'
       ? currentStep.targetControl
@@ -384,8 +367,8 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
   }, [highlightedTarget, unitIdx, stepIdx]);
 
   const totalSecondaryWeight = useMemo(
-    () => Q1_OFFICIAL_RUBRIC_ITEMS.reduce((acc, it) => acc + it.secondaryWeight, 0),
-    [],
+    () => rubricItems.reduce((acc, it) => acc + it.secondaryWeight, 0),
+    [rubricItems],
   );
 
   // 右側單步聚焦列與即時高亮進行中子列
@@ -437,7 +420,7 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
 
           {mode === 'tutorial' && (
             <div className="guide-unit-tabs" role="tablist" aria-label="五大互動教學單元">
-              {Q1_TUTORIAL_UNITS.map((unit, idx) => (
+              {tutorialUnits.map((unit, idx) => (
                 <button
                   key={unit.id}
                   type="button"
@@ -569,7 +552,6 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
             snapshot={sim.plantSnapshot}
             isRunning={sim.isRunning}
             isPaused={sim.isPaused}
-            onTogglePause={sim.togglePause}
             highlightedTarget={highlightedTarget}
             highlightHint={highlightHint}
             minMomentaryPulseMs={160}
@@ -579,24 +561,12 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
           />
         </div>
 
-        {/* 底部完整單列積算計時器監看條（零底緣切字） */}
-        <div className="guide-timer-strip" aria-label="三菱積算計時器即時讀數">
-          <span className="timer-strip-title">積算計時：</span>
-          {timerReadouts.map((t) => (
-            <div
-              key={t.id}
-              className={`guide-timer-pill ${t.active ? 'is-counting' : ''} ${t.done ? 'is-done' : ''} ${t.retained ? 'is-retained' : ''}`}
-              title={`${t.id}（${t.label}，設定 ${t.presetSec.toFixed(1)}s）`}
-            >
-              <strong>{t.id}</strong>
-              <span className="t-lbl">{t.label}</span>
-              <span className="t-val">
-                {t.curSec}/{t.presetSec.toFixed(0)}s
-              </span>
-              {t.retained && <span className="t-hold-tag">保持</span>}
-            </div>
-          ))}
-        </div>
+        {/* Phase 3.5：由題目設定檔 watchDevices 動態驅動之底部軟元件監看條 */}
+        <DeviceWatchBar
+          devices={questionUi.watchDevices}
+          plcMemory={sim.plcMemory}
+          title="積算計時："
+        />
       </section>
 
       {/* === 右側知識欄：單步聚焦評分表 ＋ 直接呈現工廠實務設計原因 === */}
@@ -771,7 +741,7 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
               </button>
               {otherDefectsOpen && (
                 <div className="other-defects-list">
-                  {Q1_OTHER_DEFECT_RULES.map((rule) => (
+                  {otherDefectRules.map((rule) => (
                     <div key={rule.code} className="other-defect-item">
                       <div className="other-defect-meta">
                         <span className="defect-code">{rule.code}</span>
@@ -789,7 +759,7 @@ export function ActionGuideView({ onGoToStage1 }: ActionGuideViewProps) {
             </section>
 
             <div className="rubric-master-list">
-              {Q1_OFFICIAL_RUBRIC_ITEMS.map((item) => {
+              {rubricItems.map((item) => {
                 const isOpen = expandedRubricIds.has(item.caseId);
                 return (
                   <section key={item.caseId} className="guide-card rubric-acc-card">

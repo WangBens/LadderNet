@@ -23,7 +23,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
-import { lookupQ1RagRule } from '../data/q1KnowledgeBase.js';
+import { getQuestionUi } from '../questions/registry.js';
 import {
   AiClientError,
   buildCrossLayerDebugMessages,
@@ -84,8 +84,8 @@ export function AiDebugModal({
 
   const ragRule = useMemo(() => {
     if (failure === null) return null;
-    return lookupQ1RagRule(failure);
-  }, [failure]);
+    return getQuestionUi(questionId).lookupRagRule(failure);
+  }, [failure, questionId]);
 
   const promptText = useMemo(() => {
     if (failure === null || slice === null || ragRule === null) return '';

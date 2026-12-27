@@ -1,5 +1,13 @@
 export { runComplianceChecks } from './compliance.js';
 export {
+  getQuestionCore,
+  listQuestionCoreIds,
+  registerQuestionCore,
+  type QuestionCoreDefinition,
+  type QuestionWiringPowerSpec,
+  type QuestionWiringSpec,
+} from './question-registry.js';
+export {
   HEADLESS_DT_MS,
   runTestbench,
   stepClosedLoop,
@@ -14,7 +22,6 @@ export {
 export {
   getQuestionWiringPowerSpec,
   validateWiringStage,
-  type QuestionWiringPowerSpec,
   type WiringStageCheckItem,
   type WiringStageValidationResult,
 } from './wiring-validator.js';

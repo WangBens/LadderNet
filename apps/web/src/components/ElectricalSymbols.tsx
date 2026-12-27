@@ -300,8 +300,8 @@ export function CosSymbolSvg({
 
 /**
  * MC 電磁接觸器線圈直式符號（寬 46px × 高 68px）：
- * 線圈圓心位於 (23, 27) r=13，放大名稱（12px 高對比描邊）置於下引線右側 x=27, y=57，
- * 既不壓圓圈或導線，在 48px 緊湊節距下亦與相鄰元件保持 21px 以上間距！
+ * Phase 3.5：標準電機畫法，上下引線精準止於圓周外緣（r=15.5），
+ * 圓內採深底填色，MC1–MC3 名稱置於圓心正中央（11.5px 粗體等寬字）清楚不碰框。
  */
 export function McCoilSymbolSvg({
   label,
@@ -313,25 +313,25 @@ export function McCoilSymbolSvg({
   const stroke = active ? '#facc15' : '#e2e8f0';
   return (
     <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vload" aria-hidden="true">
-      <line x1="23" y1="2" x2="23" y2="14" stroke={stroke} strokeWidth="2.2" />
-      <line x1="23" y1="40" x2="23" y2="66" stroke={stroke} strokeWidth="2.2" />
+      <line x1="23" y1="2" x2="23" y2="18.5" stroke={stroke} strokeWidth="2.2" />
+      <line x1="23" y1="49.5" x2="23" y2="66" stroke={stroke} strokeWidth="2.2" />
       <circle
         cx="23"
-        cy="27"
-        r="13"
-        fill={active ? 'rgba(250, 204, 21, 0.22)' : '#0b1120'}
+        cy="34"
+        r="15.5"
+        fill={active ? '#2b240d' : '#0b1120'}
         stroke={stroke}
-        strokeWidth="2.3"
+        strokeWidth="2.2"
       />
       <text
-        x="27"
-        y="57"
-        textAnchor="start"
+        x="23"
+        y="34"
+        dominantBaseline="central"
+        textAnchor="middle"
         fill={active ? '#fef08a' : '#fde047'}
-        fontSize="12"
+        fontSize="11.5"
         fontWeight="800"
         fontFamily="monospace"
-        style={LABEL_HALO_STYLE}
       >
         {label}
       </text>
@@ -340,25 +340,29 @@ export function McCoilSymbolSvg({
 }
 
 /**
- * MC-a 獨立常開輔助接點直式符號（寬 46px × 高 68px）：
- * 雙平行橫板位於 y=25/35，放大名稱（11.5px 帶深底描邊）置於下引線右側 x=26.5, y=56，
- * 徹底避開平行接點板、垂直引線與相鄰 48px 元件。
+ * MC 獨立輔助接點直式符號（寬 46px × 高 68px，Phase 3.5 原生支援 NO 常開 a / NC 常閉 b）：
+ * 雙平行橫板位於 y=24/34（NC 加繪標準斜線），無圓圈外觀維持名稱緊貼符號右側。
  */
 export function McAuxSymbolSvg({
   label,
+  contactType = 'NO',
   active = false,
 }: {
   label: string;
+  contactType?: 'NO' | 'NC';
   active?: boolean;
 }) {
   const stroke = active ? '#facc15' : '#e2e8f0';
-  const shortCode = label.replace('-a', '');
+  const shortCode = label.replace(/-(a|b)$/i, '');
   return (
     <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vaux" aria-hidden="true">
       <line x1="23" y1="2" x2="23" y2="24" stroke={stroke} strokeWidth="2.2" />
       <line x1="23" y1="34" x2="23" y2="66" stroke={stroke} strokeWidth="2.2" />
       <line x1="13" y1="24" x2="33" y2="24" stroke={stroke} strokeWidth="2.6" strokeLinecap="round" />
       <line x1="13" y1="34" x2="33" y2="34" stroke={stroke} strokeWidth="2.6" strokeLinecap="round" />
+      {contactType === 'NC' && (
+        <line x1="14" y1="38" x2="32" y2="20" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+      )}
       <text
         x="26.5"
         y="55"
@@ -377,8 +381,8 @@ export function McAuxSymbolSvg({
 
 /**
  * PL 指示燈直式符號（寬 46px × 高 68px）：
- * 純圓圈 r=11.5 ＋ 四角 45° 光芒置於 (23, 27)，放大名稱（12px 高對比描邊）置於下引線右側 x=27, y=57，
- * 清晰不壓光芒或引線，在 48px 節距下與鄰燈完全零重疊！
+ * Phase 3.5：上下引線與四角 45° 光芒精準止於圓周外緣（r=14.5），
+ * 圓內採深底填色，PL1–PL5 名稱回歸圓心正中央（11px 粗體等寬字）不碰框不穿線。
  */
 export function PlSymbolSvg({
   label,
@@ -390,30 +394,30 @@ export function PlSymbolSvg({
   const stroke = active ? '#fef08a' : '#e2e8f0';
   return (
     <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vload" aria-hidden="true">
-      <line x1="23" y1="2" x2="23" y2="15.5" stroke={stroke} strokeWidth="2.2" />
-      <line x1="23" y1="38.5" x2="23" y2="66" stroke={stroke} strokeWidth="2.2" />
-      {/* 四角 45° 斜射光芒 */}
-      <line x1="8.5" y1="12.5" x2="14" y2="18" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
-      <line x1="37.5" y1="12.5" x2="32" y2="18" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
-      <line x1="8.5" y1="41.5" x2="14" y2="36" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
-      <line x1="37.5" y1="41.5" x2="32" y2="36" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+      <line x1="23" y1="2" x2="23" y2="19.5" stroke={stroke} strokeWidth="2.2" />
+      <line x1="23" y1="48.5" x2="23" y2="66" stroke={stroke} strokeWidth="2.2" />
+      {/* 四角 45° 外射光芒（嚴格起於 r=14.5 圓周外緣，絕不貫穿圓內文字） */}
+      <line x1="12.75" y1="23.75" x2="8.2" y2="19.2" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+      <line x1="33.25" y1="23.75" x2="37.8" y2="19.2" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+      <line x1="12.75" y1="44.25" x2="8.2" y2="48.8" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+      <line x1="33.25" y1="44.25" x2="37.8" y2="48.8" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
       <circle
         cx="23"
-        cy="27"
-        r="11.5"
-        fill={active ? 'rgba(254, 240, 138, 0.34)' : '#0b1120'}
+        cy="34"
+        r="14.5"
+        fill={active ? '#302b11' : '#0b1120'}
         stroke={stroke}
         strokeWidth="2.2"
       />
       <text
-        x="27"
-        y="57"
-        textAnchor="start"
+        x="23"
+        y="34"
+        dominantBaseline="central"
+        textAnchor="middle"
         fill={active ? '#ffffff' : '#fef08a'}
-        fontSize="12"
+        fontSize="11"
         fontWeight="800"
         fontFamily="monospace"
-        style={LABEL_HALO_STYLE}
       >
         {label}
       </text>
@@ -423,35 +427,36 @@ export function PlSymbolSvg({
 
 /**
  * BZ 蜂鳴器直式電氣符號（寬 56px × 高 68px）：
- * 圓圈＋四角斜向閃電折線置於 (28, 34)，放大高對比 BZ 標籤（13px）明確置於符號右側 x=49, y=38。
+ * Phase 3.5：上下引線與四角斜向閃電折線嚴格止於圓周外緣（r=15.5），
+ * 圓內採深底填色，BZ 名稱置於圓心正中央（12.5px 粗體等寬字）。
  */
 export function BzSymbolSvg({ active = false }: SymbolColorProps) {
   const stroke = active ? '#fb923c' : '#e2e8f0';
   return (
     <svg viewBox="0 0 56 68" overflow="visible" className="elec-svg elec-svg-vbz" aria-hidden="true">
-      <line x1="28" y1="2" x2="28" y2="20" stroke={stroke} strokeWidth="2.2" />
-      <line x1="28" y1="48" x2="28" y2="66" stroke={stroke} strokeWidth="2.2" />
-      <polyline points="17,23 11,19 14,15 7,10" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="39,23 45,19 42,15 49,10" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="17,45 11,49 14,53 7,58" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="39,45 45,49 42,53 49,58" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <line x1="28" y1="2" x2="28" y2="18.5" stroke={stroke} strokeWidth="2.2" />
+      <line x1="28" y1="49.5" x2="28" y2="66" stroke={stroke} strokeWidth="2.2" />
+      <polyline points="17.04,23.04 11.2,18.8 14,14.8 7.5,10" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="38.96,23.04 44.8,18.8 42,14.8 48.5,10" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="17.04,44.96 11.2,49.2 14,53.2 7.5,58" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="38.96,44.96 44.8,49.2 42,53.2 48.5,58" fill="none" stroke={stroke} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
       <circle
         cx="28"
         cy="34"
-        r="14"
-        fill={active ? 'rgba(251, 146, 60, 0.28)' : '#0b1120'}
+        r="15.5"
+        fill={active ? '#361a0b' : '#0b1120'}
         stroke={stroke}
-        strokeWidth="2.3"
+        strokeWidth="2.2"
       />
       <text
-        x="48"
-        y="38.5"
-        textAnchor="start"
+        x="28"
+        y="34"
+        dominantBaseline="central"
+        textAnchor="middle"
         fill={active ? '#fed7aa' : '#fdba74'}
-        fontSize="13"
+        fontSize="12.5"
         fontWeight="800"
         fontFamily="monospace"
-        style={LABEL_HALO_STYLE}
       >
         BZ
       </text>

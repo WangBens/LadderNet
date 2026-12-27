@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { stepClosedLoop } from '@laddernet/core-grader';
+import { Q1PlantModel } from '@laddernet/core-plant';
 import {
   compileLadderToDsl,
   PlcVM,
   type LadderProgram,
 } from '@laddernet/core-plc';
 import { solveWiring, type Netlist } from '@laddernet/core-wiring';
+import { q1GoldenLadderStl, q1GoldenNetlist } from '@laddernet/questions';
 
 /**
  * 確定性三層閉迴路單步驅動器（Physical Plant <-> core-wiring <-> core-plc）。
@@ -228,5 +231,66 @@ describe('Phase 1 Core Acceptance #10: Three-layer decoupled integration', () =>
 
     const buggyResult = assertStartStopPhysicalBehavior(netlistB, buggyProgram);
     expect(buggyResult.passed).toBe(false);
+  });
+
+  it('Phase 3.5: NFB OFF -> ON performs authentic PLC cold restart (all loads OFF, M8002 re-triggers STL S0, T250 retentive preserved)', () => {
+    const plant = new Q1PlantModel();
+    const vm = new PlcVM(compileLadderToDsl(q1GoldenLadderStl));
+    let lastOutputs: Record<string, boolean> = {};
+
+    const stepMs = (ms: number) => {
+      const ticks = Math.round(ms / 20);
+      for (let i = 0; i < ticks; i += 1) {
+        const res = stepClosedLoop(plant, q1GoldenNetlist, vm, lastOutputs, 20);
+        lastOutputs = res.plcOutputs;
+      }
+    };
+
+    // 1. 送電待機並按 PB2 啟動 M1 運行 2 秒（T250 累積 2000ms，處於步進狀態 S21）
+    stepMs(100);
+    expect(plant.getSnapshot().loads.PL4).toBe(true);
+    plant.applyAction('PRESS', 'PB2');
+    stepMs(200);
+    plant.applyAction('RELEASE', 'PB2');
+    stepMs(1800);
+
+    expect(plant.getSnapshot().loads.MC1).toBe(true);
+    expect(vm.getMemorySnapshot().S[21]).toBe(true);
+    const t250BeforeOff = vm.getMemorySnapshot().T[250]?.accMs ?? 0;
+    expect(t250BeforeOff).toBeGreaterThanOrEqual(1500);
+
+    // 2. 切斷主斷路器 NFB = OFF：PLC 停止掃描、M8000=false、全部負載與指示燈立刻熄滅
+    const scansBeforeOff = vm.getMemorySnapshot().scanCount;
+    plant.applyAction('SET_SWITCH', 'NFB', false);
+    stepMs(200);
+
+    const offSnap = plant.getSnapshot();
+    const offMem = vm.getMemorySnapshot();
+    expect(offSnap.loads.MC1).toBe(false);
+    expect(offSnap.loads.PL1).toBe(false);
+    expect(offSnap.loads.PL4).toBe(false);
+    expect(offSnap.loads.BZ).toBe(false);
+    expect(offMem.powered).toBe(false);
+    expect(offMem.M[8000]).toBe(false);
+    expect(offMem.scanCount).toBe(scansBeforeOff); // 斷電期間停止掃描！
+    expect(offMem.T[250]?.accMs).toBe(t250BeforeOff); // 積算計時器斷電不歸零
+
+    // 3. 重新送上主斷路器 NFB = ON：自動觸發冷重啟（M8002 重新置位 S0/S20 待機，M1 不暴衝，PL4 恢復恆亮）
+    plant.applyAction('SET_SWITCH', 'NFB', true);
+    const firstOnTick = stepClosedLoop(plant, q1GoldenNetlist, vm, lastOutputs, 20);
+    lastOutputs = firstOnTick.plcOutputs;
+    expect(vm.getMemorySnapshot().M[8002]).toBe(true); // 復電首週期觸發開機脈波！
+    expect(vm.getMemorySnapshot().S[20]).toBe(true); // Q1 STL 由 M8002 -> S0 當週期轉入雙步進待機 S20/S80
+    expect(vm.getMemorySnapshot().S[80]).toBe(true);
+
+    stepMs(200);
+    const restoredSnap = plant.getSnapshot();
+    const restoredMem = vm.getMemorySnapshot();
+    expect(restoredMem.powered).toBe(true);
+    expect(restoredMem.M[8000]).toBe(true);
+    expect(restoredMem.S[21]).not.toBe(true); // 舊運轉步進已清除
+    expect(restoredMem.S[20]).toBe(true); // 已由 M8002 -> S0 重新進入安全待機狀態
+    expect(restoredSnap.loads.MC1).toBe(false); // 復電絕不自動暴衝
+    expect(restoredSnap.loads.PL4).toBe(true); // 電源燈恢復恆亮
   });
 });

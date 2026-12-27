@@ -85,6 +85,8 @@ export interface PlcMemory {
   edgePrev: Record<number, boolean>; // 以 instruction.step 為鍵，儲存邊緣偵測上一週期狀態
   elapsedMs: number;                 // 累計模擬時間（ms）
   scanCount: number;                 // 累計掃描次數
+  /** Phase 3.5：PLC 受電狀態（NFB OFF 或失去 AC 供電時為 false，全輸出歸零且停止掃描） */
+  powered?: boolean;
 }
 
 export class CompileError extends Error {

@@ -67,6 +67,7 @@ function createInitialMemory(): PlcMemory {
     edgePrev: {},
     elapsedMs: 0,
     scanCount: 0,
+    powered: true,
   };
 }
 
@@ -200,6 +201,10 @@ export class PlcVM {
   private readonly evalStack: boolean[] = [];
   private prevStlActive: Set<number>;
   private mem: PlcMemory;
+  /** Phase 3.5：開機冷啟動脈波武裝旗標（初始與 powerCycle() 後為 true，下一次 step() 觸發 M8002） */
+  private coldStartPending = true;
+  /** Phase 3.5：PLC 目前是否處於受電運作狀態（NFB OFF 時為 false） */
+  private powered = true;
 
   constructor(instructions: ReadonlyArray<PlcInstruction>) {
     this.program = instructions.map(validateAndPrepareInstruction);
@@ -207,12 +212,82 @@ export class PlcVM {
     this.hasStlBlocks = this.stlBlocks.size > 0;
     this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
+    this.coldStartPending = true;
+    this.powered = true;
     this.seedProgramOutputs();
   }
 
   public reset(): void {
     this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
+    this.coldStartPending = true;
+    this.powered = true;
+    this.seedProgramOutputs();
+  }
+
+  public isPowered(): boolean {
+    return this.powered;
+  }
+
+  /**
+   * Phase 3.5：NFB 斷電（或失去 PLC AC 供電）語意：
+   * - 停止掃描、強制全部 Y 輸出歸零、將 M8000/M8002/M8011~M8014 置為 false（同步熄滅階梯圖監控電力流）；
+   * - 停用計時器驅動線圈（en = false），但保留積算計時器 T246–T255 累計值供復電後延續。
+   */
+  public powerOff(dtMs = 0): Record<string, boolean> {
+    this.powered = false;
+    this.mem.powered = false;
+    this.mem.X = {};
+    for (const key of Object.keys(this.mem.Y)) {
+      this.mem.Y[key] = false;
+    }
+    this.mem.M[8000] = false;
+    this.mem.M[8002] = false;
+    this.mem.M[8011] = false;
+    this.mem.M[8012] = false;
+    this.mem.M[8013] = false;
+    this.mem.M[8014] = false;
+    for (const timer of Object.values(this.mem.T)) {
+      timer.en = false;
+    }
+    if (Number.isFinite(dtMs) && dtMs > 0) {
+      this.mem.elapsedMs += dtMs;
+    }
+    return { ...this.mem.Y };
+  }
+
+  /**
+   * Phase 3.5：NFB OFF → ON 真實停電冷重啟語意（對齊三菱 FX3G/FX3U 硬體規格）：
+   * - 清除 X、Y、一般輔助繼電器（M0–M499）、步進狀態（S0–S499）、通用計時器（T0–T245）、
+   *   一般計數器（C0–C255）與邊緣暫存（edgePrev）；
+   * - 依三菱 FX 規格保留積算計時器（T246–T255）之累計值（accMs/presetMs/done），並將 en 置為 false；
+   * - 重新武裝開機脈波 M8002，使下一次 step() 觸發單週期初始化（例如 STL 的 M8002 → SET S0）。
+   */
+  public powerCycle(): void {
+    const preservedTimers: Record<number, TimerState> = {};
+    for (const [key, tState] of Object.entries(this.mem.T)) {
+      const idx = Number(key);
+      if (getTimerSpec(idx).retentive) {
+        preservedTimers[idx] = {
+          en: false,
+          accMs: tState.accMs,
+          presetMs: tState.presetMs,
+          done: tState.done,
+        };
+      }
+    }
+
+    const prevElapsedMs = this.mem.elapsedMs;
+    const prevScanCount = this.mem.scanCount;
+
+    this.prevStlActive = new Set<number>();
+    this.mem = createInitialMemory();
+    this.mem.T = preservedTimers;
+    this.mem.elapsedMs = prevElapsedMs;
+    this.mem.scanCount = prevScanCount;
+    this.mem.powered = true;
+    this.powered = true;
+    this.coldStartPending = true;
     this.seedProgramOutputs();
   }
 
@@ -304,6 +379,7 @@ export class PlcVM {
       edgePrev: { ...this.mem.edgePrev },
       elapsedMs: this.mem.elapsedMs,
       scanCount: this.mem.scanCount,
+      powered: this.powered,
     };
   }
 
@@ -461,8 +537,11 @@ export class PlcVM {
 
     const elapsedMs = this.mem.elapsedMs;
     const memM = this.mem.M;
+    this.powered = true;
+    this.mem.powered = true;
     memM[8000] = true;
-    memM[8002] = this.mem.scanCount === 0;
+    memM[8002] = this.coldStartPending;
+    this.coldStartPending = false;
     memM[8011] = Math.floor(elapsedMs / 5) % 2 === 0;
     memM[8012] = Math.floor(elapsedMs / 50) % 2 === 0;
     memM[8013] = Math.floor(elapsedMs / 500) % 2 === 0;

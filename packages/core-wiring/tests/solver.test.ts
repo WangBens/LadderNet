@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractIoMapping } from '../src/io-mapping.js';
 import { analyzeWireColors, solveWiring } from '../src/solver.js';
 import type { Netlist } from '../src/types.js';
 
@@ -562,5 +563,94 @@ describe('Phase 2.10: External PSU (AC220V -> DC24V), DC_SOURCE_CONFLICT & SR St
     expect(crossRes.plcInputs.X0).toBe(false);
     expect(crossRes.ok).toBe(false);
     expect(crossRes.diagnostics.some((d) => d.code === 'POLARITY_MISMATCH')).toBe(true);
+  });
+
+  it('Phase 3.5: supports generalized MC 2a2b dry contacts simultaneously across AC lamp series, AC external NC interlock, and DC X-input feedback without AC_DC_MIXED', () => {
+    const netlist: Netlist = {
+      nodes: [
+        // AC 220V 電源與 PLC 受電
+        { id: 'ac_l', type: 'POWER_AC_L' },
+        { id: 'ac_n', type: 'POWER_AC_N' },
+        { id: 'plc_l', type: 'PLC_AC_L' },
+        { id: 'plc_n', type: 'PLC_AC_N' },
+        // PLC 內部 DC 24V 與 X10 回授輸入
+        { id: 'dc_24v', type: 'POWER_POS' },
+        { id: 'dc_0v', type: 'POWER_GND' },
+        { id: 'plc_ss', type: 'PLC_SS' },
+        { id: 'plc_x10', type: 'PLC_IN', address: 'X10' },
+        // PLC 繼電器輸出 C0 -> Y0(MC1), Y1(MC2), Y11(PL1)
+        { id: 'plc_c0', type: 'PLC_COM', comGroup: 'C0' },
+        { id: 'plc_y0', type: 'PLC_OUT', address: 'Y0', comGroup: 'C0' },
+        { id: 'plc_y1', type: 'PLC_OUT', address: 'Y1', comGroup: 'C0' },
+        { id: 'plc_y11', type: 'PLC_OUT', address: 'Y11', comGroup: 'C0' },
+        // MC1 / MC2 線圈與 PL1 指示燈
+        { id: 'mc1_coil_a', type: 'LOAD_PIN', componentId: 'MC1', pin: 'A' },
+        { id: 'mc1_coil_b', type: 'LOAD_PIN', componentId: 'MC1', pin: 'B' },
+        { id: 'mc2_coil_a', type: 'LOAD_PIN', componentId: 'MC2', pin: 'A' },
+        { id: 'mc2_coil_b', type: 'LOAD_PIN', componentId: 'MC2', pin: 'B' },
+        { id: 'pl1_a', type: 'LOAD_PIN', componentId: 'PL1', pin: 'A' },
+        { id: 'pl1_b', type: 'LOAD_PIN', componentId: 'PL1', pin: 'B' },
+        // MC1 乾接點 #0 (NO): AC 串接 PL1
+        { id: 'mc1_no0_a', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NO', contactIndex: 0, pin: 'A' },
+        { id: 'mc1_no0_b', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NO', contactIndex: 0, pin: 'B' },
+        // MC1 乾接點 #1 (NO): DC 24V 回授至 PLC X10
+        { id: 'mc1_no1_a', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NO', contactIndex: 1, pin: 'A' },
+        { id: 'mc1_no1_b', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NO', contactIndex: 1, pin: 'B' },
+        // MC1 乾接點 #0 (NC): AC 外部常閉互鎖切斷 MC2 線圈
+        { id: 'mc1_nc0_a', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NC', contactIndex: 0, pin: 'A' },
+        { id: 'mc1_nc0_b', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NC', contactIndex: 0, pin: 'B' },
+      ],
+      edges: [
+        // PLC AC 受電與 C0
+        { id: 'e_plcl', from: 'ac_l', to: 'plc_l', wireColor: 'AC_YELLOW' },
+        { id: 'e_plcn', from: 'ac_n', to: 'plc_n', wireColor: 'AC_YELLOW' },
+        { id: 'e_c0', from: 'ac_l', to: 'plc_c0', wireColor: 'AC_YELLOW' },
+        // DC Source 接法：0V -> S/S，+24V -> MC1-a(#1) -> X10
+        { id: 'e_ss', from: 'dc_0v', to: 'plc_ss', wireColor: 'DC_BLUE' },
+        { id: 'e_fb1', from: 'dc_24v', to: 'mc1_no1_a', wireColor: 'DC_BLUE' },
+        { id: 'e_fb2', from: 'mc1_no1_b', to: 'plc_x10', wireColor: 'DC_BLUE' },
+        // Y0 -> MC1 線圈 -> N
+        { id: 'e_mc1a', from: 'plc_y0', to: 'mc1_coil_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_mc1b', from: 'mc1_coil_b', to: 'ac_n', wireColor: 'AC_YELLOW' },
+        // Y1 -> MC1-b(#0 常閉互鎖) -> MC2 線圈 -> N
+        { id: 'e_mc2a', from: 'plc_y1', to: 'mc1_nc0_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_mc2b', from: 'mc1_nc0_b', to: 'mc2_coil_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_mc2c', from: 'mc2_coil_b', to: 'ac_n', wireColor: 'AC_YELLOW' },
+        // Y11 -> MC1-a(#0) -> PL1 -> N
+        { id: 'e_pl1a', from: 'plc_y11', to: 'mc1_no0_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_pl1b', from: 'mc1_no0_b', to: 'pl1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_pl1c', from: 'pl1_b', to: 'ac_n', wireColor: 'AC_YELLOW' },
+      ],
+    };
+
+    // 1. MC1 未吸合（MC1=false）：X10=false、PL1=false、但 MC1-b 閉合故 Y1 可驅動 MC2=true；且零交直流混接與錯色
+    const colorDiags = analyzeWireColors(netlist, { requireExplicitColor: true });
+    expect(colorDiags).toEqual([]);
+
+    const offRes = solveWiring(netlist, { MC1: false }, { Y0: false, Y1: true, Y11: true });
+    expect(offRes.ok).toBe(true);
+    expect(offRes.shortCircuit).toBe(false);
+    expect(offRes.plcInputs.X10).toBe(false);
+    expect(offRes.plantLoads.PL1).toBe(false);
+    expect(offRes.plantLoads.MC2).toBe(true);
+
+    // 2. MC1 吸合（MC1=true）：DC 回授 X10=true、AC 指示燈 PL1=true、AC 外部常閉互鎖切斷 MC2=false！
+    const onRes = solveWiring(netlist, { MC1: true }, { Y0: true, Y1: true, Y11: true });
+    expect(onRes.ok).toBe(true);
+    expect(onRes.shortCircuit).toBe(false);
+    expect(onRes.plcInputs.X10).toBe(true);
+    expect(onRes.plantLoads.PL1).toBe(true);
+    expect(onRes.plantLoads.MC1).toBe(true);
+    expect(onRes.plantLoads.MC2).toBe(false);
+
+    // 3. extractIoMapping 準確反推輸入回授與輸出常閉互鎖鏈
+    const ioMap = extractIoMapping(netlist);
+    const x10 = ioMap.inputs.find((i) => i.address === 'X10');
+    expect(x10?.wired).toBe(true);
+    expect(x10?.chainLabel).toContain('MC1 (NO)');
+    const y1 = ioMap.outputs.find((o) => o.address === 'Y1');
+    expect(y1?.wired).toBe(true);
+    expect(y1?.chainLabel).toContain('MC1(NC)');
+    expect(y1?.chainLabel).toContain('MC2');
   });
 });

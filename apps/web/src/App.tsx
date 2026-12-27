@@ -3,8 +3,8 @@ import {
   runTestbench,
   type GradeReport,
 } from '@laddernet/core-grader';
+import { extractProgramWatchDevices } from '@laddernet/core-plc';
 import { extractIoMapping } from '@laddernet/core-wiring';
-import { q1TestbenchSuite } from '@laddernet/questions';
 import {
   IconAlertOctagon,
   IconAlertTriangle,
@@ -24,6 +24,7 @@ import {
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionGuideView } from './components/ActionGuideView.js';
+import { DeviceWatchBar } from './components/DeviceWatchBar.js';
 import { GraderPanel } from './components/GraderPanel.js';
 import { LadderEditor } from './components/LadderEditor.js';
 import { PlantPanel } from './components/PlantPanel.js';
@@ -31,6 +32,7 @@ import { Stage2Sidebar } from './components/Stage2Sidebar.js';
 import { WiringAuditPanel } from './components/WiringAuditPanel.js';
 import { WiringBoard } from './components/WiringBoard.js';
 import { useSimulationLoop } from './hooks/useSimulationLoop.js';
+import { getQuestionUi } from './questions/registry.js';
 import {
   useLadderStore,
   useWiringStore,
@@ -50,6 +52,7 @@ export function App() {
   const [stage3View, setStage3View] = useState<Stage3ViewMode>('plant');
   const [stage3SyncIssue, setStage3SyncIssue] = useState<Stage3SyncIssue | null>(null);
 
+  const activeQuestionId = useWiringStore((s) => s.activeQuestionId);
   const stage = useWiringStore((s) => s.stage);
   const stage2Unlocked = useWiringStore((s) => s.stage2Unlocked);
   const wiringStagePassed = useWiringStore((s) => s.wiringStagePassed);
@@ -82,8 +85,19 @@ export function App() {
 
   const sim = useSimulationLoop(netlist, compiledProgram);
 
+  const questionUi = useMemo(
+    () => getQuestionUi(activeQuestionId),
+    [activeQuestionId],
+  );
   const ioMapping = useMemo(() => extractIoMapping(netlist), [netlist]);
-  const powerSpec = useMemo(() => getQuestionWiringPowerSpec('q1'), []);
+  const powerSpec = useMemo(
+    () => getQuestionWiringPowerSpec(activeQuestionId),
+    [activeQuestionId],
+  );
+  const stage3WatchDevices = useMemo(
+    () => extractProgramWatchDevices(compiledProgram),
+    [compiledProgram],
+  );
 
   /**
    * 進入關卡 3、啟動模擬或交卷前自動複驗外部接線與階梯圖 F4 轉換：
@@ -202,13 +216,16 @@ export function App() {
     window.setTimeout(() => {
       const latestNetlist = useWiringStore.getState().netlist;
       const latestProgram = useLadderStore.getState().compiledProgram;
-      const report = runTestbench(latestNetlist, latestProgram, q1TestbenchSuite, {
-        nowMs: () => performance.now(),
-      });
+      const report = runTestbench(
+        latestNetlist,
+        latestProgram,
+        questionUi.testbenchSuite,
+        { nowMs: () => performance.now() },
+      );
       setGradeReport(report);
       setIsGrading(false);
     }, 16);
-  }, [syncAndVerifyForStage3]);
+  }, [syncAndVerifyForStage3, questionUi]);
 
   const stage2Ready = ladderStagePassed && dirtyRungIndices.length === 0 && gridErrors.length === 0;
   const stage3Accessible = stage3Unlocked || (wiringStagePassed && stage2Ready);
@@ -223,7 +240,7 @@ export function App() {
           </div>
           <div>
             <h1>LadderNet</h1>
-            <span className="brand-sub">01300 工業配線乙級 · 第 1 題「自動啟閉控制」</span>
+            <span className="brand-sub">{questionUi.title}</span>
           </div>
         </div>
 
@@ -405,7 +422,12 @@ export function App() {
       )}
 
       {/* === 獨立模式 0：題目動作導覽與工廠實務教學（完全隔離之黃金示範沙盒） === */}
-      {stage === 0 && <ActionGuideView onGoToStage1={() => navigateToStage(1)} />}
+      {stage === 0 && (
+        <ActionGuideView
+          questionId={activeQuestionId}
+          onGoToStage1={() => navigateToStage(1)}
+        />
+      )}
 
       {/* === 關卡 1：外部接線 === */}
       {stage === 1 && (
@@ -531,15 +553,23 @@ export function App() {
 
             <div className="stage3-view-body">
               {stage3View === 'plant' ? (
-                <PlantPanel
-                  snapshot={sim.plantSnapshot}
-                  isRunning={sim.isRunning}
-                  isPaused={sim.isPaused}
-                  onTogglePause={sim.togglePause}
-                  buzzerSoundEnabled={sim.buzzerSoundEnabled}
-                  onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
-                  onAction={sim.dispatchAction}
-                />
+                <div className="stage3-plant-stack">
+                  <div className="stage3-plant-scroll">
+                    <PlantPanel
+                      snapshot={sim.plantSnapshot}
+                      isRunning={sim.isRunning}
+                      isPaused={sim.isPaused}
+                      buzzerSoundEnabled={sim.buzzerSoundEnabled}
+                      onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+                      onAction={sim.dispatchAction}
+                    />
+                  </div>
+                  <DeviceWatchBar
+                    devices={stage3WatchDevices}
+                    plcMemory={sim.plcMemory}
+                    title="動態軟元件監看："
+                  />
+                </div>
               ) : (
                 <LadderEditor
                   plcMemory={sim.plcMemory}
@@ -555,7 +585,7 @@ export function App() {
           </section>
 
           <GraderPanel
-            questionId={q1TestbenchSuite.questionId}
+            questionId={questionUi.testbenchSuite.questionId}
             netlist={netlist}
             program={compiledProgram}
             report={gradeReport}
