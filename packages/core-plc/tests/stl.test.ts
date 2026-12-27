@@ -55,7 +55,8 @@ describe('Phase 2.8: Mitsubishi FX Step Ladder (STL S0–S99 / RET) & F4 Compact
 
     expect(parseLadderCommand('stl x0').ok).toBe(false);
     expect(parseLadderCommand('stl m0').ok).toBe(false);
-    expect(parseLadderCommand('stl s100').ok).toBe(false);
+    expect(parseLadderCommand('stl s100').ok).toBe(true);
+    expect(parseLadderCommand('stl s500').ok).toBe(false);
     expect(parseLadderCommand('ret s0').ok).toBe(false);
 
     expect(filterCommandSuggestions('s').map((e) => e.keyword)).toContain('STL');
@@ -389,5 +390,171 @@ describe('Phase 2.8: Mitsubishi FX Step Ladder (STL S0–S99 / RET) & F4 Compact
     const bad = gridToAst(seq.grid);
     expect(bad.ok).toBe(false);
     expect(bad.errors.some((e) => e.code === 'INVALID_STL_PLACEMENT' && e.col === 1)).toBe(true);
+  });
+
+  it('Phase 3.1: supports parallel dual-STL (S0 -> SET S20 + SET S80), S81 ZRST Y1 Y17 masking, retentive T250 across STL exit, and backward S21 -> S20 cleanup', () => {
+    const program: LadderProgram = {
+      rungs: [
+        // 開機進入 S0 並 ZRST S20 S100
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'M8002' },
+          outputs: [
+            { output: { type: 'COIL_SET', operand: 'S0' } },
+            { output: { type: 'COIL_ZRST', start: 'S20', end: 'S100' } },
+          ],
+        },
+        // 主母線預設 PL4 (Y14) 恆亮
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'M8000' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y14' } }],
+        },
+        // 並行雙步進起點：STL S0 -> SET S20 + SET S80
+        {
+          rungIndex: 2,
+          stlState: 'S0',
+          condition: null,
+          outputs: [
+            { output: { type: 'COIL_SET', operand: 'S20' } },
+            { output: { type: 'COIL_SET', operand: 'S80' } },
+          ],
+        },
+        // STL S20 待機：X2 按下進入 S21
+        {
+          rungIndex: 3,
+          stlState: 'S20',
+          condition: { type: 'CONTACT_NO', operand: 'X2' },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'S21' } }],
+        },
+        // STL S21 運轉：驅動 Y1、覆寫 Y14=M8013、跑積算 T250 (K10=1000ms) 與通用 T0 (K10=1000ms)
+        {
+          rungIndex: 4,
+          stlState: 'S21',
+          condition: null,
+          outputs: [
+            { output: { type: 'COIL_OUT', operand: 'Y1' } },
+            {
+              condition: { type: 'CONTACT_NO', operand: 'M8013' },
+              output: { type: 'COIL_OUT', operand: 'Y14' },
+            },
+            {
+              condition: {
+                type: 'SERIES',
+                children: [
+                  { type: 'CONTACT_NO', operand: 'X6' },
+                  { type: 'CONTACT_NO', operand: 'S80' },
+                ],
+              },
+              output: { type: 'COIL_TMR', operand: 'T250', preset: 10 },
+            },
+            {
+              condition: {
+                type: 'SERIES',
+                children: [
+                  { type: 'CONTACT_NO', operand: 'X6' },
+                  { type: 'CONTACT_NO', operand: 'S80' },
+                ],
+              },
+              output: { type: 'COIL_TMR', operand: 'T0', preset: 10 },
+            },
+          ],
+        },
+        // S21 反向轉移回 S20（X11 斷開時）
+        {
+          rungIndex: 5,
+          condition: { type: 'CONTACT_NC', operand: 'X11' },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'S20' } }],
+        },
+        // 並行支路 STL S80：X6 斷開時切入 S81 急停遮罩
+        {
+          rungIndex: 6,
+          stlState: 'S80',
+          condition: { type: 'CONTACT_NC', operand: 'X6' },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'S81' } }],
+        },
+        // 並行支路 STL S81：ZRST Y1 Y17 遮罩前段馬達與燈號，再重寫 Y14=ON 與 Y0=1Hz 蜂鳴
+        {
+          rungIndex: 7,
+          stlState: 'S81',
+          condition: null,
+          outputs: [
+            { output: { type: 'COIL_ZRST', start: 'Y1', end: 'Y17' } },
+            { output: { type: 'COIL_OUT', operand: 'Y14' } },
+            {
+              condition: {
+                type: 'SERIES',
+                children: [
+                  { type: 'CONTACT_NC', operand: 'X6' },
+                  { type: 'CONTACT_NO', operand: 'M8013' },
+                ],
+              },
+              output: { type: 'COIL_OUT', operand: 'Y0' },
+            },
+          ],
+        },
+        // S81 解除急停後按 X2 恢復 S80
+        {
+          rungIndex: 8,
+          condition: {
+            type: 'SERIES',
+            children: [
+              { type: 'CONTACT_NO', operand: 'X6' },
+              { type: 'CONTACT_NO', operand: 'X2' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'S80' } }],
+        },
+        { rungIndex: 9, isRet: true, condition: null, outputs: [] },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+
+    // 首週期 S0 -> 並行啟動 S20 + S80
+    vm.step({ X2: false, X6: true, X11: true }, 20);
+    expect(vm.getMemorySnapshot().S[20]).toBe(true);
+    expect(vm.getMemorySnapshot().S[80]).toBe(true);
+    expect(vm.getMemorySnapshot().S[0]).toBe(false);
+
+    // 按 X2 進入 S21 並跑 500ms（25 ticks）
+    let out = vm.step({ X2: true, X6: true, X11: true }, 20);
+    for (let i = 0; i < 24; i += 1) {
+      out = vm.step({ X2: false, X6: true, X11: true }, 20);
+    }
+    expect(vm.getMemorySnapshot().S[21]).toBe(true);
+    expect(vm.getMemorySnapshot().S[80]).toBe(true);
+    expect(out.Y1).toBe(true);
+    expect(vm.getMemorySnapshot().T[250]?.accMs).toBe(500);
+
+    // 觸發急停 X6=false：S80 -> S81，S81 以 ZRST Y1 Y17 立刻遮罩 Y1=false、Y14=true，且 T250 保留 500ms（T0 歸零）
+    out = vm.step({ X2: false, X6: false, X11: true }, 20);
+    expect(vm.getMemorySnapshot().S[21]).toBe(true);
+    expect(vm.getMemorySnapshot().S[81]).toBe(true);
+    expect(out.Y1).toBe(false);
+    expect(out.Y14).toBe(true);
+    expect(vm.getMemorySnapshot().T[250]?.accMs).toBe(500);
+    expect(vm.getMemorySnapshot().T[0]?.accMs).toBe(0);
+
+    // 解除急停（X6=true）按 X2 恢復 S80，次週期 S21 立即恢復 Y1=true 且 T250 自 500ms 接續累加
+    vm.step({ X2: true, X6: true, X11: true }, 20);
+    out = vm.step({ X2: false, X6: true, X11: true }, 20);
+    expect(vm.getMemorySnapshot().S[80]).toBe(true);
+    expect(out.Y1).toBe(true);
+    expect(vm.getMemorySnapshot().T[250]?.accMs).toBe(520);
+
+    // 邊界防呆 #2：反向轉移 S21 -> S20（X11=false）當週期 Y1 立即釋放為 false、主母線 Y14 不被誤清、且積算 T250 維持 520ms 不被 Off-Cleanup 歸零！
+    out = vm.step({ X2: false, X6: true, X11: false }, 20);
+    const snap = vm.getMemorySnapshot();
+    expect(snap.S[20]).toBe(true);
+    expect(snap.S[21]).toBe(false);
+    expect(out.Y1).toBe(false);
+    expect(snap.T[250]?.accMs).toBe(540); // 當週期 S21 執行後才退出，離場 Off-Cleanup 絕不清除 T250！
+    expect(snap.T[0]?.accMs).toBe(0); // 通用型 T0 則由 Off-Cleanup 立即歸零
+    // 次週期主母線 Y14 恆亮無誤
+    out = vm.step({ X2: false, X6: true, X11: true }, 20);
+    expect(out.Y1).toBe(false);
+    expect(out.Y14).toBe(true);
+    expect(vm.getMemorySnapshot().T[250]?.accMs).toBe(540);
   });
 });

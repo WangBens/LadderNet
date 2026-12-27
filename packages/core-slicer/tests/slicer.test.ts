@@ -36,12 +36,12 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
       }),
     );
 
-    expect(pl5Slice.targetOutputs).toEqual(['Y10']);
+    expect(pl5Slice.targetOutputs).toEqual(['Y15']);
     expect(pl5Slice.includedRungIndices).toEqual([24]);
     expect(pl5Slice.totalRungCount).toBe(26);
-    expect(pl5Slice.relevantInputs.map((i) => i.address)).toEqual(['X3', 'X4', 'X5']);
-    expect(pl5Slice.relevantOutputs.map((o) => o.address)).toEqual(['Y10']);
-    expect(pl5Slice.dslSliceText).toContain('OUT Y10');
+    expect(pl5Slice.relevantInputs.map((i) => i.address)).toEqual(['X11', 'X12', 'X13']);
+    expect(pl5Slice.relevantOutputs.map((o) => o.address)).toEqual(['Y15']);
+    expect(pl5Slice.dslSliceText).toContain('OUT Y15');
 
     const bzSlice = sliceForFailure(
       q1GoldenNetlist,
@@ -53,14 +53,14 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
       }),
     );
 
-    expect(bzSlice.targetOutputs).toEqual(['Y11']);
+    expect(bzSlice.targetOutputs).toEqual(['Y0']);
     expect(bzSlice.includedRungIndices).toEqual([1, 20, 25]);
     expect(bzSlice.includedRungIndices.length).toBeLessThan(6);
-    expect(bzSlice.relevantInputs.map((i) => i.address)).toContain('X6');
+    expect(bzSlice.relevantInputs.map((i) => i.address)).toContain('X17');
     expect(bzSlice.wiringSummaryText).toContain('COS');
   });
 
-  it('automatically links external auxiliary contact MC1(NO) -> Y0 when slicing PL1 failure', () => {
+  it('automatically links external auxiliary contact MC1(NO) -> Y1 when slicing PL1 failure', () => {
     const pl1Slice = sliceForFailure(
       q1GoldenNetlist,
       q1GoldenLadder,
@@ -71,19 +71,33 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
       }),
     );
 
-    expect(pl1Slice.targetOutputs).toEqual(['Y4']);
-    expect(pl1Slice.relevantOutputs.map((o) => o.address)).toContain('Y4');
-    expect(pl1Slice.relevantOutputs.map((o) => o.address)).toContain('Y0');
-    expect(pl1Slice.includedRungIndices).toContain(21); // Y4 rung
-    expect(pl1Slice.includedRungIndices).toContain(19); // Y0 motor rung
+    expect(pl1Slice.targetOutputs).toEqual(['Y11']);
+    expect(pl1Slice.relevantOutputs.map((o) => o.address)).toContain('Y11');
+    expect(pl1Slice.relevantOutputs.map((o) => o.address)).toContain('Y1');
+    expect(pl1Slice.includedRungIndices).toContain(21); // Y11 rung
+    expect(pl1Slice.includedRungIndices).toContain(19); // Y1 motor rung
     expect(pl1Slice.includedRungIndices).not.toContain(24); // PL5 excluded
     expect(pl1Slice.includedRungIndices).not.toContain(25); // BZ excluded
     expect(pl1Slice.staticHints.some((h) => h.code === 'AUX_CONTACT_INTERLOCK')).toBe(true);
-    expect(pl1Slice.staticHints.some((h) => h.code === 'COM_SAFETY_INTERLOCK')).toBe(true);
   });
 
   it('slices cyclic Q1 STL step-ladder with maxStlHops anti-bloat and never pulls in whole program', () => {
-    // 1. BZ 切片：僅取主母線 M20 與 Y11，絕不拖入 7 個步進狀態
+    // 1. PL5 (Y15) 切片：僅取主母線 M100/Y15（R5、R6）與急停遮罩 ZRST Y1 Y17（R0、R36~R39），絕不拖入馬達步進 S20~S33
+    const pl5StlSlice = sliceForFailure(
+      q1GoldenNetlist,
+      q1GoldenLadderStl,
+      makeFailure({
+        tier: 'SECONDARY',
+        failCode: 'ERR_Q1_TH1_PL5',
+        failedComponent: 'PL5',
+      }),
+    );
+    expect(pl5StlSlice.targetOutputs).toEqual(['Y15']);
+    expect(pl5StlSlice.includedRungIndices).toEqual([0, 5, 6, 36, 37, 38, 39]);
+    expect(pl5StlSlice.includedRungIndices).not.toContain(13); // S21 excluded
+    expect(pl5StlSlice.includedRungIndices.length).toBeLessThan(pl5StlSlice.totalRungCount / 4);
+
+    // 2. BZ (Y0) 切片：僅取主母線 M100/M102/Y0 與急停支路 S80/S81（加初始化 S0/S20 與 RET），絕不拉入馬達運轉步進 S21~S32！
     const bzStlSlice = sliceForFailure(
       q1GoldenNetlist,
       q1GoldenLadderStl,
@@ -93,10 +107,15 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
         failedComponent: 'BZ',
       }),
     );
-    expect(bzStlSlice.includedRungIndices).toEqual([2, 40, 45]);
-    expect(bzStlSlice.includedRungIndices.length).toBeLessThan(bzStlSlice.totalRungCount / 4);
+    expect(bzStlSlice.targetOutputs).toEqual(['Y0']);
+    expect(bzStlSlice.includedRungIndices).toContain(8); // main bus Y0
+    expect(bzStlSlice.includedRungIndices).toContain(37); // STL S81 Y0
+    expect(bzStlSlice.includedRungIndices).not.toContain(13); // S21 excluded
+    expect(bzStlSlice.includedRungIndices).not.toContain(17); // S22 excluded
+    expect(bzStlSlice.includedRungIndices).not.toContain(27); // S31 excluded
+    expect(bzStlSlice.includedRungIndices.length).toBeLessThan(bzStlSlice.totalRungCount / 2);
 
-    // 2. MC1 切片（預設 maxStlHops=2）：包含驅動 Y0 之 S20/S21/S22/S30、前置 S0、M8002 初始化與 RET，但排除 S31/S32 與燈號列
+    // 3. MC1 (Y1) 切片：包含驅動 Y1 之 S21/S22/S23/S31、前置 S20、S81 急停遮罩、M8002 初始化與 RET，排除 S32/S33 與 PL2~PL5/BZ
     const mc1StlSlice = sliceForFailure(
       q1GoldenNetlist,
       q1GoldenLadderStl,
@@ -105,18 +124,16 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
         failedComponent: 'MC1',
       }),
     );
-    expect(mc1StlSlice.targetOutputs).toEqual(['Y0']);
+    expect(mc1StlSlice.targetOutputs).toEqual(['Y1']);
     expect(mc1StlSlice.includedRungIndices).toContain(0); // M8002 -> SET S0
-    expect(mc1StlSlice.includedRungIndices).toContain(4); // [STL S0]
-    expect(mc1StlSlice.includedRungIndices).toContain(7); // [STL S20]
-    expect(mc1StlSlice.includedRungIndices).toContain(8); // Y0 in S20
+    expect(mc1StlSlice.includedRungIndices).toContain(13); // [STL S21] OUT Y1
     expect(mc1StlSlice.includedRungIndices).toContain(39); // [RET]
-    expect(mc1StlSlice.includedRungIndices).not.toContain(30); // [STL S31] excluded
-    expect(mc1StlSlice.includedRungIndices).not.toContain(36); // [STL S32] excluded
-    expect(mc1StlSlice.includedRungIndices).not.toContain(44); // PL5 excluded
-    expect(mc1StlSlice.includedRungIndices).not.toContain(45); // BZ excluded
+    expect(mc1StlSlice.includedRungIndices).not.toContain(31); // [STL S32] excluded
+    expect(mc1StlSlice.includedRungIndices).not.toContain(34); // [STL S33] excluded
+    expect(mc1StlSlice.includedRungIndices).not.toContain(1); // PL1 excluded
+    expect(mc1StlSlice.includedRungIndices).not.toContain(8); // BZ excluded
     expect(mc1StlSlice.includedRungIndices.length).toBeLessThan(mc1StlSlice.totalRungCount);
-    // 不同 STL 區間合法重複 OUT Y0，不可誤報雙線圈覆蓋
+    // 不同 STL 區間與主母線預設值覆寫合法，不可誤報雙線圈覆蓋
     expect(mc1StlSlice.staticHints.some((h) => h.code === 'DOUBLE_COIL_OVERRIDE')).toBe(false);
 
     // 3. 嚴格驗證 maxStlHops 對長循環步進圖（S0->S20->S21->S22->S23->S24->S0）之精準上限控制

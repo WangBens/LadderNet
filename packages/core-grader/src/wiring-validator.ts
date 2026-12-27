@@ -51,7 +51,12 @@ const Q1_WIRING_SPEC: QuestionWiringSpec = {
   powerSpec: {
     questionId: 'q1',
     requiresExternalPsu: true,
-    allowPlcInternalDc24v: false,
+    /**
+     * Phase 3.1：同時允許課本標準隔離寫法（PLC 內部 +24V/0V 獨立驅動 S/S + X，
+     * 外掛 DC 24V POWER 專供安全電驛 XPS-AF A1/A2）或全直流皆由外掛 PSU 供電；
+     * 兩組直流域嚴格隔離，若跨接並聯仍立刻觸發 DC_SOURCE_CONFLICT。
+     */
+    allowPlcInternalDc24v: true,
     requiresSrDcPower: true,
     loadPowerDomains: {
       MC1: 'AC',
@@ -218,41 +223,49 @@ export function validateWiringStage(
 
   checks.push({
     id: 'CHECK_PLC_AND_PSU_POWER',
-    title: '控制電源受電（PLC L/N ＋ 外掛 PSU 受電／停用內部 24V）',
+    title: '控制電源受電（PLC L/N ＋ 外掛 DC 24V POWER 受電）',
     passed: powerSupplyPassed,
     detail: powerSupplyPassed
       ? powerSpec.requiresExternalPsu
-        ? 'PLC 與外掛電源供應器（PSU）均已接入 AC 220V，且未誤接 PLC 內部 24V/0V'
+        ? powerSpec.allowPlcInternalDc24v
+          ? 'PLC 與外掛 DC 24V POWER 均已接入 AC 220V（PLC 內部與外掛 PSU 獨立隔離無並聯衝突）'
+          : 'PLC 與外掛電源供應器（PSU）均已接入 AC 220V，且未誤接 PLC 內部 24V/0V'
         : 'PLC 左側 L / N 端子已正確接入 AC 220V 控制電源'
       : powerErrors.join('；'),
   });
 
-  // === 項目 3：安全電驛（SR）DC 24V 供電與正負極性檢核 ===
+  // === 項目 3：安全電驛（SR / XPS-AF）DC 24V 供電與正負極性檢核 ===
   const hasSrDcTerminals =
     netlist.nodes.some((n) => n.type === 'SR_DC_POS') &&
     netlist.nodes.some((n) => n.type === 'SR_DC_GND');
+  const srMustUsePsu = powerSpec.requiresExternalPsu && powerSpec.requiresSrDcPower;
   const srDcOk =
     !powerSpec.requiresSrDcPower ||
-    (hasSrDcTerminals && ioMapping.srDcPowered && !ioMapping.srPolarityReversed);
+    (hasSrDcTerminals &&
+      ioMapping.srDcPowered &&
+      (!srMustUsePsu || ioMapping.srPoweredByPsu) &&
+      !ioMapping.srPolarityReversed);
   const srDcPassed = !hasShortOrConflict && psuAcOk && internalDcRuleOk && srDcOk;
 
-  let srDcDetail = '安全電驛（SR）DC 24V+ / 0V 已正確接入外掛 PSU 24V 且極性無誤';
+  let srDcDetail = '安全電驛（XPS-AF A1/A2）已正確接入外掛 DC 24V POWER 且正負極性無誤';
   if (hasShortOrConflict) {
     srDcDetail = '請先排除短路或電源衝突';
   } else if (!psuAcOk) {
-    srDcDetail = '外掛 PSU 尚未接入 AC 220V，安全電驛（SR）無 DC 24V 供電';
+    srDcDetail = '外掛 DC 24V POWER 尚未接入 AC 220V，安全電驛（XPS-AF）無 DC 24V 供電';
   } else if (!internalDcRuleOk) {
     srDcDetail = '安全電驛（SR）須由外掛 PSU DC 24V 供電，不可使用 PLC 內部 24V';
   } else if (ioMapping.srPolarityReversed) {
-    srDcDetail = '安全電驛（SR）DC 24V 電源極性反接！24V+ 端須接 PSU 24V+、0V 端須接 PSU 0V';
+    srDcDetail = '安全電驛（XPS-AF）DC 24V 電源極性反接！A1 (24V+) 須接 PSU 24V、A2 (0V) 須接 PSU 0V';
+  } else if (srMustUsePsu && ioMapping.srDcPowered && !ioMapping.srPoweredByPsu) {
+    srDcDetail = '安全電驛（XPS-AF A1/A2）須由外掛 DC 24V POWER 獨立供電，請改接至 PSU 24V / 0V';
   } else if (!srDcOk) {
     srDcDetail =
-      '安全電驛（SR）尚未接入 DC 24V 電源（請以直流藍線將 PSU 24V+ → SR 24V+、PSU 0V → SR 0V）';
+      '安全電驛（XPS-AF）尚未接入 DC 24V 電源（請以直流藍線連接 PSU 24V → A1、PSU 0V → A2）';
   }
 
   checks.push({
     id: 'CHECK_SR_DC_POWER',
-    title: '安全電驛（SR）DC 24V 供電與正負極性',
+    title: '安全電驛（XPS-AF A1/A2）DC 24V 供電與正負極性',
     passed: srDcPassed,
     detail: srDcDetail,
   });
@@ -267,12 +280,12 @@ export function validateWiringStage(
     detail: hasShortOrConflict
       ? '請先排除短路或交直流混接'
       : !psuAcOk
-        ? '請先接通外掛 PSU 交流電源以提供 DC 24V'
+        ? '請先接通外掛 DC 24V POWER 交流電源'
         : !internalDcRuleOk
           ? '本題 S/S 須接至外掛 PSU 的 24V+ 或 0V，請勿接 PLC 內部 24V/0V'
           : ssValid
             ? `已偵測：${ioMapping.polarityLabel}`
-            : '尚未將 PLC 的 S/S 端子以直流藍線接至 PSU 24V+（Sink 漏型）或 PSU 0V（Source 源型）',
+            : '尚未將 PLC 的 S/S 端子以直流藍線接至 +24V（Sink 漏型）或 0V（Source 源型，可採 PLC 內部隔離或外掛 PSU）',
   });
 
   // === 項目 5：必備輸入元件完整且獨立接入 PLC 輸入點（允許 PB1/PB2/COS/SR 任選 NO/NC） ===
@@ -545,7 +558,7 @@ export function validateWiringStage(
     const motorsNotCut = spec.motorLoads.filter((m) => srOffProbe.plantLoads[m] === true);
     if (motorsNotCut.length > 0) {
       srCutoffErrors.push(
-        `SR=OFF 時馬達 ${motorsNotCut.join('、')} 仍可受電，請將馬達 COM 群組改經安全電驛 SR 常開接點供電`,
+        `SR=OFF 時馬達 ${motorsNotCut.join('、')} 仍可受電，請將 SR 23-24 串接於 MC1–MC3 共同回線端（T1 側）或馬達 COM 供電端（R1 側）`,
       );
     }
 
@@ -554,7 +567,7 @@ export function validateWiringStage(
     );
     if (alarmsWronglyCut.length > 0) {
       srCutoffErrors.push(
-        `SR=OFF 時 ${alarmsWronglyCut.join('、')} 失去受電能力，請改接至不受 SR 切斷之 COM2/COM3 電源群組`,
+        `SR=OFF 時 ${alarmsWronglyCut.join('、')} 失去受電能力，請將其接至不受 SR 23-24 切斷之交流電源與回線`,
       );
     }
   } else {

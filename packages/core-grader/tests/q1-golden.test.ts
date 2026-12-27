@@ -52,10 +52,10 @@ describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance 
 
   it('Mutation B: catches missing remaining-time continuation across EMO in Case 伍', () => {
     const brokenLadder = cloneJson<LadderProgram>(q1GoldenLadder);
-    // 破壞 rungIndex=0：急停時把 C0~C12 一起清空（破壞殘餘計時延續）
+    // 破壞 rungIndex=0：急停時把 T250~T254 一起清空（破壞積算計時器剩餘時間延續）
     const r0 = brokenLadder.rungs.find((r) => r.rungIndex === 0);
     if (r0 !== undefined) {
-      r0.outputs.push({ output: { type: 'COIL_ZRST', start: 'C0', end: 'C12' } });
+      r0.outputs.push({ output: { type: 'COIL_ZRST', start: 'T250', end: 'T254' } });
     }
 
     const report = runTestbench(q1GoldenNetlist, brokenLadder, q1TestbenchSuite);
@@ -71,17 +71,15 @@ describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance 
 
   it('Mutation C: catches PB6(EMO) bypassing Safety Relay directly into PLC_IN (§4.4 + Case 拾壹)', () => {
     const brokenNetlist = cloneJson<Netlist>(q1GoldenNetlist);
-    // 將原本 SR_NO_0 -> X2 改為直接接 PB6 NC -> X2
+    // 將原本 SR 13-14 -> X6 改為直接接 PB6 NC -> X6
     brokenNetlist.nodes.push(
       { id: 'pb6_nc_a', type: 'CONTACT_PIN', componentId: 'PB6', contactType: 'NC', contactIndex: 0, pin: 'A' },
       { id: 'pb6_nc_b', type: 'CONTACT_PIN', componentId: 'PB6', contactType: 'NC', contactIndex: 0, pin: 'B' },
     );
-    brokenNetlist.edges = brokenNetlist.edges.filter(
-      (e) => e.id !== 'e_x2_a' && e.id !== 'e_x2_b',
-    );
+    brokenNetlist.edges = brokenNetlist.edges.filter((e) => e.id !== 'e_x6_sr');
     brokenNetlist.edges.push(
-      { id: 'e_bad_emo_a', from: 'plc_x2', to: 'pb6_nc_a' },
-      { id: 'e_bad_emo_b', from: 'pb6_nc_b', to: 'pwr_0v' },
+      { id: 'e_bad_emo_a', from: 'pwr_24v', to: 'pb6_nc_a', wireColor: 'DC_BLUE' },
+      { id: 'e_bad_emo_b', from: 'pb6_nc_b', to: 'plc_x6', wireColor: 'DC_BLUE' },
     );
 
     const report = runTestbench(brokenNetlist, q1GoldenLadder, q1TestbenchSuite);
@@ -92,9 +90,9 @@ describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance 
   it('Mutation D: catches PL1 directly driven by PLC bypassing MC1 auxiliary contact (§4.1)', () => {
     const brokenNetlist = cloneJson<Netlist>(q1GoldenNetlist);
     brokenNetlist.edges = brokenNetlist.edges.filter(
-      (e) => e.id !== 'e_y4_mc1_a' && e.id !== 'e_mc1_pl1_a',
+      (e) => e.id !== 'e_y11_mc1a' && e.id !== 'e_mc1a_pl1',
     );
-    brokenNetlist.edges.push({ id: 'e_direct_pl1', from: 'plc_y4', to: 'pl1_a' });
+    brokenNetlist.edges.push({ id: 'e_direct_pl1', from: 'plc_y11', to: 'pl1_a', wireColor: 'AC_YELLOW' });
 
     const compliance = runComplianceChecks(brokenNetlist, q1TestbenchSuite.complianceChecks);
     expect(compliance.failures.some((f) => f.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' && f.failedComponent === 'PL1')).toBe(true);
@@ -103,9 +101,7 @@ describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance 
   it('Mutation E: catches unwired TH1 or TH1 wired as NO instead of Fail-Safe NC (§4.2)', () => {
     // 1. TH1 未接線防呆（不可誤判合格！）
     const unwiredNetlist = cloneJson<Netlist>(q1GoldenNetlist);
-    unwiredNetlist.edges = unwiredNetlist.edges.filter(
-      (e) => e.id !== 'e_x3_a' && e.id !== 'e_x3_b',
-    );
+    unwiredNetlist.edges = unwiredNetlist.edges.filter((e) => e.id !== 'e_x11_th1');
     const unwiredCheck = runComplianceChecks(unwiredNetlist, q1TestbenchSuite.complianceChecks);
     expect(
       unwiredCheck.failures.some(

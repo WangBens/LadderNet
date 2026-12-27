@@ -105,7 +105,8 @@ export function IoReferenceTable({
                     </td>
                     <td className="col-chain">
                       <span>{item.chainLabel}</span>
-                      {item.comContacts.length > 0 && (
+                      {(item.comContacts.some((c) => c.componentId === 'SR') ||
+                        item.seriesContacts.some((c) => c.componentId === 'SR')) && (
                         <span className="col-sr-tag">SR切斷</span>
                       )}
                     </td>

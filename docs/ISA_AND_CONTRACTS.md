@@ -412,9 +412,9 @@ export interface CounterState {
 export interface PlcMemory {
   X: Record<string, boolean>;        // X0~X37（八進位）
   Y: Record<string, boolean>;        // Y0~Y37（八進位）
-  M: Record<number, boolean>;        // M0~M255 + 特殊繼電器 M8000, M8002, M8011~M8014
-  S: Record<number, boolean>;        // S0~S99（預留步進狀態）
-  T: Record<number, TimerState>;     // T0~T63（100ms 基準）
+  M: Record<number, boolean>;        // M0~M499 + 特殊繼電器 M8000, M8002, M8011~M8014
+  S: Record<number, boolean>;        // S0~S499（三菱 FX3G/FX3U 步進狀態，含並行雙步進與 ZRST S20 S100）
+  T: Record<number, TimerState>;     // T0~T199 (100ms 通用), T200~T245 (10ms 通用), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
   C: Record<number, CounterState>;   // C0~C63（16-bit 計數器）
   D: Record<number, number>;         // D0~D255（預留資料暫存器）
   edgePrev: Record<number, boolean>; // 以 instruction.step 為鍵，儲存邊緣偵測上一週期狀態
@@ -423,6 +423,11 @@ export interface PlcMemory {
 }
 ```
 - **八進位驗證函式**：`isValidOctalAddress(addr: string)` 僅允許 `^[XY]([0-3]?[0-7])$`（允許前導零如 `X000` 並正規化為 `X0`；嚴格拒絕 `X8`、`X9`、`X18`、`Y8`、`Y9` 等）。
+- **三菱 FX3G/FX3U 計時器分級表（`getTimerSpec(index)`）**：
+  - `T0–T199`：100ms 通用型（`retentive: false`，條件轉 FALSE 或離開 `STL` 區間立即歸零）。
+  - `T200–T245`：10ms 通用型（`retentive: false`，條件轉 FALSE 或離開 `STL` 區間立即歸零）。
+  - `T246–T249`：1ms 積算型（`retentive: true`，斷電與離開 `STL` 區間皆保持 `accMs` 與 `done`，僅靠 `RST`/`ZRST` 歸零）。
+  - `T250–T255`：100ms 積算型（`retentive: true`，斷電與離開 `STL` 區間皆保持 `accMs` 與 `done`，僅靠 `RST`/`ZRST` 歸零）。
 
 ### 3.2 特殊輔助繼電器自動更新規則（每週期階段 1 執行）
 | 元件 | 更新規則 |
@@ -450,7 +455,8 @@ export interface PlcMemory {
 | `OUT op` | 讀取 `top = stack[stack.length - 1]`（不彈出），執行 `writeBit(op, top)`。**同週期多次 `OUT` 同一元件時，後寫覆蓋前寫（雙線圈特性）** |
 | `SET op` | 若 `top === true`，執行 `writeBit(op, true)`；`false` 時保持不變 |
 | `RST op` | 若 `top === true`：`Y/M/S` 設為 `false`；`T` 設 `accMs = 0, done = false, en = false`；`C` 設 `acc = 0, done = false` |
-| `TMR T_n K_val` | `presetMs = K_val * 100`。若 `top === true`：`en = true`，`accMs += dtMs`，若 `accMs >= presetMs` 則 `done = true`；若 `top === false`：**立即歸零** `en = false, accMs = 0, done = false` |
+| `TMR T_n K_val` | 依 `getTimerSpec(n)` 計算 `presetMs = K_val * unitMs`（`T0–199`/`T250–255` 為 100ms、`T200–245` 為 10ms、`T246–249` 為 1ms）。`top === true` 時 `en = true`、`accMs = min(accMs + dtMs, presetMs)`，達標 `done = true`（`K0` 當週期立即 `done = true`）。`top === false` 時：通用型（`T0–T245`）**立即歸零**；積算型（`T246–T255`）僅設 `en = false` 並**完整保持 `accMs` 與 `done`**（離開 `STL` Off-Cleanup 亦不清除），僅由 `RST`/`ZRST` 歸零 |
+| `STL S_n` / `RET` | 支援並行雙步進（如 `STL S0` 同階梯 `SET S20` + `SET S80`）與主母線預設值後接 `STL` 覆寫（如 `STL S81` 執行 `ZRST Y1 Y17` 急停遮罩）。離開 `STL` 區間之 Off-Cleanup 僅清除普通 `OUT`/`PLS`/`PLF` 與通用計時器 `T0–T245`，且 `activeWrittenBits` 僅採計主母線與掃描結尾仍為 ON 之 `STL` 區間寫入（排除正離開之來源 `STL`），並保留積算計時器 `T246–T255` |
 | `CNT C_n K_val` | 讀取 `prevIn = C[n].prevIn`；若 `!prevIn && top`（上升沿）：`acc += 1`，若 `acc >= K_val` 則 `done = true`。更新 `C[n].prevIn = top`。`top` 轉 `false` 時不歸零，須靠 `RST C_n` 歸零 |
 | `PLS op` / `PLF op` | 讀取 `prev = edgePrev[step] ?? false`；偵測 `top` 上升沿 `(!prev && top)` 或下降沿 `(prev && !top)`，執行 `writeBit(op, edge)`（僅於觸發該掃描週期為 `true`，下一週期自動變 `false`），並更新 `edgePrev[step] = top` |
 | `ALTP op` | 偵測 `top` 上升沿 `(!prev && top)` 時反轉 `op` 狀態：`writeBit(op, !readBit(op))`，更新 `edgePrev[step] = top` |

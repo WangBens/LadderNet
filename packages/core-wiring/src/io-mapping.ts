@@ -54,6 +54,7 @@ export interface IoMappingReport {
   plcAcPowered: boolean;
   psuAcPowered: boolean;
   srDcPowered: boolean;
+  srPoweredByPsu: boolean;
   srPolarityReversed: boolean;
   usesPlcInternalDc24v: boolean;
   usesExternalPsuDc24v: boolean;
@@ -480,31 +481,30 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     srDcGndIds.some((id) => posWireReach.has(id));
 
   const srDcPowered = !hasSrDc || srOnPsuCorrect || srOnIntCorrect;
+  const srPoweredByPsu = !hasSrDc || srOnPsuCorrect;
   const srPolarityReversed = hasSrDc && !srDcPowered && (srOnPsuReversed || srOnIntReversed);
 
-  const activeDcPosIds = new Set<string>([
-    ...powerPosIds,
-    ...(psuAcPowered ? [...psuDcPosIds] : []),
-  ]);
-  const activeDcGndIds = new Set<string>([
-    ...powerGndIds,
-    ...(psuAcPowered ? [...psuDcGndIds] : []),
-  ]);
-  const activePosReach = bfsReachable(wireGraph, [...activeDcPosIds]);
-  const activeGndReach = bfsReachable(wireGraph, [...activeDcGndIds]);
+  const ssOnPsuPos = psuAcPowered && plcSsIds.some((id) => psuPosWireReach.has(id));
+  const ssOnPsuGnd = psuAcPowered && plcSsIds.some((id) => psuGndWireReach.has(id));
+  const ssOnIntPos = plcSsIds.some((id) => posWireReach.has(id));
+  const ssOnIntGnd = plcSsIds.some((id) => gndWireReach.has(id));
 
-  const ssOnPos = plcSsIds.some((id) => activePosReach.has(id));
-  const ssOnGnd = plcSsIds.some((id) => activeGndReach.has(id));
-  const ssOnPsu =
-    psuAcPowered &&
-    plcSsIds.some((id) => psuPosWireReach.has(id) || psuGndWireReach.has(id));
-  const dcSourceTag = ssOnPsu ? 'PSU ' : '';
+  const ssHitCount =
+    (ssOnPsuPos ? 1 : 0) +
+    (ssOnPsuGnd ? 1 : 0) +
+    (ssOnIntPos ? 1 : 0) +
+    (ssOnIntGnd ? 1 : 0);
+
+  const ssOnPsu = ssOnPsuPos || ssOnPsuGnd;
+  const ssOnPos = ssOnPsuPos || ssOnIntPos;
+  const ssOnGnd = ssOnPsuGnd || ssOnIntGnd;
+  const dcSourceTag = ssOnPsu ? 'PSU ' : 'PLC ';
 
   let polarity: InputPolarity;
   let polarityLabel: string;
-  if (ssOnPos && ssOnGnd) {
+  if (ssHitCount > 1) {
     polarity = 'CONFLICT';
-    polarityLabel = '極性衝突（S/S 同時連通 24V+ 與 0V）';
+    polarityLabel = '極性衝突（S/S 同時混接不同極性或不同直流電源）';
   } else if (ssOnPos) {
     polarity = 'SINK';
     polarityLabel = `Sink 漏型（S/S → ${dcSourceTag}24V+，外部開關接 ${dcSourceTag}0V）`;
@@ -525,13 +525,17 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     ...allPowerIds,
   ]);
 
-  // 2. 反推所有 X 輸入點（八進位排序）
+  // 2. 反推所有 X 輸入點（八進位排序）— 嚴格鎖定與 S/S 相同之獨立直流電源域（禁止跨電源假導通）
   const inputReturnRail =
-    polarity === 'SINK'
-      ? activeDcGndIds
-      : polarity === 'SOURCE'
-        ? activeDcPosIds
-        : allDcPowerIds;
+    ssOnPsuPos
+      ? psuDcGndIds
+      : ssOnPsuGnd
+        ? psuDcPosIds
+        : ssOnIntPos
+          ? powerGndIds
+          : ssOnIntGnd
+            ? powerPosIds
+            : allDcPowerIds;
 
   const sortedInputs = [...plcInNodes].sort(
     (a, b) => octalValue(a.address) - octalValue(b.address),
@@ -718,9 +722,11 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
           ? findShortestContactPath(adj, load.pinB, loadReturnRail, allPlcTerminalIds, false)
           : null;
 
-      let matchedContacts: IoContactRef[] | null = null;
+      let upstreamContacts: IoContactRef[] | null = null;
+      let returnContacts: IoContactRef[] | null = null;
       if (fromYtoA !== null && fromBtoRail !== null) {
-        matchedContacts = dedupeContacts([...fromYtoA.contacts, ...fromBtoRail.contacts]);
+        upstreamContacts = dedupeContacts(fromYtoA.contacts);
+        returnContacts = dedupeContacts(fromBtoRail.contacts);
         collectedColors.push(...fromYtoA.colors, ...fromBtoRail.colors);
       } else {
         const fromYtoB = findShortestContactPath(
@@ -735,19 +741,25 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
             ? findShortestContactPath(adj, load.pinA, loadReturnRail, allPlcTerminalIds, false)
             : null;
         if (fromYtoB !== null && fromAtoRail !== null) {
-          matchedContacts = dedupeContacts([...fromYtoB.contacts, ...fromAtoRail.contacts]);
+          upstreamContacts = dedupeContacts(fromYtoB.contacts);
+          returnContacts = dedupeContacts(fromAtoRail.contacts);
           collectedColors.push(...fromYtoB.colors, ...fromAtoRail.colors);
         }
       }
 
-      if (matchedContacts !== null) {
+      if (upstreamContacts !== null && returnContacts !== null) {
+        const matchedContacts = dedupeContacts([...upstreamContacts, ...returnContacts]);
         drivenLoadIds.push(load.componentId);
         collectedSeriesContacts.push(...matchedContacts);
-        const seg =
-          matchedContacts.length > 0
-            ? `${matchedContacts.map(formatCompactContactRef).join(' → ')} → ${load.componentId}`
-            : load.componentId;
-        perLoadSegments.push(seg);
+        const parts: string[] = [];
+        if (upstreamContacts.length > 0) {
+          parts.push(...upstreamContacts.map(formatCompactContactRef));
+        }
+        parts.push(load.componentId);
+        if (returnContacts.length > 0) {
+          parts.push(...returnContacts.map(formatCompactContactRef));
+        }
+        perLoadSegments.push(parts.join(' → '));
       }
     }
 
@@ -775,6 +787,7 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     plcAcPowered,
     psuAcPowered,
     srDcPowered,
+    srPoweredByPsu,
     srPolarityReversed,
     usesPlcInternalDc24v,
     usesExternalPsuDc24v,

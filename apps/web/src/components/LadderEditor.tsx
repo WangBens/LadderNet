@@ -6,6 +6,7 @@ import {
   formatCellSymbolToCommand,
   getCellSpanOwner,
   getGridSymbolTokens,
+  getTimerSpec,
   isRungGridEmpty,
   parseLadderCommand,
   searchLadderGrid,
@@ -121,7 +122,10 @@ function getOutputLiveReadout(output: OutputNode, mem: PlcMemory | null): string
     const idx = Number.parseInt(output.operand.slice(1), 10);
     const t = mem.T[idx];
     if (!t) return null;
-    return `${(t.accMs / 1000).toFixed(1)}s`;
+    const spec = getTimerSpec(idx);
+    const curSec = (t.accMs / 1000).toFixed(1);
+    const targetSec = ((output.preset * spec.unitMs) / 1000).toFixed(1);
+    return spec.retentive ? `${curSec}/${targetSec}s` : `${curSec}s`;
   }
   if (output.type === 'COIL_CNT') {
     const idx = Number.parseInt(output.operand.slice(1), 10);

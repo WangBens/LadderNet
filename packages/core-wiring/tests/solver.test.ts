@@ -533,4 +533,34 @@ describe('Phase 2.10: External PSU (AC220V -> DC24V), DC_SOURCE_CONFLICT & SR St
     expect(conflict.shortCircuit).toBe(true);
     expect(conflict.diagnostics[0]?.code).toBe('DC_SOURCE_CONFLICT');
   });
+
+  it('Phase 3.1: keeps PLC internal +24V/0V and external PSU 24V/0V strictly isolated and prevents false cross-domain input conduction', () => {
+    const nl = createExternalPsuNetlist();
+    // 課本隔離模式：外掛 PSU 供電給 SR (A1/A2)，PLC 內部 0V 接 S/S（源型）、PLC 內部 +24V 經 SR_NO_0 接 X0 -> 正常導通！
+    nl.edges = nl.edges.filter((e) => e.id !== 'e_ss' && e.id !== 'e_x0_b');
+    nl.edges.push(
+      { id: 'e_ss_int_0v', from: 'pwr_0v', to: 'plc_ss', wireColor: 'DC_BLUE' },
+      { id: 'e_sr_int_24v', from: 'pwr_24v', to: 'sr_no0_b', wireColor: 'DC_BLUE' },
+    );
+
+    const isolatedOk = solveWiring(nl, { SR: true }, { Y0: true });
+    expect(isolatedOk.ok).toBe(true);
+    expect(isolatedOk.shortCircuit).toBe(false);
+    expect(isolatedOk.plcInputs.X0).toBe(true);
+    expect(isolatedOk.plantLoads.MC1).toBe(true);
+
+    // 跨電源假導通防護：S/S 接 PLC 內部 0V，但 X0 誤接至「外掛 PSU 24V+」（未共地不同直流源），X0 必須維持 false 不可假導通！
+    const crossDomain: Netlist = {
+      nodes: nl.nodes,
+      edges: nl.edges.map((e) =>
+        e.id === 'e_sr_int_24v'
+          ? { ...e, from: 'psu_dc_pos' }
+          : e,
+      ),
+    };
+    const crossRes = solveWiring(crossDomain, { SR: true }, { Y0: true });
+    expect(crossRes.plcInputs.X0).toBe(false);
+    expect(crossRes.ok).toBe(false);
+    expect(crossRes.diagnostics.some((d) => d.code === 'POLARITY_MISMATCH')).toBe(true);
+  });
 });

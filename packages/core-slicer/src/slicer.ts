@@ -101,7 +101,7 @@ function expandZrstDevices(startRaw: string, endRaw: string): string[] {
     return [normalizeOperand(startRaw), normalizeOperand(endRaw)];
   }
   const result: string[] = [];
-  const limit = Math.min(e.value - s.value, 256);
+  const limit = Math.min(e.value - s.value, 512);
   for (let offset = 0; offset <= limit; offset += 1) {
     const val = s.value + offset;
     if (s.family === 'Y' || s.family === 'X') {
@@ -236,6 +236,21 @@ function analyzeProgram(program: LadderProgram): {
       entry.stlContext = currentStl;
     }
     analyzed.push(entry);
+  }
+
+  // 課本並行雙步進（如 M8002 -> SET S0，接著 STL S0 無條件 SET S20 + SET S80）：
+  // 將無條件啟動分派之待機／常駐監控狀態（S20、S80）一併標記為初始匯流點，防止切片沿待機返回邊反向膨脹！
+  for (const a of analyzed) {
+    if (
+      a.stlContext !== undefined &&
+      initStlStates.has(a.stlContext) &&
+      a.rung.condition === null &&
+      a.reads.size === 0
+    ) {
+      for (const nextState of a.stlTransitionsTo) {
+        initStlStates.add(nextState);
+      }
+    }
   }
 
   return { analyzed, stlHeaderByState, retRungByStlState, initStlStates };
@@ -537,7 +552,7 @@ export function sliceForFailure(
           if (isDirectSeed) {
             directOutputStlStates.add(entry.stlContext);
             enqueueStlState(entry.stlContext, 0);
-          } else {
+          } else if (isConstructive) {
             enqueueStlState(entry.stlContext, Math.min(cur.depth, maxStlHops));
           }
         }
@@ -589,7 +604,7 @@ export function sliceForFailure(
           }
 
           includedRungIndices.add(entry.rung.rungIndex);
-          absorbRungReads(entry, 1, false);
+          absorbRungReads(entry, Math.max(1, cur.hop + 1), false);
 
           if (entry.stlContext !== undefined && cur.hop + 1 <= maxStlHops) {
             enqueueStlState(entry.stlContext, cur.hop + 1);

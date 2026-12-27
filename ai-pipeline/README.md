@@ -24,34 +24,33 @@ node ai-pipeline/cli/evaluate.mjs --input path/to/case.json --max-stl-hops 2
 
 ---
 
-## 二、本機實測 550 筆驗證統計報表（`--seed 42 --workers 4`）
+## 二、本機實測 550 筆驗證統計報表（`--seed 42 --workers 4`，對齊課本 `X1–X17`/`Y0–Y15`/`C0–C5` 與 `T250–T254` 積算計時器）
 
 | 指標 | 實測數值 |
 | :--- | :--- |
-| 總展開候選變異數（2 黃金程式 × 6 自由接線變體 × 13 類錯誤） | **1,518 筆** |
-| 本次實跑批改數 / 有效驗證錯題數 | **837 實跑 → 550 筆已驗證（去重 55、略過未失效 114、CLI 錯誤 0）** |
-| 總耗時（4 條並行 Node `--batch` 程序） | **56.9 秒** |
-| 雙黃金種子分佈 | **`stl` 步進型：308 筆（56.0%）** / **`traditional` 傳統型：242 筆（44.0%）** |
-| 6 組自由接線變體分佈 | `remap_com2_swap` (101) / `remap_mixed_octal` (96) / `remap_x20_bank` (91) / `default` (90) / `remap_high_x` (88) / `pb_nc_synced` (84) |
-| 平均反向切片保留比 | **76.7%**（跨全體含馬達核心錯誤；單一燈號／蜂鳴器如 `PL5`/`BZ` 可壓縮至 4%–12%） |
+| 總展開候選變異數（2 黃金程式 × 6 自由接線變體 × 12 類錯誤） | **1,410 筆** |
+| 本次實跑批改數 / 有效驗證錯題數 | **837 實跑 → 550 筆已驗證（去重 27、略過仍通過 187、CLI 錯誤 0）** |
+| 總耗時（4 條並行 Node `--batch` 程序） | **54.74 秒** |
+| 雙黃金種子分佈 | **`stl` 並行雙步進型：292 筆（53.1%）** / **`traditional` 傳統型：258 筆（46.9%）** |
+| 6 組自由接線變體分佈 | `remap_low_x` (96) / `remap_c4_c5_swap` (95) / `remap_mixed_octal` (94) / `remap_x20_bank` (92) / `default` (88) / `pb1_no_synced` (85) |
+| 平均反向切片保留比 | **76.1%**（跨全體含馬達核心錯誤；單一燈號／蜂鳴器如 `PL5`/`BZ` 可壓縮至 4%–17.5%） |
 
 ### 錯誤家族分佈（550 筆）
 
 | 變異家族（`mutationType`） | 筆數 | 說明 |
 | :--- | ---: | :--- |
-| `WRONG_TIMER_COUNTER_PRESET` | 97 | 計時／計數 `K` 值少打 0、減半或過長 |
-| `FLIP_CONTACT_POLARITY` | 84 | 單一關鍵接點 NO↔NC 寫反 |
-| `REMOVE_LATCH_OR_SELF_HOLD` | 73 | 遺漏關鍵自保持或 `SET M10`/`M4`/`S20–S32` |
-| `CROSS_LAYER_NC_DOUBLE_INVERSION` | 63 | 外部開關／TH／COS 改接 NO↔NC 但階梯圖未同步修改（跨層極性反轉） |
-| `DOUBLE_COIL_OVERRIDE` | 52 | 程式尾端重複 `OUT` 造成後蓋前覆蓋 |
+| `WRONG_TIMER_COUNTER_PRESET` | 110 | 積算計時器（`T250–T254`）`K` 值少打 0、減半或過長 |
+| `FLIP_CONTACT_POLARITY` | 86 | 單一關鍵接點 NO↔NC 寫反 |
+| `CROSS_LAYER_NC_DOUBLE_INVERSION` | 67 | 外部開關／TH／COS 改接 NO↔NC 但階梯圖未同步修改（跨層極性反轉） |
+| `REMOVE_LATCH_OR_SELF_HOLD` | 64 | 遺漏關鍵自保持或 `SET M0–M10`/`M101–M102`/`S20–S81` |
+| `DOUBLE_COIL_OVERRIDE` | 58 | 程式尾端重複 `OUT` 造成後蓋前覆蓋 |
 | `COMPLIANCE_WIRING_VIOLATION` | 48 | 違反 §4.1（PL 跳過 MC 輔點直驅）或 §4.4（EMO 直連 PLC） |
-| `STL_WRONG_TRANSITION` | 39 | 步進階梯 `SET Sx` 轉移目標錯誤造成跳階 |
+| `STL_WRONG_TRANSITION` | 36 | 課本並行雙步進階梯 `SET Sx` 轉移目標錯誤造成跳階 |
 | `BREAK_TH1_M2_CLEARING` | 24 | TH1 跳脫誤全停，遺漏 M2/M3 清料流程 |
-| `BREAK_TH2_M3_CLEARING` | 19 | TH2 跳脫誤全停，遺漏 M3 5 秒清料 |
-| `COMPOUND_TWO_BUGS` | 19 | 雙重複合錯誤（跨層接點錯配＋閃爍錯亂／解鎖遺漏＋計數偏移） |
-| `EMO_WIPE_ACCUM_COUNTERS` | 18 | 急停時誤 `ZRST C0 C12` 或退回 `S0`，破壞項次 伍 剩餘計時延續 |
-| `BREAK_ANTIPHASE_FLASH` | 12 | `M8013` 極性寫反導致 PL1~PL3 與 PL4 同相閃爍 |
-| `BREAK_DOUBLE_UNLOCK` | 2 | 過載鎖定 `M20` 復歸未串聯 `!Y0/!Y1/!Y2`，違反項次 拾 雙重解鎖 |
+| `BREAK_TH2_M3_CLEARING` | 18 | TH2 跳脫誤全停，遺漏 M3 5 秒清料 |
+| `EMO_WIPE_ACCUM_TIMERS` | 18 | 急停（`!X6` / `STL S81`）時誤 `ZRST T250 T254` 或 `ZRST S21 S33`，破壞項次 伍 剩餘計時延續 |
+| `COMPOUND_TWO_BUGS` | 15 | 雙重複合錯誤（跨層接點錯配＋閃爍錯亂／解鎖遺漏＋積算設定偏移） |
+| `BREAK_ANTIPHASE_FLASH` | 6 | `M8013` 極性寫反導致 PL1~PL3 與 PL4 同相閃爍 |
 
 ---
 

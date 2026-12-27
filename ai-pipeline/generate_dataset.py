@@ -201,43 +201,49 @@ def build_free_wiring_variants(
     """
     variants: list[tuple[str, dict[str, Any], dict[str, Any], dict[str, str]]] = []
     identity = {
-        "X0": "X0", "X1": "X1", "X2": "X2", "X3": "X3", "X4": "X4", "X5": "X5", "X6": "X6",
-        "Y0": "Y0", "Y1": "Y1", "Y2": "Y2", "Y4": "Y4", "Y5": "Y5", "Y6": "Y6", "Y7": "Y7",
-        "Y10": "Y10", "Y11": "Y11",
+        "X1": "X1", "X2": "X2", "X6": "X6", "X11": "X11", "X12": "X12", "X13": "X13",
+        "X16": "X16", "X17": "X17",
+        "Y0": "Y0", "Y1": "Y1", "Y2": "Y2", "Y3": "Y3",
+        "Y11": "Y11", "Y12": "Y12", "Y13": "Y13", "Y14": "Y14", "Y15": "Y15",
     }
     variants.append(("default", copy.deepcopy(base_netlist), copy.deepcopy(base_ladder), identity))
 
     remap_specs: list[tuple[str, dict[str, str]]] = [
         (
-            "remap_high_x",
+            "remap_low_x",
             {
-                "X0": "X10", "X1": "X11", "X2": "X12", "X3": "X13",
-                "X4": "X14", "X5": "X15", "X6": "X16",
+                "X1": "X0", "X2": "X3", "X6": "X4",
+                "X11": "X5", "X12": "X7", "X13": "X10",
+                "X16": "X14", "X17": "X15",
             },
         ),
         (
             "remap_mixed_octal",
             {
-                "X0": "X5", "X1": "X7", "X2": "X10", "X3": "X11",
-                "X4": "X12", "X5": "X13", "X6": "X14",
-                "Y0": "Y1", "Y1": "Y2", "Y2": "Y3",
-                "Y4": "Y5", "Y5": "Y6", "Y6": "Y7", "Y7": "Y4",
-                "Y10": "Y11", "Y11": "Y10",
+                "X1": "X3", "X2": "X4", "X6": "X5",
+                "X11": "X7", "X12": "X10", "X13": "X14",
+                "X16": "X20", "X17": "X21",
+                "Y2": "Y3", "Y3": "Y2",
+                "Y11": "Y10", "Y12": "Y11", "Y13": "Y12",
+                "Y14": "Y16", "Y15": "Y17",
             },
         ),
         (
             "remap_x20_bank",
             {
-                "X0": "X20", "X1": "X21", "X2": "X22", "X3": "X10",
-                "X4": "X11", "X5": "X12", "X6": "X13",
-                "Y0": "Y2", "Y1": "Y0", "Y2": "Y1",
+                "X1": "X20", "X2": "X21", "X6": "X22",
+                "X11": "X1", "X12": "X2", "X13": "X3",
+                "X16": "X4", "X17": "X5",
+                "Y11": "Y13", "Y13": "Y11",
+                "Y14": "Y15", "Y15": "Y14",
             },
         ),
         (
-            "remap_com2_swap",
+            "remap_c4_c5_swap",
             {
-                "X0": "X1", "X1": "X0", "X3": "X5", "X5": "X3",
-                "Y4": "Y7", "Y7": "Y4", "Y5": "Y6", "Y6": "Y5",
+                "X1": "X2", "X2": "X1", "X11": "X13", "X13": "X11",
+                "Y11": "Y12", "Y12": "Y13", "Y13": "Y11",
+                "Y14": "Y17", "Y15": "Y16",
             },
         ),
     ]
@@ -249,21 +255,27 @@ def build_free_wiring_variants(
         ld = remap_ladder_addresses(base_ladder, raw_map)
         variants.append((vname, nl, ld, full_map))
 
-    # 第 6 組變體：外部 PB1/PB2 改接 NC（b 接點）且階梯圖同步改為下降沿 LDF/ANDF（合法自由接線）
-    nl_nc = copy.deepcopy(base_netlist)
-    for node in nl_nc["nodes"]:
-        if node.get("componentId") in ("PB1", "PB2") and node.get("type") == "CONTACT_PIN":
-            node["contactType"] = "NC"
-    ld_nc = copy.deepcopy(base_ladder)
-    for rung in ld_nc["rungs"]:
+    # 第 6 組變體：外部 PB1 改接 NO（a 接點）且階梯圖同步反轉 X1 接點極性（合法自由接線）
+    nl_pb1_no = copy.deepcopy(base_netlist)
+    for node in nl_pb1_no["nodes"]:
+        if node.get("componentId") == "PB1" and node.get("type") == "CONTACT_PIN":
+            node["contactType"] = "NO"
+    ld_pb1_no = copy.deepcopy(base_ladder)
+    for rung in ld_pb1_no["rungs"]:
         for cn in walk_condition_nodes(rung.get("condition")):
-            if cn.get("operand") in ("X0", "X1") and cn.get("type") == "CONTACT_PULSE_UP":
-                cn["type"] = "CONTACT_PULSE_DOWN"
+            if cn.get("operand") == "X1":
+                if cn.get("type") == "CONTACT_NC":
+                    cn["type"] = "CONTACT_NO"
+                elif cn.get("type") == "CONTACT_NO":
+                    cn["type"] = "CONTACT_NC"
         for br in rung.get("outputs", []):
             for cn in walk_condition_nodes(br.get("condition")):
-                if cn.get("operand") in ("X0", "X1") and cn.get("type") == "CONTACT_PULSE_UP":
-                    cn["type"] = "CONTACT_PULSE_DOWN"
-    variants.append(("pb_nc_synced", nl_nc, ld_nc, identity))
+                if cn.get("operand") == "X1":
+                    if cn.get("type") == "CONTACT_NC":
+                        cn["type"] = "CONTACT_NO"
+                    elif cn.get("type") == "CONTACT_NO":
+                        cn["type"] = "CONTACT_NC"
+    variants.append(("pb1_no_synced", nl_pb1_no, ld_pb1_no, identity))
 
     return variants
 
@@ -367,14 +379,15 @@ def make_candidate_mutations(
                         ld,
                     )
 
-    # 4. REMOVE_LATCH_OR_SELF_HOLD（移除關鍵 SET / 運轉許可 M10 / 過載鎖定 M20 / 投入旗標 M4）
+    # 4. REMOVE_LATCH_OR_SELF_HOLD（移除關鍵 SET / 運轉許可 M10 / 過載鎖定 M20 / 並行步進狀態）
     for r_idx, rung in enumerate(rungs):
         outs = rung.get("outputs", [])
         if len(outs) >= 2:
             for b_idx, br in enumerate(outs):
                 out = br.get("output", {})
                 if out.get("type") == "COIL_SET" and out.get("operand") in (
-                    "M0", "M1", "M2", "M3", "M4", "M10", "S20", "S21", "S22", "S30", "S31", "S32"
+                    "M0", "M1", "M2", "M3", "M4", "M10", "M101", "M102",
+                    "S20", "S21", "S22", "S23", "S31", "S32", "S33", "S80", "S81"
                 ):
                     ld = copy.deepcopy(base_ladder)
                     removed_op = ld["rungs"][r_idx]["outputs"].pop(b_idx)["output"]["operand"]
@@ -385,100 +398,98 @@ def make_candidate_mutations(
                         ld,
                     )
 
-    # 5. EMO_WIPE_ACCUM_COUNTERS（急停時誤把 C0~C12 清零，破壞項次 伍 剩餘計時延續）
-    x2_addr = addr_map["X2"]
+    # 5. EMO_WIPE_ACCUM_TIMERS（急停時誤把 T250~T254 積算計時器清零，破壞項次 伍 剩餘計時延續）
+    x6_addr = addr_map["X6"]
     for r_idx, rung in enumerate(rungs):
         cond = rung.get("condition")
-        if (
+        is_trad_emo = (
             cond
             and cond.get("type") == "CONTACT_NC"
-            and cond.get("operand") == x2_addr
+            and cond.get("operand") == x6_addr
             and any(b["output"].get("type") == "COIL_RST" for b in rung.get("outputs", []))
-        ):
+        )
+        is_stl_emo_s81 = seed_type == "stl" and rung.get("stlState") == "S81"
+        if is_trad_emo or is_stl_emo_s81:
             ld = copy.deepcopy(base_ladder)
             ld["rungs"][r_idx]["outputs"].append(
-                {"output": {"type": "COIL_ZRST", "start": "C0", "end": "C12"}}
+                {"output": {"type": "COIL_ZRST", "start": "T250", "end": "T254"}}
             )
             add(
-                "EMO_WIPE_ACCUM_COUNTERS",
-                f"第 R{rung['rungIndex']} 階梯急停斷開（!{x2_addr}）時誤執行 ZRST C0 C12，清除積算計數器導致解除急停後無法延續剩餘計時。",
+                "EMO_WIPE_ACCUM_TIMERS",
+                f"第 R{rung['rungIndex']} 階梯急停斷開（!{x6_addr}）時誤執行 ZRST T250 T254，清除積算計時器導致解除急停後無法延續剩餘計時。",
                 copy.deepcopy(base_netlist),
                 ld,
             )
-            if seed_type == "stl":
+            if is_stl_emo_s81:
                 ld2 = copy.deepcopy(base_ladder)
                 ld2["rungs"][r_idx]["outputs"].append(
-                    {"output": {"type": "COIL_SET", "operand": "S0"}}
+                    {"output": {"type": "COIL_ZRST", "start": "S21", "end": "S33"}}
                 )
                 add(
-                    "EMO_WIPE_ACCUM_COUNTERS",
-                    f"第 R{rung['rungIndex']} 階梯急停時誤直接 SET S0 退回待機，破壞原本步進狀態無法恢復原操作。",
+                    "EMO_WIPE_ACCUM_TIMERS",
+                    f"第 R{rung['rungIndex']} 階梯急停遮罩 S81 誤執行 ZRST S21 S33 清除原步進狀態，導致解除急停按 PB2 後無法恢復中斷前階段。",
                     copy.deepcopy(base_netlist),
                     ld2,
                 )
 
     # 6. BREAK_TH1_M2_CLEARING（破壞 TH1 跳脫後 M2 清料 10s 與 M3 延續投入）
-    x3_addr = addr_map["X3"]
+    x11_addr = addr_map["X11"]
     for r_idx, rung in enumerate(rungs):
         cond_nodes = walk_condition_nodes(rung.get("condition"))
-        reads_x3_trip = any(
-            cn.get("operand") == x3_addr and cn.get("type") in ("CONTACT_NC", "CONTACT_PULSE_DOWN")
+        reads_x11_trip = any(
+            cn.get("operand") == x11_addr and cn.get("type") in ("CONTACT_NC", "CONTACT_PULSE_DOWN")
             for cn in cond_nodes
         )
-        sets_m2_or_s31 = any(
+        sets_m2_or_s32 = any(
             b["output"].get("type") == "COIL_SET"
-            and b["output"].get("operand") in ("M2", "S31")
+            and b["output"].get("operand") in ("M2", "S32")
             for b in rung.get("outputs", [])
         )
-        if reads_x3_trip and sets_m2_or_s31:
+        if reads_x11_trip and sets_m2_or_s32:
             ld = copy.deepcopy(base_ladder)
             if seed_type == "traditional":
                 ld["rungs"][r_idx]["outputs"] = [
                     {"output": {"type": "COIL_ZRST", "start": "M0", "end": "M10"}},
-                    {"output": {"type": "COIL_ZRST", "start": "C0", "end": "C12"}},
+                    {"output": {"type": "COIL_ZRST", "start": "T250", "end": "T254"}},
                 ]
             else:
                 ld["rungs"][r_idx]["outputs"] = [
-                    {"output": {"type": "COIL_ZRST", "start": "C0", "end": "C12"}},
-                    {"output": {"type": "COIL_RST", "operand": "M10"}},
-                    {"output": {"type": "COIL_SET", "operand": "S0"}},
+                    {"output": {"type": "COIL_SET", "operand": "S20"}},
                 ]
             add(
                 "BREAK_TH1_M2_CLEARING",
-                f"第 R{rung['rungIndex']} 階梯 TH1（{x3_addr}）跳脫時誤改為立即全停，未執行 M2/M3 後續清料流程。",
+                f"第 R{rung['rungIndex']} 階梯 TH1（{x11_addr}）跳脫時誤改為立即全停，未執行 M2/M3 後續清料流程。",
                 copy.deepcopy(base_netlist),
                 ld,
             )
 
     # 7. BREAK_TH2_M3_CLEARING（破壞 TH2 跳脫後 M3 5s 清料）
-    x4_addr = addr_map["X4"]
+    x12_addr = addr_map["X12"]
     for r_idx, rung in enumerate(rungs):
         cond_nodes = walk_condition_nodes(rung.get("condition"))
-        reads_x4_trip = any(
-            cn.get("operand") == x4_addr and cn.get("type") in ("CONTACT_NC", "CONTACT_PULSE_DOWN")
+        reads_x12_trip = any(
+            cn.get("operand") == x12_addr and cn.get("type") in ("CONTACT_NC", "CONTACT_PULSE_DOWN")
             for cn in cond_nodes
         )
-        sets_m3_or_s32 = any(
+        sets_m3_or_s33 = any(
             b["output"].get("type") == "COIL_SET"
-            and b["output"].get("operand") in ("M3", "S32")
+            and b["output"].get("operand") in ("M3", "S33")
             for b in rung.get("outputs", [])
         )
-        if reads_x4_trip and sets_m3_or_s32:
+        if reads_x12_trip and sets_m3_or_s33:
             ld = copy.deepcopy(base_ladder)
             if seed_type == "traditional":
                 ld["rungs"][r_idx]["outputs"] = [
                     {"output": {"type": "COIL_ZRST", "start": "M0", "end": "M10"}},
-                    {"output": {"type": "COIL_ZRST", "start": "C0", "end": "C12"}},
+                    {"output": {"type": "COIL_ZRST", "start": "T250", "end": "T254"}},
                 ]
             else:
                 ld["rungs"][r_idx]["outputs"] = [
-                    {"output": {"type": "COIL_ZRST", "start": "C0", "end": "C12"}},
-                    {"output": {"type": "COIL_RST", "operand": "M10"}},
-                    {"output": {"type": "COIL_SET", "operand": "S0"}},
+                    {"output": {"type": "COIL_SET", "operand": "S20"}},
                 ]
             add(
                 "BREAK_TH2_M3_CLEARING",
-                f"第 R{rung['rungIndex']} 階梯 TH2（{x4_addr}）跳脫時誤改為全機立即停止，遺漏 M3 最後 5 秒清料。",
+                f"第 R{rung['rungIndex']} 階梯 TH2（{x12_addr}）跳脫時誤改為全機立即停止，遺漏 M3 最後 5 秒清料。",
                 copy.deepcopy(base_netlist),
                 ld,
             )
@@ -509,11 +520,11 @@ def make_candidate_mutations(
 
     # 9. DOUBLE_COIL_OVERRIDE（於主母線尾端追加衝突 OUT 線圈造成後蓋前覆蓋）
     for logical_y, load_name in [
-        ("Y0", "MC1"),
-        ("Y1", "MC2"),
-        ("Y2", "MC3"),
-        ("Y7", "PL4"),
-        ("Y11", "BZ"),
+        ("Y1", "MC1"),
+        ("Y2", "MC2"),
+        ("Y3", "MC3"),
+        ("Y14", "PL4"),
+        ("Y0", "BZ"),
     ]:
         actual_y = addr_map[logical_y]
         ld = copy.deepcopy(base_ladder)
@@ -533,15 +544,17 @@ def make_candidate_mutations(
             ld,
         )
 
-    # 10. STL_WRONG_TRANSITION（專攻步進 STL 種子：跳階、漏復位或錯誤轉移目標）
+    # 10. STL_WRONG_TRANSITION（專攻課本並行雙步進 STL 種子：跳階、漏復位或錯誤轉移目標）
     if seed_type == "stl":
         wrong_targets = {
-            "S20": "S21",
             "S21": "S22",
-            "S22": "S30",
-            "S30": "S31",
+            "S22": "S23",
+            "S23": "S31",
             "S31": "S32",
-            "S32": "S0",
+            "S32": "S33",
+            "S33": "S20",
+            "S80": "S20",
+            "S81": "S20",
         }
         for r_idx, rung in enumerate(rungs):
             for b_idx, br in enumerate(rung.get("outputs", [])):
@@ -560,9 +573,9 @@ def make_candidate_mutations(
 
     # 11. COMPLIANCE_WIRING_VIOLATION（違反 §4.1 PL 脫離 MC 直驅 / §4.4 EMO 直連 PLC）
     for lamp_id, mc_id, y_edge, mc_edge, y_node, pl_node in [
-        ("PL1", "MC1", "e_y4_mc1_a", "e_mc1_pl1_a", "plc_y4", "pl1_a"),
-        ("PL2", "MC2", "e_y5_mc2_a", "e_mc2_pl2_a", "plc_y5", "pl2_a"),
-        ("PL3", "MC3", "e_y6_mc3_a", "e_mc3_pl3_a", "plc_y6", "pl3_a"),
+        ("PL1", "MC1", "e_y11_mc1a", "e_mc1a_pl1", "plc_y11", "pl1_a"),
+        ("PL2", "MC2", "e_y12_mc2a", "e_mc2a_pl2", "plc_y12", "pl2_a"),
+        ("PL3", "MC3", "e_y13_mc3a", "e_mc3a_pl3", "plc_y13", "pl3_a"),
     ]:
         nl = copy.deepcopy(base_netlist)
         before_len = len(nl["edges"])
@@ -586,27 +599,25 @@ def make_candidate_mutations(
             {"id": "pb6_direct_b", "type": "CONTACT_PIN", "componentId": "PB6", "contactType": "NC", "contactIndex": 0, "pin": "B"},
         ]
     )
-    nl_emo["edges"] = [e for e in nl_emo["edges"] if e["id"] not in ("e_x2_a", "e_x2_b")]
+    nl_emo["edges"] = [e for e in nl_emo["edges"] if e["id"] != "e_x6_sr"]
     nl_emo["edges"].extend(
         [
-            {"id": "e_bad_emo_1", "from": "plc_x2", "to": "pb6_direct_a", "wireColor": "DC_BLUE"},
-            {"id": "e_bad_emo_2", "from": "pb6_direct_b", "to": "psu_dc_gnd", "wireColor": "DC_BLUE"},
+            {"id": "e_bad_emo_1", "from": "pwr_24v", "to": "pb6_direct_a", "wireColor": "DC_BLUE"},
+            {"id": "e_bad_emo_2", "from": "pb6_direct_b", "to": "plc_x6", "wireColor": "DC_BLUE"},
         ]
     )
     add(
         "COMPLIANCE_WIRING_VIOLATION",
-        "外部配線將緊急停止開關 PB6(EMO) 直接接入 PLC 輸入端子而跳過安全電驛模組 SR，違反官方 §4.4 規定。",
+        "外部配線將緊急停止開關 PB6(EMO) 直接接入 PLC 輸入端子而跳過安全電驛模組 XPS-AF，違反官方 §4.4 規定。",
         nl_emo,
         copy.deepcopy(base_ladder),
     )
 
-    # 12. COMPOUND_TWO_BUGS（常見雙重複合錯誤：跨層接點錯配＋計時設定偏移／雙線圈／反相閃爍）
-    # 挑選數組真實考場高頻雙錯組合
+    # 12. BREAK_DOUBLE_UNLOCK & COMPOUND_TWO_BUGS（雙重解鎖缺漏＋複合雙重錯誤）
     compound_pairs: list[tuple[str, str, Any]] = []
-    # (a) 破壞雙重解鎖 M20（移除 !Y0/!Y1/!Y2 條件讓 TH 一復歸就提早消音解鎖）
     for r_idx, rung in enumerate(rungs):
         if any(
-            b["output"].get("type") == "COIL_RST" and b["output"].get("operand") == "M20"
+            b["output"].get("type") == "COIL_RST" and b["output"].get("operand") in ("M20", "M102")
             for b in rung.get("outputs", [])
         ):
             ld_unlock = copy.deepcopy(base_ladder)
@@ -618,29 +629,28 @@ def make_candidate_mutations(
                 ]
                 add(
                     "BREAK_DOUBLE_UNLOCK",
-                    f"第 R{rung['rungIndex']} 階梯清除過載鎖定 M20 時未串聯所有馬達停止條件（!Y0/!Y1/!Y2），導致 TH 一復歸即提早消音並解鎖 PB1/PB2（違反項次 拾）。",
+                    f"第 R{rung['rungIndex']} 階梯清除過載鎖定時未串聯所有馬達停止條件（!Y1/!Y2/!Y3），導致 TH 一復歸即提早消音並解鎖 PB1/PB2（違反項次 拾）。",
                     copy.deepcopy(base_netlist),
                     ld_unlock,
                 )
-                compound_pairs.append(("unlock_plus_preset", "遺漏雙重解鎖條件且計數值偏移", ld_unlock))
+                compound_pairs.append(("unlock_plus_preset", "遺漏雙重解鎖條件且積算計時設定偏移", ld_unlock))
 
     for tag, desc, ld_base in compound_pairs:
         ld_c = copy.deepcopy(ld_base)
-        # 再疊加一個計數器設定值偏移
         for rung in ld_c["rungs"]:
             for br in rung.get("outputs", []):
                 out = br.get("output", {})
-                if out.get("type") == "COIL_CNT" and out.get("preset") == 100:
+                if out.get("type") == "COIL_TMR" and out.get("preset") == 100:
                     out["preset"] = 60
                     add(
                         "COMPOUND_TWO_BUGS",
-                        f"雙重複合錯誤（{tag}）：{desc}，且計數器 {out['operand']} 誤設為 K60（6s）而非 K100（10s）。",
+                        f"雙重複合錯誤（{tag}）：{desc}，且積算計時器 {out['operand']} 誤設為 K60（6s）而非 K100（10s）。",
                         copy.deepcopy(base_netlist),
                         ld_c,
                     )
                     break
 
-    # 再補跨層（PB1 NC 錯配 + 反相閃爍錯亂）雙重複合錯誤
+    # 再補跨層（PB1 NC↔NO 錯配 + 反相閃爍錯亂）雙重複合錯誤
     nl_pb1 = copy.deepcopy(base_netlist)
     for node in nl_pb1["nodes"]:
         if node.get("componentId") == "PB1" and node.get("type") == "CONTACT_PIN":

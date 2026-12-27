@@ -28,16 +28,17 @@ describe('core-plc device addressing & octal validation', () => {
       normalized: 'M0',
       isSpecial: false,
     });
-    expect(parseDeviceAddress('M255')?.normalized).toBe('M255');
-    expect(parseDeviceAddress('M256')).toBeNull();
+    expect(parseDeviceAddress('M499')?.normalized).toBe('M499');
+    expect(parseDeviceAddress('M500')).toBeNull();
     expect(parseDeviceAddress('M8000')?.isSpecial).toBe(true);
     expect(parseDeviceAddress('M8013')?.isSpecial).toBe(true);
     expect(parseDeviceAddress('M8001')).toBeNull();
 
-    expect(parseDeviceAddress('S99')?.normalized).toBe('S99');
-    expect(parseDeviceAddress('S100')).toBeNull();
-    expect(parseDeviceAddress('T63')?.normalized).toBe('T63');
-    expect(parseDeviceAddress('T64')).toBeNull();
+    expect(parseDeviceAddress('S100')?.normalized).toBe('S100');
+    expect(parseDeviceAddress('S499')?.normalized).toBe('S499');
+    expect(parseDeviceAddress('S500')).toBeNull();
+    expect(parseDeviceAddress('T255')?.normalized).toBe('T255');
+    expect(parseDeviceAddress('T256')).toBeNull();
     expect(parseDeviceAddress('C63')?.normalized).toBe('C63');
     expect(parseDeviceAddress('C64')).toBeNull();
     expect(parseDeviceAddress('D255')?.normalized).toBe('D255');

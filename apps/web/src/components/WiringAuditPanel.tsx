@@ -35,7 +35,7 @@ export function WiringAuditPanel({
       <div className="audit-header">
         <div>
           <h2>關卡 1：外部接線審核</h2>
-          <p className="grader-sub">01300 第一題 · 單一 AC 電源＋外掛 PSU＋Y/COM 審核（10 項）</p>
+          <p className="grader-sub">01300 第一題 · FX3G/3U MR (C0–C5) ＋ DC 24V POWER ＋ XPS-AF 審核（10 項）</p>
         </div>
       </div>
 
@@ -48,7 +48,7 @@ export function WiringAuditPanel({
           </strong>
         </div>
         <div className="audit-summary-row">
-          <span>外掛 PSU 電源</span>
+          <span>DC 24V POWER</span>
           <strong
             className={
               internalDcViolation
@@ -66,21 +66,21 @@ export function WiringAuditPanel({
           </strong>
         </div>
         <div className="audit-summary-row">
-          <span>安全電驛 SR 24V</span>
+          <span>安全電驛 XPS-AF</span>
           <strong
             className={
               liveIoMapping.srPolarityReversed
                 ? 'is-bad'
-                : liveIoMapping.srDcPowered
+                : liveIoMapping.srPoweredByPsu
                   ? 'is-ok'
                   : 'is-warn'
             }
           >
             {liveIoMapping.srPolarityReversed
-              ? '極性反接！'
-              : liveIoMapping.srDcPowered
-                ? '24VDC 正常'
-                : '未接 24V+/0V'}
+              ? 'A1/A2 極性反接！'
+              : liveIoMapping.srPoweredByPsu
+                ? 'A1/A2 24VDC 正常'
+                : '未由外掛 PSU 供電'}
           </strong>
         </div>
         <div className="audit-summary-row">
@@ -132,20 +132,20 @@ export function WiringAuditPanel({
             <p>請依台灣 01300 官方配線規範完成外部接線後點擊「審核外部接線」：</p>
             <ul>
               <li>
-                <strong>單一 AC 電源與外掛 PSU</strong>：將左側 <code>AC 220V L / N</code> 以 <code>交流黃線 (2)</code> 接至 PLC <code>L / N</code>、外掛 <code>PSU AC L / N</code> 與輸出 <code>COM</code>；本題停用 PLC 內部 24V/0V。
+                <strong>雙獨立直流域與 AC 220V 受電</strong>：將 <code>AC 220V (R1/T1)</code> 以 <code>交流黃線 (2)</code> 接至 PLC <code>L / N</code>、外掛 <code>DC 24V POWER (L / N)</code> 與 <code>C0–C5</code> 共用端；PLC 內部 <code>+24V/0V</code> 與外掛 <code>DC 24V POWER</code> 彼此獨立絕緣，切勿並聯！
               </li>
               <li>
-                <strong>安全電驛 24VDC 極性</strong>：以 <code>直流藍線 (1)</code> 將 <code>PSU 24V+ → SR 24V+</code>、<code>PSU 0V → SR 0V</code>（切勿反接），並接妥 <code>S/S</code>（Sink 或 Source）。
+                <strong>XPS-AF 安全電驛 A1/A2 供電</strong>：以 <code>直流藍線 (1)</code> 將 <code>DC 24V POWER 24V → A1</code>、<code>0V → A2</code>（切勿反接）。<code>13-14</code> 與 <code>23-24</code> 可直接從 <code>XPS-AF</code> 本體下方端子拉線，或放置託盤中的遠端直式接點符號。
               </li>
               <li>
-                <strong>全直式現場元件</strong>：從上方託盤挑選所需直式電氣符號（含 a 常開 / b 常閉、3 腳 <code>COS</code>、獨立 <code>MC1-a～MC3-a</code> 輔點）擺放並直連，支援逐點分接呈現同色實心圓點。
+                <strong>自由接線與直式電氣符號</strong>：輸入開關（<code>PB1/PB2/TH1–3/COS</code>）可採用 PLC 內部 <code>+24V/0V</code>（課本 Source 接法：<code>0V↔S/S</code>、<code>+24V</code> 供電）或外掛 PSU（Sink/Source 皆可）；<code>COS</code> 接雙腳（<code>X16/X17</code>）或單腳皆通過審核。
               </li>
               <li>
-                <strong>Y / COM 交直流規範</strong>：第 1 題所有輸出負載（MC1–3、PL1–5、BZ）額定皆為 AC 220V，其對應 <code>COM</code> 與 <code>Y</code> 迴路須接 AC 黃線且不可混接。
+                <strong>Y / COM 交直流規範</strong>：第 1 題所有輸出負載（<code>BZ</code>、<code>MC1–3</code>、<code>PL1–5</code>）額定皆為 AC 220V 黃線；<code>SR 23-24</code> 串接於 <code>MC1–MC3</code> 共同回線 <code>T1</code> 端或切斷 <code>C1/C2</code> 端皆合格。
               </li>
             </ul>
             <p className="audit-tip">
-              提示：亦可先點上方「載入第 1 題示範接線」觀察單一 AC 電源、外掛 PSU 與逐點串接（Daisy-Chain）標準配線。
+              提示：可點上方「載入第 1 題示範接線」檢視課本 FX 3G/3U MR 標準正交接線（<code>X1–X17</code> / <code>Y0–Y15</code> / <code>C0–C5</code>）。
             </p>
           </div>
         ) : (

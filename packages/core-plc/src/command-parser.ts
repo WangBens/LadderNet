@@ -1,4 +1,5 @@
 import {
+  getTimerSpec,
   isValidOctalAddress,
   parseDeviceAddress,
   type DeviceFamily,
@@ -209,8 +210,8 @@ export const LADDER_COMMAND_CATALOG: ReadonlyArray<LadderCommandCatalogEntry> = 
     category: 'APP',
     symbol: '[TMR]',
     syntax: 'OUT T<n> K<val>',
-    example: 'OUT T0 K50',
-    description: '100ms 計時器（K50 = 5.0 秒）',
+    example: 'OUT T250 K50',
+    description: '計時器（T0–199 通用100ms / T200–245 10ms / T246–255 積算型）',
   },
   {
     keyword: 'OUT C',
@@ -338,9 +339,9 @@ export const LADDER_COMMAND_CATALOG: ReadonlyArray<LadderCommandCatalogEntry> = 
     insertText: 'STL ',
     category: 'APP',
     symbol: '[STL]',
-    syntax: 'STL S<0–99>',
+    syntax: 'STL S<0–499>',
     example: 'STL S0',
-    description: '步進階梯圖狀態接點（開啟 Sx 步進區間）',
+    description: '步進階梯圖狀態接點（開啟 Sx 步進區間，支援並行雙步進）',
   },
   {
     keyword: 'RET',
@@ -477,7 +478,7 @@ function validateOperandToken(rawToken: string): AddressValidation {
       ok: false,
       error: {
         code: 'INVALID_ADDRESS',
-        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M255、M8000–M8014、T0–T63、C0–C63、S0–S99、D0–D255）`,
+        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M499、M8000–M8014、T0–T255、C0–C63、S0–S499、D0–D255）`,
         badToken: rawToken,
       },
     };
@@ -1202,14 +1203,14 @@ export function describeCommandPreview(rawInput: string): CommandPreviewHint | n
     return {
       kind: 'HINT',
       badge: '簡寫提示',
-      text: '直接輸入 M0–M255 / M8013 → 常開接點；作線圈請輸入 out m0',
+      text: '直接輸入 M0–M499 / M8013 → 常開接點；作線圈請輸入 out m100',
     };
   }
   if (upper === 'T') {
     return {
       kind: 'HINT',
       badge: '簡寫提示',
-      text: '輸入 t0 → 計時器常開接點；輸入 t0 k50 → 計時器 [TMR T0 K50]',
+      text: '輸入 t250 → 接點；輸入 t250 k50 → 100ms 積算計時器 [TMR T250 K50]（5.0s）',
     };
   }
   if (upper === 'C') {
@@ -1300,12 +1301,17 @@ export function describeCommandPreview(rawInput: string): CommandPreviewHint | n
             ? `Enter → 輸出線圈 (${out.operand})（作接點請打 ld ${out.operand.toLowerCase()} / or ${out.operand.toLowerCase()}）`
             : `Enter → 輸出線圈 (${out.operand})`,
       };
-    case 'COIL_TMR':
+    case 'COIL_TMR': {
+      const idx = Number.parseInt(out.operand.slice(1), 10);
+      const spec = getTimerSpec(Number.isNaN(idx) ? 0 : idx);
+      const sec = (out.preset * spec.unitMs) / 1000;
+      const secText = spec.unitMs === 1 ? `${sec.toFixed(3)}s` : spec.unitMs === 10 ? `${sec.toFixed(2)}s` : `${sec.toFixed(1)}s`;
       return {
         kind: 'READY',
-        badge: '計時器',
-        text: `Enter → 計時器 [TMR ${out.operand} K${out.preset}]（${(out.preset * 0.1).toFixed(1)}s）`,
+        badge: spec.retentive ? '積算計時器' : '計時器',
+        text: `Enter → ${spec.retentive ? '積算計時器' : '計時器'} [TMR ${out.operand} K${out.preset}]（${secText}，${spec.unitMs}ms 基準）`,
       };
+    }
     case 'COIL_CNT':
       return {
         kind: 'READY',

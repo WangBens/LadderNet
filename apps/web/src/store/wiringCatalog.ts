@@ -1,18 +1,22 @@
 import type { WiringNode } from '@laddernet/core-wiring';
 
 /**
- * 第 1 題上方託盤 18 顆現場 X/Y 元件（大型盤內主體 AC 220V、PSU、PLC、SR 直接常駐畫布）。
+ * 第 1 題上方託盤 20 顆現場 X/Y 與安全電驛遠端接點元件
+ * （4 座大型盤內主體 AC 220V、DC 24V POWER、Safety Relay XPS-AF、FX 3G/3U MR PLC 常駐畫布）。
  */
 export type Q1ComponentId =
-  | 'PB2'
   | 'PB1'
-  | 'COS'
+  | 'PB2'
+  | 'SR_13_14'
   | 'TH1'
   | 'TH2'
   | 'TH3'
+  | 'COS'
+  | 'BZ'
   | 'MC1'
   | 'MC2'
   | 'MC3'
+  | 'SR_23_24'
   | 'MC1_AUX'
   | 'MC2_AUX'
   | 'MC3_AUX'
@@ -20,23 +24,32 @@ export type Q1ComponentId =
   | 'PL2'
   | 'PL3'
   | 'PL4'
-  | 'PL5'
-  | 'BZ';
+  | 'PL5';
 
-export type Q1DeviceKind = 'PB' | 'TH' | 'COS' | 'MC_COIL' | 'MC_AUX' | 'PL' | 'BZ';
+export type Q1DeviceKind =
+  | 'PB'
+  | 'TH'
+  | 'COS'
+  | 'SR_CONTACT'
+  | 'MC_COIL'
+  | 'MC_AUX'
+  | 'PL'
+  | 'BZ';
 
 export interface Q1ComponentCatalogItem {
   id: Q1ComponentId;
-  /** 畫布與託盤顯示代號（例：MC1、MC1-a、PL1） */
+  /** 畫布與託盤顯示代號（例：PB1、SR 13-14、MC1-a、PL1） */
   shortLabel: string;
-  /** 無劇透元件名稱（絕不提示該選 NO 或 NC，亦不劇透串接關係） */
+  /** 無劇透元件名稱（不提示該選 NO 或 NC；SR 遠端接點清楚標示為 XPS-AF 遠端符號） */
   title: string;
   zone: 'input' | 'output';
   kind: Q1DeviceKind;
-  /** 所對應之實體元件 ID（例如 MC1_AUX 對應 MC1） */
+  /** 所對應之實體元件 ID（例如 MC1_AUX 對應 MC1、SR_13_14 對應 SR） */
   physicalComponentId: string;
   /** 示範接線預載接點型態（僅供載入示範接線用，託盤由考生自行選擇 a/b） */
   goldenContactType?: 'NO' | 'NC';
+  /** 安全電驛遠端接點端子編號（13/14 或 23/24） */
+  srTerminalPair?: ['13', '14'] | ['23', '24'];
   defaultPos: { x: number; y: number };
   pinIds: string[];
 }
@@ -53,24 +66,43 @@ export const PLC_INPUT_ADDRESSES = [
   'X20', 'X21', 'X22',
 ] as const;
 
+/**
+ * Phase 3.1：對齊課本標準三菱 FX3G/3U MR 輸出共用端分組（共 22 格，與上排 +24V/0V/S/S/X0–X22 完全對齊）：
+ * C0(Y0) · C1(Y1) · C2(Y2–Y3) · C3(Y4–Y7) · C4(Y10–Y13) · C5(Y14–Y17)
+ */
 export const PLC_COM_GROUPS: ReadonlyArray<{
   comId: string;
   comGroup: string;
   label: string;
   outputs: ReadonlyArray<string>;
 }> = [
-  { comId: 'plc_com1', comGroup: 'COM1', label: 'COM1', outputs: ['Y0', 'Y1', 'Y2', 'Y3'] },
-  { comId: 'plc_com2', comGroup: 'COM2', label: 'COM2', outputs: ['Y4', 'Y5', 'Y6', 'Y7'] },
-  { comId: 'plc_com3', comGroup: 'COM3', label: 'COM3', outputs: ['Y10', 'Y11', 'Y12', 'Y13'] },
-  { comId: 'plc_com4', comGroup: 'COM4', label: 'COM4', outputs: ['Y14', 'Y15', 'Y16', 'Y17'] },
+  { comId: 'plc_c0', comGroup: 'C0', label: 'C0', outputs: ['Y0'] },
+  { comId: 'plc_c1', comGroup: 'C1', label: 'C1', outputs: ['Y1'] },
+  { comId: 'plc_c2', comGroup: 'C2', label: 'C2', outputs: ['Y2', 'Y3'] },
+  { comId: 'plc_c3', comGroup: 'C3', label: 'C3', outputs: ['Y4', 'Y5', 'Y6', 'Y7'] },
+  { comId: 'plc_c4', comGroup: 'C4', label: 'C4', outputs: ['Y10', 'Y11', 'Y12', 'Y13'] },
+  { comId: 'plc_c5', comGroup: 'C5', label: 'C5', outputs: ['Y14', 'Y15', 'Y16', 'Y17'] },
 ];
 
 /**
- * 工乙 01300 第 1 題完整 18 顆直式現場電氣符號目錄（無劇透標籤，MC 線圈與 MC-a 輔點獨立拆分）。
- * 所有座標經精算與 PLC 上排 X0–X6 及下排 Y0–Y11 垂直對齊，示範接線可形成整齊水平共線與垂直下拉線。
+ * 工乙 01300 第 1 題完整 20 顆直式現場電氣符號目錄（對齊課本 FX3G/3U MR 第一題接線圖）。
+ * - PLC 主體定位於 { x: 130, y: 245 }，上排每格 50px（+24V=223, X1=423, X2=473, X6=673, X11=823, X12=873, X13=923, X16=1073, X17=1123）
+ * - 下排每格 48px + 6 組邊框間距（Y0=271, Y1=375, Y2=479, Y3=527, Y11=927, Y12=975, Y13=1023, Y14=1127, Y15=1175）
+ * - 所有元件中心 X 皆與對應 PLC 端子逐像素垂直對齊，形成課本級橫平豎直正交接線！
  */
 export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
-  // === 輸入控制直式開關（整齊排成水平列於 PLC 上方，頂部共接 PSU DC 0V 藍線） ===
+  // === 輸入端直式現場元件（全數頂端對齊 y=74 水平藍線母線，底端直落對應 X 端子） ===
+  {
+    id: 'PB1',
+    shortLabel: 'PB1',
+    title: 'PB1 按鈕',
+    zone: 'input',
+    kind: 'PB',
+    physicalComponentId: 'PB1',
+    goldenContactType: 'NC',
+    defaultPos: { x: 399, y: 74 },
+    pinIds: ['pb1_sw_a', 'pb1_sw_b'],
+  },
   {
     id: 'PB2',
     shortLabel: 'PB2',
@@ -79,19 +111,19 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     kind: 'PB',
     physicalComponentId: 'PB2',
     goldenContactType: 'NO',
-    defaultPos: { x: 342, y: 42 },
+    defaultPos: { x: 449, y: 74 },
     pinIds: ['pb2_sw_a', 'pb2_sw_b'],
   },
   {
-    id: 'PB1',
-    shortLabel: 'PB1',
-    title: 'PB1 按鈕',
+    id: 'SR_13_14',
+    shortLabel: 'SR 13-14',
+    title: 'XPS-AF 遠端接點 13-14（EMO IN）',
     zone: 'input',
-    kind: 'PB',
-    physicalComponentId: 'PB1',
-    goldenContactType: 'NO',
-    defaultPos: { x: 426, y: 42 },
-    pinIds: ['pb1_sw_a', 'pb1_sw_b'],
+    kind: 'SR_CONTACT',
+    physicalComponentId: 'SR',
+    srTerminalPair: ['13', '14'],
+    defaultPos: { x: 645, y: 74 },
+    pinIds: ['sr_no0_a', 'sr_no0_b'],
   },
   {
     id: 'TH1',
@@ -101,7 +133,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     kind: 'TH',
     physicalComponentId: 'TH1',
     goldenContactType: 'NC',
-    defaultPos: { x: 516, y: 42 },
+    defaultPos: { x: 799, y: 74 },
     pinIds: ['th1_sw_a', 'th1_sw_b'],
   },
   {
@@ -112,7 +144,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     kind: 'TH',
     physicalComponentId: 'TH2',
     goldenContactType: 'NC',
-    defaultPos: { x: 604, y: 42 },
+    defaultPos: { x: 849, y: 74 },
     pinIds: ['th2_sw_a', 'th2_sw_b'],
   },
   {
@@ -123,7 +155,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     kind: 'TH',
     physicalComponentId: 'TH3',
     goldenContactType: 'NC',
-    defaultPos: { x: 692, y: 42 },
+    defaultPos: { x: 899, y: 74 },
     pinIds: ['th3_sw_a', 'th3_sw_b'],
   },
   {
@@ -133,11 +165,21 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'input',
     kind: 'COS',
     physicalComponentId: 'COS',
-    defaultPos: { x: 786, y: 40 },
+    defaultPos: { x: 1050, y: 74 },
     pinIds: ['cos_com', 'cos_1', 'cos_2'],
   },
 
-  // === 輸出負載與獨立接觸器輔助接點（一律直式排列於 PLC 下方，底部統一對齊 y=525 逐點串接 AC N 黃線） ===
+  // === 輸出端直式現場元件（嚴格對齊課本下排：BZ、MC1–3 + SR 23-24、MC1-a–3-a + PL1–3、PL4–5） ===
+  {
+    id: 'BZ',
+    shortLabel: 'BZ',
+    title: 'BZ 蜂鳴器',
+    zone: 'output',
+    kind: 'BZ',
+    physicalComponentId: 'BZ',
+    defaultPos: { x: 243, y: 562 },
+    pinIds: ['bz_a', 'bz_b'],
+  },
   {
     id: 'MC1',
     shortLabel: 'MC1',
@@ -145,7 +187,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'MC_COIL',
     physicalComponentId: 'MC1',
-    defaultPos: { x: 252, y: 525 },
+    defaultPos: { x: 352, y: 454 },
     pinIds: ['mc1_a', 'mc1_b'],
   },
   {
@@ -155,7 +197,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'MC_COIL',
     physicalComponentId: 'MC2',
-    defaultPos: { x: 334, y: 525 },
+    defaultPos: { x: 456, y: 454 },
     pinIds: ['mc2_a', 'mc2_b'],
   },
   {
@@ -165,8 +207,19 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'MC_COIL',
     physicalComponentId: 'MC3',
-    defaultPos: { x: 416, y: 525 },
+    defaultPos: { x: 504, y: 454 },
     pinIds: ['mc3_a', 'mc3_b'],
+  },
+  {
+    id: 'SR_23_24',
+    shortLabel: 'SR 23-24',
+    title: 'XPS-AF 遠端接點 23-24（MC OUT）',
+    zone: 'output',
+    kind: 'SR_CONTACT',
+    physicalComponentId: 'SR',
+    srTerminalPair: ['23', '24'],
+    defaultPos: { x: 451, y: 562 },
+    pinIds: ['sr_no1_a', 'sr_no1_b'],
   },
   {
     id: 'MC1_AUX',
@@ -175,7 +228,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'MC_AUX',
     physicalComponentId: 'MC1',
-    defaultPos: { x: 499, y: 420 },
+    defaultPos: { x: 904, y: 454 },
     pinIds: ['mc1_no0_a', 'mc1_no0_b'],
   },
   {
@@ -185,7 +238,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'MC_AUX',
     physicalComponentId: 'MC2',
-    defaultPos: { x: 583, y: 420 },
+    defaultPos: { x: 952, y: 454 },
     pinIds: ['mc2_no0_a', 'mc2_no0_b'],
   },
   {
@@ -195,7 +248,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'MC_AUX',
     physicalComponentId: 'MC3',
-    defaultPos: { x: 667, y: 420 },
+    defaultPos: { x: 1000, y: 454 },
     pinIds: ['mc3_no0_a', 'mc3_no0_b'],
   },
   {
@@ -205,7 +258,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'PL',
     physicalComponentId: 'PL1',
-    defaultPos: { x: 500, y: 525 },
+    defaultPos: { x: 904, y: 562 },
     pinIds: ['pl1_a', 'pl1_b'],
   },
   {
@@ -215,7 +268,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'PL',
     physicalComponentId: 'PL2',
-    defaultPos: { x: 584, y: 525 },
+    defaultPos: { x: 952, y: 562 },
     pinIds: ['pl2_a', 'pl2_b'],
   },
   {
@@ -225,7 +278,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'PL',
     physicalComponentId: 'PL3',
-    defaultPos: { x: 668, y: 525 },
+    defaultPos: { x: 1000, y: 562 },
     pinIds: ['pl3_a', 'pl3_b'],
   },
   {
@@ -235,7 +288,7 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'PL',
     physicalComponentId: 'PL4',
-    defaultPos: { x: 756, y: 525 },
+    defaultPos: { x: 1104, y: 562 },
     pinIds: ['pl4_a', 'pl4_b'],
   },
   {
@@ -245,18 +298,8 @@ export const Q1_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'output',
     kind: 'PL',
     physicalComponentId: 'PL5',
-    defaultPos: { x: 842, y: 525 },
+    defaultPos: { x: 1152, y: 562 },
     pinIds: ['pl5_a', 'pl5_b'],
-  },
-  {
-    id: 'BZ',
-    shortLabel: 'BZ',
-    title: 'BZ 蜂鳴器',
-    zone: 'output',
-    kind: 'BZ',
-    physicalComponentId: 'BZ',
-    defaultPos: { x: 928, y: 525 },
-    pinIds: ['bz_a', 'bz_b'],
   },
 ];
 
@@ -276,33 +319,31 @@ export function createDefaultPlacedComponents(): PlacedComponentState[] {
 
 /**
  * 建立第 1 題 4 座常駐盤內大型主體之全部基礎節點：
- * 1. 單一控制電源 AC 220V (L / N)（不再設置重複之下方輸出匯流排）
- * 2. 外掛直流電源供應器 PSU (AC L/N → DC 24V+/0V)
- * 3. 安全電驛模組 SR (DC 24V+/0V 供電端 ＋ 3 組獨立乾接點 a1/a2/b1)
- * 4. PLC 本體 (AC L/G/N、內部 24V/0V［Q1 規範停用］、S/S、X0–X22、COM1–COM4 / Y0–Y17)
+ * 1. 單一控制電源 AC 220V (R1/L · T1/N)
+ * 2. 外掛直流電源供應器 DC 24V POWER (L/N/G/24V/0V)
+ * 3. 安全電驛 Safety Relay TYPE XPS-AF（A1/A2 24VDC 受電 ＋ 底部 13/14 與 23/24 實機螺絲端子）
+ * 4. 三菱 FX 3G/3U MR PLC 本體（L/G/N、內部隔離 +24V/0V、S/S、X0–X22、C0–C5 / Y0–Y17）
  */
 export function createPlcAndPowerBaseNodes(): WiringNode[] {
   const nodes: WiringNode[] = [
-    // PLC 內部 24V/0V（保留節點以偵測誤接與 DC_SOURCE_CONFLICT）
+    // PLC 內部隔離 24V/0V（與外掛 PSU 彼此電氣隔離，不可並聯）
     { id: 'pwr_24v', type: 'POWER_POS' },
     { id: 'pwr_0v', type: 'POWER_GND' },
-    // 唯一一組控制電源 AC 220V (L / N)
+    // 唯一一組控制電源 AC 220V (R1/L, T1/N)
     { id: 'pwr_ac_l', type: 'POWER_AC_L' },
     { id: 'pwr_ac_n', type: 'POWER_AC_N' },
-    // 外掛直流電源供應器 PSU (AC 220V → DC 24V 2A)
+    // 外掛直流電源供應器 DC 24V POWER (AC220V → DC24V 2A)
     { id: 'psu_ac_l', type: 'PSU_AC_L' },
     { id: 'psu_ac_n', type: 'PSU_AC_N' },
     { id: 'psu_dc_pos', type: 'PSU_DC_POS' },
     { id: 'psu_dc_gnd', type: 'PSU_DC_GND' },
-    // 安全電驛模組 SR（常駐盤內主體：含 24VDC 供電端與 3 組獨立乾接點）
+    // 安全電驛 Safety Relay TYPE XPS-AF（右側 A1/A2 受電 + 底部實機 13/14、23/24 乾接點）
     { id: 'sr_dc_pos', type: 'SR_DC_POS' },
     { id: 'sr_dc_gnd', type: 'SR_DC_GND' },
-    { id: 'sr_no0_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 0, pin: 'A' },
-    { id: 'sr_no0_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 0, pin: 'B' },
-    { id: 'sr_no1_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 1, pin: 'A' },
-    { id: 'sr_no1_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 1, pin: 'B' },
-    { id: 'sr_nc0_a', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NC', contactIndex: 0, pin: 'A' },
-    { id: 'sr_nc0_b', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NC', contactIndex: 0, pin: 'B' },
+    { id: 'xps_13', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 2, pin: 'A' },
+    { id: 'xps_14', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 2, pin: 'B' },
+    { id: 'xps_23', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 3, pin: 'A' },
+    { id: 'xps_24', type: 'CONTACT_PIN', componentId: 'SR', contactType: 'NO', contactIndex: 3, pin: 'B' },
     // PLC 受電與輸入輸出端子
     { id: 'plc_ac_l', type: 'PLC_AC_L' },
     { id: 'plc_ac_n', type: 'PLC_AC_N' },
@@ -350,6 +391,27 @@ export function createNodesForComponent(
         componentId: item.physicalComponentId,
         contactType: cType,
         contactIndex: 0,
+        pin: 'B',
+      },
+    ];
+  }
+  if (item.kind === 'SR_CONTACT') {
+    const contactIdx = id === 'SR_13_14' ? 0 : 1;
+    return [
+      {
+        id: item.pinIds[0]!,
+        type: 'CONTACT_PIN',
+        componentId: 'SR',
+        contactType: 'NO',
+        contactIndex: contactIdx,
+        pin: 'A',
+      },
+      {
+        id: item.pinIds[1]!,
+        type: 'CONTACT_PIN',
+        componentId: 'SR',
+        contactType: 'NO',
+        contactIndex: contactIdx,
         pin: 'B',
       },
     ];

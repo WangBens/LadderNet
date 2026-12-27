@@ -185,7 +185,15 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
     }
 
     const hasSameStlDup = Array.from(sameStlDuplicates.values()).some((arr) => arr.length >= 2);
-    const hasMainConflict = mainBusWriters.length >= 2 || (mainBusWriters.length >= 1 && sameStlDuplicates.size >= 1);
+    // 允許三菱 FX 課本經典「主母線在 STL 之前設預設輸出（如 Step 8/14），再由互斥 STL 區間覆寫」寫法；
+    // 僅在「主母線出現 2 次以上 OUT」或「主母線 OUT 置於 STL 之後強制覆蓋前段步進輸出」時才判定雙線圈覆蓋！
+    const minStlRung = writers
+      .filter((w) => w.stlContext !== undefined)
+      .reduce((acc, w) => Math.min(acc, w.rungIndex), Number.POSITIVE_INFINITY);
+    const hasMainAfterStl =
+      sameStlDuplicates.size >= 1 &&
+      mainBusWriters.some((w) => w.rungIndex > minStlRung);
+    const hasMainConflict = mainBusWriters.length >= 2 || hasMainAfterStl;
 
     if (hasMainConflict || hasSameStlDup) {
       const rungLabels = writers.map((w) => `R${w.rungIndex}`).join('、');

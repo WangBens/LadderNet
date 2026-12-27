@@ -20,12 +20,14 @@ export {
 } from './command-parser.js';
 export { compileLadderToDsl, formatDslToText } from './compiler.js';
 export {
+  getTimerSpec,
   isValidOctalAddress,
   normalizeOctalAddress,
   parseDeviceAddress,
   SPECIAL_RELAYS,
   type DeviceFamily,
   type ParsedDevice,
+  type TimerSpec,
 } from './devices.js';
 export {
   applyLadderCommandToGrid,

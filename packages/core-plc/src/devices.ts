@@ -16,12 +16,39 @@ const OCTAL_IO_PATTERN = /^([XY])([0-7]+)$/;
 const DECIMAL_DEV_PATTERN = /^([MSTCD])([0-9]+)$/;
 
 const MAX_OCTAL_IO_VALUE = 0o37; // X0~X37, Y0~Y37
-const MAX_M_GENERAL = 255;
-const MAX_S = 99;
-const MAX_T = 63;
+const MAX_M_GENERAL = 499;       // M0~M499（對齊 FX3G/FX3U 與課本 M100）
+const MAX_S = 499;               // S0~S499（對齊 FX3G/FX3U 與課本 ZRST S20 S100）
+const MAX_T = 255;               // T0~T199 (100ms), T200~T245 (10ms), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
 const MAX_C = 63;
 const MAX_D = 255;
 const MAX_PRESET_K = 32767;
+
+export interface TimerSpec {
+  /** 計時器單位解析度（毫秒）：100ms / 10ms / 1ms */
+  unitMs: 1 | 10 | 100;
+  /** 是否為積算型計時器（T246~T255 斷電與離開 STL 皆不歸零，僅 RST/ZRST 清除） */
+  retentive: boolean;
+}
+
+/**
+ * 查詢三菱 FX3G/FX3U 計時器編號規格：
+ * - T0–T199：100ms 通用型（斷電歸零）
+ * - T200–T245：10ms 通用型（斷電歸零）
+ * - T246–T249：1ms 積算型（斷電保持，僅 RST/ZRST 清除）
+ * - T250–T255：100ms 積算型（斷電保持，僅 RST/ZRST 清除）
+ */
+export function getTimerSpec(timerIndex: number): TimerSpec {
+  if (timerIndex >= 250 && timerIndex <= 255) {
+    return { unitMs: 100, retentive: true };
+  }
+  if (timerIndex >= 246 && timerIndex <= 249) {
+    return { unitMs: 1, retentive: true };
+  }
+  if (timerIndex >= 200 && timerIndex <= 245) {
+    return { unitMs: 10, retentive: false };
+  }
+  return { unitMs: 100, retentive: false };
+}
 
 export const SPECIAL_RELAYS = new Set<number>([
   8000,

@@ -2903,17 +2903,17 @@ button {
   box-shadow: 0 0 10px rgba(239, 68, 68, 1) !important;
 }
 
-/* 左側 AC 220V 控制電源座 */
+/* 單一控制電源 AC 220V (R1/L · T1/N) */
 .ac-source-box {
-  width: 82px;
-  padding: 8px 8px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #1e1b10 0%, #12151f 100%);
+  width: 126px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #1f1b10 0%, #12151f 100%);
   border: 1.5px solid #ca8a04;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   user-select: none;
 }
 .ac-source-head {
@@ -2923,34 +2923,40 @@ button {
   color: #fde047;
   text-align: center;
   border-bottom: 1px solid rgba(250, 204, 21, 0.25);
-  padding-bottom: 4px;
+  padding-bottom: 3px;
 }
 .ac-source-pins {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
-.ac-source-row {
+.ac-source-pins.is-horizontal {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ac-source-col {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 2px 6px 2px 4px;
+  gap: 4px;
+  padding: 4px 4px 7px;
   border-radius: 4px;
   background: rgba(250, 204, 21, 0.1);
 }
-.ac-source-row.is-short {
+.ac-source-col.is-short {
   background: rgba(239, 68, 68, 0.28);
 }
 .ac-pin-lbl {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 800;
   color: #fef08a;
 }
 .ac-source-foot {
   font-size: 9px;
-  color: #a16207;
+  color: #eab308;
   text-align: center;
   font-weight: 700;
 }
@@ -3256,7 +3262,8 @@ button {
   user-select: none;
 }
 .fx-ac-strip {
-  width: 68px;
+  width: 64px;
+  box-sizing: border-box;
   padding: 10px 6px;
   border-right: 2px solid #334155;
   background: #0d1424;
@@ -3308,7 +3315,8 @@ button {
 
 .fx-term-cell {
   position: relative;
-  width: 47px;
+  box-sizing: border-box;
+  width: 50px;
   padding: 7px 2px 5px;
   display: flex;
   flex-direction: column;
@@ -3318,27 +3326,37 @@ button {
   border-right: 1px solid #1e293b;
   font-family: var(--font-mono);
 }
+.fx-term-cell.is-top-cell {
+  width: 50px;
+}
+.fx-term-cell.is-bot-cell {
+  width: 48px;
+}
 .fx-term-cell:last-child {
   border-right: none;
 }
+.fx-term-cell.is-shaded-term {
+  background: rgba(148, 163, 184, 0.22);
+  border-right: 1px solid #475569;
+}
 .fx-term-cell.term-pwr-pos {
-  background: rgba(245, 158, 11, 0.14);
+  background: rgba(148, 163, 184, 0.24);
 }
 .fx-term-cell.term-pwr-pos .fx-term-lbl {
   color: #fbbf24;
 }
 .fx-term-cell.term-pwr-gnd {
-  background: rgba(56, 189, 248, 0.12);
+  background: rgba(148, 163, 184, 0.24);
 }
 .fx-term-cell.term-pwr-gnd .fx-term-lbl {
   color: #38bdf8;
 }
 .fx-term-cell.term-ss {
-  background: rgba(167, 139, 250, 0.14);
-  border-right: 2px solid #475569;
+  background: rgba(148, 163, 184, 0.28);
+  border-right: 2px solid #64748b;
 }
 .fx-term-cell.term-ss .fx-term-lbl {
-  color: #c4b5fd;
+  color: #e2e8f0;
 }
 .fx-term-cell.is-on {
   background: rgba(16, 185, 129, 0.12);
@@ -3418,26 +3436,27 @@ button {
   border: 1px solid rgba(56, 189, 248, 0.35);
 }
 
-/* 4 點共用端 COM1~COM4 分組框 */
+/* FX 3G/3U MR 共用端 C0~C5 分組框（灰底 COM 區隔，每格嚴格 48px 對齊下排） */
 .fx-com-group {
   display: flex;
   align-items: stretch;
-  border: 1px solid #334155;
+  box-sizing: border-box;
+  border: 1px solid #475569;
   border-top: none;
-  border-radius: 0 0 6px 6px;
+  border-radius: 0 0 5px 5px;
   background: #0c1324;
   margin-bottom: 3px;
 }
 .fx-term-cell.term-com {
-  width: 52px;
-  background: rgba(245, 158, 11, 0.12);
-  border-right: 1px solid #475569;
+  width: 48px;
+  background: rgba(148, 163, 184, 0.28);
+  border-right: 1.5px solid #64748b;
   padding-top: 6px;
 }
 .fx-com-tag {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
-  color: #fbbf24;
+  color: #fef08a;
 }
 
 /* 下方輸出電源匯流排 */
@@ -4619,30 +4638,38 @@ button {
   background: rgba(250, 204, 21, 0.28);
 }
 
-/* === Phase 2.10：關卡 1 全直式電氣符號 ＋ 外掛 PSU ＋ 常駐安全電驛 SR ＋ 內部 24V 停用視覺 === */
+/* === Phase 3.1：課本級全直式符號尺寸 ＋ DC 24V POWER 直立藍框 ＋ Safety Relay TYPE XPS-AF === */
 .elec-svg-vswitch {
-  width: 68px;
-  height: 84px;
+  width: 48px;
+  height: 76px;
 }
 .elec-svg-vth {
-  width: 74px;
-  height: 84px;
+  width: 48px;
+  height: 76px;
+}
+.elec-svg-vsr-in {
+  width: 56px;
+  height: 76px;
+}
+.elec-svg-vsr-out {
+  width: 56px;
+  height: 68px;
 }
 .elec-svg-vcos {
-  width: 84px;
-  height: 88px;
+  width: 96px;
+  height: 76px;
 }
 .elec-svg-vload {
-  width: 72px;
-  height: 80px;
+  width: 46px;
+  height: 68px;
 }
 .elec-svg-vaux {
-  width: 74px;
+  width: 46px;
   height: 68px;
 }
 .elec-svg-vbz {
-  width: 76px;
-  height: 80px;
+  width: 56px;
+  height: 68px;
 }
 .mini-elec-icon.is-vertical {
   width: 14px;
@@ -4650,45 +4677,104 @@ button {
   display: block;
 }
 
-/* 外掛直流電源供應器 PSU 盤內常駐主體 */
-.psu-unit-box {
-  width: 152px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, #162338 0%, #0d1525 100%);
-  border: 1.5px solid #38bdf8;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+.comp-pill.is-sr-remote-chip {
+  border-color: rgba(147, 197, 253, 0.55);
+  background: rgba(59, 130, 246, 0.12);
+}
+.sr-remote-tag {
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+  margin-left: 2px;
+}
+
+/* 課本附圖 1：直立藍框 DC 24V POWER（左側由上而下 5 顆十字螺絲：L / N / G / 24V / 0V） */
+.psu-textbook-box {
+  width: 126px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #162033 0%, #0e1626 100%);
+  border: 2.5px solid #6366f1;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
   display: flex;
   flex-direction: column;
   user-select: none;
   overflow: visible;
 }
-.psu-unit-box.is-unpowered {
-  border-color: #475569;
+.psu-textbook-box.is-unpowered {
+  border-color: #4f5d7a;
 }
-.psu-unit-head {
+.psu-tb-strip {
+  display: flex;
+  flex-direction: column;
+  padding-top: 8px;
+}
+.psu-tb-row {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 6px 8px;
-  border-bottom: 1px solid #1e293b;
-  background: #0a1222;
-  border-radius: 7px 7px 0 0;
+  height: 34px;
+  box-sizing: border-box;
 }
-.psu-unit-head strong {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #e0f2fe;
-  line-height: 1.1;
+.psu-tb-row.is-short {
+  background: rgba(239, 68, 68, 0.25);
 }
-.psu-unit-head span {
+.psu-tb-screw-cell {
+  width: 42px;
+  height: 34px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-top: 1px solid #475569;
+  border-right: 1px solid #475569;
+  background: rgba(148, 163, 184, 0.12);
+}
+.psu-tb-row:last-child .psu-tb-screw-cell {
+  border-bottom: 1px solid #475569;
+}
+.psu-tb-lbl {
+  flex: 1;
+  text-align: center;
   font-family: var(--font-mono);
-  font-size: 8.5px;
-  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 800;
+  color: #e2e8f0;
+  letter-spacing: 0.3px;
+}
+.psu-tb-row.kind-ac .psu-tb-lbl {
+  color: #fde047;
+}
+.psu-tb-row.kind-gnd .psu-tb-lbl {
+  color: #86efac;
+}
+.psu-tb-row.kind-dc .psu-tb-lbl {
+  color: #7dd3fc;
+}
+.psu-tb-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 6px 10px;
+}
+.psu-tb-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+.psu-tb-title strong {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #a5b4fc;
+  letter-spacing: 0.4px;
 }
 .psu-dc-led {
-  padding: 2px 5px;
+  padding: 2px 7px;
   border-radius: 4px;
   font-family: var(--font-mono);
   font-size: 8.5px;
@@ -4707,144 +4793,201 @@ button {
   color: #94a3b8;
 }
 
-.psu-unit-body {
-  padding: 8px 6px 8px 10px;
-}
-.psu-dc-outputs {
+/* 課本附圖 7：Safety Relay TYPE XPS-AF（上方紅色虛線「辦理單位已配妥」＋ 右側 A1/A2 ＋ 下方 13/14/23/24/S33–S39） */
+.xps-unit-wrap {
+  width: 218px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  user-select: none;
+  overflow: visible;
 }
-.psu-pin-row {
-  position: relative;
+.xps-prewired-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f87171;
+  margin-bottom: 3px;
+  letter-spacing: 1px;
+}
+.xps-prewired-box {
+  width: 196px;
+  padding: 4px 6px 2px;
+  border: 1.5px dashed #ef4444;
+  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.05);
+  margin-bottom: 4px;
+}
+.xps-prewired-svg {
+  width: 184px;
+  height: 94px;
+  display: block;
+}
+.xps-body-box {
+  width: 218px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #162033 0%, #0d1424 100%);
+  border: 2px solid #6366f1;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.xps-unit-wrap.is-live .xps-body-box {
+  border-color: #818cf8;
+  box-shadow: 0 0 18px rgba(99, 102, 241, 0.35), 0 10px 26px rgba(0, 0, 0, 0.62);
+}
+.xps-unit-wrap.is-reversed .xps-body-box {
+  border-color: #ef4444;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.55);
+}
+.xps-top-terms {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1.5px solid #475569;
+  background: rgba(148, 163, 184, 0.1);
+}
+.xps-screw-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 2px 4px;
+  border-right: 1px solid #334155;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.xps-screw-col:last-child {
+  border-right: none;
+}
+.xps-mid-section {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  min-height: 76px;
+}
+.xps-nameplate {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 6px;
+}
+.xps-nameplate strong {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13px;
+  color: #a5b4fc;
+}
+.xps-type {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #93c5fd;
+}
+.xps-leds {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 3px 8px 3px 6px;
-  border-radius: 5px;
-  background: rgba(56, 189, 248, 0.1);
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  gap: 4px;
+  margin-top: 3px;
 }
-.psu-pin-row.is-short {
+.xps-a1a2-col {
+  width: 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-left: 1px solid #475569;
+}
+.xps-a-cell {
+  position: relative;
+  height: 34px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px 0 6px;
+  background: rgba(148, 163, 184, 0.24);
+  border-top: 1px solid #475569;
+  border-bottom: 1px solid #475569;
+}
+.xps-a-cell + .xps-a-cell {
+  border-top: none;
+}
+.xps-a-cell.is-short {
   background: rgba(239, 68, 68, 0.28);
-  border-color: #ef4444;
 }
-.psu-pin-tag {
+.xps-a-lbl {
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 800;
 }
-.psu-pin-tag.dc-pos {
+.xps-a-lbl.is-pos {
   color: #fda4af;
 }
-.psu-pin-tag.dc-gnd {
+.xps-a-lbl.is-gnd {
   color: #7dd3fc;
 }
-
-.psu-ac-inputs {
+.xps-bottom-terms {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 6px 8px 7px;
-  border-top: 1px solid #1e293b;
-  background: rgba(250, 204, 21, 0.08);
-  border-radius: 0 0 7px 7px;
+  grid-template-columns: repeat(6, 1fr);
+  border-top: 1.5px solid #475569;
+  background: rgba(148, 163, 184, 0.1);
 }
-.psu-ac-slot {
+.xps-bot-cell {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 2px 4px 4px;
-  border-radius: 4px;
+  padding: 4px 1px 6px;
+  border-right: 1px solid #334155;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
-  color: #fde047;
+  color: #e2e8f0;
 }
-.psu-ac-slot.is-short {
+.xps-bot-cell:last-child {
+  border-right: none;
+}
+.xps-bot-cell.is-jumped {
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.45);
+}
+.xps-bot-cell.is-short {
   background: rgba(239, 68, 68, 0.28);
 }
-
-/* 安全電驛 SR 盤內常駐主體（頂部 DC 24V+/0V 供電端 ＋ 3 組絕緣乾接點 a1/a2/b1） */
-.sr-unit-box {
-  width: 158px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, #1b2232 0%, #0e1422 100%);
-  border: 1.5px solid #f59e0b;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
-  display: flex;
-  flex-direction: column;
-  padding: 0 8px 9px;
-  gap: 6px;
-  user-select: none;
-  overflow: visible;
-}
-.sr-unit-box.is-live {
-  border-color: #fbbf24;
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.28), 0 10px 26px rgba(0, 0, 0, 0.6);
-}
-.sr-unit-box.is-reversed {
-  border-color: #ef4444;
-  box-shadow: 0 0 16px rgba(239, 68, 68, 0.55);
-}
-.sr-power-strip {
+.xps-bottom-captions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 6px 4px 4px;
-  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
-}
-.sr-pwr-pin {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+  grid-template-columns: 1fr 1fr 1fr;
+  padding: 4px 4px 5px;
+  background: #0a101d;
+  border-top: 1px solid #1e293b;
+  border-radius: 0 0 2px 2px;
   align-items: center;
-  gap: 2px;
-  padding: 4px 2px 2px;
-  border-radius: 4px;
-  background: rgba(56, 189, 248, 0.08);
 }
-.sr-pwr-pin.is-short {
-  background: rgba(239, 68, 68, 0.28);
-}
-.sr-pwr-lbl {
+.xps-cap {
+  text-align: center;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 800;
 }
-.sr-pwr-lbl.is-pos {
-  color: #fda4af;
-}
-.sr-pwr-lbl.is-gnd {
+.xps-cap.emo {
   color: #7dd3fc;
 }
-.sr-unit-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  border-bottom: 1px solid rgba(245, 158, 11, 0.25);
-  padding-bottom: 4px;
+.xps-cap.mc {
+  color: #fde047;
 }
-.sr-unit-head strong {
+.xps-cap.jumper {
   display: block;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #fde68a;
-  line-height: 1.1;
-}
-.sr-unit-head span {
-  font-size: 8.5px;
-  color: #94a3b8;
-}
-.sr-unit-leds {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  width: 36px;
+  height: 7px;
+  margin: 0 auto;
+  border: 1.5px solid #94a3b8;
+  border-top: none;
+  border-radius: 0 0 3px 3px;
 }
 .sr-mini-led {
   padding: 1px 4px;

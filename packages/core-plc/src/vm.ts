@@ -3,6 +3,7 @@ import {
   assertValidPreset,
   assertWritableCoilOperand,
   expandZrstRange,
+  getTimerSpec,
   normalizeOctalAddress,
   type ParsedDevice,
 } from './devices.js';
@@ -240,7 +241,11 @@ export class PlcVM {
           bitKey: inst.targetBitKey ?? deviceBitKey(inst.target),
         });
       } else if (inst.op === 'TMR' && inst.target !== undefined) {
-        if (!owned.timerIndices.includes(inst.target.value)) {
+        // 積算型計時器（T246~T255）離開 STL 區間不可自動清除，僅一般通用型計時器（T0~T245）列入 Off-Cleanup
+        if (
+          !getTimerSpec(inst.target.value).retentive &&
+          !owned.timerIndices.includes(inst.target.value)
+        ) {
           owned.timerIndices.push(inst.target.value);
         }
       } else if ((inst.op === 'PLS' || inst.op === 'PLF') && inst.target !== undefined) {
@@ -684,10 +689,11 @@ export class PlcVM {
         }
         case 'TMR': {
           const top = this.peekStack(stack, inst);
-          const presetMs = (inst.preset ?? 0) * 100;
           const timerIdx = inst.target!.value;
+          const tSpec = getTimerSpec(timerIdx);
+          const presetMs = (inst.preset ?? 0) * tSpec.unitMs;
           const timer = this.getOrCreateTimer(timerIdx, presetMs);
-          if (hasStlBlocks) {
+          if (hasStlBlocks && !tSpec.retentive) {
             if (activeStl === null) {
               mainBusTimersDriven!.add(timerIdx);
             } else {
@@ -708,6 +714,9 @@ export class PlcVM {
               timer.accMs = Math.min(timer.accMs + dtMs, presetMs);
               timer.done = timer.accMs >= presetMs;
             }
+          } else if (tSpec.retentive) {
+            // 三菱 FX 積算型計時器（T246~T255）：驅動條件轉 FALSE 時保持目前 accMs 與 done，僅靠 RST/ZRST 歸零
+            timer.en = false;
           } else {
             timer.en = false;
             timer.accMs = 0;

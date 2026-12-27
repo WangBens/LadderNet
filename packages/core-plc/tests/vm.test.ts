@@ -439,4 +439,88 @@ describe('core-plc PlcVM execution semantics', () => {
     const brokenVm = new PlcVM(brokenCrossRung);
     expect(() => brokenVm.step({ X0: true, X1: true }, 20)).toThrow(VmRuntimeError);
   });
+
+  it('Phase 3.1: implements FX3G/3U retentive timers (T250–T255 100ms, T246–T249 1ms), 10ms T200, ZRST T250 T254, and extended M/S 0–499 ranges', () => {
+    const program: LadderProgram = {
+      rungs: [
+        // 100ms 積算計時器 T250 K10 (= 1000ms)
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_TMR', operand: 'T250', preset: 10 } }],
+        },
+        // 10ms 通用計時器 T200 K20 (= 200ms)
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_TMR', operand: 'T200', preset: 20 } }],
+        },
+        // 1ms 積算計時器 T246 K100 (= 100ms)
+        {
+          rungIndex: 2,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_TMR', operand: 'T246', preset: 100 } }],
+        },
+        // 區間復位 ZRST T250 T254 與 ZRST S20 S100 與 M499 寫入
+        {
+          rungIndex: 3,
+          condition: { type: 'CONTACT_NO', operand: 'X1' },
+          outputs: [
+            { output: { type: 'COIL_ZRST', start: 'T250', end: 'T254' } },
+            { output: { type: 'COIL_ZRST', start: 'S20', end: 'S100' } },
+            { output: { type: 'COIL_SET', operand: 'M499' } },
+          ],
+        },
+        {
+          rungIndex: 4,
+          condition: { type: 'CONTACT_NO', operand: 'T250' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+
+    // 通電 600ms (30 ticks * 20ms)：T200(200ms) 與 T246(100ms) 皆已導通，T250 累計 600ms 未滿 1000ms
+    for (let i = 0; i < 30; i += 1) {
+      vm.step({ X0: true, X1: false }, 20);
+    }
+    let snap = vm.getMemorySnapshot();
+    expect(snap.T[250]?.accMs).toBe(600);
+    expect(snap.T[250]?.done).toBe(false);
+    expect(snap.T[200]?.done).toBe(true);
+    expect(snap.T[246]?.done).toBe(true);
+
+    // 斷電（X0=false）：通用型 T200 立即歸零；積算型 T250 保持 600ms、T246 保持 done=true
+    vm.step({ X0: false, X1: false }, 20);
+    snap = vm.getMemorySnapshot();
+    expect(snap.T[200]?.accMs).toBe(0);
+    expect(snap.T[200]?.done).toBe(false);
+    expect(snap.T[250]?.accMs).toBe(600);
+    expect(snap.T[250]?.en).toBe(false);
+    expect(snap.T[250]?.done).toBe(false);
+    expect(snap.T[246]?.done).toBe(true);
+
+    // 再次通電 400ms (20 ticks * 20ms)：T250 接續累計至 1000ms 導通 Y0！
+    let out: Record<string, boolean> = {};
+    for (let i = 0; i < 20; i += 1) {
+      out = vm.step({ X0: true, X1: false }, 20);
+    }
+    expect(vm.getMemorySnapshot().T[250]?.accMs).toBe(1000);
+    expect(vm.getMemorySnapshot().T[250]?.done).toBe(true);
+    expect(out.Y0).toBe(true);
+
+    // 再次斷電：T250 仍保持 done=true 且 Y0 維持 true
+    out = vm.step({ X0: false, X1: false }, 20);
+    expect(vm.getMemorySnapshot().T[250]?.done).toBe(true);
+    expect(out.Y0).toBe(true);
+
+    // 執行 ZRST T250 T254（X1=true）：T250 立即歸零、Y0 轉 false，且 M499=true
+    out = vm.step({ X0: false, X1: true }, 20);
+    snap = vm.getMemorySnapshot();
+    expect(snap.T[250]?.accMs).toBe(0);
+    expect(snap.T[250]?.done).toBe(false);
+    expect(snap.M[499]).toBe(true);
+    expect(out.Y0).toBe(false);
+  });
 });
