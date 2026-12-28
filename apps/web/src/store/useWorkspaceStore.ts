@@ -40,6 +40,11 @@ import {
   type GridCursor,
 } from './gridEditOps.js';
 import {
+  arePinsInSameNet,
+  rebalanceSameColorNetMst,
+  type Point2D,
+} from '../utils/wireGeometry.js';
+import {
   createNodesForComponent,
   Q1_COMPONENT_BY_ID,
   type PlacedComponentState,
@@ -452,6 +457,10 @@ export const useLadderStore = create<LadderStoreState>()(
 
 export type ExamStage = 0 | 1 | 2 | 3;
 
+export type AddWireResult =
+  | { ok: true }
+  | { ok: false; reason: 'SELF' | 'ALREADY_CONNECTED' };
+
 interface WiringStoreState {
   activeQuestionId: string;
   stage: ExamStage;
@@ -476,7 +485,12 @@ interface WiringStoreState {
   moveComponent: (id: Q1ComponentId, pos: { x: number; y: number }) => void;
   removeComponent: (id: Q1ComponentId) => void;
   toggleComponentContactType: (id: Q1ComponentId) => void;
-  addWire: (from: string, to: string, wireColor?: WireColor) => void;
+  addWire: (
+    from: string,
+    to: string,
+    wireColor?: WireColor,
+    pinCoords?: ReadonlyMap<string, Point2D>,
+  ) => AddWireResult;
   reconnectWire: (edgeId: string, newFrom: string, newTo: string) => void;
   updateWireColor: (edgeId: string, wireColor: WireColor) => void;
   removeWire: (edgeId: string) => void;
@@ -614,23 +628,40 @@ export const useWiringStore = create<WiringStoreState>()(
         syncAuditAfterMutation(state);
       }),
 
-    addWire: (from, to, wireColor) =>
+    addWire: (from, to, wireColor, pinCoords) => {
+      if (from === to) return { ok: false, reason: 'SELF' };
+      const currentEdges = get().netlist.edges;
+      if (arePinsInSameNet(currentEdges, from, to)) {
+        return { ok: false, reason: 'ALREADY_CONNECTED' };
+      }
+      const resolvedColor: WireColor = wireColor ?? get().activeWireColor;
+      const now = Date.now();
       set((state) => {
-        if (from === to) return;
-        const dup = state.netlist.edges.some(
-          (e) =>
-            (e.from === from && e.to === to) || (e.from === to && e.to === from),
-        );
-        if (dup) return;
         const edge: WiringEdge = {
-          id: `w_${from}_${to}_${Date.now()}_${state.netlist.edges.length}`,
+          id: `w_${from}_${to}_${now}_${state.netlist.edges.length}`,
           from,
           to,
-          wireColor: wireColor ?? state.activeWireColor,
+          wireColor: resolvedColor,
         };
         state.netlist.edges.push(edge);
+        if (pinCoords !== undefined && pinCoords.size > 0) {
+          state.netlist.edges = rebalanceSameColorNetMst(
+            state.netlist.edges,
+            pinCoords,
+            from,
+            resolvedColor,
+            (u, v, col, idx) => ({
+              id: `w_mst_${u}_${v}_${now}_${idx}`,
+              from: u,
+              to: v,
+              wireColor: col,
+            }),
+          );
+        }
         syncAuditAfterMutation(state);
-      }),
+      });
+      return { ok: true };
+    },
 
     reconnectWire: (edgeId, newFrom, newTo) =>
       set((state) => {

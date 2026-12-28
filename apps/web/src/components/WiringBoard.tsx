@@ -14,6 +14,7 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useStoreApi,
   type Connection,
   type Edge,
 } from '@xyflow/react';
@@ -22,6 +23,7 @@ import {
   IconAlertOctagon,
   IconFocusCentered,
   IconHelp,
+  IconInfoCircle,
   IconPlayerTrackNext,
   IconRefresh,
   IconTrash,
@@ -35,6 +37,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import type { AddWireResult } from '../store/useWorkspaceStore.js';
 import {
   PLC_COM_GROUPS,
   PLC_INPUT_ADDRESSES,
@@ -43,9 +46,12 @@ import {
   type PlacedComponentState,
   type Q1ComponentId,
 } from '../store/wiringCatalog.js';
+import type { Point2D, RoutedWirePath } from '../utils/wireGeometry.js';
+import { ConfirmModal } from './ConfirmModal.js';
 import { ComponentTray } from './wiring/ComponentTray.js';
 import { WIRING_NODE_TYPES } from './wiring/HardwareUnitNodes.js';
 import {
+  collectLivePinAnchors,
   WireJunctionOverlay,
   WIRING_EDGE_TYPES,
   type OrthogonalWireEdgeData,
@@ -82,7 +88,12 @@ interface WiringBoardProps {
   onMoveComponent: (id: Q1ComponentId, pos: { x: number; y: number }) => void;
   onRemoveComponent: (id: Q1ComponentId) => void;
   onToggleContactType: (id: Q1ComponentId) => void;
-  onAddWire: (from: string, to: string, wireColor?: WireColor) => void;
+  onAddWire: (
+    from: string,
+    to: string,
+    wireColor?: WireColor,
+    pinCoords?: ReadonlyMap<string, Point2D>,
+  ) => AddWireResult;
   onReconnectWire: (edgeId: string, newFrom: string, newTo: string) => void;
   onUpdateWireColor: (edgeId: string, wireColor: WireColor) => void;
   onRemoveWire: (edgeId: string) => void;
@@ -92,6 +103,9 @@ interface WiringBoardProps {
 }
 
 const MAGNETIC_SNAP_RADIUS_PX = 24;
+const VERTICAL_ALIGN_SNAP_PX = 10;
+
+type WiringConfirmKind = 'CLEAR' | 'LOAD_GOLDEN' | 'SKIP_TO_STAGE2';
 
 function WiringBoardInner({
   netlist,
@@ -120,6 +134,7 @@ function WiringBoardInner({
   onClearWires,
 }: WiringBoardProps) {
   const reactFlow = useReactFlow<WiringCanvasNode, Edge>();
+  const storeApi = useStoreApi();
   const canvasWrapperRef = useRef<HTMLDivElement | null>(null);
 
   const [pendingPinId, setPendingPinId] = useState<string | null>(null);
@@ -133,10 +148,34 @@ function WiringBoardInner({
   const [selectedCompId, setSelectedCompId] = useState<Q1ComponentId | null>(null);
   const [hoveredSrLink, setHoveredSrLink] = useState<SrRemoteLink | null>(null);
   const [pinsCoveredByBusDot, setPinsCoveredByBusDot] = useState<Set<string>>(() => new Set());
+  const [routedPaths, setRoutedPaths] = useState<Map<string, RoutedWirePath>>(() => new Map());
+  const [snapGuide, setSnapGuide] = useState<{ x: number; yRange: [number, number] } | null>(null);
+  const [wireToast, setWireToast] = useState<string | null>(null);
+  const wireToastTimerRef = useRef<number | null>(null);
+  const [confirmKind, setConfirmKind] = useState<WiringConfirmKind | null>(null);
   const [trayCollapsed, setTrayCollapsed] = useState(false);
   // Phase 3.4：工具列精簡「? 操作說明」浮動提示卡（點擊外部或按 Esc 關閉）
   const [helpOpen, setHelpOpen] = useState(false);
   const helpAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  const showWireToast = useCallback((msg: string) => {
+    setWireToast(msg);
+    if (wireToastTimerRef.current !== null) {
+      window.clearTimeout(wireToastTimerRef.current);
+    }
+    wireToastTimerRef.current = window.setTimeout(() => {
+      setWireToast(null);
+      wireToastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (wireToastTimerRef.current !== null) {
+        window.clearTimeout(wireToastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!helpOpen) return;
@@ -308,9 +347,10 @@ function WiringBoardInner({
     [plantSnapshot],
   );
 
-  // 鍵盤快捷鍵：1=藍線、2=黃線、Esc 取消、Delete/Backspace 刪除選中導線或選中現場元件（非輸入框且 preventDefault）
+  // 鍵盤快捷鍵：1=藍線、2=黃線、Esc 取消、Delete/Backspace 刪除選中導線或選中現場元件（確認視窗開啟時自動隔離）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (document.body.dataset.confirmModalOpen === 'true') return;
       const activeEl = document.activeElement;
       const isTypingField =
         activeEl instanceof HTMLInputElement ||
@@ -363,6 +403,21 @@ function WiringBoardInner({
     }
   }, [netlist.edges, selectedEdgeId]);
 
+  const tryAddWire = useCallback(
+    (from: string, to: string, wireColor?: WireColor) => {
+      const anchors = collectLivePinAnchors(storeApi.getState().nodeLookup, pinToNodeIdMap);
+      const pinCoords = new Map<string, Point2D>();
+      anchors.forEach((pt, pid) => {
+        pinCoords.set(pid, { x: pt.x, y: pt.y });
+      });
+      const res = onAddWire(from, to, wireColor, pinCoords);
+      if (!res.ok && res.reason === 'ALREADY_CONNECTED') {
+        showWireToast('這兩個端點已連通於同一電位，無須重複接線');
+      }
+    },
+    [storeApi, pinToNodeIdMap, onAddWire, showWireToast],
+  );
+
   const handlePinShortClick = useCallback(
     (pinId: string) => {
       setSelectedEdgeId(null);
@@ -376,12 +431,12 @@ function WiringBoardInner({
           setSnappedTarget(null);
           return null;
         }
-        onAddWire(prev, pinId, activeWireColor);
+        tryAddWire(prev, pinId, activeWireColor);
         setSnappedTarget(null);
         return null;
       });
     },
-    [onAddWire, activeWireColor],
+    [tryAddWire, activeWireColor],
   );
 
   const handleQuickPlaceSrRemote = useCallback(
@@ -594,6 +649,7 @@ function WiringBoardInner({
           wireColor,
           isShortEdge,
           isWrongColor,
+          routedPath: routedPaths.get(wire.id),
           onUpdateWireColor: handleMidpointUpdateColor,
           onRemoveWire: handleMidpointRemove,
         },
@@ -615,13 +671,14 @@ function WiringBoardInner({
     shortSet,
     wrongColorEdgeIds,
     selectedEdgeId,
+    routedPaths,
     handleMidpointUpdateColor,
     handleMidpointRemove,
   ]);
 
   const handleConnect = (conn: Connection): void => {
     if (conn.sourceHandle && conn.targetHandle) {
-      onAddWire(conn.sourceHandle, conn.targetHandle, activeWireColor);
+      tryAddWire(conn.sourceHandle, conn.targetHandle, activeWireColor);
       setPendingPinId(null);
       setSnappedTarget(null);
     }
@@ -636,7 +693,7 @@ function WiringBoardInner({
 
   const handleNodeClick = (_evt: ReactMouseEvent, node: WiringCanvasNode): void => {
     if (pendingPinId !== null && snappedTarget !== null) {
-      onAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
+      tryAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
       setPendingPinId(null);
       setSnappedTarget(null);
       return;
@@ -652,7 +709,7 @@ function WiringBoardInner({
 
   const handleEdgeClick = (_evt: ReactMouseEvent, edge: Edge): void => {
     if (pendingPinId !== null && snappedTarget !== null) {
-      onAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
+      tryAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
       setPendingPinId(null);
       setSnappedTarget(null);
       return;
@@ -679,7 +736,7 @@ function WiringBoardInner({
 
   const handlePaneClick = (): void => {
     if (pendingPinId !== null && snappedTarget !== null) {
-      onAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
+      tryAddWire(pendingPinId, snappedTarget.pinId, activeWireColor);
       setPendingPinId(null);
       setSnappedTarget(null);
       return;
@@ -690,13 +747,125 @@ function WiringBoardInner({
     setSelectedCompId(null);
   };
 
+  const computeVerticalSnapForNode = useCallback(
+    (
+      node: WiringCanvasNode,
+    ): { snappedX: number; guideX: number; yRange: [number, number] } | null => {
+      if (!node.id.startsWith('dev_')) return null;
+      const nodeLookup = storeApi.getState().nodeLookup;
+      const draggedInternal = nodeLookup.get(node.id);
+      if (!draggedInternal) return null;
+
+      const draggedHandles = [
+        ...(draggedInternal.internals.handleBounds?.source ?? []),
+        ...(draggedInternal.internals.handleBounds?.target ?? []),
+      ];
+      const draggedOffsetsX: number[] = [];
+      for (const h of draggedHandles) {
+        const ox = h.x + h.width / 2;
+        if (!draggedOffsetsX.some((v) => Math.abs(v - ox) < 0.5)) {
+          draggedOffsetsX.push(ox);
+        }
+      }
+      if (draggedOffsetsX.length === 0) return null;
+
+      // 收集 PLC 端子與其他現場元件之 X 座標作為垂直對齊基準
+      const targets: Array<{ x: number; y: number }> = [];
+      const plcInternal = nodeLookup.get('plc_unit');
+      if (plcInternal) {
+        const abs = plcInternal.internals.positionAbsolute;
+        for (const h of [
+          ...(plcInternal.internals.handleBounds?.source ?? []),
+          ...(plcInternal.internals.handleBounds?.target ?? []),
+        ]) {
+          if (h.position === 'top' || h.position === 'bottom') {
+            targets.push({ x: abs.x + h.x + h.width / 2, y: abs.y + h.y });
+          }
+        }
+      }
+      nodeLookup.forEach((other, otherId) => {
+        if (otherId === node.id || !otherId.startsWith('dev_')) return;
+        const abs = other.internals.positionAbsolute;
+        for (const h of [
+          ...(other.internals.handleBounds?.source ?? []),
+          ...(other.internals.handleBounds?.target ?? []),
+        ]) {
+          targets.push({ x: abs.x + h.x + h.width / 2, y: abs.y + h.y });
+        }
+      });
+
+      let best: {
+        dist: number;
+        snappedX: number;
+        guideX: number;
+        targetY: number;
+      } | null = null;
+      for (const ox of draggedOffsetsX) {
+        const curPinX = node.position.x + ox;
+        for (const t of targets) {
+          const dist = Math.abs(curPinX - t.x);
+          if (dist <= VERTICAL_ALIGN_SNAP_PX && (best === null || dist < best.dist)) {
+            best = {
+              dist,
+              snappedX: Math.round((t.x - ox) * 10) / 10,
+              guideX: Math.round(t.x * 10) / 10,
+              targetY: t.y,
+            };
+          }
+        }
+      }
+      if (best === null) return null;
+      return {
+        snappedX: best.snappedX,
+        guideX: best.guideX,
+        yRange: [
+          Math.min(node.position.y - 24, best.targetY - 20),
+          Math.max(node.position.y + 94, best.targetY + 20),
+        ],
+      };
+    },
+    [storeApi],
+  );
+
+  const handleNodeDrag = (
+    _evt: ReactMouseEvent | MouseEvent | TouchEvent,
+    node: WiringCanvasNode,
+  ): void => {
+    const snap = computeVerticalSnapForNode(node);
+    if (snap !== null) {
+      setSnapGuide({ x: snap.guideX, yRange: snap.yRange });
+      if (Math.abs(node.position.x - snap.snappedX) > 0.1) {
+        setNodes((prev) =>
+          prev.map((n) =>
+            n.id === node.id
+              ? { ...n, position: { x: snap.snappedX, y: node.position.y } }
+              : n,
+          ),
+        );
+      }
+    } else {
+      setSnapGuide(null);
+    }
+  };
+
   const handleNodeDragStop = (
     _evt: ReactMouseEvent | MouseEvent | TouchEvent,
     node: WiringCanvasNode,
   ): void => {
+    setSnapGuide(null);
     if (node.id.startsWith('dev_')) {
       const compId = node.id.slice(4) as Q1ComponentId;
-      onMoveComponent(compId, node.position);
+      const snap = computeVerticalSnapForNode(node);
+      const finalPos =
+        snap !== null
+          ? { x: Math.round(snap.snappedX), y: Math.round(node.position.y) }
+          : { x: Math.round(node.position.x), y: Math.round(node.position.y) };
+      if (snap !== null) {
+        setNodes((prev) =>
+          prev.map((n) => (n.id === node.id ? { ...n, position: finalPos } : n)),
+        );
+      }
+      onMoveComponent(compId, finalPos);
     }
   };
 
@@ -716,7 +885,9 @@ function WiringBoardInner({
     setSelectedCompId(rawId);
   };
 
-  const handleLoadGoldenWithFit = (): void => {
+  const hasCanvasWork = placedComponents.length > 0 || netlist.edges.length > 0;
+
+  const executeLoadGoldenWithFit = (): void => {
     setPendingPinId(null);
     setSnappedTarget(null);
     setSelectedEdgeId(null);
@@ -726,6 +897,43 @@ function WiringBoardInner({
       void reactFlow.fitView({ padding: 0.08, duration: 240 });
     }, 60);
   };
+
+  const handleLoadGoldenClick = (): void => {
+    if (hasCanvasWork) {
+      setConfirmKind('LOAD_GOLDEN');
+    } else {
+      executeLoadGoldenWithFit();
+    }
+  };
+
+  const handleSkipWiringClick = (): void => {
+    if (hasCanvasWork) {
+      setConfirmKind('SKIP_TO_STAGE2');
+    } else {
+      onSkipWiringToStage2();
+    }
+  };
+
+  const handleClearClick = (): void => {
+    if (!hasCanvasWork) return;
+    setConfirmKind('CLEAR');
+  };
+
+  const handleConfirmAction = useCallback(() => {
+    const kind = confirmKind;
+    setConfirmKind(null);
+    if (kind === 'CLEAR') {
+      setPendingPinId(null);
+      setSnappedTarget(null);
+      setSelectedEdgeId(null);
+      setSelectedCompId(null);
+      onClearWires();
+    } else if (kind === 'LOAD_GOLDEN') {
+      executeLoadGoldenWithFit();
+    } else if (kind === 'SKIP_TO_STAGE2') {
+      onSkipWiringToStage2();
+    }
+  }, [confirmKind, onClearWires, onSkipWiringToStage2]);
 
   const handleCanvasMouseMove = (e: ReactMouseEvent<HTMLDivElement>): void => {
     if (pendingPinId === null || canvasWrapperRef.current === null) return;
@@ -799,13 +1007,13 @@ function WiringBoardInner({
             </button>
           </div>
 
-          <button type="button" className="btn-primary" onClick={handleLoadGoldenWithFit}>
+          <button type="button" className="btn-primary" onClick={handleLoadGoldenClick}>
             <IconRefresh size={14} /> 載入第 1 題示範接線
           </button>
           <button
             type="button"
             className="btn-skip-wiring"
-            onClick={onSkipWiringToStage2}
+            onClick={handleSkipWiringClick}
             title="自動套用標準接線並直接進入關卡 2 練習階梯圖程式"
           >
             <IconPlayerTrackNext size={14} /> 跳過接線（專練程式）→
@@ -821,13 +1029,9 @@ function WiringBoardInner({
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => {
-              setPendingPinId(null);
-              setSnappedTarget(null);
-              setSelectedEdgeId(null);
-              setSelectedCompId(null);
-              onClearWires();
-            }}
+            onClick={handleClearClick}
+            disabled={!hasCanvasWork}
+            title="清空畫布上所有元件與導線（將跳出確認視窗）"
           >
             <IconTrash size={14} /> 清空重接
           </button>
@@ -925,6 +1129,13 @@ function WiringBoardInner({
           </div>
         )}
 
+        {wireToast !== null && (
+          <div className="wiring-toast-banner" role="status" aria-live="polite">
+            <IconInfoCircle size={15} />
+            <span>{wireToast}</span>
+          </div>
+        )}
+
         <BoardInteractionContext.Provider value={interactionCtx}>
           <ReactFlow
             nodes={nodes}
@@ -933,6 +1144,7 @@ function WiringBoardInner({
             edgeTypes={WIRING_EDGE_TYPES}
             onNodesChange={onNodesChange}
             onNodeClick={handleNodeClick}
+            onNodeDrag={handleNodeDrag}
             onNodeDragStop={handleNodeDragStop}
             connectionMode={ConnectionMode.Loose}
             connectionRadius={26}
@@ -958,6 +1170,9 @@ function WiringBoardInner({
               netlistEdges={netlist.edges}
               pinToNodeIdMap={pinToNodeIdMap}
               onCoveredPinsChange={setPinsCoveredByBusDot}
+              onRoutedPathsChange={setRoutedPaths}
+              snapGuideX={snapGuide?.x ?? null}
+              snapGuideYRange={snapGuide?.yRange ?? null}
             />
           </ReactFlow>
         </BoardInteractionContext.Provider>
@@ -992,6 +1207,34 @@ function WiringBoardInner({
           </svg>
         )}
       </div>
+
+      <ConfirmModal
+        open={confirmKind !== null}
+        title={
+          confirmKind === 'CLEAR'
+            ? '確認清空外部接線？'
+            : confirmKind === 'LOAD_GOLDEN'
+              ? '確認載入示範接線並覆蓋目前進度？'
+              : '確認跳過接線並以標準接線進入關卡 2？'
+        }
+        message={
+          confirmKind === 'CLEAR'
+            ? `將移除畫布上全部 ${placedComponents.length} 顆現場元件與 ${netlist.edges.length} 條導線，此操作無法復原。`
+            : confirmKind === 'LOAD_GOLDEN'
+              ? `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，載入第 1 題示範接線將覆蓋您目前的配線。`
+              : `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，跳過接線將以標準接線覆蓋並直接進入關卡 2。`
+        }
+        confirmLabel={
+          confirmKind === 'CLEAR'
+            ? '確認清空重接'
+            : confirmKind === 'LOAD_GOLDEN'
+              ? '確認覆蓋載入'
+              : '確認覆蓋並跳過'
+        }
+        danger={confirmKind === 'CLEAR'}
+        onConfirm={handleConfirmAction}
+        onCancel={() => setConfirmKind(null)}
+      />
     </div>
   );
 }

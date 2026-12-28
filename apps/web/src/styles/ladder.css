@@ -1508,3 +1508,214 @@
   background: rgba(245, 158, 11, 0.24) !important;
   color: #fffbeb !important;
 }
+
+
+/* =========================================================================
+ * Phase 3.6：關卡 2 工具列收合下拉選單、底部常駐極細快捷鍵列與錯誤脈衝定位
+ * ========================================================================= */
+.ladder-toolbar.is-streamlined {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.toolbar-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+.btn-tool.icon-only {
+  padding: 5px 7px;
+}
+
+.toolbar-dropdown-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.toolbar-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 80;
+  min-width: 228px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.toolbar-dropdown-menu.is-right {
+  left: auto;
+  right: 0;
+}
+.dropdown-section-label {
+  padding: 4px 9px 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.3px;
+}
+.dropdown-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 4px 4px;
+}
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  transition: background 120ms ease;
+}
+.dropdown-item span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dropdown-item:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: #ffffff;
+}
+.dropdown-item:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.dropdown-item.is-checked {
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+}
+.dropdown-item.is-accent {
+  color: #fde68a;
+}
+.dropdown-item.is-danger {
+  color: #fca5a5;
+}
+.dropdown-item.is-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+.dropdown-item kbd,
+.dropdown-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #94a3b8;
+  background: rgba(12, 18, 30, 0.65);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* 底部常駐極細快捷鍵列 ＋ Ctrl+方向鍵不合法白話回饋 */
+.gx-shortcut-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: #94a3b8;
+  flex-shrink: 0;
+  min-height: 30px;
+}
+.gx-shortcut-hints {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.gx-shortcut-hints span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.gx-shortcut-hints kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #cbd5e1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.gx-wire-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* F4 錯誤清單點擊定位：醒目脈衝紅框聚焦動畫 */
+@keyframes gxErrorPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.85), inset 0 0 0 2px #ef4444;
+    background: rgba(239, 68, 68, 0.34);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0), inset 0 0 0 2.5px #fca5a5;
+    background: rgba(239, 68, 68, 0.22);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0), inset 0 0 0 2px #ef4444;
+    background: rgba(239, 68, 68, 0.16);
+  }
+}
+
+.gx-cell.is-error-focus {
+  animation: gxErrorPulse 0.65s ease-out 3;
+  outline: 2.5px solid #f87171;
+  outline-offset: -2px;
+  z-index: 9;
+}
+
+.gx-error-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gx-error-row .gx-err-msg {
+  flex: 1;
+  text-align: left;
+}
+.gx-error-row.is-focused {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.72);
+}
+.gx-err-focus-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.28);
+  border: 1px solid rgba(248, 113, 113, 0.68);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}

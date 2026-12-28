@@ -653,6 +653,171 @@
 .device-watch-bar.is-unpowered {
   opacity: 0.62;
 }
+
+/* =========================================================================
+ * Phase 3.6：全站統一確認視窗（ConfirmModal）＋ 頂部進度條對比度與輔助面板降噪
+ * ========================================================================= */
+.top-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.stage-stepper {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.stage-step {
+  border-radius: var(--radius-sm);
+  color: #94a3b8;
+}
+.stage-step.is-passed:not(.is-active) {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.22);
+}
+.stage-step.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #f8fafc;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), inset 0 -2px 0 #38bdf8;
+}
+.stage-step.is-guide-mode.is-active {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #ffffff;
+}
+
+.confirm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(6, 10, 18, 0.76);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.confirm-modal-card {
+  width: min(440px, 94vw);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.confirm-modal-card.is-danger {
+  border-color: rgba(239, 68, 68, 0.48);
+}
+.confirm-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.confirm-modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.confirm-modal-title-row h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.confirm-modal-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fbbf24;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.confirm-modal-icon.is-danger {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #f87171;
+}
+.confirm-modal-close {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+}
+.confirm-modal-close:hover {
+  color: #f8fafc;
+  background: var(--surface-2);
+}
+.confirm-modal-msg {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+.confirm-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+.confirm-btn-cancel,
+.confirm-btn-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: 140ms ease;
+}
+.confirm-btn-cancel {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: #cbd5e1;
+}
+.confirm-btn-cancel:hover {
+  border-color: #64748b;
+  color: #ffffff;
+}
+.confirm-btn-ok {
+  border: 1px solid #0284c7;
+  background: #0369a1;
+  color: #ffffff;
+}
+.confirm-btn-ok:hover {
+  background: #0284c7;
+}
+.confirm-btn-ok.is-danger {
+  border-color: #dc2626;
+  background: #b91c1c;
+  color: #ffffff;
+}
+.confirm-btn-ok.is-danger:hover {
+  background: #dc2626;
+}
+.confirm-modal-actions kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: inherit;
+}
+
 @media (max-width: 1540px) {
   .brand-sub {
     display: none;

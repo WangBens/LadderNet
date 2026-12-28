@@ -1,0 +1,361 @@
+import {
+  getQuestionCore,
+  runComplianceChecks,
+  type WiringStageCheckItem,
+  type WiringStageValidationResult,
+} from '@laddernet/core-grader';
+import {
+  analyzeWireColors,
+  solveWiring,
+  type IoMappingReport,
+  type Netlist,
+} from '@laddernet/core-wiring';
+
+/**
+ * 關卡 1 審核三態語意：
+ * - pass：已通過（綠勾 ✓，預設單行收合）
+ * - pending：待辦／尚未完成（中性灰圈 ○，不以紅框轟炸）
+ * - error：實質接線錯誤／危險違規（高對比紅驚嘆號 !，自動展開警示）
+ */
+export type AuditCheckSeverity = 'pass' | 'pending' | 'error';
+
+export interface ClassifiedAuditCheck {
+  item: WiringStageCheckItem;
+  severity: AuditCheckSeverity;
+}
+
+export interface AuditPresentationSummary {
+  checks: ClassifiedAuditCheck[];
+  passCount: number;
+  pendingCount: number;
+  errorCount: number;
+  totalCount: number;
+  overallState: 'pass' | 'pending' | 'error';
+}
+
+const CRITICAL_SOLVER_CODES = new Set([
+  'SHORT_CIRCUIT',
+  'AC_SHORT_CIRCUIT',
+  'AC_DC_MIXED',
+  'DC_SOURCE_CONFLICT',
+  'POLARITY_MISMATCH',
+  'INVALID_ADDRESS',
+]);
+
+function recordsEqual(
+  a: Record<string, boolean>,
+  b: Record<string, boolean>,
+): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (Boolean(a[key]) !== Boolean(b[key])) return false;
+  }
+  return true;
+}
+
+/**
+ * 依據結構化電路求解結果（solveWiring 診斷碼、extractIoMapping 拓樸、analyzeWireColors、
+ * runComplianceChecks）將 10 項外部接線審核精確分流為 pass / pending / error，
+ * 避免過度依賴純中文字串比對。
+ */
+export function classifyWiringAuditResult(
+  auditResult: WiringStageValidationResult,
+  netlist: Netlist,
+  liveIoMapping: IoMappingReport,
+  allowPlcInternalDc24v: boolean,
+): AuditPresentationSummary {
+  const coreDef = getQuestionCore(auditResult.questionId);
+  const spec = coreDef.wiringSpec;
+  const powerSpec = spec.powerSpec;
+
+  const normalInputs: Record<string, boolean> = {
+    NFB: true,
+    CB1: false,
+    CB2: true,
+    PB1: false,
+    PB2: false,
+    PB6: false,
+    EMO: false,
+    EMS: false,
+    COS: false,
+    TH1: false,
+    TH2: false,
+    TH3: false,
+    SR: true,
+    MC1: false,
+    MC2: false,
+    MC3: false,
+  };
+  const actuatedInputs: Record<string, boolean> = {
+    ...normalInputs,
+    PB1: true,
+    PB2: true,
+    COS: true,
+    TH1: true,
+    TH2: true,
+    TH3: true,
+    SR: true,
+    MC1: true,
+    MC2: true,
+    MC3: true,
+  };
+  const allOutAddrs: string[] = [];
+  const allYTrue: Record<string, boolean> = {};
+  for (const node of netlist.nodes) {
+    if (node.type === 'PLC_OUT' && node.address !== undefined) {
+      if (!allOutAddrs.includes(node.address)) allOutAddrs.push(node.address);
+      allYTrue[node.address] = true;
+    }
+  }
+
+  // 1. 結構化求解診斷（短路／AC-DC 混接／雙 DC 衝突／極性衝突）
+  const idleSolve = solveWiring(netlist, normalInputs, {});
+  const activeSolve = solveWiring(netlist, actuatedInputs, allYTrue);
+  const hasCriticalDiag =
+    idleSolve.shortCircuit ||
+    activeSolve.shortCircuit ||
+    [...idleSolve.diagnostics, ...activeSolve.diagnostics].some((d) =>
+      CRITICAL_SOLVER_CODES.has(d.code),
+    );
+
+  // 2. 結構化線色違規診斷
+  const colorDiags = hasCriticalDiag
+    ? []
+    : analyzeWireColors(netlist, { requireExplicitColor: true });
+  const hasColorMismatch = colorDiags.some((d) => d.code === 'WIRE_COLOR_MISMATCH');
+
+  // 3. 結構化電源／極性違規旗標
+  const internalDcViolation =
+    !allowPlcInternalDc24v && liveIoMapping.usesPlcInternalDc24v;
+  const srPolarityViolation = liveIoMapping.srPolarityReversed;
+  const srWrongSourceViolation =
+    powerSpec.requiresExternalPsu &&
+    powerSpec.requiresSrDcPower &&
+    liveIoMapping.srDcPowered &&
+    !liveIoMapping.srPoweredByPsu;
+  const ssPolarityConflict = liveIoMapping.polarity === 'CONFLICT';
+
+  // 4. 結構化輸入共用衝突 & 安全合規違規（區分「未接線」vs「實質接錯 NO 或直連 EMO」）
+  const canProbeInputs =
+    !hasCriticalDiag &&
+    liveIoMapping.plcAcPowered &&
+    (!powerSpec.requiresExternalPsu || liveIoMapping.psuAcPowered) &&
+    !internalDcViolation &&
+    (!powerSpec.requiresSrDcPower ||
+      (liveIoMapping.srDcPowered &&
+        (!powerSpec.requiresExternalPsu || liveIoMapping.srPoweredByPsu) &&
+        !srPolarityViolation)) &&
+    (liveIoMapping.polarity === 'SINK' || liveIoMapping.polarity === 'SOURCE');
+
+  let hasSharedInputConflict = false;
+  let hasInputComplianceError = false;
+  if (canProbeInputs) {
+    const xOwners = new Map<string, number>();
+    for (const compId of spec.requiredInputs) {
+      const probe = solveWiring(
+        netlist,
+        { ...normalInputs, [compId]: !Boolean(normalInputs[compId]) },
+        {},
+      );
+      for (const xKey of new Set([
+        ...Object.keys(idleSolve.plcInputs),
+        ...Object.keys(probe.plcInputs),
+      ])) {
+        if (Boolean(idleSolve.plcInputs[xKey]) !== Boolean(probe.plcInputs[xKey])) {
+          xOwners.set(xKey, (xOwners.get(xKey) ?? 0) + 1);
+        }
+      }
+    }
+    hasSharedInputConflict = Array.from(xOwners.values()).some((cnt) => cnt > 1);
+
+    const compChecks = runComplianceChecks(netlist, {
+      emoForbiddenDirectIds: spec.emoForbiddenDirectIds,
+      failSafeNcComponents: spec.failSafeNcComponents,
+    });
+    for (const f of compChecks.failures) {
+      if (f.failCode === 'ERR_EMO_DIRECT_TO_PLC') {
+        hasInputComplianceError = true;
+        break;
+      }
+      if (f.failCode === 'ERR_TH_NOT_FAILSAFE_NC') {
+        // 僅當該 TH 確實已接入 PLC（正常 vs 跳脫會改變 X）卻誤接為 NO 時才算 error；未接線屬 pending
+        const compId = f.failedComponent;
+        const nRes = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
+        const tRes = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
+        if (!recordsEqual(nRes.plcInputs, tRes.plcInputs)) {
+          hasInputComplianceError = true;
+          break;
+        }
+      }
+    }
+  } else {
+    // 即使前置電源未完，若 EMO 已違規直連 PLC 仍透過結構化合規檢查即刻標紅
+    const emoOnly = runComplianceChecks(netlist, {
+      emoForbiddenDirectIds: spec.emoForbiddenDirectIds,
+    });
+    if (emoOnly.failures.some((f) => f.failCode === 'ERR_EMO_DIRECT_TO_PLC')) {
+      hasInputComplianceError = true;
+    }
+  }
+
+  // 5. 結構化輸出負載違規（常時通電 / 共用 Y / COM 交直流不匹配 / PL1–3 未串 MC / SR 未切斷 MC）
+  const canProbeOutputs =
+    !hasCriticalDiag &&
+    liveIoMapping.plcAcPowered &&
+    (!powerSpec.requiresExternalPsu || liveIoMapping.psuAcPowered) &&
+    !internalDcViolation &&
+    (!powerSpec.requiresSrDcPower ||
+      (liveIoMapping.srDcPowered &&
+        (!powerSpec.requiresExternalPsu || liveIoMapping.srPoweredByPsu) &&
+        !srPolarityViolation));
+
+  let hasLoadStructuralError = false;
+  let hasPlDirectDriveError = false;
+  let hasSrCutoffStructuralError = false;
+
+  if (canProbeOutputs) {
+    const loadProbeInputs: Record<string, boolean> = {
+      ...normalInputs,
+      SR: true,
+      MC1: true,
+      MC2: true,
+      MC3: true,
+    };
+    const loadsIdle = solveWiring(netlist, loadProbeInputs, {});
+    const stuckOn = spec.requiredLoads.some((l) => loadsIdle.plantLoads[l] === true);
+
+    const loadDrivers = new Map<string, string[]>();
+    const yDrivenCount = new Map<string, number>();
+    for (const load of spec.requiredLoads) loadDrivers.set(load, []);
+    for (const yAddr of allOutAddrs) {
+      const res = solveWiring(netlist, loadProbeInputs, { [yAddr]: true });
+      let countHere = 0;
+      for (const load of spec.requiredLoads) {
+        if (res.plantLoads[load] === true && loadsIdle.plantLoads[load] !== true) {
+          loadDrivers.get(load)!.push(yAddr);
+          countHere += 1;
+        }
+      }
+      if (countHere > 1) yDrivenCount.set(yAddr, countHere);
+    }
+
+    const sharedY = yDrivenCount.size > 0;
+    let domainMismatch = false;
+    const comDomains = new Map<string, Set<'AC' | 'DC'>>();
+    for (const load of spec.requiredLoads) {
+      const yList = loadDrivers.get(load) ?? [];
+      if (yList.length === 0) continue;
+      const expected = powerSpec.loadPowerDomains[load] ?? 'AC';
+      const mapped = liveIoMapping.outputs.find((o) => o.address === yList[0]);
+      if (mapped !== undefined) {
+        const s = comDomains.get(mapped.comGroup) ?? new Set<'AC' | 'DC'>();
+        s.add(expected);
+        comDomains.set(mapped.comGroup, s);
+        if (mapped.powerDomain !== expected) domainMismatch = true;
+      }
+    }
+    for (const s of comDomains.values()) {
+      if (s.size > 1) domainMismatch = true;
+    }
+
+    hasLoadStructuralError = stuckOn || sharedY || domainMismatch;
+
+    // §4.1 PL1–PL3 未串接 MC 常開輔點（MC=OFF 時仍能點亮 = 實質違規；單純未接線亮不起來 = pending）
+    for (const pair of spec.plMcPairs) {
+      const probe = solveWiring(
+        netlist,
+        {
+          ...normalInputs,
+          SR: true,
+          MC1: true,
+          MC2: true,
+          MC3: true,
+          [pair.contactorId]: false,
+        },
+        allYTrue,
+      );
+      if (probe.plantLoads[pair.lampId] === true) {
+        hasPlDirectDriveError = true;
+        break;
+      }
+    }
+
+    // SR 硬體切斷：SR=OFF 時馬達仍受電 = error；或已接妥的警報燈在 SR=OFF 時被誤切斷 = error
+    const srOffProbe = solveWiring(
+      netlist,
+      { ...normalInputs, SR: false, MC1: false, MC2: false, MC3: false },
+      allYTrue,
+    );
+    const motorsNotCut = spec.motorLoads.some((m) => srOffProbe.plantLoads[m] === true);
+    const wiredAlarmsWronglyCut = spec.alarmLoadsKeepAliveOnSrOff.some((a) => {
+      const isWiredUnderSrOn = (loadDrivers.get(a)?.length ?? 0) > 0;
+      return isWiredUnderSrOn && srOffProbe.plantLoads[a] !== true;
+    });
+    hasSrCutoffStructuralError = motorsNotCut || wiredAlarmsWronglyCut;
+  }
+
+  // 6. 逐項對映三態
+  const classified: ClassifiedAuditCheck[] = auditResult.checks.map((item) => {
+    if (item.passed) {
+      return { item, severity: 'pass' };
+    }
+
+    let isError = false;
+    switch (item.id) {
+      case 'CHECK_NO_SHORT_OR_CONFLICT':
+        isError = true;
+        break;
+      case 'CHECK_PLC_AND_PSU_POWER':
+        isError = hasCriticalDiag || internalDcViolation;
+        break;
+      case 'CHECK_SR_DC_POWER':
+        isError =
+          hasCriticalDiag ||
+          internalDcViolation ||
+          srPolarityViolation ||
+          srWrongSourceViolation;
+        break;
+      case 'CHECK_SS_POWER':
+        isError = hasCriticalDiag || internalDcViolation || ssPolarityConflict;
+        break;
+      case 'CHECK_REQUIRED_INPUTS':
+        isError = hasCriticalDiag || hasSharedInputConflict;
+        break;
+      case 'CHECK_INPUT_SAFETY_COMPLIANCE':
+        isError = hasCriticalDiag || hasInputComplianceError;
+        break;
+      case 'CHECK_REQUIRED_LOADS':
+        isError = hasCriticalDiag || hasLoadStructuralError;
+        break;
+      case 'CHECK_PL_MC_INTERLOCK':
+        isError = hasCriticalDiag || hasPlDirectDriveError;
+        break;
+      case 'CHECK_SR_MOTOR_CUTOFF':
+        isError = hasCriticalDiag || hasSrCutoffStructuralError;
+        break;
+      case 'CHECK_WIRE_COLORS':
+        isError = hasCriticalDiag || (netlist.edges.length > 0 && hasColorMismatch);
+        break;
+      default:
+        isError = hasCriticalDiag;
+        break;
+    }
+
+    return { item, severity: isError ? 'error' : 'pending' };
+  });
+
+  const passCount = classified.filter((c) => c.severity === 'pass').length;
+  const errorCount = classified.filter((c) => c.severity === 'error').length;
+  const pendingCount = classified.filter((c) => c.severity === 'pending').length;
+  const overallState: 'pass' | 'pending' | 'error' =
+    auditResult.passed ? 'pass' : errorCount > 0 ? 'error' : 'pending';
+
+  return {
+    checks: classified,
+    passCount,
+    pendingCount,
+    errorCount,
+    totalCount: classified.length,
+    overallState,
+  };
+}

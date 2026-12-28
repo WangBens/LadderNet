@@ -1,20 +1,25 @@
 import type { WiringStageValidationResult } from '@laddernet/core-grader';
-import type { IoMappingReport } from '@laddernet/core-wiring';
+import type { IoMappingReport, Netlist } from '@laddernet/core-wiring';
 import {
+  IconAlertCircle,
   IconArrowRight,
   IconCheck,
   IconChevronDown,
   IconChevronRight,
+  IconCircle,
   IconClipboardCheck,
   IconLock,
   IconPlayerTrackNext,
   IconShieldCheck,
-  IconX,
 } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { classifyWiringAuditResult } from '../utils/auditPresentation.js';
+import { ConfirmModal } from './ConfirmModal.js';
 
 interface WiringAuditPanelProps {
   auditResult: WiringStageValidationResult | null;
+  netlist: Netlist;
+  hasExistingWork: boolean;
   liveIoMapping: IoMappingReport;
   wiringStagePassed: boolean;
   allowPlcInternalDc24v: boolean;
@@ -25,6 +30,8 @@ interface WiringAuditPanelProps {
 
 export function WiringAuditPanel({
   auditResult,
+  netlist,
+  hasExistingWork,
   liveIoMapping,
   wiringStagePassed,
   allowPlcInternalDc24v,
@@ -36,22 +43,35 @@ export function WiringAuditPanel({
   const wiredOutputCount = liveIoMapping.outputs.filter((o) => o.wired).length;
   const internalDcViolation = !allowPlcInternalDc24v && liveIoMapping.usesPlcInternalDc24v;
 
-  // Phase 3.4：通過（✓）預設單行收合、失敗（✗）自動展開紅字詳情；每次重按「審核外部接線」皆自動重置
+  const [skipConfirmOpen, setSkipConfirmOpen] = useState(false);
+
+  // Phase 3.6：三態分類（pass 綠勾 / pending 灰圈待辦 / error 紅驚嘆號異常），優先依結構化診斷碼與拓樸判定
+  const presentation = useMemo(() => {
+    if (auditResult === null) return null;
+    return classifyWiringAuditResult(
+      auditResult,
+      netlist,
+      liveIoMapping,
+      allowPlcInternalDc24v,
+    );
+  }, [auditResult, netlist, liveIoMapping, allowPlcInternalDc24v]);
+
+  // 僅自動展開實質 error 項目；pending（待辦）與 pass（已通過）預設單行收合，不以紅框轟炸
   const [expandedCheckIds, setExpandedCheckIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    if (auditResult === null) {
+    if (presentation === null) {
       setExpandedCheckIds(new Set());
       return;
     }
     setExpandedCheckIds(
-      new Set(auditResult.checks.filter((c) => !c.passed).map((c) => c.id)),
+      new Set(
+        presentation.checks
+          .filter((c) => c.severity === 'error')
+          .map((c) => c.item.id),
+      ),
     );
-  }, [auditResult]);
-
-  const handleRunAuditClick = () => {
-    onRunAudit();
-  };
+  }, [presentation]);
 
   const toggleCheckExpand = (id: string) => {
     setExpandedCheckIds((prev) => {
@@ -60,6 +80,14 @@ export function WiringAuditPanel({
       else next.add(id);
       return next;
     });
+  };
+
+  const handleSkipClick = () => {
+    if (hasExistingWork) {
+      setSkipConfirmOpen(true);
+    } else {
+      onSkipWiringToStage2();
+    }
   };
 
   return (
@@ -75,8 +103,8 @@ export function WiringAuditPanel({
       <div className="audit-live-summary">
         <div className="audit-summary-row">
           <span>PLC 交流受電</span>
-          <strong className={liveIoMapping.plcAcPowered ? 'is-ok' : 'is-warn'}>
-            {liveIoMapping.plcAcPowered ? 'AC 220V 已受電' : '未接 L / N'}
+          <strong className={liveIoMapping.plcAcPowered ? 'is-ok' : 'is-muted'}>
+            {liveIoMapping.plcAcPowered ? 'AC 220V 已受電' : '尚未接 L / N'}
           </strong>
         </div>
         <div className="audit-summary-row">
@@ -87,14 +115,14 @@ export function WiringAuditPanel({
                 ? 'is-bad'
                 : liveIoMapping.psuAcPowered
                   ? 'is-ok'
-                  : 'is-warn'
+                  : 'is-muted'
             }
           >
             {internalDcViolation
               ? '誤接 PLC 內部 24V'
               : liveIoMapping.psuAcPowered
                 ? 'DC 24V 輸出中'
-                : '未接 AC L / N'}
+                : '尚未接 AC L / N'}
           </strong>
         </div>
         <div className="audit-summary-row">
@@ -105,23 +133,25 @@ export function WiringAuditPanel({
                 ? 'is-bad'
                 : liveIoMapping.srPoweredByPsu
                   ? 'is-ok'
-                  : 'is-warn'
+                  : 'is-muted'
             }
           >
             {liveIoMapping.srPolarityReversed
               ? 'A1/A2 極性反接！'
               : liveIoMapping.srPoweredByPsu
                 ? 'A1/A2 供電正常'
-                : '未由外掛 PSU 供電'}
+                : '待由外掛 PSU 供電'}
           </strong>
         </div>
         <div className="audit-summary-row">
           <span>DC 輸入極性</span>
           <strong
             className={
-              liveIoMapping.polarity === 'UNWIRED' || liveIoMapping.polarity === 'CONFLICT'
-                ? 'is-warn'
-                : 'is-ok'
+              liveIoMapping.polarity === 'CONFLICT'
+                ? 'is-bad'
+                : liveIoMapping.polarity === 'UNWIRED'
+                  ? 'is-muted'
+                  : 'is-ok'
             }
           >
             {liveIoMapping.polarity === 'SINK'
@@ -130,7 +160,7 @@ export function WiringAuditPanel({
                 ? 'Source 源型'
                 : liveIoMapping.polarity === 'CONFLICT'
                   ? '極性衝突'
-                  : '未接 S/S'}
+                  : '待接 S/S'}
           </strong>
         </div>
         <div className="audit-summary-row">
@@ -142,7 +172,7 @@ export function WiringAuditPanel({
       </div>
 
       <div className="audit-actions">
-        <button type="button" className="btn-audit-primary" onClick={handleRunAuditClick}>
+        <button type="button" className="btn-audit-primary" onClick={onRunAudit}>
           <IconClipboardCheck size={17} /> 審核外部接線
         </button>
 
@@ -155,7 +185,7 @@ export function WiringAuditPanel({
             <button
               type="button"
               className="btn-skip-wiring-side"
-              onClick={onSkipWiringToStage2}
+              onClick={handleSkipClick}
               title="一鍵套用課本標準接線並直接進入關卡 2 練習階梯圖"
             >
               <IconPlayerTrackNext size={16} /> 一鍵跳過接線（專練 PLC 程式）
@@ -167,9 +197,9 @@ export function WiringAuditPanel({
         )}
       </div>
 
-      {/* 審核檢核清單（已通過單行收合、失敗自動展開） */}
+      {/* 三態審核檢核清單：已通過(✓綠勾收合) / 待辦(○灰圈不搶戲) / 實質錯誤(!紅驚嘆號展開) */}
       <div className="audit-checklist-wrap">
-        {auditResult === null ? (
+        {presentation === null ? (
           <div className="audit-guide">
             <p>完成配線後按「審核外部接線」，4 大必過重點：</p>
             <ul>
@@ -192,29 +222,48 @@ export function WiringAuditPanel({
           </div>
         ) : (
           <div className="audit-results">
-            <div className={`grade-banner ${auditResult.passed ? 'pass' : 'fail'}`}>
+            <div
+              className={`grade-banner ${
+                presentation.overallState === 'pass'
+                  ? 'pass'
+                  : presentation.overallState === 'error'
+                    ? 'fail'
+                    : 'pending'
+              }`}
+            >
               <div className="grade-banner-title">
-                {auditResult.passed ? <IconCheck size={18} /> : <IconX size={18} />}
+                {presentation.overallState === 'pass' ? (
+                  <IconCheck size={18} />
+                ) : presentation.overallState === 'error' ? (
+                  <IconAlertCircle size={18} />
+                ) : (
+                  <IconCircle size={17} />
+                )}
                 <strong>
-                  {auditResult.passed
-                    ? `審核通過（${auditResult.passedCount}/${auditResult.totalCount}）`
-                    : `尚未通過（${auditResult.passedCount}/${auditResult.totalCount}）`}
+                  {presentation.overallState === 'pass'
+                    ? `審核通過（${presentation.passCount}/${presentation.totalCount}）`
+                    : presentation.overallState === 'error'
+                      ? `發現 ${presentation.errorCount} 項接線異常`
+                      : `尚有 ${presentation.pendingCount} 項待完成配線`}
                 </strong>
               </div>
               <span className="grade-time">
-                {auditResult.passed
+                {presentation.overallState === 'pass'
                   ? '關卡 2 已解鎖（點擊下方任一項目可展開細節）'
-                  : '已自動展開未通過項目，請依紅字修正後重審'}
+                  : presentation.overallState === 'error'
+                    ? `另有 ${presentation.pendingCount} 項待辦 · 已自動展開紅色異常項`
+                    : `已完成 ${presentation.passCount}/${presentation.totalCount} 項，目前無接線錯誤（點任一待辦可看提示）`}
               </span>
             </div>
 
             <div className="audit-check-list">
-              {auditResult.checks.map((item) => {
+              {presentation.checks.map(({ item, severity }) => {
                 const isExpanded = expandedCheckIds.has(item.id);
                 return (
                   <div
                     key={item.id}
-                    className={`audit-check-item ${item.passed ? 'is-pass' : 'is-fail'} ${isExpanded ? 'is-open' : 'is-collapsed'}`}
+                    className={`audit-check-item is-${severity} ${isExpanded ? 'is-open' : 'is-collapsed'}`}
+                    data-audit-severity={severity}
                   >
                     <button
                       type="button"
@@ -222,8 +271,14 @@ export function WiringAuditPanel({
                       onClick={() => toggleCheckExpand(item.id)}
                       aria-expanded={isExpanded}
                     >
-                      <span className={`audit-check-icon ${item.passed ? 'ok' : 'bad'}`}>
-                        {item.passed ? <IconCheck size={12} /> : <IconX size={12} />}
+                      <span className={`audit-check-icon is-${severity}`}>
+                        {severity === 'pass' ? (
+                          <IconCheck size={12} />
+                        ) : severity === 'error' ? (
+                          <IconAlertCircle size={13} />
+                        ) : (
+                          <IconCircle size={11} />
+                        )}
                       </span>
                       <strong className="audit-check-title">{item.title}</strong>
                       <span className="audit-check-chev">
@@ -238,6 +293,19 @@ export function WiringAuditPanel({
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        open={skipConfirmOpen}
+        title="確認跳過接線並以標準接線進入關卡 2？"
+        message="畫布目前已有您擺放的元件或導線，跳過接線將以標準課本接線覆蓋並直接進入關卡 2 撰寫階梯圖。"
+        confirmLabel="確認覆蓋並跳過"
+        danger={false}
+        onConfirm={() => {
+          setSkipConfirmOpen(false);
+          onSkipWiringToStage2();
+        }}
+        onCancel={() => setSkipConfirmOpen(false)}
+      />
     </aside>
   );
 }

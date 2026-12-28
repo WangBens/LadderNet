@@ -13,21 +13,102 @@ import { IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef } from 'react';
 import {
   computeOrthogonalJunctionDots,
+  computeSharedBusPaths,
   type OrthogonalEdgeInput,
+  type PinAnchor,
+  type PinSide,
+  type RoutedWirePath,
 } from '../../utils/wireGeometry.js';
 
 export interface OrthogonalWireEdgeData extends Record<string, unknown> {
   wireColor: WireColor;
   isShortEdge: boolean;
   isWrongColor: boolean;
+  routedPath?: RoutedWirePath;
   onUpdateWireColor: (edgeId: string, color: WireColor) => void;
   onRemoveWire: (edgeId: string) => void;
 }
 
+export function positionToPinSide(pos: Position): PinSide {
+  switch (pos) {
+    case Position.Top:
+      return 'top';
+    case Position.Bottom:
+      return 'bottom';
+    case Position.Left:
+      return 'left';
+    case Position.Right:
+      return 'right';
+  }
+}
+
 /**
- * Phase 3.2 自訂正交導線元件：
- * - 直角正交折線（borderRadius: 0）＋ 18px 寬透明點擊／懸停感應帶
- * - 左鍵選中導線時，於線段中點浮出緊湊微工具列（藍 DC / 黃 AC / × 刪除）
+ * 依據 React Flow nodeLookup 即時解析所有已放置端點之絕對座標與出線方向。
+ * 供 Shared Bus Y 計算、MST 最短路徑重組與 T 字交點疊層三處單一來源共用！
+ */
+export function collectLivePinAnchors(
+  nodeLookup: Map<
+    string,
+    {
+      internals: {
+        positionAbsolute: { x: number; y: number };
+        handleBounds?: {
+          source?: Array<{
+            id?: string | null;
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+            position: Position;
+          }> | null;
+          target?: Array<{
+            id?: string | null;
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+            position: Position;
+          }> | null;
+        };
+      };
+    }
+  >,
+  pinToNodeIdMap: ReadonlyMap<string, string>,
+): Map<string, PinAnchor> {
+  const result = new Map<string, PinAnchor>();
+  for (const [pinId, nodeId] of pinToNodeIdMap.entries()) {
+    const internalNode = nodeLookup.get(nodeId);
+    if (!internalNode) continue;
+    const handles = [
+      ...(internalNode.internals.handleBounds?.source ?? []),
+      ...(internalNode.internals.handleBounds?.target ?? []),
+    ];
+    const h = handles.find((item) => item.id === pinId);
+    if (!h) continue;
+    const abs = internalNode.internals.positionAbsolute;
+    let x = abs.x + h.x;
+    let y = abs.y + h.y;
+    if (h.position === Position.Top) {
+      x += h.width / 2;
+    } else if (h.position === Position.Bottom) {
+      x += h.width / 2;
+      y += h.height;
+    } else if (h.position === Position.Left) {
+      y += h.height / 2;
+    } else if (h.position === Position.Right) {
+      x += h.width;
+      y += h.height / 2;
+    }
+    result.set(pinId, { x, y, side: positionToPinSide(h.position) });
+  }
+  return result;
+}
+
+/**
+ * Phase 3.2 + 3.6 自訂正交導線元件：
+ * - 優先採用 computeSharedBusPaths() 產出之共用單一母線正交路徑（徹底杜絕雙層平行橫線與對向微折），
+ *   無預設路徑時優雅退回 getSmoothStepPath(..., borderRadius: 0)。
+ * - 18px 寬透明點擊／懸停感應帶，左鍵選中浮出中點微工具列（藍 DC / 黃 AC / × 刪除）。
  */
 export function OrthogonalWireEdge({
   id,
@@ -41,15 +122,28 @@ export function OrthogonalWireEdge({
   selected,
   data,
 }: EdgeProps<Edge<OrthogonalWireEdgeData, 'orthogonalWire'>>) {
-  const [edgePath, labelX, labelY] = getSmoothStepPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-    borderRadius: 0,
-  });
+  let edgePath: string;
+  let labelX: number;
+  let labelY: number;
+
+  if (data?.routedPath !== undefined) {
+    edgePath = data.routedPath.svgPath;
+    labelX = data.routedPath.labelX;
+    labelY = data.routedPath.labelY;
+  } else {
+    const [p, lx, ly] = getSmoothStepPath({
+      sourceX,
+      sourceY,
+      sourcePosition,
+      targetX,
+      targetY,
+      targetPosition,
+      borderRadius: 0,
+    });
+    edgePath = p;
+    labelX = lx;
+    labelY = ly;
+  }
 
   const wireColor = data?.wireColor ?? 'DC_BLUE';
 
@@ -116,72 +210,73 @@ interface WireJunctionOverlayProps {
   netlistEdges: Netlist['edges'];
   pinToNodeIdMap: Map<string, string>;
   onCoveredPinsChange: (pins: Set<string>) => void;
+  onRoutedPathsChange: (paths: Map<string, RoutedWirePath>) => void;
+  snapGuideX: number | null;
+  snapGuideYRange: [number, number] | null;
 }
 
 /**
- * Phase 3.2 真正幾何 T 字交點實心圓點疊層（ViewportPortal + pointer-events: none）：
- * 僅於相同電氣網路的水平／垂直線段交會且四向射線 ≥ 3 處繪製同色實心小圓點，
- * 不同電位十字無連接交叉處嚴格不畫點。
+ * Phase 3.2 + 3.6 共用母線同步器 ＋ 幾何 T 字交點實心圓點疊層 ＋ 垂直微磁吸導引線：
+ * - 與 OrthogonalWireEdge 共用完全同一份 computeSharedBusPaths() 折線結果，確保拖動或增刪線後母線與圓點 100% 即時對齊。
+ * - pointer-events: none，絕不干擾底層導線或端子互動。
  */
 export function WireJunctionOverlay({
   netlistEdges,
   pinToNodeIdMap,
   onCoveredPinsChange,
+  onRoutedPathsChange,
+  snapGuideX,
+  snapGuideYRange,
 }: WireJunctionOverlayProps) {
   const layoutSig = useStore((s) => {
     let sig = '';
     s.nodeLookup.forEach((n, id) => {
       const p = n.internals.positionAbsolute;
       const hCount = n.internals.handleBounds?.source?.length ?? 0;
-      sig += `${id}:${Math.round(p.x)},${Math.round(p.y)},${hCount};`;
+      sig += `${id}:${Math.round(p.x * 2)},${Math.round(p.y * 2)},${hCount};`;
     });
     return sig;
   });
   const nodeLookup = useStore((s) => s.nodeLookup);
 
   const computed = useMemo(() => {
-    const resolveHandlePoint = (
-      pinId: string,
-    ): { x: number; y: number; position: Position } | null => {
-      const nodeId = pinToNodeIdMap.get(pinId);
-      if (!nodeId) return null;
-      const internalNode = nodeLookup.get(nodeId);
-      if (!internalNode) return null;
-      const handles = [
-        ...(internalNode.internals.handleBounds?.source ?? []),
-        ...(internalNode.internals.handleBounds?.target ?? []),
-      ];
-      const h = handles.find((item) => item.id === pinId);
-      if (!h) return null;
-      const abs = internalNode.internals.positionAbsolute;
-      let x = abs.x + h.x;
-      let y = abs.y + h.y;
-      if (h.position === Position.Top) {
-        x += h.width / 2;
-      } else if (h.position === Position.Bottom) {
-        x += h.width / 2;
-        y += h.height;
-      } else if (h.position === Position.Left) {
-        y += h.height / 2;
-      } else if (h.position === Position.Right) {
-        x += h.width;
-        y += h.height / 2;
-      }
-      return { x, y, position: h.position };
-    };
+    const pinAnchors = collectLivePinAnchors(nodeLookup, pinToNodeIdMap);
+    const sharedPaths = computeSharedBusPaths(netlistEdges, pinAnchors);
 
     const inputs: OrthogonalEdgeInput[] = [];
     for (const wire of netlistEdges) {
-      const src = resolveHandlePoint(wire.from);
-      const tgt = resolveHandlePoint(wire.to);
-      if (src === null || tgt === null) continue;
+      const routed = sharedPaths.get(wire.id);
+      if (routed !== undefined) {
+        inputs.push({
+          id: wire.id,
+          fromPin: wire.from,
+          toPin: wire.to,
+          wireColor: wire.wireColor === 'AC_YELLOW' ? 'AC_YELLOW' : 'DC_BLUE',
+          points: routed.points,
+        });
+        continue;
+      }
+
+      const src = pinAnchors.get(wire.from);
+      const tgt = pinAnchors.get(wire.to);
+      if (!src || !tgt) continue;
+
+      const sideToPos = (s: PinSide): Position =>
+        s === 'top'
+          ? Position.Top
+          : s === 'bottom'
+            ? Position.Bottom
+            : s === 'left'
+              ? Position.Left
+              : Position.Right;
+
       const [svgPath] = getSmoothStepPath({
         sourceX: src.x,
         sourceY: src.y,
-        sourcePosition: src.position,
+        sourcePosition: sideToPos(src.side),
         targetX: tgt.x,
         targetY: tgt.y,
-        targetPosition: tgt.position,
+        targetPosition: sideToPos(tgt.side),
         borderRadius: 0,
       });
       inputs.push({
@@ -193,27 +288,53 @@ export function WireJunctionOverlay({
       });
     }
 
-    return computeOrthogonalJunctionDots(inputs);
+    return {
+      sharedPaths,
+      junctions: computeOrthogonalJunctionDots(inputs),
+    };
   }, [netlistEdges, pinToNodeIdMap, layoutSig, nodeLookup]);
 
   const prevCoveredKeyRef = useRef<string>('');
   useEffect(() => {
-    const key = Array.from(computed.pinsCoveredByBusDot).sort().join(',');
+    const key = Array.from(computed.junctions.pinsCoveredByBusDot).sort().join(',');
     if (key !== prevCoveredKeyRef.current) {
       prevCoveredKeyRef.current = key;
-      onCoveredPinsChange(computed.pinsCoveredByBusDot);
+      onCoveredPinsChange(computed.junctions.pinsCoveredByBusDot);
     }
-  }, [computed.pinsCoveredByBusDot, onCoveredPinsChange]);
+  }, [computed.junctions.pinsCoveredByBusDot, onCoveredPinsChange]);
 
-  if (computed.dots.length === 0) return null;
+  const prevRoutedSigRef = useRef<string>('');
+  useEffect(() => {
+    let sig = '';
+    computed.sharedPaths.forEach((v, k) => {
+      sig += `${k}=${v.svgPath};`;
+    });
+    if (sig !== prevRoutedSigRef.current) {
+      prevRoutedSigRef.current = sig;
+      onRoutedPathsChange(computed.sharedPaths);
+    }
+  }, [computed.sharedPaths, onRoutedPathsChange]);
+
+  const hasDots = computed.junctions.dots.length > 0;
+  const hasSnapGuide = snapGuideX !== null && snapGuideYRange !== null;
+  if (!hasDots && !hasSnapGuide) return null;
 
   return (
     <ViewportPortal>
-      <svg
-        className="wire-junction-overlay-svg"
-        aria-hidden="true"
-      >
-        {computed.dots.map((dot, idx) => {
+      <svg className="wire-junction-overlay-svg" aria-hidden="true">
+        {hasSnapGuide && (
+          <line
+            x1={snapGuideX}
+            y1={snapGuideYRange[0]}
+            x2={snapGuideX}
+            y2={snapGuideYRange[1]}
+            stroke="#38bdf8"
+            strokeWidth={1.3}
+            strokeDasharray="4 4"
+            opacity={0.78}
+          />
+        )}
+        {computed.junctions.dots.map((dot, idx) => {
           const fill =
             dot.color === 'MIXED'
               ? '#ef4444'
@@ -237,4 +358,3 @@ export function WireJunctionOverlay({
     </ViewportPortal>
   );
 }
-

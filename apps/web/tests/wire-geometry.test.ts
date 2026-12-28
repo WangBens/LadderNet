@@ -179,3 +179,129 @@ describe('Phase 3.2: orthogonal wire geometric T-junction dot detection', () => 
     expect(mixedRes.dots[0]!.color).toBe('MIXED');
   });
 });
+
+import {
+  arePinsInSameNet,
+  computeSharedBusPaths,
+  rebalanceSameColorNetMst,
+  type PinAnchor,
+  type Point2D,
+  type SimpleWireEdge,
+} from '../src/utils/wireGeometry.js';
+
+describe('Phase 3.6: same-net detection, MST shortest-path & Shared Bus Y routing', () => {
+  it('detects direct and transitive same-net connectivity via arePinsInSameNet', () => {
+    const edges: SimpleWireEdge[] = [
+      { id: 'e1', from: 'pwr_24v', to: 'pb1_sw_a', wireColor: 'DC_BLUE' },
+      { id: 'e2', from: 'pb1_sw_a', to: 'sr_no0_a', wireColor: 'DC_BLUE' },
+    ];
+    expect(arePinsInSameNet(edges, 'pwr_24v', 'sr_no0_a')).toBe(true);
+    expect(arePinsInSameNet(edges, 'sr_no0_a', 'pwr_24v')).toBe(true);
+    expect(arePinsInSameNet(edges, 'pwr_24v', 'pb2_sw_a')).toBe(false);
+  });
+
+  it('re-chains arbitrary star click order into Manhattan MST without merging different colors', () => {
+    const coords = new Map<string, Point2D>([
+      ['pwr_24v', { x: 223, y: 245 }],
+      ['pb1_sw_a', { x: 423, y: 74 }],
+      ['pb2_sw_a', { x: 473, y: 74 }],
+      ['sr_no0_a', { x: 673, y: 74 }],
+      ['plc_ac_l', { x: 130, y: 290 }],
+    ]);
+
+    // 使用者刻意亂序星狀點擊：+24V -> SR、+24V -> PB2、+24V -> PB1（外加一條不同色黃線）
+    const rawEdges: SimpleWireEdge[] = [
+      { id: 'e_sr', from: 'pwr_24v', to: 'sr_no0_a', wireColor: 'DC_BLUE' },
+      { id: 'e_pb2', from: 'pwr_24v', to: 'pb2_sw_a', wireColor: 'DC_BLUE' },
+      { id: 'e_pb1', from: 'pwr_24v', to: 'pb1_sw_a', wireColor: 'DC_BLUE' },
+      { id: 'e_ac', from: 'sr_no0_a', to: 'plc_ac_l', wireColor: 'AC_YELLOW' },
+    ];
+
+    const rebalanced = rebalanceSameColorNetMst(
+      rawEdges,
+      coords,
+      'pwr_24v',
+      'DC_BLUE',
+      (from, to, color, idx) => ({ id: `mst_${idx}`, from, to, wireColor: color }),
+    );
+
+    const blueEdges = rebalanced.filter((e) => e.wireColor === 'DC_BLUE');
+    const yellowEdges = rebalanced.filter((e) => e.wireColor === 'AC_YELLOW');
+    expect(blueEdges).toHaveLength(3);
+    // 不同色的黃線完全保留不被合併
+    expect(yellowEdges).toEqual([rawEdges[3]]);
+
+    const pairs = blueEdges
+      .map((e) => [e.from, e.to].sort().join('--'))
+      .sort();
+    expect(pairs).toEqual([
+      'pb1_sw_a--pb2_sw_a',
+      'pb1_sw_a--pwr_24v',
+      'pb2_sw_a--sr_no0_a',
+    ]);
+  });
+
+  it('converges unequal-Y top pins onto ONE single Shared Bus Y and draws crisp blue T-dots', () => {
+    const anchors = new Map<string, PinAnchor>([
+      ['pwr_24v', { x: 223, y: 245, side: 'top' }],
+      ['pb1_sw_a', { x: 423, y: 74, side: 'top' }],
+      // PB2 刻意向上偏移 8px（y=66），確認所有橫線仍 100% 共線於 66 - 22 = 44，絕不出現雙平行線！
+      ['pb2_sw_a', { x: 473, y: 66, side: 'top' }],
+      ['sr_no0_a', { x: 673, y: 74, side: 'top' }],
+    ]);
+    const edges: SimpleWireEdge[] = [
+      { id: 'e1', from: 'pwr_24v', to: 'pb1_sw_a', wireColor: 'DC_BLUE' },
+      { id: 'e2', from: 'pb1_sw_a', to: 'pb2_sw_a', wireColor: 'DC_BLUE' },
+      { id: 'e3', from: 'pb2_sw_a', to: 'sr_no0_a', wireColor: 'DC_BLUE' },
+    ];
+
+    const routed = computeSharedBusPaths(edges, anchors);
+    expect(routed.size).toBe(3);
+
+    const horizontalYs = new Set<number>();
+    const junctionInputs: OrthogonalEdgeInput[] = [];
+    for (const e of edges) {
+      const r = routed.get(e.id)!;
+      for (let i = 0; i < r.points.length - 1; i += 1) {
+        const a = r.points[i]!;
+        const b = r.points[i + 1]!;
+        if (Math.abs(a.y - b.y) < 0.5 && Math.abs(a.x - b.x) > 1) {
+          horizontalYs.add(a.y);
+        }
+      }
+      junctionInputs.push({
+        id: e.id,
+        fromPin: e.from,
+        toPin: e.to,
+        wireColor: 'DC_BLUE',
+        points: r.points,
+      });
+    }
+
+    // 所有水平母線段僅有單一高度 y = 44（零雙平行線！）
+    expect(Array.from(horizontalYs)).toEqual([44]);
+
+    const junc = computeOrthogonalJunctionDots(junctionInputs);
+    expect(junc.dots).toHaveLength(2);
+    expect(junc.dots.map((d) => Math.round(d.x)).sort((a, b) => a - b)).toEqual([423, 473]);
+    expect(junc.dots.every((d) => d.y === 44 && d.color === 'DC_BLUE')).toBe(true);
+  });
+
+  it('keeps opposite-facing 2-pin vertical connections straight without detouring onto any bus', () => {
+    const anchors = new Map<string, PinAnchor>([
+      ['pb2_sw_b', { x: 473, y: 152, side: 'bottom' }],
+      ['plc_x2', { x: 473.5, y: 245, side: 'top' }],
+    ]);
+    const edges: SimpleWireEdge[] = [
+      { id: 'e_pb2_x2', from: 'pb2_sw_b', to: 'plc_x2', wireColor: 'DC_BLUE' },
+    ];
+
+    const routed = computeSharedBusPaths(edges, anchors);
+    const r = routed.get('e_pb2_x2')!;
+    expect(r.points).toHaveLength(2);
+    expect(r.points[0]!.x).toBe(473);
+    expect(r.points[1]!.x).toBe(473);
+    expect(r.points[0]!.y).toBe(152);
+    expect(r.points[1]!.y).toBe(245);
+  });
+});

@@ -3,8 +3,11 @@ import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconCheck,
+  IconChevronDown,
   IconCode,
+  IconDots,
   IconEraser,
+  IconFolderCode,
   IconLine,
   IconLock,
   IconPencil,
@@ -15,6 +18,7 @@ import {
   IconSearch,
   IconTrash,
 } from '@tabler/icons-react';
+import { useEffect, useRef, useState } from 'react';
 import type { EditorToolMode, GridCursor } from '../../store/gridEditOps.js';
 import type { StampTool } from './ladderHelpers.js';
 
@@ -30,6 +34,7 @@ interface LadderToolbarProps {
   currentRungCols: number;
   searchOpen: boolean;
   showDslDrawer: boolean;
+  hasProgramContent: boolean;
   onTriggerF4: () => void;
   onSelectToolMode: (mode: EditorToolMode) => void;
   onSetStampTool: (tool: StampTool) => void;
@@ -51,6 +56,8 @@ interface LadderToolbarProps {
   onToggleDsl: () => void;
 }
 
+type OpenDropdown = 'more' | 'presets' | null;
+
 export function LadderToolbar({
   readOnly,
   lockedByRunMode,
@@ -61,6 +68,7 @@ export function LadderToolbar({
   toolbarLeftExists,
   searchOpen,
   showDslDrawer,
+  hasProgramContent,
   onTriggerF4,
   onSelectToolMode,
   onSetStampTool,
@@ -81,6 +89,29 @@ export function LadderToolbar({
   onOpenSearch,
   onToggleDsl,
 }: LadderToolbarProps) {
+  const [openMenu, setOpenMenu] = useState<OpenDropdown>(null);
+  const menusRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (openMenu === null) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menusRef.current && !menusRef.current.contains(e.target as globalThis.Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenu]);
+
   if (readOnly) {
     return (
       <div className={`ladder-toolbar readonly-bar ${lockedByRunMode ? 'is-run-locked' : ''}`}>
@@ -96,6 +127,7 @@ export function LadderToolbar({
               type="button"
               className="btn-stop-to-edit"
               onClick={onStopSimulation}
+              title="停止目前模擬以立即解鎖直接編輯階梯圖"
             >
               <IconPlayerStop size={13} /> 停止模擬並編輯
             </button>
@@ -106,7 +138,7 @@ export function LadderToolbar({
             type="button"
             className={`btn-secondary ${searchOpen ? 'btn-active' : ''}`}
             onClick={onOpenSearch}
-            title="搜尋軟元件、指令或註解（Ctrl+F）"
+            title="搜尋軟元件、指令或註解（快捷鍵 Ctrl+F）"
           >
             <IconSearch size={13} /> 搜尋 <kbd>⌃F</kbd>
           </button>
@@ -114,6 +146,7 @@ export function LadderToolbar({
             type="button"
             className={`btn-secondary ${showDslDrawer ? 'btn-active' : ''}`}
             onClick={onToggleDsl}
+            title="顯示／隱藏編譯後 PLC-DSL 指令表"
           >
             <IconCode size={13} /> DSL
           </button>
@@ -123,47 +156,20 @@ export function LadderToolbar({
   }
 
   return (
-    <div className="ladder-toolbar">
+    <div className="ladder-toolbar is-streamlined" ref={menusRef}>
+      {/* 主排 1：F4 轉換 ＋ 6 大最常用接點與輸出指令 */}
       <div className="ladder-tool-group">
         <button
           type="button"
           className={`btn-convert ${dirtyCount > 0 ? 'is-dirty' : ''}`}
           onClick={onTriggerF4}
-          title="執行 gridToAst() 嚴格拓樸驗證並寫入模擬引擎（快捷鍵 F4）"
+          title="F4：轉換編譯並自動壓縮排版，寫入模擬引擎"
         >
           <IconCheck size={14} /> <kbd>F4</kbd> 轉換
           {dirtyCount > 0 && <span className="dirty-count">{dirtyCount}</span>}
         </button>
 
-        <div className="mode-pill-group">
-          <button
-            type="button"
-            className={`btn-mode ${toolMode === 'SELECT' && stampTool === 'NONE' ? 'is-active' : ''}`}
-            onClick={() => {
-              onSelectToolMode('SELECT');
-              onSetStampTool('NONE');
-            }}
-            title="選取游標 / 直接鍵盤打字輸入指令 / 往右下拖曳拉出並聯分支"
-          >
-            <IconPointer size={13} /> 選取/直打
-          </button>
-          <button
-            type="button"
-            className={`btn-mode ${toolMode === 'WIRE' ? 'is-active' : ''}`}
-            onClick={() => onSelectToolMode('WIRE')}
-            title="劃線筆：按住滑鼠拖曳畫出橫線／縱線"
-          >
-            <IconPencil size={13} /> 劃線筆
-          </button>
-          <button
-            type="button"
-            className={`btn-mode ${toolMode === 'ERASE' ? 'is-active' : ''}`}
-            onClick={() => onSelectToolMode('ERASE')}
-            title="橡皮擦：按住滑鼠拖曳刪除元件、橫線與縱線"
-          >
-            <IconEraser size={13} /> 橡皮擦
-          </button>
-        </div>
+        <span className="toolbar-sep" aria-hidden="true" />
 
         <button
           type="button"
@@ -177,7 +183,7 @@ export function LadderToolbar({
             onSelectToolMode('SELECT');
             onSetStampTool(stampTool === 'NO' ? 'NONE' : 'NO');
           }}
-          title="開啟浮動指令條輸入常開接點（右鍵切換點放模式）"
+          title="F5：常開接點 LD / AND（右鍵切換連續點放模式）"
         >
           <kbd>F5</kbd> ┤ ├─
         </button>
@@ -188,47 +194,83 @@ export function LadderToolbar({
             onSelectToolMode('SELECT');
             onOpenCommandBar(toolbarLeftExists ? 'ANI ' : 'LDI ');
           }}
+          title="F6：常閉接點 LDI / ANI"
         >
           <kbd>F6</kbd> ┤/├─
         </button>
-        <button type="button" className="btn-tool" onClick={() => onOpenCommandBar('OR ')}>
-          <kbd>⇧F5</kbd> 並聯常開
-        </button>
-        <button type="button" className="btn-tool" onClick={() => onOpenCommandBar('ORI ')}>
-          <kbd>⇧F6</kbd> 並聯常閉
+        <button
+          type="button"
+          className="btn-tool"
+          onClick={() => onOpenCommandBar('OR ')}
+          title="Shift+F5：並聯常開接點 OR"
+        >
+          <kbd>⇧F5</kbd> 並聯
         </button>
         <button
           type="button"
           className="btn-tool"
-          onClick={() => onOpenCommandBar(toolbarLeftExists ? 'ANDP ' : 'LDP ')}
+          onClick={() => onOpenCommandBar('ORI ')}
+          title="Shift+F6：並聯常閉接點 ORI"
         >
-          ┤↑├─
+          <kbd>⇧F6</kbd> 並聯閉
         </button>
         <button
           type="button"
           className="btn-tool"
-          onClick={() => onOpenCommandBar(toolbarLeftExists ? 'ANDF ' : 'LDF ')}
+          onClick={() => onOpenCommandBar('OUT ')}
+          title="F7：輸出線圈 OUT（亦可直打 y0 或 t0 k50）"
         >
-          ┤↓├─
-        </button>
-        <button type="button" className="btn-tool" onClick={() => onOpenCommandBar('OUT ')}>
           <kbd>F7</kbd> ( )
         </button>
         <button
           type="button"
           className="btn-tool"
           onClick={() => onOpenCommandBar('', { appOnlyWhenEmpty: true })}
-          title="展開全部應用指令清單（SET / RST / OUT T / OUT C / PLS / PLF / ALTP / ZRST）"
+          title="F8：應用指令清單（SET / RST / OUT T / OUT C / PLS / PLF / ALTP / ZRST）"
         >
           <kbd>F8</kbd> 應用
         </button>
+
+        <span className="toolbar-sep" aria-hidden="true" />
+
+        {/* 模式與步進 */}
+        <div className="mode-pill-group">
+          <button
+            type="button"
+            className={`btn-mode ${toolMode === 'SELECT' && stampTool === 'NONE' ? 'is-active' : ''}`}
+            onClick={() => {
+              onSelectToolMode('SELECT');
+              onSetStampTool('NONE');
+            }}
+            title="選取游標：支援直接鍵盤打字輸入指令（如 x0 / y0 / t0 k10）與拖曳並聯分支"
+          >
+            <IconPointer size={13} /> 選取
+          </button>
+          <button
+            type="button"
+            className={`btn-mode ${toolMode === 'WIRE' ? 'is-active' : ''}`}
+            onClick={() => onSelectToolMode('WIRE')}
+            title="劃線筆：按住滑鼠拖曳畫出橫線／縱線（鍵盤亦可用 Ctrl+方向鍵）"
+          >
+            <IconPencil size={13} /> 劃線
+          </button>
+          <button
+            type="button"
+            className={`btn-mode ${toolMode === 'ERASE' ? 'is-active' : ''}`}
+            onClick={() => onSelectToolMode('ERASE')}
+            title="橡皮擦：點擊或拖曳刪除元件、橫線與縱線"
+          >
+            <IconEraser size={13} /> 擦除
+          </button>
+        </div>
+
         <button
           type="button"
           className="btn-tool"
           onClick={() => onOpenCommandBar('STL ')}
           title="插入三菱 FX 步進狀態接點 [STL S0–S499]"
         >
-          [STL]
+          STL
         </button>
         <button
           type="button"
@@ -239,72 +281,255 @@ export function LadderToolbar({
           }}
           title="插入步進結束指令 [RET]（返回主母線）"
         >
-          [RET]
+          RET
         </button>
       </div>
 
+      {/* 主排 2：復原／搜尋 ＋ 兩個進階收納下拉選單 */}
       <div className="ladder-tool-group">
-        <button type="button" className="btn-tool" onClick={onInsertHWire} title="F9：於游標處畫水平橫線">
-          <IconLine size={13} /> <kbd>F9</kbd> 橫線
-        </button>
-        <button type="button" className="btn-tool" onClick={onInsertVWire} title="Shift+F9：於游標左側畫垂直縱線">
-          <kbd>⇧F9</kbd> 左縱線
-        </button>
-        <button type="button" className="btn-tool" onClick={onDeleteHWire} title="Ctrl+F9：刪除游標處水平橫線">
-          <kbd>⌃F9</kbd> 刪橫
-        </button>
-        <button type="button" className="btn-tool" onClick={onDeleteVWire} title="Ctrl+F10：刪除游標左側垂直縱線">
-          <kbd>⌃F10</kbd> 刪縱
-        </button>
-        <button type="button" className="btn-tool" onClick={onDeleteAtCursor}>
-          <kbd>Del</kbd>
-        </button>
-        <button type="button" className="btn-tool" onClick={onUndo} title="Ctrl+Z 復原（50 步）">
-          <IconArrowBackUp size={13} />
-        </button>
-        <button type="button" className="btn-tool" onClick={onRedo} title="Ctrl+Y 重做">
-          <IconArrowForwardUp size={13} />
-        </button>
-        <button type="button" className="btn-secondary" onClick={onAddRow} title="於目前游標階梯底部新增 1 列">
-          <IconPlus size={13} /> 補列
-        </button>
-        <button type="button" className="btn-secondary" onClick={onAddRung}>
-          <IconPlus size={13} /> 階梯
+        <button
+          type="button"
+          className="btn-tool icon-only"
+          onClick={onUndo}
+          title="Ctrl+Z：復原上一步（最多 50 步）"
+          aria-label="復原"
+        >
+          <IconArrowBackUp size={14} />
         </button>
         <button
           type="button"
-          className="btn-secondary"
-          onClick={onLoadGolden}
-          title="載入示範程式（傳統輔助繼電器寫法）"
+          className="btn-tool icon-only"
+          onClick={onRedo}
+          title="Ctrl+Y：重做下一步"
+          aria-label="重做"
         >
-          <IconRefresh size={13} /> 示範程式（傳統型）
-        </button>
-        <button
-          type="button"
-          className="btn-secondary btn-stl-demo"
-          onClick={onLoadGoldenStl}
-          title="載入示範程式（三菱 FX 步進階梯圖 STL/RET）"
-        >
-          <IconRefresh size={13} /> 示範程式（步進 STL）
-        </button>
-        <button type="button" className="btn-secondary" onClick={onClearProgram}>
-          <IconTrash size={13} /> 清空
+          <IconArrowForwardUp size={14} />
         </button>
         <button
           type="button"
           className={`btn-secondary ${searchOpen ? 'btn-active' : ''}`}
           onClick={onOpenSearch}
-          title="頁內搜尋軟元件、指令或階梯註解（Ctrl+F）"
+          title="Ctrl+F：頁內搜尋軟元件、指令或階梯註解"
         >
           <IconSearch size={13} /> 搜尋
         </button>
-        <button
-          type="button"
-          className={`btn-secondary ${showDslDrawer ? 'btn-active' : ''}`}
-          onClick={onToggleDsl}
-        >
-          <IconCode size={13} /> DSL
-        </button>
+
+        {/* 更多指令下拉選單（脈波接點、單格畫刪線、補列增階梯、DSL 檢視） */}
+        <div className="toolbar-dropdown-anchor">
+          <button
+            type="button"
+            className={`btn-secondary ${openMenu === 'more' ? 'btn-active' : ''}`}
+            onClick={() => setOpenMenu((cur) => (cur === 'more' ? null : 'more'))}
+            aria-expanded={openMenu === 'more'}
+            aria-haspopup="menu"
+            title="展開脈波接點、畫線／刪線、補列／階梯與 PLC-DSL 檢視"
+          >
+            <IconDots size={14} /> 更多指令 <IconChevronDown size={13} />
+          </button>
+          {openMenu === 'more' && (
+            <div className="toolbar-dropdown-menu" role="menu" aria-label="更多階梯圖指令">
+              <div className="dropdown-section-label">脈波接點</div>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenCommandBar(toolbarLeftExists ? 'ANDP ' : 'LDP ');
+                }}
+              >
+                <span>上升緣接點 ┤↑├─</span>
+                <kbd>LDP / ANDP</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenCommandBar(toolbarLeftExists ? 'ANDF ' : 'LDF ');
+                }}
+              >
+                <span>下降緣接點 ┤↓├─</span>
+                <kbd>LDF / ANDF</kbd>
+              </button>
+
+              <div className="dropdown-divider" />
+              <div className="dropdown-section-label">畫線／刪線</div>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onInsertHWire();
+                }}
+              >
+                <span>
+                  <IconLine size={13} /> 畫水平橫線
+                </span>
+                <kbd>F9</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onInsertVWire();
+                }}
+              >
+                <span>畫游標左側縱線</span>
+                <kbd>⇧F9</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onDeleteHWire();
+                }}
+              >
+                <span>刪除游標橫線</span>
+                <kbd>⌃F9</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onDeleteVWire();
+                }}
+              >
+                <span>刪除游標左側縱線</span>
+                <kbd>⌃F10</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onDeleteAtCursor();
+                }}
+              >
+                <span>刪除游標格元件／線</span>
+                <kbd>Del</kbd>
+              </button>
+
+              <div className="dropdown-divider" />
+              <div className="dropdown-section-label">結構與檢視</div>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onAddRow();
+                }}
+              >
+                <span>
+                  <IconPlus size={13} /> 目前階梯底部補 1 列
+                </span>
+                <span className="dropdown-meta">+列</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onAddRung();
+                }}
+              >
+                <span>
+                  <IconPlus size={13} /> 下方插入新階梯
+                </span>
+                <span className="dropdown-meta">+階梯</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={`dropdown-item ${showDslDrawer ? 'is-checked' : ''}`}
+                onClick={() => {
+                  setOpenMenu(null);
+                  onToggleDsl();
+                }}
+              >
+                <span>
+                  <IconCode size={13} /> {showDslDrawer ? '隱藏 PLC-DSL 指令表' : '顯示 PLC-DSL 指令表'}
+                </span>
+                <span className="dropdown-meta">{showDslDrawer ? '開啟中' : 'DSL'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 範例／重置下拉選單（兩套示範程式 ＋ 清空確認） */}
+        <div className="toolbar-dropdown-anchor">
+          <button
+            type="button"
+            className={`btn-secondary ${openMenu === 'presets' ? 'btn-active' : ''}`}
+            onClick={() => setOpenMenu((cur) => (cur === 'presets' ? null : 'presets'))}
+            aria-expanded={openMenu === 'presets'}
+            aria-haspopup="menu"
+            title="載入示範程式（傳統型／步進 STL）或清空階梯圖"
+          >
+            <IconFolderCode size={14} /> 範例／重置 <IconChevronDown size={13} />
+          </button>
+          {openMenu === 'presets' && (
+            <div className="toolbar-dropdown-menu is-right" role="menu" aria-label="示範程式與重置">
+              <div className="dropdown-section-label">載入第 1 題示範程式</div>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onLoadGolden();
+                }}
+              >
+                <span>
+                  <IconRefresh size={13} /> 示範程式（傳統型）
+                </span>
+                <span className="dropdown-meta">輔助繼電器</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item is-accent"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onLoadGoldenStl();
+                }}
+              >
+                <span>
+                  <IconRefresh size={13} /> 示範程式（步進 STL）
+                </span>
+                <span className="dropdown-meta">課本雙步進</span>
+              </button>
+
+              <div className="dropdown-divider" />
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item is-danger"
+                disabled={!hasProgramContent}
+                onClick={() => {
+                  setOpenMenu(null);
+                  onClearProgram();
+                }}
+              >
+                <span>
+                  <IconTrash size={13} /> 清空階梯圖...
+                </span>
+                <span className="dropdown-meta">需確認</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

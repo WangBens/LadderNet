@@ -5,6 +5,7 @@ import {
   filterCommandSuggestions,
   formatCellSymbolToCommand,
   getCellSpanOwner,
+  isReservedByMultiCellSpan,
   isRungGridEmpty,
   parseLadderCommand,
   searchLadderGrid,
@@ -15,7 +16,7 @@ import {
   type LadderCommandCatalogEntry,
   type PlcMemory,
 } from '@laddernet/core-plc';
-import { IconAlertCircle } from '@tabler/icons-react';
+import { IconAlertCircle, IconInfoCircle } from '@tabler/icons-react';
 import {
   useCallback,
   useEffect,
@@ -26,10 +27,12 @@ import {
 } from 'react';
 import {
   hasLeftElementOnRow,
+  type ArrowDirection,
   type EditorToolMode,
   type GridCursor,
 } from '../store/gridEditOps.js';
 import { useLadderStore } from '../store/useWorkspaceStore.js';
+import { ConfirmModal } from './ConfirmModal.js';
 import { LadderCommandBar } from './ladder/LadderCommandBar.js';
 import { LadderRungRow } from './ladder/LadderRungRow.js';
 import { LadderSearchBar } from './ladder/LadderSearchBar.js';
@@ -95,6 +98,10 @@ export function LadderEditor({
   const [showDslDrawer, setShowDslDrawer] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [convertNotice, setConvertNotice] = useState<string | null>(null);
+  const [wireFeedback, setWireFeedback] = useState<string | null>(null);
+  const [focusedErrorIdx, setFocusedErrorIdx] = useState<number | null>(null);
+  const [focusedErrorPulseKey, setFocusedErrorPulseKey] = useState(0);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIdx, setSearchIdx] = useState(0);
@@ -108,6 +115,91 @@ export function LadderEditor({
   const didMountRef = useRef(false);
   const cmdBarWasOpenRef = useRef(false);
   const convertTimerRef = useRef<number | null>(null);
+  const wireFeedbackTimerRef = useRef<number | null>(null);
+
+  const showWireFeedback = useCallback((msg: string) => {
+    setWireFeedback(msg);
+    if (wireFeedbackTimerRef.current !== null) {
+      window.clearTimeout(wireFeedbackTimerRef.current);
+    }
+    wireFeedbackTimerRef.current = window.setTimeout(() => {
+      setWireFeedback(null);
+      wireFeedbackTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (wireFeedbackTimerRef.current !== null) {
+        window.clearTimeout(wireFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (gridErrors.length === 0) {
+      setFocusedErrorIdx(null);
+    } else if (focusedErrorIdx !== null && focusedErrorIdx >= gridErrors.length) {
+      setFocusedErrorIdx(0);
+    }
+  }, [gridErrors, focusedErrorIdx]);
+
+  const handleCtrlArrowDraw = useCallback(
+    (dir: ArrowDirection) => {
+      const rung = grid.rungs[cursor.rungIdx];
+      if (!rung) return;
+      const r = Math.max(0, Math.min(cursor.row, rung.rows - 1));
+      const c = Math.max(0, Math.min(cursor.col, rung.cols - 1));
+      const outCol = rung.cols - 1;
+      const hasStl = rung.cells[0]?.[0]?.kind === 'STL';
+      const minVCol = hasStl ? 2 : 1;
+
+      // 判定無法拉線／收線之具體原因並給予白話提示，不再靜默無回應
+      let blockedMsg: string | null = null;
+      if (dir === 'RIGHT') {
+        if (c >= outCol) {
+          blockedMsg = '輸出欄（最右欄）不可畫水平橫線';
+        } else if (
+          rung.cells[r]?.[c] !== null ||
+          isReservedByMultiCellSpan(rung, r, c) !== null
+        ) {
+          blockedMsg = '該格已有元件，無法覆蓋水平橫線';
+        }
+      } else if (dir === 'LEFT') {
+        if (c <= 0) {
+          blockedMsg = '已達最左欄，無法再向左拉橫線';
+        } else {
+          const targetCol = c - 1;
+          if (
+            rung.cells[r]?.[targetCol] !== null ||
+            isReservedByMultiCellSpan(rung, r, targetCol) !== null
+          ) {
+            blockedMsg = '左側格已有元件，無法覆蓋水平橫線';
+          }
+        }
+      } else if (dir === 'DOWN') {
+        if (c === 0) {
+          blockedMsg = '左母線（第 1 欄）不可拉縱線';
+        } else if (c < minVCol) {
+          blockedMsg = '[STL] 步進接點延伸格不可拉縱線';
+        }
+      } else if (dir === 'UP') {
+        if (r <= 0) {
+          blockedMsg = '已達本階梯最頂列，無法再向上拉縱線';
+        } else if (c === 0) {
+          blockedMsg = '左母線（第 1 欄）不可拉縱線';
+        } else if (c < minVCol) {
+          blockedMsg = '[STL] 步進接點延伸格不可拉縱線';
+        }
+      }
+
+      ctrlArrowDraw(dir);
+      if (blockedMsg !== null) {
+        showWireFeedback(blockedMsg);
+      }
+    },
+    [grid.rungs, cursor, ctrlArrowDraw, showWireFeedback],
+  );
 
   const dirtySet = useMemo(() => new Set(dirtyRungIndices), [dirtyRungIndices]);
 
@@ -201,6 +293,7 @@ export function LadderEditor({
   // 全域攔截 Ctrl/Cmd + F 啟用階梯圖專屬頁內搜尋（編輯與 RUN 監控皆可用）
   useEffect(() => {
     const handleFindShortcut = (e: KeyboardEvent): void => {
+      if (document.body.dataset.confirmModalOpen === 'true') return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         openSearchBar();
@@ -623,10 +716,11 @@ export function LadderEditor({
     }
   };
 
-  // GX Works2 全域快捷鍵＋游標直打英文字母 A-Z（唯讀模式下完全停用編輯鍵盤事件）
+  // GX Works2 全域快捷鍵＋游標直打英文字母 A-Z（唯讀模式或確認視窗開啟時完全停用）
   useEffect(() => {
     if (readOnly) return undefined;
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (document.body.dataset.confirmModalOpen === 'true') return;
       if (e.isComposing || e.keyCode === 229) return;
 
       // 若浮動指令條已開啟但焦點尚在切換中（極速連打保護），將英數空白／Enter 轉入指令條避免掉字
@@ -752,26 +846,26 @@ export function LadderEditor({
         return;
       }
 
-      // Ctrl + 方向鍵：GX Works2 連續畫橫線／縱線（禁止使用 Alt + 方向鍵）
+      // Ctrl + 方向鍵：GX Works2 連續畫橫線／縱線（含不合法位置白話回饋，禁止使用 Alt + 方向鍵）
       if (e.ctrlKey && !e.altKey) {
         if (e.key === 'ArrowRight') {
           e.preventDefault();
-          ctrlArrowDraw('RIGHT');
+          handleCtrlArrowDraw('RIGHT');
           return;
         }
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
-          ctrlArrowDraw('LEFT');
+          handleCtrlArrowDraw('LEFT');
           return;
         }
         if (e.key === 'ArrowDown') {
           e.preventDefault();
-          ctrlArrowDraw('DOWN');
+          handleCtrlArrowDraw('DOWN');
           return;
         }
         if (e.key === 'ArrowUp') {
           e.preventDefault();
-          ctrlArrowDraw('UP');
+          handleCtrlArrowDraw('UP');
           return;
         }
       }
@@ -854,7 +948,7 @@ export function LadderEditor({
     setHWire,
     setVWire,
     setCursor,
-    ctrlArrowDraw,
+    handleCtrlArrowDraw,
     backspaceAtCursor,
     deleteAtCursor,
     triggerUndo,
@@ -999,11 +1093,31 @@ export function LadderEditor({
     }
   };
 
-  const jumpToError = (err: GridCompileError): void => {
+  const jumpToError = (err: GridCompileError, errIdx: number): void => {
     setCursor({ rungIdx: err.rungIndex, row: err.row, col: err.col });
-    const el = cellRefs.current.get(`${err.rungIndex}:${err.row}:${err.col}`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    setFocusedErrorIdx(errIdx);
+    setFocusedErrorPulseKey((k) => k + 1);
+    const cellEl = cellRefs.current.get(`${err.rungIndex}:${err.row}:${err.col}`);
+    const targetEl = cellEl ?? rungBandRefs.current.get(err.rungIndex);
+    targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    editorRef.current?.focus({ preventScroll: true });
   };
+
+  const hasProgramContent = useMemo(
+    () => grid.rungs.some((r) => !isRungGridEmpty(r)),
+    [grid.rungs],
+  );
+
+  const nonEmptyRungCount = useMemo(
+    () => grid.rungs.filter((r) => !isRungGridEmpty(r)).length,
+    [grid.rungs],
+  );
+
+  const focusedErrorCellKey = useMemo(() => {
+    if (focusedErrorIdx === null) return null;
+    const err = gridErrors[focusedErrorIdx];
+    return err ? `${err.rungIndex}:${err.row}:${err.col}` : null;
+  }, [focusedErrorIdx, gridErrors]);
 
   const selectToolMode = (mode: EditorToolMode): void => {
     setToolMode(mode);
@@ -1032,6 +1146,7 @@ export function LadderEditor({
         currentRungCols={curRungForToolbar?.cols ?? DEFAULT_GRID_COLS}
         searchOpen={searchOpen}
         showDslDrawer={showDslDrawer}
+        hasProgramContent={hasProgramContent}
         onTriggerF4={triggerF4Convert}
         onSelectToolMode={selectToolMode}
         onSetStampTool={setStampTool}
@@ -1065,8 +1180,9 @@ export function LadderEditor({
         }}
         onClearProgram={() => {
           setCmdBar(null);
-          clearProgram();
-          editorRef.current?.focus();
+          if (hasProgramContent) {
+            setClearConfirmOpen(true);
+          }
         }}
         onOpenSearch={openSearchBar}
         onToggleDsl={() => setShowDslDrawer(!showDslDrawer)}
@@ -1143,6 +1259,8 @@ export function LadderEditor({
                 cursor={cursor}
                 dragState={dragState}
                 errorByCellKey={errorByCellKey}
+                focusedErrorCellKey={focusedErrorCellKey}
+                focusedErrorPulseKey={focusedErrorPulseKey}
                 searchMatchCellKeys={searchMatchCellKeys}
                 commentMatched={searchMatchCommentRungs.has(rungIdx)}
                 activeSearchMatch={activeSearchMatch}
@@ -1196,32 +1314,75 @@ export function LadderEditor({
         )}
       </div>
 
-      {/* 底部 F4 轉換錯誤輸出視窗（點擊錯誤即可跳轉游標） */}
+      {/* 底部 F4 轉換錯誤輸出視窗（點擊錯誤自動跳轉游標＋置中捲動＋紅框脈衝定位） */}
       {gridErrors.length > 0 && (
         <div className="gx-error-console" role="region" aria-label="F4 轉換錯誤輸出視窗">
           <div className="gx-error-console-header">
             <span>
-              <IconAlertCircle size={14} /> F4 轉換失敗（共 {gridErrors.length} 處拓樸／語法錯誤，點擊可跳轉游標）
+              <IconAlertCircle size={14} /> F4 轉換失敗（共 {gridErrors.length} 處拓樸／語法錯誤，點擊即可自動捲動定位）
             </span>
           </div>
           <div className="gx-error-console-list">
-            {gridErrors.map((err, idx) => (
-              <button
-                key={idx}
-                type="button"
-                className="gx-error-row"
-                onClick={() => jumpToError(err)}
-              >
-                <span className="gx-err-loc">
-                  [R{String(err.rungIndex).padStart(2, '0')} · 列{err.row} · 欄{err.col}]
-                </span>
-                <code>{err.code}</code>
-                <span>{err.message}</span>
-              </button>
-            ))}
+            {gridErrors.map((err, idx) => {
+              const isFocused = focusedErrorIdx === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  className={`gx-error-row ${isFocused ? 'is-focused' : ''}`}
+                  onClick={() => jumpToError(err, idx)}
+                >
+                  <span className="gx-err-loc">
+                    [R{String(err.rungIndex).padStart(2, '0')} · 列{err.row} · 欄{err.col + 1}]
+                  </span>
+                  <code>{err.code}</code>
+                  <span className="gx-err-msg">{err.message}</span>
+                  {isFocused && <span className="gx-err-focus-pill">定位中</span>}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
+
+      {/* 畫布底部常駐極細快捷鍵提示列 ＋ Ctrl+方向鍵拉線無效回饋 */}
+      {!readOnly && (
+        <div className="gx-shortcut-footer" role="status" aria-live="polite">
+          <div className="gx-shortcut-hints">
+            <span><kbd>F5</kbd> 常開</span>
+            <span><kbd>F6</kbd> 常閉</span>
+            <span><kbd>F7</kbd> 線圈</span>
+            <span><kbd>Ctrl+方向鍵</kbd> 拉/收線</span>
+            <span><kbd>Backspace</kbd> 退刪</span>
+            <span><kbd>F4</kbd> 轉換</span>
+            <span><kbd>Ctrl+F</kbd> 搜尋</span>
+          </div>
+          {wireFeedback !== null && (
+            <div className="gx-wire-feedback">
+              <IconInfoCircle size={13} />
+              <span>{wireFeedback}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      <ConfirmModal
+        open={clearConfirmOpen}
+        title="確認清空階梯圖？"
+        message={`將清除目前全部 ${nonEmptyRungCount} 條階梯與編譯結果（清空後若後悔仍可按 Ctrl+Z 復原）。`}
+        confirmLabel="確認清空階梯圖"
+        danger
+        onConfirm={() => {
+          setClearConfirmOpen(false);
+          setCmdBar(null);
+          clearProgram();
+          editorRef.current?.focus();
+        }}
+        onCancel={() => {
+          setClearConfirmOpen(false);
+          editorRef.current?.focus();
+        }}
+      />
 
       {cmdBar !== null && (
         <LadderCommandBar

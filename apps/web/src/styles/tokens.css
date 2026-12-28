@@ -1,8 +1,14 @@
 :root {
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-2: #162033;
-  --border: #243047;
+  /* Phase 3.6 統一沉穩深灰階與一致圓角／邊框系統（不縮回 Phase 3.4 字級） */
+  --bg: #0c121e;
+  --surface: #131c2e;
+  --surface-2: #192438;
+  --surface-muted: #101827;
+  --border: #25334a;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
   --text: #e2e8f0;
   --muted: #94a3b8;
   --cyan: #22d3ee;
@@ -10,6 +16,10 @@
   --emerald: #34d399;
   --amber: #f59e0b;
   --red: #ef4444;
+  --status-pass: #34d399;
+  --status-pending: #94a3b8;
+  --status-warn: #f59e0b;
+  --status-error: #f87171;
   --font-sans: 'Noto Sans TC', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace;
 }
@@ -51,7 +61,7 @@ body,
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 button {
@@ -64,13 +74,4 @@ button {
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-}
-
-
-/* Phase 3.4 base typography lift */
-/* 1. 全站基礎字體與視覺階層拉升（告別 9–11px 螞蟻字） */
-html,
-body,
-#root {
-  font-size: 14px;
 }

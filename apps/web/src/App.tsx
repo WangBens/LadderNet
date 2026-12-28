@@ -463,6 +463,8 @@ export function App() {
 
           <WiringAuditPanel
             auditResult={wiringAuditResult}
+            netlist={netlist}
+            hasExistingWork={placedComponents.length > 0 || netlist.edges.length > 0}
             liveIoMapping={ioMapping}
             wiringStagePassed={wiringStagePassed}
             allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}

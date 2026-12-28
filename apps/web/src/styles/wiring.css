@@ -2408,3 +2408,149 @@
   color: #fecaca;
 }
 
+
+
+/* =========================================================================
+ * Phase 3.6：關卡 1 同電位防重複 Toast、三態審核語意（已通過／待辦／異常）與輔助側欄降噪
+ * ========================================================================= */
+.wiring-toast-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  color: #e0f2fe;
+  font-size: 13.5px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.wiring-audit-panel {
+  background: var(--surface-muted);
+  border-left: 1px solid var(--border);
+}
+.audit-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 14px;
+}
+.audit-live-summary {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 14px;
+  gap: 6px;
+}
+.audit-summary-row {
+  font-size: 13px;
+}
+.audit-summary-row span {
+  color: #94a3b8;
+}
+.audit-summary-row strong.is-muted {
+  color: #94a3b8;
+  font-weight: 600;
+}
+.audit-summary-row strong.is-ok {
+  color: #6ee7b7;
+}
+.audit-summary-row strong.is-bad {
+  color: #fca5a5;
+}
+
+.audit-actions {
+  padding: 12px 14px;
+  gap: 8px;
+}
+.audit-checklist-wrap {
+  padding: 12px 14px;
+}
+
+/* 三態審核總結橫幅：pass 綠 / pending 中性灰 / fail 紅 */
+.grade-banner.pending {
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid var(--border);
+  color: #cbd5e1;
+}
+.grade-banner.pending .grade-banner-title strong {
+  color: #e2e8f0;
+}
+.grade-banner.pending .grade-time {
+  color: #94a3b8;
+}
+
+/* 三態單項卡片：待辦中性灰低噪訊、已通過低調綠、實質異常高對比紅 */
+.audit-check-item {
+  border-radius: var(--radius-md);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.audit-check-item.is-pass {
+  border: 1px solid rgba(52, 211, 153, 0.22);
+  background: rgba(16, 185, 129, 0.05);
+}
+.audit-check-item.is-pending {
+  border: 1px solid var(--border-subtle);
+  background: rgba(19, 28, 46, 0.78);
+}
+.audit-check-item.is-pending:hover {
+  border-color: rgba(148, 163, 184, 0.32);
+}
+.audit-check-item.is-error {
+  border: 1px solid rgba(239, 68, 68, 0.62);
+  background: rgba(127, 29, 29, 0.22);
+}
+
+.audit-check-icon.is-pass {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.audit-check-icon.is-pending {
+  background: rgba(148, 163, 184, 0.1);
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+.audit-check-icon.is-error {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.65);
+}
+
+.audit-check-item.is-pending .audit-check-title {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+.audit-check-item.is-pass .audit-check-title {
+  color: #a7f3d0;
+  font-weight: 600;
+}
+.audit-check-item.is-error .audit-check-title {
+  color: #fecaca;
+  font-weight: 700;
+}
+.audit-check-item.is-pending .audit-check-detail {
+  color: #94a3b8;
+}
+.audit-check-item.is-error .audit-check-detail {
+  color: #fecaca;
+}
+
+/* 降低 I/O 對照側欄飽和度，讓主焦點留在接線盤與階梯圖 */
+.io-ref-panel {
+  background: var(--surface-muted);
+}
+.io-ref-table th {
+  background: var(--surface);
+  color: #94a3b8;
+  border-bottom: 1px solid var(--border);
+}
+.io-ref-table td {
+  border-bottom: 1px solid var(--border-subtle);
+}

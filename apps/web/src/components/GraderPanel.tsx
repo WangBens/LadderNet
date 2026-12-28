@@ -2,6 +2,7 @@ import type { FailureReportItem, GradeReport } from '@laddernet/core-grader';
 import type { LadderProgram, PlcMemory } from '@laddernet/core-plc';
 import type { IoMappingReport, Netlist } from '@laddernet/core-wiring';
 import {
+  IconArrowDownRight,
   IconCheck,
   IconChevronDown,
   IconChevronRight,
@@ -11,9 +12,15 @@ import {
   IconSettings,
   IconSparkles,
   IconTable,
+  IconTargetArrow,
   IconX,
 } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  isComplianceCase,
+  summarizeGradeForCandidate,
+  type PriorityFixSuggestion,
+} from '../utils/graderPresentation.js';
 import { AiDebugModal } from './AiDebugModal.js';
 import { IoReferenceTable } from './IoReferenceTable.js';
 
@@ -47,12 +54,23 @@ export function GraderPanel({
   defaultTab = 'grade',
 }: GraderPanelProps) {
   const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
+  // Phase 3.6：11 大項（與 §4 合規項）預設全數摺疊為精簡單行清單，點擊才展開細項
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const caseItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [aiModalState, setAiModalState] = useState<{
     open: boolean;
     failure: FailureReportItem | null;
     openSettings: boolean;
   }>({ open: false, failure: null, openSettings: false });
+
+  useEffect(() => {
+    setExpandedIds(new Set());
+  }, [report]);
+
+  const candidateSummary = useMemo(
+    () => (report !== null ? summarizeGradeForCandidate(report) : null),
+    [report],
+  );
 
   const wiredCount =
     ioMapping.inputs.filter((i) => i.wired).length +
@@ -72,17 +90,33 @@ export function GraderPanel({
     onRunGrade();
   };
 
+  const handleJumpToPriorityFix = (fix: PriorityFixSuggestion): void => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      next.add(fix.firstCaseId);
+      return next;
+    });
+    window.setTimeout(() => {
+      const el = caseItemRefs.current.get(fix.firstCaseId);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 30);
+  };
+
   return (
     <aside className="grader-panel">
-      {/* 頂部常駐交卷批改與合格摘要 */}
+      {/* 頂部常駐交卷批改與考生友善精簡結果 */}
       <div className="grader-header compact">
         <div className="grader-status-summary">
           <strong className="grader-panel-title">關卡 3：黑箱批改與監控</strong>
-          {report !== null ? (
+          {candidateSummary !== null && report !== null ? (
             <span className={`mini-grade-pill ${report.passed ? 'pass' : 'fail'}`}>
               {report.passed
-                ? `PASS · 主 ${report.primaryPassed}/${report.primaryTotal}`
-                : `FAIL · 主錯 ${report.primaryFailed} / 次錯 ${report.secondaryFailed}`}
+                ? `合格 · ${candidateSummary.functionalCaseCount} 大項通過`
+                : candidateSummary.failedPrimaryCaseCount > 0
+                  ? `不合格 · ${candidateSummary.failedPrimaryCaseCount}/${candidateSummary.functionalCaseCount} 項未過`
+                  : !candidateSummary.compliancePassed
+                    ? '不合格 · §4 合規未過'
+                    : `不合格 · 次錯 ${report.secondaryFailed}/${report.secondaryMaxAllowed}`}
             </span>
           ) : (
             <span className="mini-grade-pill idle">尚未交卷批改</span>
@@ -104,7 +138,11 @@ export function GraderPanel({
             className="btn-grade"
             onClick={handleGradeClick}
             disabled={isGrading || !canGrade}
-            title={canGrade ? '以 dt=20ms 無頭加速執行 11 大項評分' : '請先通過接線審核與階梯圖 F4 轉換'}
+            title={
+              canGrade
+                ? '以 dt=20ms 無頭加速執行 11 大項評分'
+                : '請先通過接線審核與階梯圖 F4 轉換'
+            }
           >
             <IconPlayerPlay size={14} />
             {isGrading ? '批改中...' : '交卷批改'}
@@ -141,7 +179,7 @@ export function GraderPanel({
           plcInputs={plcInputs}
           plcMemory={plcMemory}
         />
-      ) : report === null ? (
+      ) : report === null || candidateSummary === null ? (
         <div className="grader-empty">
           <p>按「交卷批改」1 秒完成全項自動檢核：</p>
           <ul>
@@ -152,99 +190,194 @@ export function GraderPanel({
         </div>
       ) : (
         <div className="grader-results">
-          <div className={`grade-banner ${report.passed ? 'pass' : 'fail'}`}>
+          {/* 1. 結果結論卡（考生語言，先給結論） */}
+          <div className={`grade-conclusion-card ${report.passed ? 'pass' : 'fail'}`}>
             <div className="grade-banner-title">
-              {report.passed ? <IconCheck size={18} /> : <IconX size={18} />}
-              <strong>{report.passed ? '術科評定：合格 (PASS)' : '術科評定：不合格 (FAIL)'}</strong>
+              {report.passed ? <IconCheck size={19} /> : <IconX size={19} />}
+              <strong>
+                {report.passed ? '術科評定：合格 (PASS)' : '術科評定：不合格'}
+              </strong>
             </div>
-            <span className="grade-time">
-              耗時 {Math.round(report.elapsedWallMs)} ms · 模擬{' '}
-              {(report.simulatedVirtualMs / 1000).toFixed(1)}s
-            </span>
+
+            <div className="grade-rule-lines">
+              <div
+                className={`grade-rule-line ${
+                  report.primaryFailed === 0 && candidateSummary.compliancePassed
+                    ? 'is-ok'
+                    : 'is-bad'
+                }`}
+              >
+                <span className="rule-dot" aria-hidden="true" />
+                <span>{candidateSummary.primaryHeadline}</span>
+              </div>
+              <div
+                className={`grade-rule-line ${
+                  candidateSummary.secondaryWithinLimit ? 'is-ok' : 'is-bad'
+                }`}
+              >
+                <span className="rule-dot" aria-hidden="true" />
+                <span>{candidateSummary.secondaryHeadline}</span>
+              </div>
+            </div>
+
+            <div className="grade-meta-footnote">
+              檢核耗時 {Math.round(report.elapsedWallMs)} ms · 模擬{' '}
+              {(report.simulatedVirtualMs / 1000).toFixed(1)}s · 內部斷言參考：主{' '}
+              {report.primaryPassed}/{report.primaryTotal}、次 {report.secondaryPassed}/
+              {report.secondaryTotal}
+            </div>
           </div>
 
-          <div className="tier-cards">
-            <div className={`tier-card ${report.primaryFailed === 0 ? 'ok' : 'bad'}`}>
-              <span className="tier-title">主要功能（0 容錯）</span>
-              <strong>
-                {report.primaryPassed} / {report.primaryTotal}
-              </strong>
-              <span className="tier-foot">錯誤：{report.primaryFailed} 項</span>
+          {/* 2. 不合格時：離合格還差／建議優先修復 Top-2 卡片 */}
+          {!report.passed && candidateSummary.priorityFixes.length > 0 && (
+            <div className="priority-fix-card" role="region" aria-label="建議優先修復項目">
+              <div className="priority-fix-head">
+                <IconTargetArrow size={16} />
+                <strong>離合格還差 · 建議優先修復</strong>
+              </div>
+              {candidateSummary.prioritySummaryLine !== null && (
+                <p className="priority-fix-lead">{candidateSummary.prioritySummaryLine}</p>
+              )}
+              <div className="priority-fix-list">
+                {candidateSummary.priorityFixes.map((fix) => (
+                  <div key={fix.componentId} className="priority-fix-row">
+                    <button
+                      type="button"
+                      className="priority-fix-jump"
+                      onClick={() => handleJumpToPriorityFix(fix)}
+                      title="點擊展開並定位至該元件的首個未通過測項"
+                    >
+                      <span className="priority-fix-text">
+                        <span className="priority-fix-name">{fix.displayName}</span>
+                        <span className="priority-fix-meta">
+                          影響 {fix.affectedCases} 個測項（
+                          {fix.primaryHits > 0 ? `主 ${fix.primaryHits}` : ''}
+                          {fix.primaryHits > 0 && fix.secondaryHits > 0 ? ' / ' : ''}
+                          {fix.secondaryHits > 0 ? `次 ${fix.secondaryHits}` : ''}）
+                        </span>
+                      </span>
+                      <IconArrowDownRight size={14} className="priority-jump-ico" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ai-debug is-compact"
+                      onClick={() =>
+                        setAiModalState({
+                          open: true,
+                          failure: fix.firstFailure,
+                          openSettings: false,
+                        })
+                      }
+                      title={`直接針對 ${fix.displayName} 啟動 AI 跨層除錯`}
+                    >
+                      <IconSparkles size={13} /> AI 除錯
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div
-              className={`tier-card ${
-                report.secondaryFailed <= report.secondaryMaxAllowed ? 'ok' : 'bad'
-              }`}
-            >
-              <span className="tier-title">次要功能（門檻 ≤ {report.secondaryMaxAllowed}）</span>
-              <strong>
-                錯誤 {report.secondaryFailed} / {report.secondaryTotal}
-              </strong>
-              <span className="tier-foot">通過：{report.secondaryPassed} 項</span>
-            </div>
+          )}
+
+          {/* 3. 下方 11 大項（與 §4 合規項）預設全部摺疊為精簡單行清單，點擊任一項才展開 */}
+          <div className="case-list-heading">
+            <span>各測項檢核結果（點擊展開細節）</span>
+            <span className="case-list-counter">
+              通過 {candidateSummary.passedFunctionalCaseCount}/
+              {candidateSummary.functionalCaseCount} 項
+            </span>
           </div>
 
           <div className="case-list">
             {report.caseResults.map((c) => {
-              const expanded = expandedIds.has(c.caseId) || !c.passed;
+              const expanded = expandedIds.has(c.caseId);
+              const isComp = isComplianceCase(c);
               return (
                 <div
                   key={c.caseId}
-                  className={`case-item ${c.passed ? 'is-pass' : 'is-fail'}`}
+                  ref={(el) => {
+                    if (el) caseItemRefs.current.set(c.caseId, el);
+                    else caseItemRefs.current.delete(c.caseId);
+                  }}
+                  className={`case-item ${c.passed ? 'is-pass' : 'is-fail'} ${expanded ? 'is-expanded' : 'is-collapsed'}`}
+                  data-case-id={c.caseId}
                 >
                   <button
                     type="button"
                     className="case-item-header"
                     onClick={() => toggleExpand(c.caseId)}
+                    aria-expanded={expanded}
                   >
                     <span className="case-item-left">
-                      {expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+                      {expanded ? (
+                        <IconChevronDown size={14} />
+                      ) : (
+                        <IconChevronRight size={14} />
+                      )}
                       <span className={`case-dot ${c.passed ? 'ok' : 'bad'}`} />
                       <span className="case-title">{c.caseName}</span>
                     </span>
                     <span className="case-badge">
                       {c.passed
-                        ? 'PASS'
-                        : `P:${c.primaryFailed} / S:${c.secondaryFailed}`}
+                        ? '通過'
+                        : isComp
+                          ? '合規未過'
+                          : c.primaryFailed > 0
+                            ? '主要未過'
+                            : `次錯 ${c.secondaryFailed}`}
                     </span>
                   </button>
 
-                  {expanded && c.failures.length > 0 && (
-                    <div className="failure-list">
-                      {c.failures.map((f, idx) => (
-                        <div key={idx} className="failure-card">
-                          <div className="failure-top">
-                            <span className={`tier-pill ${f.tier.toLowerCase()}`}>
-                              {f.tier}
-                            </span>
-                            <code>{f.failCode}</code>
-                            <span className="failure-comp">元件：{f.failedComponent}</span>
-                            <span className="failure-t">t={(f.timeMs / 1000).toFixed(2)}s</span>
-                          </div>
-                          <p className="failure-msg">{f.errorMsg}</p>
-                          <div className="failure-diff">
-                            <span>預期：{f.expected}</span>
-                            <span>實際：{f.actual}</span>
-                          </div>
-                          <div className="failure-actions">
-                            <button
-                              type="button"
-                              className="btn-ai-debug"
-                              onClick={() =>
-                                setAiModalState({
-                                  open: true,
-                                  failure: f,
-                                  openSettings: false,
-                                })
-                              }
-                              title="以 core-slicer 反向切片＋外部接線摘要進行跨層 AI 除錯（支援離線靜態提示與 BYOK）"
-                            >
-                              <IconSparkles size={13} />
-                              <IconRobot size={13} /> AI 跨層除錯
-                            </button>
-                          </div>
+                  {expanded && (
+                    <div className="case-expanded-body">
+                      <div className="case-assert-meta">
+                        內部斷言參考：主要 {c.primaryTotal - c.primaryFailed}/{c.primaryTotal} ·
+                        次要 {c.secondaryTotal - c.secondaryFailed}/{c.secondaryTotal}
+                      </div>
+
+                      {c.failures.length === 0 ? (
+                        <p className="case-pass-note">
+                          ✓ 本項全部時序與動作檢核均符合官方基準規格。
+                        </p>
+                      ) : (
+                        <div className="failure-list">
+                          {c.failures.map((f, idx) => (
+                            <div key={idx} className="failure-card">
+                              <div className="failure-top">
+                                <span className={`tier-pill ${f.tier.toLowerCase()}`}>
+                                  {f.tier === 'PRIMARY' ? '主要（0容錯）' : '次要'}
+                                </span>
+                                <code>{f.failCode}</code>
+                                <span className="failure-comp">元件：{f.failedComponent}</span>
+                                <span className="failure-t">
+                                  t={(f.timeMs / 1000).toFixed(2)}s
+                                </span>
+                              </div>
+                              <p className="failure-msg">{f.errorMsg}</p>
+                              <div className="failure-diff">
+                                <span>預期：{f.expected}</span>
+                                <span>實際：{f.actual}</span>
+                              </div>
+                              <div className="failure-actions">
+                                <button
+                                  type="button"
+                                  className="btn-ai-debug"
+                                  onClick={() =>
+                                    setAiModalState({
+                                      open: true,
+                                      failure: f,
+                                      openSettings: false,
+                                    })
+                                  }
+                                  title="以 core-slicer 反向切片＋外部接線摘要進行跨層 AI 除錯（支援離線靜態提示與 BYOK）"
+                                >
+                                  <IconSparkles size={13} />
+                                  <IconRobot size={13} /> AI 跨層除錯
+                                </button>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                      )}
                     </div>
                   )}
                 </div>

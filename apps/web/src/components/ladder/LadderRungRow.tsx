@@ -30,6 +30,8 @@ interface LadderRungRowProps {
   cursor: GridCursor;
   dragState: DragState | null;
   errorByCellKey: Map<string, GridCompileError>;
+  focusedErrorCellKey: string | null;
+  focusedErrorPulseKey: number;
   searchMatchCellKeys: Set<string>;
   commentMatched: boolean;
   activeSearchMatch: GridSearchMatch | null;
@@ -68,6 +70,8 @@ export function LadderRungRow({
   cursor,
   dragState,
   errorByCellKey,
+  focusedErrorCellKey,
+  focusedErrorPulseKey,
   searchMatchCellKeys,
   commentMatched,
   activeSearchMatch,
@@ -215,6 +219,9 @@ export function LadderRungRow({
                             const stlErr =
                               errorByCellKey.get(`${rungIdx}:0:0`) ??
                               errorByCellKey.get(`${rungIdx}:0:1`);
+                            const isFocusedError =
+                              focusedErrorCellKey === `${rungIdx}:0:0` ||
+                              focusedErrorCellKey === `${rungIdx}:0:1`;
                             const cellLive = rungFlow?.energizedCells[0]?.[0] === true;
                             const isMatch = searchMatchCellKeys.has(`${rungIdx}:0:0`);
                             const isCurrentMatch =
@@ -225,7 +232,7 @@ export function LadderRungRow({
 
                             renderedCells.push(
                               <div
-                                key="0-0-stl"
+                                key={isFocusedError ? `0-0-stl-err-${focusedErrorPulseKey}` : '0-0-stl'}
                                 ref={(el) => {
                                   const k0 = `${rungIdx}:0:0`;
                                   const k1 = `${rungIdx}:0:1`;
@@ -242,6 +249,7 @@ export function LadderRungRow({
                                   'gx-cell gx-multi-cell is-stl-span',
                                   isCursorHere ? 'is-cursor' : '',
                                   stlErr ? 'is-error' : '',
+                                  isFocusedError ? 'is-error-focus' : '',
                                   cellLive ? 'is-energized' : '',
                                   isMatch ? 'is-search-match' : '',
                                   isCurrentMatch ? 'is-search-current' : '',
@@ -296,11 +304,14 @@ export function LadderRungRow({
                               cursor.col >= rowOutStartCol &&
                               cursor.col <= outCol;
                             let spanErr: GridCompileError | undefined;
+                            let isSpanFocusedError = false;
                             for (let k = rowOutStartCol; k <= outCol; k += 1) {
-                              const found = errorByCellKey.get(`${rungIdx}:${r}:${k}`);
-                              if (found) {
-                                spanErr = found;
-                                break;
+                              const cellKey = `${rungIdx}:${r}:${k}`;
+                              if (focusedErrorCellKey === cellKey) {
+                                isSpanFocusedError = true;
+                              }
+                              if (!spanErr) {
+                                spanErr = errorByCellKey.get(cellKey);
                               }
                             }
                             const cellLive = rungFlow?.energizedCells[r]?.[outCol] === true;
@@ -314,7 +325,11 @@ export function LadderRungRow({
 
                             renderedCells.push(
                               <div
-                                key={`${r}-${rowOutStartCol}-outspan`}
+                                key={
+                                  isSpanFocusedError
+                                    ? `${r}-${rowOutStartCol}-outspan-err-${focusedErrorPulseKey}`
+                                    : `${r}-${rowOutStartCol}-outspan`
+                                }
                                 ref={(el) => {
                                   for (let k = rowOutStartCol; k <= outCol; k += 1) {
                                     const key = `${rungIdx}:${r}:${k}`;
@@ -327,6 +342,7 @@ export function LadderRungRow({
                                   'gx-cell gx-multi-cell is-out-col',
                                   isCursorHere ? 'is-cursor' : '',
                                   spanErr ? 'is-error' : '',
+                                  isSpanFocusedError ? 'is-error-focus' : '',
                                   cellLive ? 'is-energized' : '',
                                   isMatch ? 'is-search-match' : '',
                                   isCurrentMatch ? 'is-search-current' : '',
@@ -385,7 +401,9 @@ export function LadderRungRow({
                             cursor.rungIdx === rungIdx &&
                             cursor.row === r &&
                             cursor.col === c;
-                          const cellError = errorByCellKey.get(`${rungIdx}:${r}:${c}`);
+                          const cellKey = `${rungIdx}:${r}:${c}`;
+                          const cellError = errorByCellKey.get(cellKey);
+                          const isFocusedError = focusedErrorCellKey === cellKey;
 
                           const hLive = rungFlow?.energizedHWires[r]?.[c] === true;
                           const vLive = rungFlow?.energizedVWires[r]?.[c] === true;
@@ -412,7 +430,11 @@ export function LadderRungRow({
 
                           renderedCells.push(
                             <div
-                              key={`${r}-${c}`}
+                              key={
+                                isFocusedError
+                                  ? `${r}-${c}-err-${focusedErrorPulseKey}`
+                                  : `${r}-${c}`
+                              }
                               ref={(el) => {
                                 const key = `${rungIdx}:${r}:${c}`;
                                 if (el) cellRefs.current.set(key, el);
@@ -423,6 +445,7 @@ export function LadderRungRow({
                                 isOutCol ? 'is-out-col' : '',
                                 isCursor ? 'is-cursor' : '',
                                 cellError ? 'is-error' : '',
+                                isFocusedError ? 'is-error-focus' : '',
                                 cellLive ? 'is-energized' : '',
                                 inBranchPreview ? 'is-branch-preview' : '',
                                 isMatch ? 'is-search-match' : '',
