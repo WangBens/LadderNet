@@ -1,38 +1,352 @@
-# LadderNet
+<div align="center">
 
-台灣勞動部 **01300 工業配線乙級技術士術科** 瀏覽器端 PLC 模擬、黑箱自動批改與跨層 AI 除錯平台。
+<!-- Pixel-Art Animated Hero Banner (請確認已建立 docs/assets/laddernet-pixel-banner.svg) -->
+<img src="./docs/assets/laddernet-pixel-banner.svg" alt="LadderNet Pixel Banner" width="100%" />
 
-- **線上展示（GitHub Pages）**：https://wangbens.github.io/LadderNet/
+<br />
 
-## 系統架構（三層解耦）
+<!-- Dynamic Pixel/Mono Typing Tagline -->
+<a href="https://wangbens.github.io/LadderNet/">
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=700&size=18&duration=3200&pause=1200&color=38BDF8¢er=true&vCenter=true&width=760&lines=%E5%8F%B0%E7%81%A3+01300+%E5%B7%A5%E6%A5%AD%E9%85%8D%E7%B7%9A%E4%B9%99%E7%B4%9A+%E5%85%A8%E5%89%8D%E7%AB%AF%E9%96%89%E8%BF%B4%E8%B7%AF+PLC+%E6%A8%A1%E6%93%AC%E8%88%87%E6%89%B9%E6%94%B9%E5%B9%B3%E5%8F%B0;Dual+AC+220V+%2F+DC+24V+Wiring+Solver+%2B+FX3G%2F3U+PLC+VM;GX+Works2+12-Col+Grid+%2B+STL%2FRET+%2B+Retentive+Timers+T250-T255;20ms+Deterministic+Grader+%2B+Cross-Layer+Reverse+Slicer+%2B+BYOK+AI" alt="Typing SVG" />
+</a>
 
-- **實體面板層（`packages/core-plant`）**：純 TypeScript 無 DOM 物理模型，包含 ISO 13849-1 Cat. 4 雙通道安全電驛（`SafetyRelayModel`）、三段輸送帶位移與工件流動（`Q1PlantModel`）、積熱電驛與接觸器輔助接點回饋，完全不感知 PLC I/O 位址。
-- **動態接線層（`packages/core-wiring`）**：基於 Graphology 無向圖預編譯求解器（`createWiringSolver`），計算 DC 24V 控制迴路、Sink/Source（`S/S`）極性判定、多組同類接點（`contactIndex`）、硬體串聯切斷與即時短路防呆。
-- **PLC 邏輯層（`packages/core-plc`）**：三菱 FX 系列嚴格八進位定址（`X0–X37`, `Y0–Y37`）、結構化 Ladder AST 編譯器（PLC-DSL）與確定性三階段掃描堆疊式虛擬機（`PlcVM`）。
-- **自動批改引擎（`packages/core-grader` + `data/questions`）**：固定步長 `dtMs = 20` 黑箱無頭批改、1Hz 反相交互閃爍檢核、§4 硬體合規探測與官方雙軌（主要 0 容錯／次要 65 項容錯 ≤ 13）評分。
-- **互動前端工作台（`apps/web`）**：React + TypeScript + Vite（`base: '/LadderNet/'`），整合 React Flow 動態接線盤、GX Works2 傳統快捷鍵結構化階梯圖編輯器（`Zustand + Immer + zundo` 50 步歷程）、SVG 機台操作板與輸送帶動畫、一鍵交卷批改面板。
+<br />
 
-## 開發狀態
+[![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0ea5e9?style=for-the-badge&logo=githubpages&logoColor=white)](https://wangbens.github.io/LadderNet/)
+[![CI Status](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml)
+[![Deploy Pages](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml)
+[![Tests](https://img.shields.io/badge/Vitest-122%20Passed%20(24%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20%7C%20Zero%20any-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](#架構設計與核心原則)
+[![Zero Backend](https://img.shields.io/badge/Architecture-100%25%20Client--Side-facc15?style=for-the-badge&logo=vite&logoColor=black)](#系統架構)
 
-- [x] **Phase 1**：純 TypeScript 雙環境核心引擎（`packages/core-wiring`、`packages/core-plc`）與跨層整合測試（無 UI）
-- [x] **Phase 2**：`core-plant`、`core-grader`、01300 第一題官方 11 大項 Testbench 與黃金示範解答、React 前端工作台與 GitHub Pages 自動部署
-- [x] **Phase 2.5**：GX Works2 風格 2D 柵格拉線階梯圖編輯器（`astToGrid` / `gridToAst` / `evaluateGridPowerFlow`、`F4` 轉換與未編譯灰底、三合一拉線模式與橫縱線即時導通高亮）
-- [ ] **Phase 3**：`core-slicer` 反向程式切片器、跨層 AI 除錯介面（BYOK）與 `ai-pipeline` 合成錯題資料集
-- [ ] **Phase 4**：01300 全 6 題擴充與 LoRA 微調模型部署
+<br />
 
-## 本機開發指令
+**⚡ 免安裝、免伺服器、開瀏覽器就能練「外部接線 → 寫階梯圖 → 1:1 機台模擬 → 11 大項自動批改 → 跨層 AI 除錯」的開源工業控制訓練平台 ⚡**
+
+[🚀 立即線上體驗](https://wangbens.github.io/LadderNet/) · [📐 系統架構](#系統架構) · [🧠 核心演算法全公開](#核心引擎與演算法詳解) · [🤖 AI 切片與錯題管線](#ai-除錯與合成錯題管線-ai-pipeline) · [🛠️ 本機開發指南](#快速開始本機開發)
+
+</div>
+
+---
+
+## 📖 專案簡介與痛點解決
+
+準備台灣勞動部 **「01300 工業配線乙級技術士（第一站：低壓控制與 PLC）」** 時，考生與教學現場長期面臨四個痛點：
+
+1. **硬體與軟體脫節**：在電腦模擬器寫好階梯圖，卻無法驗證外部接線（例如 `PB1` / `TH1–TH3` 接常開或常閉、安全電驛 `XPS-AF` 硬體切斷、`PL1–PL3` 串接 `MC` 輔助接點、交流黃線／直流藍線規範）是否與程式邏輯匹配。
+2. **固定 I/O 位址迷思**：真實考場允許考生**自由配置 PLC `X`/`Y` 位址與輸入極性（Sink 漏型 / Source 源型）**，傳統測驗工具常寫死 `X0 = PB1` 導致自由配線無法評分。
+3. **黑箱驗收耗時**：以第 1 題「自動啟閉控制（三段輸送帶）」為例，官方評分表橫跨 **壹～拾壹共 11 大項、總計 256.5 秒時序動作**，還包含 **1Hz 閃爍、180° 反相交互閃爍、急停積算計時延續、安全電驛備援性檢查**，人工逐項測試耗時費力。
+4. **除錯缺乏跨層視角**：當 `M1` 不轉或 `PL4` 亂閃時，問題可能出在「外部接 NC，程式又寫常閉 `LDI`/`ANI` 造成雙重反轉」，傳統除錯只看程式根本找不出原因。
+
+**LadderNet** 完整開源了一套 **100% 運行於瀏覽器的工業級閉迴路模擬與自動評測架構**，以五個零 DOM 依賴的純 TypeScript 核心引擎，將真實電氣拓樸、三菱 FX3G/FX3U 掃描語意、物理機台模型、確定性黑箱評分與反向靜態程式切片整合在同一個開源 Monorepo 中。
+
+---
+
+## ✨ 四大階段互動學習閉環
+
+| 關卡 | 功能模組 | 核心能力與亮點 |
+| :---: | :--- | :--- |
+| **關卡 0** | **🧭 題目動作導覽與工廠實務** | 獨立黃金沙盒，零污染練習進度；支援 **互動步驟教學**（動作前自動暫停、發光框選目標元件、點擊即刻 LIVE 續跑、右側單步對照官方評分表與「工廠為什麼這樣設計？」）與 **自由探索模式**（含 11 大項評分總覽與 `Space` 定格、`1x/2x/4x` 倍速）。 |
+| **關卡 1** | **🔌 外部接線盤（電氣符號 CAD）** | 擬真 **FX3G/3U MR（`C0–C5` 共用端）**、**直立藍框 `DC 24V POWER`**、**`Safety Relay TYPE XPS-AF`（含場地預配 `CB1/CB2/EMO`）** 與 20 顆直式標準電氣符號；支援 **AC 220V 黃線 / DC 24V 藍線**、**同電位 MST 最短路徑與單一 `Shared Bus Y` 共用母線**、**同色幾何 T 字實心圓點**、**垂直微磁吸**、右鍵秒刪與 **10 大項三態外部接線審核**（待辦／通過／異常）。 |
+| **關卡 2** | **🪜 GX Works2 12 欄階梯圖編輯器** | 無縫一整片工作表、**12 欄金屬漸層多詞元指令方塊**（`[SET][S0]`、`[STL][S0]`、`[OUT][T250][K50]`、`[ZRST][T250][T254]`）、**8 色循環 `STL` 連續左邊框**、**免指令前綴簡寫直打**（`x1`→常開、`y1`→線圈、`t250 k50`→積算計時器）、`Ctrl+方向鍵` 拉收線、`F4` 自動最省空間壓縮（含 `zundo` 50 步復原）、專屬頁內 `Ctrl+F` 搜尋、F4 錯誤脈衝定位與右側即時 I/O 對照表。 |
+| **關卡 3** | **🏭 1:1 考場模擬、自動批改與 AI 除錯** | 滿幅三段輸送帶動態動畫 ＋ **01300 官方 60mm / 100mm 1:1 控制箱門板（`VM`/`VS`/`PL1–5`/`BZ`/`COS`/`PB1`/`PB2`/`PB6`）** ＋ **盤內 DIN 鋁軌（`NFB`/`CB1`/`CB2`/`SR`/`MC1–3`/`TH1–3`）**；支援停機直編同步、動態 `<DeviceWatchBar />`、`~260ms` 跑完 256.5 秒虛擬時間的 **11 大項黑箱自動批改**（考生語言結論卡 ＋ 優先修復 Top-2），並串接 **BYOK 跨層 AI 除錯助教**。 |
+
+> 💡 **截圖展示區（建議將實機截圖放入 `docs/assets/` 後取消下方註解即可顯示）**
+> <!--
+> | 關卡 0：動作導覽與評分對照 | 關卡 1：課本級正交接線與 MST 共用母線 |
+> | :---: | :---: |
+> | ![Stage 0](./docs/assets/stage0-guide.png) | ![Stage 1](./docs/assets/stage1-wiring.png) |
+> | 關卡 2：GX Works2 12 欄多色 STL 編輯器 | 關卡 3：1:1 操作箱模擬與考生語言批改 |
+> | ![Stage 2](./docs/assets/stage2-ladder.png) | ![Stage 3](./docs/assets/stage3-sim.png) |
+> -->
+
+---
+
+## 🏗️ 系統架構
+
+### 三層物理與邏輯完全解耦（Zero Hardcoded I/O）
+
+LadderNet 的核心哲學是 **「絕不在任何物理引擎、批改器或測試腳本中寫死 `X`/`Y` 位址」**。任何合法的自由配線（例如把 `PB2` 改接 `X10`、改採 Sink 漏型或改接 `b` 接點）搭配對應正確的階梯圖，都能在同一個閉迴路系統下 100% 通過批改。
+
+```mermaid
+flowchart TB
+    subgraph UI["apps/web (React + Vite + Zustand/Immer/zundo + React Flow)"]
+        S0["關卡 0：動作導覽<br/>ActionGuideView"]
+        S1["關卡 1：外部接線 CAD<br/>WiringBoard + MST Shared Bus"]
+        S2["關卡 2：12 欄階梯圖<br/>LadderEditor + Ctrl+F"]
+        S3["關卡 3：1:1 機台與批改<br/>PlantPanel + GraderPanel + AiDebugModal"]
+    end
+
+    subgraph CORE["Pure TypeScript Core Packages (Zero DOM · Zero any · Deterministic)"]
+        CW["@laddernet/core-wiring<br/>Graphology 雙電源域求解<br/>I/O 反推 · 線色檢核"]
+        CP["@laddernet/core-plc<br/>FX3G/3U VM · 積算 T250-T255<br/>STL/RET · 12 欄雙向編譯"]
+        CPL["@laddernet/core-plant<br/>三段輸送帶物理模型<br/>ISO 13849-1 Cat.4 安全電驛"]
+        CG["@laddernet/core-grader<br/>20ms 閉迴路批改器<br/>1Hz/反相訊號分析 · §4 合規"]
+        CS["@laddernet/core-slicer<br/>跨層反向靜態切片器<br/>靜態錯誤提示 · FNV-1a 指紋"]
+    end
+
+    subgraph DATA["Question Plugins & AI Pipeline"]
+        DQ["@laddernet/questions<br/>Q1 雙黃金解答 (傳統 / 步進 STL)<br/>黃金接線 · 11 大項 Testbench"]
+        AI["ai-pipeline/<br/>Node NDJSON Batch CLI<br/>Python 變異器 (550+ 驗證樣本)"]
+    end
+
+    S1 <--> CW
+    S2 <--> CP
+    S3 <--> CG
+    S3 <--> CS
+    S0 --> CG
+    CG --> CW
+    CG --> CP
+    CG --> CPL
+    CS --> CW
+    CS --> CP
+    CG --> DQ
+    AI --> CG
+    AI --> CS
+```
+
+### 嚴格工程紀律（Pure Core Guarantee）
+
+所有位於 `packages/*/src/**/*.ts` 的核心套件皆受自動化淨度稽核約束（`CorePurityHits = 0`）：
+- **零 `any` 型別**（全工作區 `strict: true`）。
+- **零瀏覽器 API**（嚴禁 `window`、`document`、`localStorage`、`React`）。
+- **零真實時鐘依賴**（嚴禁 `Date.now()`、`performance.now()`、`setInterval`、`setTimeout`），所有時間推演一律由外部傳入確定性固定步長 `dtMs = 20`，確保 **瀏覽器即時模擬**、**Node.js Headless 批改** 與 **Python 批次資料集產出** 三端結果 100% 位元一致。
+
+---
+
+## 🧠 核心引擎與演算法詳解
+
+### 1. `@laddernet/core-wiring` — 雙電源域圖論求解器與拓樸反推
+- **雙電源域與三直流域隔離求解（`solver.ts`）**：
+  - 使用 `graphology` 建立無向電氣拓樸圖，將 **AC 220V 域（`R1/L ↔ T1/N`）**、**PLC 內部 DC 24V 域（`+24V ↔ 0V`）** 與 **外掛 `DC 24V POWER`（`24V ↔ 0V`）** 嚴格分域進行 BFS 求解。
+  - 完整防護跨電源假導通與 6 類硬體異常：`SHORT_CIRCUIT`（DC 短路）、`AC_SHORT_CIRCUIT`（AC 短路）、`AC_DC_MIXED`（交直流混接）、`DC_SOURCE_CONFLICT`（PLC 內部與外掛 PSU 並聯衝突）、`MISSING_PLC_AC_POWER`、`MISSING_PSU_AC_POWER`、`MISSING_SR_DC_POWER`（含 `XPS-AF A1/A2` 正負極性防反接）。
+  - 單顆電磁接觸器（`MC`）支援泛化 **`2a2b` 獨立乾接點**，可同時承載 AC 燈號串聯（`MC1-a → PL1`）、AC 外部常閉互鎖與 DC 24V 狀態回授進 PLC `X` 端，零誤報混接。
+  - 原生支援 **3 腳 SPDT 切換開關（`COS`：`COM / 1 / 2`）** 與 **512 筆狀態指紋快取**，單次批改求解加速超過 13 倍。
+- **串聯中段線色驗證（`analyzeWireColors`）**：建立「所有開關與繼電器閉合、獨立乾接點絕緣」的電源域傳播圖，連靜態 OFF 狀態下暫時浮空的串聯中段導線（例如 `Y11 → MC1-a`）用錯藍／黃線色也能精準揪出。
+- **無向圖 I/O 自動反推（`io-mapping.ts`）**：透過螺絲端子逐點分接穿透追蹤，自動識別 `S/S` 極性（Sink / Source）、各 `X` 點開關串接鏈、`C0–C5` 共用端歸屬與回線側 `SR 23-24` 保護狀態，驅動關卡 2/3 即時 I/O 對照表。
+
+### 2. `@laddernet/core-plc` — 三菱 FX3G/FX3U 虛擬機與 12 欄 2D 柵格雙向編譯器
+- **2D 柵格 5 階段編譯管線（`grid-to-ast.ts`）**：
+  1. 靜態八進位位址與互斥校驗（嚴格攔截 `X8`/`X9`/`Y18` 等非法八進位並建議修正值）；
+  2. Union-Find 等電位導線合併（放行合法連通分量內的 U 型冗餘空導線，並於 `F4` 自動壓縮回最省空間排版；同時攔截孤立導線框）；
+  3. 完整拓樸防呆（精準定位 `DANGLING_CONTACT`、`DISCONNECTED_OUTPUT`、`MISSING_OUTPUT`、`DANGLING_WIRE`、`SHORTED_CONTACT`、`BACKFEED_LOOP`、`UNSUPPORTED_BRIDGE_TOPOLOGY`、`MISSING_RET`）；
+  4. **Dominator 多輸出分叉點拆解** ＋ 子 DAG 串並聯約簡（支援多層嵌套分支如 `X0 → [Y0, X1 → [Y1, Y2]]`）；
+  5. 編譯為標準三菱 PLC-DSL 指令流（`compiler.ts`）。
+- **精準三菱 FX 掃描與步進語意（`vm.ts`）**：
+  - 完整實作 **4 級計時器分級**：`T0–T199`（100ms 通用）、`T200–T245`（10ms 通用）、`T246–T249`（1ms 積算型）與 **`T250–T255`（100ms 斷電保持積算型）**；
+  - 完整實作 **`STL S0–S499` / `RET`** 步進語意：支援並行雙步進（如課本 `S0 → SET S20 + SET S80`）、延遲復位（`pendingStlReset`，確保當週期同區間後續階梯完整執行）、異狀態重複線圈、離開 `STL` 區間之精準 Off-Cleanup（保留 `SET` 鎖存、`CNT` 計數值與積算計時器 `T246–T255`）；
+  - 支援真實 **`NFB OFF → ON` 冷重啟語意**（`powerOff()` 強制斷電全滅、`powerCycle()` 清除非保持軟元件、保留 `T246–T255` 並重觸發開機單掃描脈波 `M8002`）。
+- **GX Works2 直打解析器（`command-parser.ts`）**：支援標準指令與 **免前綴簡寫直打**（`x1` → 常開、`y1` → 輸出線圈、`t250 k50` → 積算計時器），含 IME 中文輸入保護與防補全搶鍵。
+
+### 3. `@laddernet/core-plant` — 物理機台與安全電驛模型
+- **ISO 13849-1 Cat. 4 雙通道安全電驛（`safety-relay.ts`）**：精準模擬 `XPS-AF` 雙通道備援切斷（`CB1` 並接 CH1、`CB2` 串接 CH2）、`faultLatched` 鎖定與「排除故障 → 按下 `PB6 (EMO)` 雙通道同步斷開 → 旋開 `PB6` 雙通道同步閉合」復歸程序。
+- **三段輸送帶物理模型（`q1-plant.ts`）**：`M1 (5s)` → `M2 (10s)` → `M3 (5s)` 工件連續流動，實作按 `PB1`／過載／急停立即停止入口投料（`infeedStopped`）與殘留工件清空物理行為。
+
+### 4. `@laddernet/core-grader` — 20ms 無頭閉迴路自動批改器
+- **3-Pass 接觸器不動點收斂（`stepClosedLoop`）**：單一 20ms 週期內自動收斂「PLC 輸出 `Y` → `MC` 線圈吸合 → `MC` 輔助接點閉合 → `PL1–PL3` 亮燈／回授輸入」，確保無頭批改、動作導覽與實機模擬三端完全一致。
+- **訊號頻譜與相位分析（`signal-analyzer.ts`）**：精準檢核恆亮、熄滅、**1Hz 閃爍占空比** 與 **180° 反相交互閃爍（`antiPhaseWith`）**，明確區分 `BZ` 恆響（過載）與 `BZ` 1Hz 斷續響（急停）。
+- **§4 黑箱硬體合規探測器（`compliance.ts`）**：自動注入破壞探針檢驗 §4.1（`PL1–PL3` 不可由 PLC 直驅，必經 `MC` 輔點）、§4.2（`TH1–TH3` 須為 Fail-Safe NC 斷線即跳脫）、§4.4（`PB6 (EMO)` 須經安全電驛不可直連 PLC）。
+- **雙軌評分與插件化架構（`question-registry.ts`）**：嚴格對齊官方評審表——**主要功能 0 容錯（157 項含 §4 合規）＋ 次要功能 65 項（容許錯誤 ≤ 13 項／20%）**；整套 256.5 秒虛擬模擬在瀏覽器僅需約 **150～280 ms**。
+
+### 5. `apps/web` — 智慧 MST 共用母線走線引擎（`wireGeometry.ts`）
+- **同電位防重複 ＋ MST 重組**：以 Union-Find 攔截同電位冗餘連線，同色連通分量依加權曼哈頓距離自動重組為最小生成樹（MST），保持每段導線皆可獨立點選改色或右鍵秒刪。
+- **Shared Bus Y 單一母線 ＋ 純幾何 T 字實心圓點**：對向 2 端點（`|x1 - x2| <= 1.5px`）畫純 2 點垂直線，同側匯流自動收斂為單一水平母線高度徹底消除雙平行線；再針對同 `netId` 線段計算四向射線（`rayCount >= 3`），僅在真正電氣交會的 T 字點繪製同色實心小圓點，異電位十字交叉嚴格零誤點。
+
+---
+
+## 🤖 AI 除錯與合成錯題管線（`core-slicer` & `ai-pipeline`）
+
+### 跨層反向靜態程式切片（`packages/core-slicer`）
+為了消除 LLM 面對長階梯圖與多層接線的邏輯幻覺，LadderNet 內建確定性反向切片器 `sliceForFailure(netlist, program, failure)`：
+1. **跨層反查**：依失敗元件（如 `PL1`）透過 `extractIoMapping()` 反查直接驅動輸出（`Y11`）與外部串接輔助接點對應之接觸器線圈（`MC1` → `Y1`）。
+2. **反向依賴 BFS（防步進循環膨脹）**：遞迴展開所有讀寫相依的 `M`/`T`/`C`/`S`/`ZRST` 階梯，並以 `maxStlHops` 防止閉合步進狀態機切片膨脹。
+3. **跨層靜態規則檢測 ＋ 純 TS 64-bit FNV-1a 指紋**：免呼叫 AI 即可於離線偵測 `NC_CONTACT_DOUBLE_INVERSION`（外部接 NC 又寫常閉雙重反轉）、`DOUBLE_COIL_OVERRIDE`、`COM_SAFETY_INTERLOCK` 等問題，並以 `(questionId + failCode + sliceHash)` 快取避免重複消耗 Token。
+4. **BYOK（Bring Your Own Key）隱私架構**：支援 **Google Gemini API**（`x-goog-api-key` Header）、**OpenAI 相容 API** 與 **本機 Ollama**，API Key 僅存於使用者瀏覽器 `localStorage`，並隨時支援「一鍵複製完整除錯 Prompt」。
+
+### 合成錯題資料集管線（`ai-pipeline/`）
+為訓練專屬工業控制小模型（LoRA）與評估 AI 除錯準確度，提供完整的無頭自動化語料生成管線：
+- **Node.js NDJSON 串流批改 CLI（`ai-pipeline/cli/evaluate.mjs`）**：支援 `--batch` 長駐模式，直接呼叫 `@laddernet/core-grader` 與 `@laddernet/core-slicer`。
+- **Python 並行錯誤變異器（`ai-pipeline/generate_dataset.py`）**：以第 1 題雙黃金解答（**傳統型** ＋ **課本並行雙步進 STL 型**）× **6 組自由接線變體** × **13 大類常見考生錯誤** 系統性變異，4 線程並行約 **55 秒即可產出 550+ 筆 100% 經確定性引擎驗證的 JSONL 語料**（內含 `mutationGroundTruth`、`FailureReport`、`DebugSlice` 與就緒的 `promptMessages`）。
+- 儲存庫內保留 15 筆精選多樣性範例於 [`ai-pipeline/samples/sample_mutations.jsonl`](./ai-pipeline/samples/sample_mutations.jsonl)（大型產出由 `.gitignore` 隔離）。
+
+---
+
+## 📁 專案目錄結構（Monorepo）
+
+```text
+LadderNet/
+├── apps/
+│   └── web/                          # React 18 + Vite + TypeScript 前端應用
+│       ├── src/
+│       │   ├── components/
+│       │   │   ├── ActionGuideView.tsx       # 關卡 0：互動步驟導覽與官方評分表
+│       │   │   ├── WiringBoard.tsx           # 關卡 1：React Flow 接線畫布主控
+│       │   │   ├── wiring/                   # 接線子模組（硬體節點、MST 正交線、元件庫）
+│       │   │   ├── ElectricalSymbols.tsx     # 直式標準工業電氣 SVG 符號庫
+│       │   │   ├── LadderEditor.tsx          # 關卡 2：GX Works2 12 欄階梯圖編輯器
+│       │   │   ├── ladder/                   # 階梯圖子模組（工具列、指令條、搜尋列、階梯列）
+│       │   │   ├── PlantPanel.tsx            # 關卡 3：1:1 控制箱門板與 DIN 鋁軌
+│       │   │   ├── ConveyorSvg.tsx           # 三段輸送帶動態 SVG
+│       │   │   ├── DeviceWatchBar.tsx        # 動態 T/C 軟元件即時監視列
+│       │   │   ├── GraderPanel.tsx           # 考生語言自動批改與 Top-2 優先修復
+│       │   │   ├── AiDebugModal.tsx          # 透明上下文與 BYOK 跨層 AI 除錯視窗
+│       │   │   └── ConfirmModal.tsx          # 快捷鍵隔離防誤刪確認視窗
+│       │   ├── questions/                    # 前端 QuestionUiRegistry 插件註冊層
+│       │   ├── store/                        # Zustand + Immer + zundo 50 步復原狀態管理
+│       │   ├── services/                     # BYOK AI Client（Gemini / OpenAI / Ollama）
+│       │   ├── utils/                        # MST 共用母線幾何、三態審核與考生批改轉譯
+│       │   └── styles/                       # 8 份語意化 CSS（tokens/layout/wiring/ladder/plant/guide/ai-debug）
+│       └── tests/                            # 前端幾何、狀態與呈現層單元測試
+├── packages/                         # 五大零 DOM 純 TypeScript 核心套件
+│   ├── core-wiring/                  # 雙電源域圖論求解、I/O 反推與線色驗證
+│   ├── core-plc/                     # FX3G/3U VM、積算計時器、STL/RET、12 欄編譯與搜尋
+│   ├── core-plant/                   # 通用 PlantModel、Q1 三段輸送帶與 XPS-AF 安全電驛
+│   ├── core-grader/                  # QuestionRegistry、10 項接線審核、20ms 批改與 §4 合規
+│   └── core-slicer/                  # 跨層反向靜態切片器、靜態規則提示與 FNV-1a 指紋
+├── data/
+│   └── questions/q1/                 # 第 1 題黃金接線、傳統／步進雙黃金程式與 11 大項 Testbench
+├── ai-pipeline/                      # Node NDJSON CLI + Python 合成錯題管線與精選樣本
+├── docs/                             # 單一真相規格書（SPEC / ISA_AND_CONTRACTS / AGENT_RULES / Q1_GROUND_TRUTH）
+└── tests/integration/                # 三層解耦與 NFB 冷重啟閉迴路整合測試
+```
+
+---
+
+## 🛠️ 快速開始（本機開發）
+
+### 環境需求
+- **Node.js** `>= 20.x`
+- **pnpm** `>= 9.x`
+- **Python 3** `>= 3.10`（選配，僅執行 `ai-pipeline/` 合成錯題管線時需要，純標準庫免額外安裝套件）
+
+### 安裝與啟動
 
 ```bash
+# 1. 複製儲存庫
+git clone [https://github.com/WangBens/LadderNet.git](https://github.com/WangBens/LadderNet.git)
+cd LadderNet
+
+# 2. 安裝 Monorepo 依賴
 pnpm install
-pnpm typecheck
-pnpm build
-pnpm test
+
+# 3. 建置所有核心套件（core-* 與 questions）
+pnpm --filter "@laddernet/core-*" --filter "@laddernet/questions" build
+
+# 4. 啟動前端開發伺服器（預設 http://localhost:5173/LadderNet/）
 pnpm --filter @laddernet/web dev
 ```
 
-## 規格文件
+### 測試、型別檢查與正式建置
 
-- [docs/AGENT_RULES.md](docs/AGENT_RULES.md)
-- [docs/SPEC.md](docs/SPEC.md)
-- [docs/ISA_AND_CONTRACTS.md](docs/ISA_AND_CONTRACTS.md)
-- [docs/Q1_GROUND_TRUTH.md](docs/Q1_GROUND_TRUTH.md)
+```bash
+# 全工作區 TypeScript 嚴格編譯檢查（含前端打包）
+pnpm typecheck
+
+# 執行全部 24 組測試檔（122 項單元與整合測試）
+pnpm test
+
+# 正式生產建置
+pnpm build
+
+# （選配）執行合成錯題資料集管線，產出 550 筆已驗證錯題 JSONL
+python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
+```
+
+---
+
+## 📚 規格與快捷鍵速查
+
+<details>
+<summary><b>⚙️ 支援的三菱 FX3G/FX3U 軟元件與指令集</b>（點擊展開）</summary>
+
+### 軟元件規格
+| 軟元件 | 範圍 | 進位／基準 | 特性說明 |
+| :--- | :--- | :--- | :--- |
+| **`X`** | `X0 – X37` | 嚴格八進位（無 8/9） | 外部數位輸入（由 `core-wiring` 依實際接線動態驅動） |
+| **`Y`** | `Y0 – Y37` | 嚴格八進位（無 8/9） | 繼電器輸出（支援 `C0–C5` 共用端獨立供電） |
+| **`M`** | `M0 – M499` | 十進位 | 一般輔助繼電器（停電冷重啟清除） |
+| **`M8000`–`M8014`** | 特殊繼電器 | 唯讀系統位元 | `M8000` (RUN 常 ON)、`M8002` (開機單掃描脈波)、`M8012` (100ms)、`M8013` (1Hz 秒脈波) |
+| **`S`** | `S0 – S499` | 十進位 | 步進狀態繼電器（支援並行多步進與 `ZRST S20 S100`） |
+| **`T0–T199`** | 200 點 | 100ms 通用型 | 驅動斷開或離開 `STL` 立即歸零 |
+| **`T200–T245`** | 46 點 | 10ms 通用型 | 驅動斷開或離開 `STL` 立即歸零 |
+| **`T246–T249`** | 4 點 | 1ms 積算型 | 斷電／停掃／離開 `STL` 保持累計值，僅由 `RST`/`ZRST` 歸零 |
+| **`T250–T255`** | 6 點 | 100ms 積算型 | 斷電／停掃／離開 `STL` 保持累計值，僅由 `RST`/`ZRST` 歸零 |
+| **`C0–C63`** | 64 點 | 16-bit 增計數器 | 支援 `OUT C0 K3` 與 `RST`/`ZRST` 復位 |
+
+### 支援指令與免前綴簡寫直打
+- **接點與邏輯**：`LD`、`LDI`、`LDP`、`LDF`、`AND`、`ANI`、`ANDP`、`ANDF`、`OR`、`ORI`、`ORP`、`ORF`、`ANB`、`ORB`、`MPS`、`MRD`、`MPP`、`INV`
+- **輸出與應用**：`OUT`、`OUT T K` (`TMR`)、`OUT C K` (`CNT`)、`SET`、`RST`、`PLS`、`PLF`、`ALTP`、`ZRST`、`STL`、`RET`、`END`
+- **免前綴簡寫直打**：
+  - 輸入 `x1` / `t250` / `c0` / `m10` / `s20` → 自動寫入**常開接點**
+  - 輸入 `y1` / `y14` → 自動寫入**輸出線圈**並向右補線換行
+  - 輸入 `t250 k50` 或 `c0 k3` → 自動寫入**計時器 / 計數器**
+
+</details>
+
+<details>
+<summary><b>⌨️ 全站常用快捷鍵速查表</b>（點擊展開）</summary>
+
+| 適用區域 | 快捷鍵 | 功能說明 |
+| :--- | :--- | :--- |
+| **關卡 1：外部接線** | `1` / `2` | 切換 **直流藍線（DC 24V）** / **交流黃線（AC 220V）** |
+| **關卡 1：外部接線** | `F` | 一鍵自動縮放全覽整張電路圖（Fit View） |
+| **關卡 1：外部接線** | `右鍵點導線` / `Del` | 立即刪除導線或選取的現場元件（左鍵點導線可中點改色） |
+| **關卡 2：階梯圖** | `A–Z` 直接打字 | 於游標格開啟浮動指令條並即時預覽（支援簡寫直打） |
+| **關卡 2：階梯圖** | `F5` / `F6` / `Shift+F5` / `Shift+F6` | 常開、常閉、並聯常開、並聯常閉接點 |
+| **關卡 2：階梯圖** | `F7` / `F8` | 輸出線圈 / 應用指令（`SET`/`RST`/`OUT T`/`OUT C`/`ZRST` 等） |
+| **關卡 2：階梯圖** | `Ctrl + 方向鍵` | 智慧橫縱拉線／收線（Toggle），無效位置顯示白話回饋 |
+| **關卡 2：階梯圖** | `F4` | 拓樸編譯轉換 ＋ 自動壓縮為最省空間排版 |
+| **關卡 2 / 3：階梯圖** | `Ctrl + F` | 開啟專屬頁內搜尋列（搜尋軟元件、指令或註解） |
+| **關卡 2：階梯圖** | `Ctrl + Z` / `Ctrl + Y` | 50 步復原／重做（含 `F4` 壓縮前排版還原） |
+| **關卡 0 / 3：機台模擬** | `Space` | 暫停定格 / 繼續模擬（凍結輸送帶、燈號與計時器不重置） |
+
+</details>
+
+<details>
+<summary><b>🔬 技術規格文件索引（`docs/`）</b>（點擊展開）</summary>
+
+- [`docs/SPEC.md`](./docs/SPEC.md) — 完整系統規格書、架構設計與分階段規劃
+- [`docs/ISA_AND_CONTRACTS.md`](./docs/ISA_AND_CONTRACTS.md) — 全核心套件型別契約、指令集 ISA 與資料結構定義
+- [`docs/Q1_GROUND_TRUTH.md`](./docs/Q1_GROUND_TRUTH.md) — 01300 工乙第 1 題官方動作基準、11 大項評分表與 §4 合規規則
+- [`docs/AGENT_RULES.md`](./docs/AGENT_RULES.md) — 純核心零 DOM 紀律、編碼規範與稽核標準
+- [`ai-pipeline/README.md`](./ai-pipeline/README.md) — 合成錯題管線實跑統計報表與 Phase 4 LoRA 微調銜接說明
+
+</details>
+
+---
+
+## 🧪 測試與品質保證
+
+| 套件／層級 | 測試涵蓋重點 | 狀態 |
+| :--- | :--- | :---: |
+| **`packages/core-wiring`** | 雙電源域 AC/DC 隔離、雙 DC 並聯衝突、串聯中段線色追蹤、3 腳 COS、MC 2a2b 三迴路隔離、I/O 反推 | ✅ Passing |
+| **`packages/core-plc`** | FX 八進位檢核、T0–T255 四級計時器、STL/RET 延遲復位與並行雙步進、NFB 冷重啟、12 欄編譯與簡寫直打 | ✅ Passing |
+| **`packages/core-plant`** | ISO 13849-1 Cat.4 安全電驛 CB1/CB2 鎖定復歸、PB1 停料清零與三段輸送帶物理時序 | ✅ Passing |
+| **`packages/core-grader`** | Q1 10 項外部接線審核、§4 合規探針、傳統／步進雙黃金 11 大項滿分（157/157、0/65）、課本原文驗證與 12 欄 Round-trip | ✅ Passing |
+| **`packages/core-slicer`** | 跨層 MC 輔點連動切片、循環 STL 防膨脹、NC+ANI 雙重反轉偵測與 64-bit FNV-1a 指紋 | ✅ Passing |
+| **`apps/web` & `tests/integration`** | MST＋Shared Bus Y 幾何與 T 字圓點、嚴格使用者配線保護、三態審核與考生呈現層、三層解耦閉迴路整合 | ✅ Passing |
+
+> 目前共 **24 個測試檔、122 項測試 100% 通過**，且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
+
+---
+
+## 🗺️ 開發路線圖（Roadmap）
+
+- [x] **Phase 1**：純核心雙引擎（`core-wiring` 圖論求解 ＋ `core-plc` FX 虛擬機與編譯器）
+- [x] **Phase 2**：01300 第 1 題完整閉迴路 MVP（`core-plant` 安全電驛／三段輸送帶 ＋ `core-grader` 11 大項批改 ＋ GitHub Pages 部署）
+- [x] **Phase 2.5 – 2.10**：GX Works2 12 欄多格分詞畫布、簡寫直打、`STL`/`RET` 步進與多色左邊框、`F4` 自動壓縮、`Ctrl+F` 搜尋、1:1 操作箱與 DIN 鋁軌、直式標準電氣符號、AC 黃線／DC 藍線雙電源域與外掛 PSU 審核
+- [x] **Phase 3 – 3.1**：`core-slicer` 反向靜態切片器、BYOK 跨層 AI 除錯、550+ 筆合成錯題管線、三菱積算計時器 `T250–T255`、課本級 `FX3G/3U` 與 `XPS-AF` 視覺及並行雙步進黃金解
+- [x] **Phase 3.2 – 3.6**：同電位 MST ＋ 單一 `Shared Bus Y` 智慧走線與幾何 T 字圓點、關卡 0 互動教學導覽與工廠實務、`PAUSE` 定格、`NFB` 真實冷重啟、雙層 `QuestionRegistry` 插件架構、三態審核與考生語言批改
+- [ ] **Phase 4A**：獨立選題入口頁 ＋ 依序擴充 01300 工業配線乙級 **第 2～6 題**（雙泵浦交替、定位滑台與 HMI、液位／溫度控制、自動門、緩啟動器／變頻器）
+- [ ] **Phase 4B**：瀏覽器自動存檔（`localStorage`）與作品 JSON 匯出／匯入
+- [ ] **Phase 4C**：擴大跨題合成錯題語料，完成專屬工業控制除錯小模型 QLoRA 微調與開源權重釋出
+
+---
+
+## 🤝 參與貢獻與開源授權
+
+歡迎工業配線教師、技檢考生、PLC 工程師與前端／編譯器開發者一起參與貢獻！
+- 發現 Bug 或對 01300 題目動作規範有疑義，歡迎直接開立 [GitHub Issue](https://github.com/WangBens/LadderNet/issues)。
+- 欲提交新題目或 PR，請先閱讀 [`docs/AGENT_RULES.md`](./docs/AGENT_RULES.md) 與 [`docs/ISA_AND_CONTRACTS.md`](./docs/ISA_AND_CONTRACTS.md)，並確保 `pnpm typecheck` 與 `pnpm test` 全數通過。
+
+> 📄 **授權條款**：本專案歡迎開源交流與教學使用（建議於儲存庫根目錄補充 `LICENSE` 檔案以明確宣告 MIT / Apache-2.0 授權）。
