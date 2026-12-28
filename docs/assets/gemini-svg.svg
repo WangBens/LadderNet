@@ -1,0 +1,230 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 224" width="900" height="224">
+  
+  <rect width="900" height="224" fill="#090e1a" />
+  <rect x="6" y="6" width="888" height="212" fill="#0d1526" stroke="#1e293b" stroke-width="4" />
+  <rect x="12" y="12" width="876" height="200" fill="none" stroke="#1e3a5f" stroke-width="2" />
+
+  
+  <rect x="18" y="18" width="6" height="6" fill="#38bdf8" />
+  <rect x="876" y="18" width="6" height="6" fill="#38bdf8" />
+  <rect x="18" y="200" width="6" height="6" fill="#facc15" />
+  <rect x="876" y="200" width="6" height="6" fill="#facc15" />
+
+  
+  <g fill="#1e293b">
+    <rect x="200" y="26" width="2" height="2" /><rect x="700" y="26" width="2" height="2" />
+    <rect x="200" y="152" width="2" height="2" /><rect x="700" y="152" width="2" height="2" />
+  </g>
+
+  
+  <g transform="translate(26, 30)">
+    <rect x="0" y="0" width="156" height="118" fill="#1e293b" />
+    <rect x="4" y="4" width="148" height="110" fill="#0b1120" />
+    
+    <rect x="14" y="20" width="128" height="4" fill="#38bdf8" />
+    <rect x="40" y="20" width="4" height="22" fill="#38bdf8" />
+    <rect x="108" y="20" width="4" height="22" fill="#38bdf8" />
+    
+    <rect x="38" y="18" width="8" height="8" fill="#38bdf8" />
+    <rect x="106" y="18" width="8" height="8" fill="#38bdf8" />
+    
+    <rect x="14" y="19" width="12" height="6" fill="#e0f2fe">
+      <animate attributeName="x" values="14;130;14" dur="2.6s" repeatCount="indefinite" />
+    </rect>
+
+    
+    <rect x="14" y="42" width="128" height="34" fill="#111827" stroke="#334155" stroke-width="2" />
+    <g fill="#38bdf8">
+      <rect x="24" y="46" width="10" height="10" /><rect x="46" y="46" width="10" height="10" />
+      <rect x="68" y="46" width="10" height="10" /><rect x="90" y="46" width="10" height="10" />
+      <rect x="112" y="46" width="10" height="10" />
+    </g>
+    <g fill="#090e1a">
+      <rect x="27" y="49" width="4" height="4" /><rect x="49" y="49" width="4" height="4" />
+      <rect x="71" y="49" width="4" height="4" /><rect x="93" y="49" width="4" height="4" />
+      <rect x="115" y="49" width="4" height="4" />
+    </g>
+    <g fill="#facc15">
+      <rect x="24" y="62" width="10" height="10" /><rect x="46" y="62" width="10" height="10" />
+      <rect x="68" y="62" width="10" height="10" /><rect x="90" y="62" width="10" height="10" />
+      <rect x="112" y="62" width="10" height="10" />
+    </g>
+    <g fill="#090e1a">
+      <rect x="27" y="65" width="4" height="4" /><rect x="49" y="65" width="4" height="4" />
+      <rect x="71" y="65" width="4" height="4" /><rect x="93" y="65" width="4" height="4" />
+      <rect x="115" y="65" width="4" height="4" />
+    </g>
+
+    
+    <rect x="52" y="76" width="4" height="22" fill="#facc15" />
+    <rect x="116" y="76" width="4" height="22" fill="#facc15" />
+    <rect x="14" y="94" width="128" height="4" fill="#facc15" />
+    <rect x="50" y="92" width="8" height="8" fill="#facc15" />
+    <rect x="114" y="92" width="8" height="8" fill="#facc15" />
+    
+    <rect x="130" y="93" width="12" height="6" fill="#fef9c3">
+      <animate attributeName="x" values="130;14;130" dur="2.6s" repeatCount="indefinite" />
+    </rect>
+  </g>
+
+  
+  <g transform="translate(718, 30)">
+    <rect x="0" y="0" width="156" height="118" fill="#1e293b" />
+    <rect x="4" y="4" width="148" height="110" fill="#0b1120" />
+    
+    <rect x="14" y="14" width="4" height="90" fill="#38bdf8" />
+    <rect x="138" y="14" width="4" height="90" fill="#334155" />
+
+    
+    <rect x="18" y="34" width="16" height="4" fill="#38bdf8" />
+    
+    <rect x="34" y="24" width="4" height="24" fill="#38bdf8" />
+    <rect x="46" y="24" width="4" height="24" fill="#38bdf8" />
+    <rect x="50" y="34" width="16" height="4" fill="#22c55e">
+      <animate attributeName="fill" values="#334155;#22c55e;#22c55e;#334155" dur="2.4s" repeatCount="indefinite" />
+    </rect>
+    
+    <rect x="66" y="24" width="4" height="24" fill="#38bdf8" />
+    <rect x="78" y="24" width="4" height="24" fill="#38bdf8" />
+    <rect x="72" y="28" width="4" height="4" fill="#38bdf8" />
+    <rect x="72" y="34" width="4" height="4" fill="#38bdf8" />
+    <rect x="72" y="40" width="4" height="4" fill="#38bdf8" />
+    <rect x="82" y="34" width="18" height="4" fill="#22c55e">
+      <animate attributeName="fill" values="#334155;#334155;#22c55e;#334155" dur="2.4s" repeatCount="indefinite" />
+    </rect>
+    
+    <rect x="100" y="24" width="4" height="24" fill="#facc15" />
+    <rect x="104" y="22" width="12" height="4" fill="#facc15" />
+    <rect x="104" y="46" width="12" height="4" fill="#facc15" />
+    <rect x="116" y="24" width="4" height="24" fill="#facc15" />
+    <rect x="106" y="30" width="8" height="12" fill="#22c55e">
+      <animate attributeName="opacity" values="0.15;0.15;1;0.15" dur="2.4s" repeatCount="indefinite" />
+    </rect>
+    <rect x="120" y="34" width="18" height="4" fill="#334155" />
+
+    
+    <rect x="18" y="64" width="16" height="4" fill="#38bdf8" />
+    <rect x="34" y="54" width="4" height="24" fill="#38bdf8" />
+    <rect x="46" y="54" width="4" height="24" fill="#38bdf8" />
+    <rect x="50" y="64" width="8" height="4" fill="#22c55e">
+      <animate attributeName="fill" values="#334155;#22c55e;#22c55e;#334155" dur="2.4s" repeatCount="indefinite" />
+    </rect>
+    <rect x="54" y="34" width="4" height="34" fill="#22c55e">
+      <animate attributeName="fill" values="#334155;#22c55e;#22c55e;#334155" dur="2.4s" repeatCount="indefinite" />
+    </rect>
+
+    
+    <rect x="18" y="92" width="14" height="4" fill="#f59e0b" />
+    <rect x="32" y="84" width="38" height="18" fill="#f59e0b" />
+    <text x="51" y="97" text-anchor="middle" fill="#090e1a" font-family="monospace" font-size="11" font-weight="bold">STL</text>
+    <rect x="70" y="92" width="18" height="4" fill="#f59e0b">
+      <animate attributeName="fill" values="#334155;#f59e0b;#f59e0b;#334155" dur="2.4s" begin="0.6s" repeatCount="indefinite" />
+    </rect>
+    <rect x="88" y="84" width="40" height="18" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+    <text x="108" y="97" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="10" font-weight="bold">TMR</text>
+    <rect x="128" y="92" width="10" height="4" fill="#334155" />
+  </g>
+
+  
+  
+  <g transform="translate(226, 36)" fill="#082f49">
+    <rect x="0" y="0" width="8" height="56" /><rect x="8" y="48" width="32" height="8" />
+    <rect x="60" y="0" width="24" height="8" /><rect x="52" y="8" width="8" height="48" /><rect x="84" y="8" width="8" height="48" /><rect x="60" y="24" width="24" height="8" />
+    <rect x="104" y="0" width="8" height="56" /><rect x="112" y="0" width="24" height="8" /><rect x="112" y="48" width="24" height="8" /><rect x="136" y="8" width="8" height="40" />
+    <rect x="156" y="0" width="8" height="56" /><rect x="164" y="0" width="24" height="8" /><rect x="164" y="48" width="24" height="8" /><rect x="188" y="8" width="8" height="40" />
+    <rect x="208" y="0" width="8" height="56" /><rect x="216" y="0" width="32" height="8" /><rect x="216" y="24" width="24" height="8" /><rect x="216" y="48" width="32" height="8" />
+    <rect x="260" y="0" width="8" height="56" /><rect x="268" y="0" width="24" height="8" /><rect x="292" y="8" width="8" height="16" /><rect x="268" y="24" width="24" height="8" /><rect x="276" y="32" width="8" height="8" /><rect x="284" y="40" width="8" height="8" /><rect x="292" y="48" width="8" height="8" />
+  </g>
+  <g transform="translate(226, 36)" fill="#713f12">
+    <rect x="312" y="0" width="8" height="56" /><rect x="344" y="0" width="8" height="56" /><rect x="320" y="8" width="8" height="16" /><rect x="328" y="24" width="8" height="8" /><rect x="336" y="32" width="8" height="16" />
+    <rect x="364" y="0" width="8" height="56" /><rect x="372" y="0" width="32" height="8" /><rect x="372" y="24" width="24" height="8" /><rect x="372" y="48" width="32" height="8" />
+    <rect x="416" y="0" width="40" height="8" /><rect x="432" y="8" width="8" height="48" />
+  </g>
+
+  
+  <g transform="translate(222, 32)" fill="#38bdf8">
+    <rect x="0" y="0" width="8" height="56" /><rect x="8" y="48" width="32" height="8" />
+    <rect x="60" y="0" width="24" height="8" /><rect x="52" y="8" width="8" height="48" /><rect x="84" y="8" width="8" height="48" /><rect x="60" y="24" width="24" height="8" />
+    <rect x="104" y="0" width="8" height="56" /><rect x="112" y="0" width="24" height="8" /><rect x="112" y="48" width="24" height="8" /><rect x="136" y="8" width="8" height="40" />
+    <rect x="156" y="0" width="8" height="56" /><rect x="164" y="0" width="24" height="8" /><rect x="164" y="48" width="24" height="8" /><rect x="188" y="8" width="8" height="40" />
+    <rect x="208" y="0" width="8" height="56" /><rect x="216" y="0" width="32" height="8" /><rect x="216" y="24" width="24" height="8" /><rect x="216" y="48" width="32" height="8" />
+    <rect x="260" y="0" width="8" height="56" /><rect x="268" y="0" width="24" height="8" /><rect x="292" y="8" width="8" height="16" /><rect x="268" y="24" width="24" height="8" /><rect x="276" y="32" width="8" height="8" /><rect x="284" y="40" width="8" height="8" /><rect x="292" y="48" width="8" height="8" />
+  </g>
+  
+  <g transform="translate(222, 32)" fill="#facc15">
+    <rect x="312" y="0" width="8" height="56" /><rect x="344" y="0" width="8" height="56" /><rect x="320" y="8" width="8" height="16" /><rect x="328" y="24" width="8" height="8" /><rect x="336" y="32" width="8" height="16" />
+    <rect x="364" y="0" width="8" height="56" /><rect x="372" y="0" width="32" height="8" /><rect x="372" y="24" width="24" height="8" /><rect x="372" y="48" width="32" height="8" />
+    <rect x="416" y="0" width="40" height="8" /><rect x="432" y="8" width="8" height="48" />
+    <animate attributeName="fill" values="#facc15;#fef08a;#facc15" dur="2.2s" repeatCount="indefinite" />
+  </g>
+
+  
+  <text x="450" y="112" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="13" font-weight="bold" letter-spacing="1.5">
+    INDUSTRIAL WIRING · PLC LADDER · AI DEBUGGER
+  </text>
+  <rect x="222" y="124" width="290" height="4" fill="#38bdf8" />
+  <rect x="512" y="124" width="166" height="4" fill="#facc15" />
+  <text x="450" y="144" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">
+    OPEN-SOURCE WEB PLC SIMULATOR &amp; CLOSED-LOOP AUTO GRADER
+  </text>
+
+  
+  <rect x="26" y="164" width="848" height="38" fill="#111827" stroke="#1e3a5f" stroke-width="2" />
+
+  
+  <text x="40" y="187" fill="#38bdf8" font-family="monospace" font-size="10" font-weight="bold">DC 24V</text>
+  <rect x="92" y="178" width="10" height="10" fill="#38bdf8">
+    <animate attributeName="opacity" values="1;0.25;1" dur="1.6s" begin="0s" repeatCount="indefinite" />
+  </rect>
+  <rect x="108" y="178" width="10" height="10" fill="#38bdf8">
+    <animate attributeName="opacity" values="0.25;1;0.25" dur="1.6s" begin="0.3s" repeatCount="indefinite" />
+  </rect>
+  <rect x="124" y="178" width="10" height="10" fill="#38bdf8">
+    <animate attributeName="opacity" values="1;0.25;1" dur="1.6s" begin="0.6s" repeatCount="indefinite" />
+  </rect>
+  <rect x="140" y="178" width="10" height="10" fill="#22c55e">
+    <animate attributeName="opacity" values="1;0.3;1" dur="1.0s" repeatCount="indefinite" />
+  </rect>
+
+  
+  <rect x="288" y="181" width="44" height="4" fill="#1e3a5f" />
+  <rect x="424" y="181" width="44" height="4" fill="#1e3a5f" />
+  <rect x="560" y="181" width="44" height="4" fill="#1e3a5f" />
+  
+  <rect x="288" y="180" width="10" height="6" fill="#38bdf8">
+    <animate attributeName="x" values="288;322" dur="1.2s" repeatCount="indefinite" />
+  </rect>
+  <rect x="424" y="180" width="10" height="6" fill="#22c55e">
+    <animate attributeName="x" values="424;458" dur="1.2s" begin="0.4s" repeatCount="indefinite" />
+  </rect>
+  <rect x="560" y="180" width="10" height="6" fill="#facc15">
+    <animate attributeName="x" values="560;594" dur="1.2s" begin="0.8s" repeatCount="indefinite" />
+  </rect>
+
+  <rect x="196" y="172" width="92" height="22" fill="#0d1526" stroke="#38bdf8" stroke-width="2" />
+  <text x="242" y="187" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="10" font-weight="bold">WIRING</text>
+
+  <rect x="332" y="172" width="92" height="22" fill="#0d1526" stroke="#22c55e" stroke-width="2" />
+  <text x="378" y="187" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="10" font-weight="bold">PLC VM</text>
+
+  <rect x="468" y="172" width="92" height="22" fill="#0d1526" stroke="#facc15" stroke-width="2" />
+  <text x="514" y="187" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="10" font-weight="bold">GRADER</text>
+
+  <rect x="604" y="172" width="100" height="22" fill="#0d1526" stroke="#a855f7" stroke-width="2" />
+  <text x="654" y="187" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="10" font-weight="bold">AI DEBUG</text>
+
+  
+  <rect x="750" y="178" width="10" height="10" fill="#22c55e">
+    <animate attributeName="opacity" values="0.3;1;0.3" dur="1.0s" repeatCount="indefinite" />
+  </rect>
+  <rect x="766" y="178" width="10" height="10" fill="#facc15">
+    <animate attributeName="opacity" values="1;0.25;1" dur="1.6s" begin="0.2s" repeatCount="indefinite" />
+  </rect>
+  <rect x="782" y="178" width="10" height="10" fill="#facc15">
+    <animate attributeName="opacity" values="0.25;1;0.25" dur="1.6s" begin="0.5s" repeatCount="indefinite" />
+  </rect>
+  <rect x="798" y="178" width="10" height="10" fill="#facc15">
+    <animate attributeName="opacity" values="1;0.25;1" dur="1.6s" begin="0.8s" repeatCount="indefinite" />
+  </rect>
+  <text x="816" y="187" fill="#facc15" font-family="monospace" font-size="10" font-weight="bold">AC 220V</text>
+</svg>
