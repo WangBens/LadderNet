@@ -2,6 +2,8 @@ export type SelectorPosition = '1' | '2';
 
 export type VoltmeterSelector = 'OFF' | 'VRS' | 'VST' | 'VTR';
 
+export type AmmeterSelector = 'OFF' | 'R' | 'S' | 'T';
+
 export type PhysicalActionType =
   | 'PRESS'
   | 'RELEASE'
@@ -65,6 +67,50 @@ export interface Q1PlantSnapshot {
   loads: Q1LoadsState;
   items: ConveyorItem[];
   voltageReadoutV: number;
+}
+
+export interface Q2ControlInputs {
+  nfbOn: boolean;
+  cb1On: boolean;
+  cb2On: boolean;
+  emsLatched: boolean;
+  /** 蓄水池浮球切換開關：'1'=缺水（接通 X3）、'2'=允許抽水（預設） */
+  cos2Position: SelectorPosition;
+  vsPosition: VoltmeterSelector;
+  asPosition: AmmeterSelector;
+  th1Tripped: boolean;
+  th2Tripped: boolean;
+  /** §7.4(1) 故障注入：模擬 MC1 接點熔著或手動押入（PLC 未輸出卻吸合） */
+  forceMc1Closed: boolean;
+  /** §7.4(1) 故障注入：模擬 MC2 接點熔著或手動押入（PLC 未輸出卻吸合） */
+  forceMc2Closed: boolean;
+}
+
+export interface Q2LoadsState {
+  MC1: boolean;
+  MC2: boolean;
+  BZ: boolean;
+}
+
+export interface Q2PumpState {
+  id: 'M1' | 'M2';
+  contactorId: 'MC1' | 'MC2';
+  running: boolean;
+  angleDeg: number;
+}
+
+export interface Q2PlantSnapshot {
+  controls: Q2ControlInputs;
+  pumps: Record<'M1' | 'M2', Q2PumpState>;
+  loads: Q2LoadsState;
+  /** 水塔水位百分比 0..100（<=20 下水位缺水、20..90 中水位、>=90 滿水） */
+  waterLevelPct: number;
+  /** 水塔下水位浮球（LS1D）：true=缺水（<=20%） */
+  ls1dLow: boolean;
+  /** 水塔上水位浮球（LS1U）：true=未滿水（<90%）、false=滿水（>=90%） */
+  ls1uNotFull: boolean;
+  voltageReadoutV: number;
+  currentReadoutA: number;
 }
 
 /**

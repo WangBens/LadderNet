@@ -56,7 +56,8 @@ describe('Phase 2.8: Mitsubishi FX Step Ladder (STL S0–S99 / RET) & F4 Compact
     expect(parseLadderCommand('stl x0').ok).toBe(false);
     expect(parseLadderCommand('stl m0').ok).toBe(false);
     expect(parseLadderCommand('stl s100').ok).toBe(true);
-    expect(parseLadderCommand('stl s500').ok).toBe(false);
+    expect(parseLadderCommand('stl s599').ok).toBe(true);
+    expect(parseLadderCommand('stl s600').ok).toBe(false);
     expect(parseLadderCommand('ret s0').ok).toBe(false);
 
     expect(filterCommandSuggestions('s').map((e) => e.keyword)).toContain('STL');

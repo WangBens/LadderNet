@@ -17,11 +17,12 @@ const DECIMAL_DEV_PATTERN = /^([MSTCD])([0-9]+)$/;
 
 const MAX_OCTAL_IO_VALUE = 0o37; // X0~X37, Y0~Y37
 const MAX_M_GENERAL = 499;       // M0~M499（對齊 FX3G/FX3U 與課本 M100）
-const MAX_S = 499;               // S0~S499（對齊 FX3G/FX3U 與課本 ZRST S20 S100）
+const MAX_S = 599;               // S0~S599（對齊 FX3G/FX3U 與第 2 題課本 ZRST S10 S500 / STL S300）
 const MAX_T = 255;               // T0~T199 (100ms), T200~T245 (10ms), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
 const MAX_C = 63;
 const MAX_D = 255;
 const MAX_PRESET_K = 32767;
+const MIN_SIGNED_K = -32768;
 
 export interface TimerSpec {
   /** 計時器單位解析度（毫秒）：100ms / 10ms / 1ms */
@@ -233,4 +234,86 @@ export function expandZrstRange(
     });
   }
   return devices;
+}
+
+export type ParsedCmpSource =
+  | { kind: 'CONST'; value: number; normalized: string }
+  | { kind: 'DEVICE'; device: ParsedDevice; normalized: string };
+
+/**
+ * 解析並驗證 CMP（FNC 10）來源操作數：
+ * 支援 16-bit 整數常數 K（-32768..32767，亦容許純數字）、計數器 C0–C63、計時器 T0–T255、資料暫存器 D0–D255。
+ */
+export function assertCmpSourceOperand(
+  raw: string,
+  rungIndex?: number,
+): ParsedCmpSource {
+  const upper = raw.trim().toUpperCase();
+  const kMatch = /^K?(-?[0-9]+)$/.exec(upper);
+  if (kMatch && kMatch[1] !== undefined) {
+    const val = Number.parseInt(kMatch[1], 10);
+    if (!Number.isSafeInteger(val) || val < MIN_SIGNED_K || val > MAX_PRESET_K) {
+      throw new CompileError(
+        `CMP 常數來源 ${upper} 超出 16-bit 整數範圍（${MIN_SIGNED_K}..${MAX_PRESET_K}）`,
+        rungIndex,
+      );
+    }
+    return { kind: 'CONST', value: val, normalized: `K${val}` };
+  }
+
+  const parsed = parseDeviceAddress(upper);
+  if (
+    parsed !== null &&
+    (parsed.family === 'C' || parsed.family === 'T' || parsed.family === 'D')
+  ) {
+    return { kind: 'DEVICE', device: parsed, normalized: parsed.normalized };
+  }
+
+  throw new InvalidAddressError(
+    raw,
+    `CMP 來源操作數無效：${raw}（僅支援常數 K、計數器 C0–C63、計時器 T0–T255 或暫存器 D0–D255）`,
+    rungIndex,
+  );
+}
+
+/**
+ * 展開並驗證 CMP（FNC 10）之連續 3 個結果輸出位元（D 為 >、D+1 為 ==、D+2 為 <）。
+ */
+export function expandCmpDestinations(
+  destRaw: string,
+  rungIndex?: number,
+): [ParsedDevice, ParsedDevice, ParsedDevice] {
+  const base = assertWritableCoilOperand(
+    destRaw.trim().toUpperCase(),
+    ['M', 'Y', 'S'],
+    'CMP',
+    rungIndex,
+  );
+  const maxVal =
+    base.family === 'M'
+      ? MAX_M_GENERAL
+      : base.family === 'S'
+        ? MAX_S
+        : MAX_OCTAL_IO_VALUE;
+
+  if (base.value + 2 > maxVal) {
+    throw new CompileError(
+      `CMP 目標起始元件 ${base.normalized} 需連續佔用 3 點（D / D+1 / D+2），超出上限`,
+      rungIndex,
+    );
+  }
+
+  const makeDev = (offset: number): ParsedDevice => {
+    const v = base.value + offset;
+    const normalized =
+      base.family === 'Y' ? `Y${v.toString(8)}` : `${base.family}${v}`;
+    return {
+      family: base.family,
+      value: v,
+      normalized,
+      isSpecial: false,
+    };
+  };
+
+  return [makeDev(0), makeDev(1), makeDev(2)];
 }

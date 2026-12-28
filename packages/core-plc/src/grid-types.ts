@@ -60,6 +60,8 @@ export function getOutputSpan(node: OutputNode): number {
     case 'COIL_CNT':
     case 'COIL_ZRST':
       return 3;
+    case 'COIL_CMP':
+      return 4;
   }
 }
 
@@ -154,6 +156,13 @@ export function getGridSymbolTokens(sym: GridCellSymbol): GridSymbolSpanMeta {
       return {
         tokens: ['ZRST', out.start, out.end],
         span: 3,
+        align: 'RIGHT',
+        isInstructionBox: true,
+      };
+    case 'COIL_CMP':
+      return {
+        tokens: ['CMP', out.s1, out.s2, out.dest],
+        span: 4,
         align: 'RIGHT',
         isInstructionBox: true,
       };

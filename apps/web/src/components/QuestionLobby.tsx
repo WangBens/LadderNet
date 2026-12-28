@@ -1,0 +1,225 @@
+import {
+  IconArrowRight,
+  IconCheck,
+  IconClock,
+  IconCpu,
+  IconDeviceFloppy,
+  IconLock,
+  IconShieldCheck,
+  IconSparkles,
+} from '@tabler/icons-react';
+import { useMemo } from 'react';
+import {
+  getLobbyProgressSummary,
+  type LobbyProgressSummary,
+} from '../store/workspacePersistence.js';
+
+interface LobbyQuestionSpec {
+  id: string;
+  stationLabel: string;
+  title: string;
+  summary: string;
+  tags: ReadonlyArray<string>;
+  availability: 'OPEN' | 'ENGINE_READY' | 'PLANNED';
+  statusNote?: string;
+}
+
+const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
+  {
+    id: 'q1',
+    stationLabel: '01300 乙級第一站 · 第一題',
+    title: '自動啟閉控制',
+    summary:
+      '三段輸送帶順序啟動／依序清料、XPS-AF 雙通道安全電驛、積算計時器 T250–T254 與官方 11 大項黑箱評分。',
+    tags: ['XPS-AF 安全電驛', '三段輸送帶', '積算計時 T250', '11 大項批改'],
+    availability: 'OPEN',
+  },
+  {
+    id: 'q2',
+    stationLabel: '01300 乙級第一站 · 第二題',
+    title: '兩部抽水機控制（含 HMI）',
+    summary:
+      '7 吋人機介面操作與 14 處文字配色規範、COS1 三模式（CMP 比較指令）、雙球液位控制、單／雙過載警報與 §7.4 輸出確認鎖定。',
+    tags: ['7 吋 HMI', 'CMP 比較指令', '水塔雙球液位', '§7.4 輸出確認'],
+    availability: 'ENGINE_READY',
+    statusNote: '核心引擎與批改已就緒 · Phase 4.2 開放 HMI 繪圖與操作台',
+  },
+  {
+    id: 'q3',
+    stationLabel: '01300 乙級第一站 · 第三題',
+    title: '多段行程教導運轉定位與顯示控制',
+    summary: '多段定位教導與自動循環運轉、位置計數顯示與急停保護迴路。',
+    tags: ['教導運轉', '多段定位', '數位顯示'],
+    availability: 'PLANNED',
+    statusNote: '規劃中',
+  },
+  {
+    id: 'q4',
+    stationLabel: '01300 乙級第一站 · 第四題',
+    title: '粉料秤重控制系統',
+    summary: '多種原料定量配料、秤重比較控制與自動排料清洗循環。',
+    tags: ['定量配料', '秤重比較', '自動排料'],
+    availability: 'PLANNED',
+    statusNote: '規劃中',
+  },
+  {
+    id: 'q5',
+    stationLabel: '01300 乙級第一站 · 第五題',
+    title: '自動門開閉控制',
+    summary: '感應自動啟閉、防夾反轉安全光電、手動／自動切換與正反轉外部互鎖。',
+    tags: ['防夾保護', '正反轉互鎖', '延時關閉'],
+    availability: 'PLANNED',
+    statusNote: '規劃中',
+  },
+  {
+    id: 'q6',
+    stationLabel: '01300 乙級第一站 · 第六題',
+    title: '污水池排放控制',
+    summary: 'NPN / PNP 近接與液位感測、交替與緊急雙泵排放、過載保護與警報系統。',
+    tags: ['NPN / PNP', '液位交替', '緊急雙排'],
+    availability: 'PLANNED',
+    statusNote: '規劃中',
+  },
+];
+
+interface QuestionLobbyProps {
+  refreshKey: number;
+  onSelectQuestion: (questionId: string) => void;
+}
+
+export function QuestionLobby({
+  refreshKey,
+  onSelectQuestion,
+}: QuestionLobbyProps) {
+  const progressByQuestion = useMemo(() => {
+    const map = new Map<string, LobbyProgressSummary>();
+    for (const q of STATION_1_QUESTIONS) {
+      if (q.availability === 'OPEN') {
+        map.set(q.id, getLobbyProgressSummary(q.id));
+      }
+    }
+    return map;
+  }, [refreshKey]);
+
+  return (
+    <div className="lobby-shell">
+      <header className="lobby-header">
+        <div className="lobby-brand">
+          <div className="lobby-brand-logo">
+            <IconCpu size={24} />
+          </div>
+          <div>
+            <h1>LadderNet</h1>
+            <p className="lobby-subtitle">
+              台灣工業配線乙級（01300）PLC 模擬、外部接線驗證與黑箱自動批改平台
+            </p>
+          </div>
+        </div>
+
+        <div className="lobby-badges" aria-label="平台特性">
+          <span className="lobby-meta-pill">
+            <IconDeviceFloppy size={14} /> 分題本地自動存檔
+          </span>
+          <span className="lobby-meta-pill">
+            <IconShieldCheck size={14} /> 確定性無頭黑箱評分
+          </span>
+          <span className="lobby-meta-pill">
+            <IconSparkles size={14} /> GX Works2 鍵盤直打 ＋ STL 步進
+          </span>
+        </div>
+      </header>
+
+      <main className="lobby-main">
+        <div className="lobby-section-head">
+          <div>
+            <h2>01300 工業配線乙級 · 第一站低壓檢定題庫</h2>
+            <p>
+              選擇題目進入「動作導覽 → 關卡 1 外部接線 → 關卡 2 階梯圖 → 關卡 3 機台模擬與自動批改」，每題進度獨立保存於本機瀏覽器。
+            </p>
+          </div>
+        </div>
+
+        <section className="lobby-grid" aria-label="第一站 6 道題目列表">
+          {STATION_1_QUESTIONS.map((q) => {
+            const isOpen = q.availability === 'OPEN';
+            const isEngineReady = q.availability === 'ENGINE_READY';
+            const progress = progressByQuestion.get(q.id);
+
+            return (
+              <article
+                key={q.id}
+                className={[
+                  'lobby-card',
+                  isOpen ? 'is-open' : 'is-locked',
+                  isEngineReady ? 'is-engine-ready' : '',
+                  progress?.status === 'GRADE_PASSED' ? 'is-grade-passed' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <div className="lobby-card-top">
+                  <span className="lobby-station-code">{q.stationLabel}</span>
+
+                  {isOpen && progress !== undefined ? (
+                    <span
+                      className={`lobby-progress-pill is-${progress.status.toLowerCase()}`}
+                    >
+                      {progress.status === 'GRADE_PASSED' ? (
+                        <IconCheck size={12} />
+                      ) : (
+                        <IconClock size={12} />
+                      )}
+                      {progress.label}
+                    </span>
+                  ) : isEngineReady ? (
+                    <span className="lobby-progress-pill is-engine-ready">
+                      <IconLock size={12} /> 核心引擎已就緒
+                    </span>
+                  ) : (
+                    <span className="lobby-progress-pill is-planned">
+                      <IconLock size={12} /> 規劃中
+                    </span>
+                  )}
+                </div>
+
+                <h3 className="lobby-card-title">{q.title}</h3>
+                <p className="lobby-card-desc">{q.summary}</p>
+
+                <div className="lobby-tag-row">
+                  {q.tags.map((tag) => (
+                    <span key={tag} className="lobby-tag">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="lobby-card-footer">
+                  {isOpen ? (
+                    <>
+                      <span className="lobby-progress-detail">
+                        {progress?.detail ?? '尚未開始'}
+                      </span>
+                      <button
+                        type="button"
+                        className="lobby-enter-btn"
+                        onClick={() => onSelectQuestion(q.id)}
+                      >
+                        {progress?.hasSavedData ? '繼續練習' : '進入練習'}
+                        <IconArrowRight size={15} />
+                      </button>
+                    </>
+                  ) : (
+                    <div className="lobby-locked-note">
+                      <IconLock size={14} />
+                      <span>{q.statusNote}</span>
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      </main>
+    </div>
+  );
+}

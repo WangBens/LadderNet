@@ -1,8 +1,8 @@
-import { Q1PlantModel, type PlantModel } from '@laddernet/core-plant';
+import { Q1PlantModel, Q2PlantModel, type PlantModel } from '@laddernet/core-plant';
 
 /**
  * 題目級配線電源規範（跨 01300 第 1～6 題共用）：
- * - 明確規範是否使用外掛直流電源供應器（PSU）、是否允許 PLC 內部 DC 24V、是否須檢核 SR DC 24V 極性；
+ * - 明確規範是否使用外掛直流電源供應器（PSU）、是否允許 PLC 內部 DC 24V、是否須檢核 SR / HMI DC 24V 極性；
  * - 明確定義每個輸出負載的額定電源域（AC 220V 黃線 或 DC 24V 藍線）。
  */
 export interface QuestionWiringPowerSpec {
@@ -10,6 +10,7 @@ export interface QuestionWiringPowerSpec {
   requiresExternalPsu: boolean;
   allowPlcInternalDc24v: boolean;
   requiresSrDcPower: boolean;
+  requiresHmiDcPower?: boolean;
   loadPowerDomains: Readonly<Record<string, 'AC' | 'DC'>>;
 }
 
@@ -20,6 +21,7 @@ export interface QuestionWiringSpec {
   motorLoads: ReadonlyArray<string>;
   alarmLoadsKeepAliveOnSrOff: ReadonlyArray<string>;
   plMcPairs: ReadonlyArray<{ lampId: string; contactorId: string }>;
+  seriesBreakerLoads?: ReadonlyArray<{ breakerId: string; loadId: string }>;
   emoForbiddenDirectIds: string[];
   failSafeNcComponents: string[];
 }
@@ -70,14 +72,49 @@ const Q1_WIRING_SPEC: QuestionWiringSpec = {
 
 const Q1_CORE_DEFINITION: QuestionCoreDefinition = {
   questionId: 'q1',
-  code: '01300-10802101',
+  code: '01300 乙級第一站 · 第一題',
   title: '第一題：自動啟閉控制',
   wiringSpec: Q1_WIRING_SPEC,
   createPlant: () => new Q1PlantModel(),
 };
 
+const Q2_WIRING_SPEC: QuestionWiringSpec = {
+  powerSpec: {
+    questionId: 'q2',
+    requiresExternalPsu: true,
+    allowPlcInternalDc24v: true,
+    requiresSrDcPower: false,
+    requiresHmiDcPower: true,
+    loadPowerDomains: {
+      BZ: 'AC',
+      MC1: 'AC',
+      MC2: 'AC',
+    },
+  },
+  requiredInputs: ['LS1D', 'LS1U', 'COS2', 'EMS', 'MC1', 'MC2', 'TH1', 'TH2'],
+  requiredLoads: ['BZ', 'MC1', 'MC2'],
+  motorLoads: ['MC1', 'MC2'],
+  alarmLoadsKeepAliveOnSrOff: [],
+  plMcPairs: [],
+  seriesBreakerLoads: [
+    { breakerId: 'CB1', loadId: 'MC1' },
+    { breakerId: 'CB2', loadId: 'MC2' },
+  ],
+  emoForbiddenDirectIds: [],
+  failSafeNcComponents: ['TH1', 'TH2', 'EMS'],
+};
+
+const Q2_CORE_DEFINITION: QuestionCoreDefinition = {
+  questionId: 'q2',
+  code: '01300 乙級第一站 · 第二題',
+  title: '第二題：兩部抽水機控制（含 HMI）',
+  wiringSpec: Q2_WIRING_SPEC,
+  createPlant: () => new Q2PlantModel(),
+};
+
 const coreRegistry = new Map<string, QuestionCoreDefinition>([
   [Q1_CORE_DEFINITION.questionId, Q1_CORE_DEFINITION],
+  [Q2_CORE_DEFINITION.questionId, Q2_CORE_DEFINITION],
 ]);
 
 export function registerQuestionCore(def: QuestionCoreDefinition): void {

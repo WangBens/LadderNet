@@ -1239,6 +1239,9 @@
 .gx-token-box.span-3 {
   grid-template-columns: repeat(3, 1fr);
 }
+.gx-token-box.span-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
 
 /* 第 1 格：GX Works2 標誌性深灰漸層指令方塊 */
 .gx-tok-cell {

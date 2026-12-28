@@ -20,12 +20,15 @@ export {
 } from './command-parser.js';
 export { compileLadderToDsl, formatDslToText } from './compiler.js';
 export {
+  assertCmpSourceOperand,
+  expandCmpDestinations,
   getTimerSpec,
   isValidOctalAddress,
   normalizeOctalAddress,
   parseDeviceAddress,
   SPECIAL_RELAYS,
   type DeviceFamily,
+  type ParsedCmpSource,
   type ParsedDevice,
   type TimerSpec,
 } from './devices.js';
@@ -79,6 +82,22 @@ export {
   type PlcMemory,
   type TimerState,
 } from './types.js';
+export {
+  HmiRuntimeBridge,
+  validateHmiConfig,
+  type HmiBitLampElement,
+  type HmiBitSwitchElement,
+  type HmiColor,
+  type HmiElement,
+  type HmiLampRuntimeState,
+  type HmiRuntimeSnapshot,
+  type HmiScreenConfig,
+  type HmiSelector3PosBinding,
+  type HmiSelector3PosElement,
+  type HmiTextElement,
+  type HmiValidationCheckItem,
+  type HmiValidationResult,
+} from './hmi.js';
 export { PlcVM } from './vm.js';
 export {
   extractProgramWatchDevices,

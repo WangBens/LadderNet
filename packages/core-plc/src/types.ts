@@ -15,8 +15,9 @@ export type OutputNode =
   | { type: 'COIL_PLF'; operand: string }                  // PLF M11 / Y0
   | { type: 'COIL_TMR'; operand: string; preset: number }  // TMR T0 K50 (100ms 基準)
   | { type: 'COIL_CNT'; operand: string; preset: number }  // CNT C0 K3
-  | { type: 'COIL_ALTP'; operand: string }                 // ALTP M0 / Y0 / S0（上升沿交替）
-  | { type: 'COIL_ZRST'; start: string; end: string };     // ZRST M0 M20
+  | { type: 'COIL_ALTP'; operand: string }                      // ALTP M0 / Y0 / S0（上升沿交替）
+  | { type: 'COIL_ZRST'; start: string; end: string }           // ZRST M0 M20
+  | { type: 'COIL_CMP'; s1: string; s2: string; dest: string }; // Phase 4.1：CMP K1 C0 M10 (FNC 10)
 
 export interface OutputBranch {
   condition?: ConditionNode; // 選填：該輸出分支獨有的前置串聯條件
@@ -47,7 +48,7 @@ export type Opcode =
   // 編譯器與工乙實戰必備延伸指令
   | 'MPS' | 'MRD' | 'MPP'
   | 'LDP' | 'LDF' | 'ANDP' | 'ANDF' | 'ORP' | 'ORF'
-  | 'INV' | 'ALTP' | 'ZRST'
+  | 'INV' | 'ALTP' | 'ZRST' | 'CMP'
   // Phase 2.8：三菱 FX 步進階梯圖指令
   | 'STL' | 'RET';
 
@@ -55,9 +56,11 @@ export interface PlcInstruction {
   step: number;        // 指令步序（0-based）
   rungIndex: number;   // 所屬階梯圖行號（供 Phase 3 Program Slicer 使用）
   op: Opcode;
-  operand?: string;    // 例如 "X0", "Y0", "M0", "T0", "C0"
+  operand?: string;    // 例如 "X0", "Y0", "M0", "T0", "C0"（CMP 時為起始目標 D，如 "M10"）
   preset?: number;     // TMR / CNT 的 K 常數值
   endOperand?: string; // ZRST 的結束元件
+  s1?: string;         // CMP 來源 1（K / C / T / D）
+  s2?: string;         // CMP 來源 2（K / C / T / D）
 }
 
 export interface TimerState {

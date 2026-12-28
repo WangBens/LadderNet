@@ -130,6 +130,12 @@ function describeNode(node: WiringNode | undefined, fallbackId: string): string 
       return 'SR DC 24V+';
     case 'SR_DC_GND':
       return 'SR DC 0V';
+    case 'HMI_DC_POS':
+      return 'HMI DC 24V+';
+    case 'HMI_DC_GND':
+      return 'HMI DC 0V';
+    case 'HMI_DC_G':
+      return 'HMI G';
     case 'PLC_AC_L':
       return 'PLC L';
     case 'PLC_AC_N':
@@ -195,9 +201,13 @@ export function analyzeWireColors(
       case 'PSU_DC_GND':
       case 'SR_DC_POS':
       case 'SR_DC_GND':
+      case 'HMI_DC_POS':
+      case 'HMI_DC_GND':
       case 'PLC_SS':
       case 'PLC_IN':
         dcSeeds.push(node.id);
+        break;
+      case 'HMI_DC_G':
         break;
       case 'POWER_AC_L':
       case 'POWER_AC_N':
@@ -379,6 +389,8 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
   const psuDcGndIds: string[] = [];
   const srDcPosIds: string[] = [];
   const srDcGndIds: string[] = [];
+  const hmiDcPosIds: string[] = [];
+  const hmiDcGndIds: string[] = [];
   const plcAcLIds: string[] = [];
   const plcAcNIds: string[] = [];
   const plcSsIds: string[] = [];
@@ -425,6 +437,14 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         break;
       case 'SR_DC_GND':
         srDcGndIds.push(node.id);
+        break;
+      case 'HMI_DC_POS':
+        hmiDcPosIds.push(node.id);
+        break;
+      case 'HMI_DC_GND':
+        hmiDcGndIds.push(node.id);
+        break;
+      case 'HMI_DC_G':
         break;
       case 'PLC_AC_L':
         plcAcLIds.push(node.id);
@@ -555,6 +575,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
     psuDcPosIds.length > 0 &&
     psuDcGndIds.length > 0;
   const hasSrDcPowerPins = srDcPosIds.length > 0 && srDcGndIds.length > 0;
+  const hasHmiDcPowerPins = hmiDcPosIds.length > 0 && hmiDcGndIds.length > 0;
 
   const nonSrContactPairs = activeContactPairs.filter((p) => p.componentId !== 'SR');
   const srContactPairs = activeContactPairs.filter((p) => p.componentId === 'SR');
@@ -829,6 +850,8 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         ...plcInEntries.map((e) => e.id),
         ...srDcPosIds,
         ...srDcGndIds,
+        ...hmiDcPosIds,
+        ...hmiDcGndIds,
         ...powerPosIds,
         ...powerGndIds,
         ...psuDcPosIds,
@@ -838,14 +861,14 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         if (acLBfs.visited.has(dcTermId)) {
           return failShort({
             code: 'AC_DC_MIXED',
-            message: '交直流混接危險警報：AC 220V (L) 誤接至直流迴路端子（S/S、X、PSU DC 或 SR DC），已鎖定中止模擬',
+            message: '交直流混接危險警報：AC 220V (L) 誤接至直流迴路端子（S/S、X、PSU DC、SR DC 或 HMI DC），已鎖定中止模擬',
             involvedNodeIds: reconstructPath(acLBfs.parent, dcTermId),
           });
         }
         if (acNBfs.visited.has(dcTermId)) {
           return failShort({
             code: 'AC_DC_MIXED',
-            message: '交直流混接危險警報：AC 220V (N) 誤接至直流迴路端子（S/S、X、PSU DC 或 SR DC），已鎖定中止模擬',
+            message: '交直流混接危險警報：AC 220V (N) 誤接至直流迴路端子（S/S、X、PSU DC、SR DC 或 HMI DC），已鎖定中止模擬',
             involvedNodeIds: reconstructPath(acNBfs.parent, dcTermId),
           });
         }
@@ -941,6 +964,47 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
               : '安全電驛（SR）尚未接入 DC 24V 電源（請以直流藍線連接 PSU 24V+ → SR 24V+、PSU 0V → SR 0V）',
           involvedNodeIds: [...srDcPosIds, ...srDcGndIds],
         });
+      }
+
+      // 4D. 人機介面 HMI DC 24V 供電與正負極性檢核
+      if (hasHmiDcPowerPins) {
+        const hmiOnPsuCorrect =
+          psuAcPowered &&
+          psuDcPosIds.length > 0 &&
+          psuDcGndIds.length > 0 &&
+          hmiDcPosIds.some((id) => psuPosBfs.visited.has(id)) &&
+          hmiDcGndIds.some((id) => psuGndBfs.visited.has(id));
+        const hmiOnPsuReversed =
+          psuAcPowered &&
+          psuDcPosIds.length > 0 &&
+          psuDcGndIds.length > 0 &&
+          hmiDcPosIds.some((id) => psuGndBfs.visited.has(id)) &&
+          hmiDcGndIds.some((id) => psuPosBfs.visited.has(id));
+        const hmiOnIntCorrect =
+          powerPosIds.length > 0 &&
+          powerGndIds.length > 0 &&
+          hmiDcPosIds.some((id) => intPosBfs.visited.has(id)) &&
+          hmiDcGndIds.some((id) => intGndBfs.visited.has(id));
+        const hmiOnIntReversed =
+          powerPosIds.length > 0 &&
+          powerGndIds.length > 0 &&
+          hmiDcPosIds.some((id) => intGndBfs.visited.has(id)) &&
+          hmiDcGndIds.some((id) => intPosBfs.visited.has(id));
+
+        const hmiDcPowered = hmiOnPsuCorrect || hmiOnIntCorrect;
+        const hmiPolarityReversed = !hmiDcPowered && (hmiOnPsuReversed || hmiOnIntReversed);
+
+        if (!hmiDcPowered) {
+          diagnostics.push({
+            code: 'MISSING_HMI_DC_POWER',
+            message: hmiPolarityReversed
+              ? '人機介面（HMI）DC 24V 電源極性反接！24V+ 端須接 PSU 24V+、0V 端須接 PSU 0V'
+              : hasExternalPsu && !psuAcPowered
+                ? '人機介面（HMI）因外掛直流電源供應器（PSU）尚未受電而無 DC 24V 供電'
+                : '人機介面（HMI）尚未接入 DC 24V 電源（請以直流藍線連接 PSU 24V+ → HMI 24V、PSU 0V → HMI 0V）',
+            involvedNodeIds: [...hmiDcPosIds, ...hmiDcGndIds],
+          });
+        }
       }
 
       // 5. DC 24V 輸入迴路判定（支援外掛 PSU DC 域或 PLC 內部 DC 域，S/S 與 X 必須屬同一有效直流源）

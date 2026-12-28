@@ -1,6 +1,7 @@
 import type { FailureReportItem } from '@laddernet/core-grader';
 import {
   compileLadderToDsl,
+  expandCmpDestinations,
   formatDslToText,
   parseDeviceAddress,
   type ConditionNode,
@@ -101,7 +102,7 @@ function expandZrstDevices(startRaw: string, endRaw: string): string[] {
     return [normalizeOperand(startRaw), normalizeOperand(endRaw)];
   }
   const result: string[] = [];
-  const limit = Math.min(e.value - s.value, 512);
+  const limit = Math.min(e.value - s.value, 600);
   for (let offset = 0; offset <= limit; offset += 1) {
     const val = s.value + offset;
     if (s.family === 'Y' || s.family === 'X') {
@@ -115,6 +116,7 @@ function expandZrstDevices(startRaw: string, endRaw: string): string[] {
 
 function collectOutputWrites(
   output: OutputNode,
+  reads: Set<string>,
   constructive: Set<string>,
   resets: Set<string>,
   stlContext: string | undefined,
@@ -145,6 +147,27 @@ function collectOutputWrites(
     case 'COIL_ZRST': {
       for (const dev of expandZrstDevices(output.start, output.end)) {
         resets.add(dev);
+      }
+      return;
+    }
+    case 'COIL_CMP': {
+      for (const src of [output.s1, output.s2]) {
+        const norm = normalizeOperand(src);
+        if (/^[CTD]\d+$/i.test(norm)) {
+          reads.add(norm);
+        }
+      }
+      let targets: string[];
+      try {
+        targets = expandCmpDestinations(output.dest).map((d) => d.normalized);
+      } catch {
+        targets = [normalizeOperand(output.dest)];
+      }
+      for (const t of targets) {
+        constructive.add(t);
+        if (t.startsWith('S') && (stlContext === undefined || t !== stlContext)) {
+          stlTransitionsTo.add(t);
+        }
       }
       return;
     }
@@ -204,6 +227,7 @@ function analyzeProgram(program: LadderProgram): {
       collectConditionReads(branch.condition, reads);
       collectOutputWrites(
         branch.output,
+        reads,
         constructiveWrites,
         resetWrites,
         currentStl,
@@ -282,6 +306,8 @@ function buildDslByRung(program: LadderProgram): Map<number, string> {
           fallbackLines.push(`${o.type.replace('COIL_', '')} ${o.operand} K${o.preset}`);
         } else if (o.type === 'COIL_ZRST') {
           fallbackLines.push(`ZRST ${o.start} ${o.end}`);
+        } else if (o.type === 'COIL_CMP') {
+          fallbackLines.push(`CMP ${o.s1} ${o.s2} ${o.dest}`);
         } else {
           fallbackLines.push(`${o.type.replace('COIL_', '')} ${o.operand}`);
         }

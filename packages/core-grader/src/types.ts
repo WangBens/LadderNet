@@ -1,4 +1,5 @@
 import type { PhysicalActionType } from '@laddernet/core-plant';
+import type { HmiScreenConfig } from '@laddernet/core-plc';
 
 export interface FlashingExpectation {
   hz: number;
@@ -97,4 +98,6 @@ export interface GradeReport {
 export interface GradeOptions {
   /** 選填：由呼叫端注入計時函式（維持核心套件零系統時鐘依賴） */
   nowMs?: () => number;
+  /** 選填：含 HMI 題目（如第 2 題）之人機介面設定檔；提供後自動掛載 HmiRuntimeBridge 與合規檢查 */
+  hmiConfig?: HmiScreenConfig;
 }

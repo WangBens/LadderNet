@@ -25,6 +25,9 @@ export type WiringNodeType =
   | 'PSU_DC_GND'  // 外掛直流電源供應器 DC 0V 輸出
   | 'SR_DC_POS'   // 安全電驛模組 DC 24V+ 電源端（具極性檢核，與 0V 絕緣）
   | 'SR_DC_GND'   // 安全電驛模組 DC 0V 電源端
+  | 'HMI_DC_POS'  // 人機介面（HMI）DC 24V+ 供電端（具電源阻抗，與 0V/G 絕緣，須由外掛 PSU 供電）
+  | 'HMI_DC_GND'  // 人機介面（HMI）DC 0V 供電端
+  | 'HMI_DC_G'    // 人機介面（HMI）保護接地端 G
   | 'PLC_SS'      // PLC 輸入共用端 S/S
   | 'PLC_IN'      // PLC 輸入點 X0~X37（八進位）
   | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM1~COM4）
@@ -63,6 +66,7 @@ export type WiringDiagnosticCode =
   | 'MISSING_PLC_AC_POWER'
   | 'MISSING_PSU_AC_POWER'
   | 'MISSING_SR_DC_POWER'
+  | 'MISSING_HMI_DC_POWER'
   | 'MISSING_SS_POWER'
   | 'POLARITY_MISMATCH'
   | 'WIRE_COLOR_MISMATCH'
@@ -178,7 +182,8 @@ export type OutputNode =
   | { type: 'COIL_TMR'; operand: string; preset: number }  // TMR T0 K50 (100ms 基準)
   | { type: 'COIL_CNT'; operand: string; preset: number }  // CNT C0 K3
   | { type: 'COIL_ALTP'; operand: string }                 // ALTP M0 / Y0（上升沿交替）
-  | { type: 'COIL_ZRST'; start: string; end: string };     // ZRST M0 M20
+  | { type: 'COIL_ZRST'; start: string; end: string }      // ZRST M0 M20
+  | { type: 'COIL_CMP'; s1: string; s2: string; dest: string }; // Phase 4.1：CMP K1 C0 M10 (FNC 10)
 
 export interface OutputBranch {
   condition?: ConditionNode; // 選填：該輸出分支獨有的前置串聯條件
@@ -204,8 +209,8 @@ export interface LadderProgram {
 export const DEFAULT_GRID_COLS = 12; // Phase 2.10：GX Works2 12 欄（1..12），支援 2~3 格多詞元指令與自動擴欄
 
 export interface GridSymbolSpanMeta {
-  tokens: string[];        // 例：['OUT', 'T0', 'K50']、['SET', 'S0']、['STL', 'S0']
-  span: 1 | 2 | 3;         // 佔用欄寬（1=單格線圈/接點/RET；2=SET/RST/PLS/PLF/ALTP/STL；3=TMR/CNT/ZRST）
+  tokens: string[];        // 例：['OUT', 'T0', 'K50']、['SET', 'S0']、['STL', 'S0']、['CMP', 'K1', 'C0', 'M10']
+  span: 1 | 2 | 3 | 4;     // 佔用欄寬（1=單格線圈/接點/RET；2=SET/RST/PLS/PLF/ALTP/STL；3=TMR/CNT/ZRST；4=CMP）
   align: 'LEFT' | 'RIGHT'; // STL 靠左 col 0..1；多格輸出靠右 col (cols-span)..(cols-1)
 }
 
@@ -366,15 +371,17 @@ export type Opcode =
   // 編譯器與工乙實戰必備延伸指令
   | 'MPS' | 'MRD' | 'MPP'
   | 'LDP' | 'LDF' | 'ANDP' | 'ANDF' | 'ORP' | 'ORF'
-  | 'INV' | 'ALTP' | 'ZRST';
+  | 'INV' | 'ALTP' | 'ZRST' | 'CMP' | 'STL' | 'RET';
 
 export interface PlcInstruction {
   step: number;        // 指令步序（0-based）
   rungIndex: number;   // 所屬階梯圖行號（供 Phase 3 Program Slicer 使用）
   op: Opcode;
-  operand?: string;    // 例如 "X0", "Y0", "M0", "T0", "C0"
+  operand?: string;    // 例如 "X0", "Y0", "M0", "T0", "C0"（CMP 時為起始目標 D，如 "M10"）
   preset?: number;     // TMR / CNT 的 K 常數值
   endOperand?: string; // ZRST 的結束元件
+  s1?: string;         // CMP 來源 1（K / C / T / D）
+  s2?: string;         // CMP 來源 2（K / C / T / D）
 }
 ```
 
@@ -413,7 +420,7 @@ export interface PlcMemory {
   X: Record<string, boolean>;        // X0~X37（八進位）
   Y: Record<string, boolean>;        // Y0~Y37（八進位）
   M: Record<number, boolean>;        // M0~M499 + 特殊繼電器 M8000, M8002, M8011~M8014
-  S: Record<number, boolean>;        // S0~S499（三菱 FX3G/FX3U 步進狀態，含並行雙步進與 ZRST S20 S100）
+  S: Record<number, boolean>;        // S0~S599（三菱 FX3G/FX3U 步進狀態，相容 ZRST S10 S500 與 STL S300）
   T: Record<number, TimerState>;     // T0~T199 (100ms 通用), T200~T245 (10ms 通用), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
   C: Record<number, CounterState>;   // C0~C63（16-bit 計數器）
   D: Record<number, number>;         // D0~D255（預留資料暫存器）
@@ -461,6 +468,7 @@ export interface PlcMemory {
 | `PLS op` / `PLF op` | 讀取 `prev = edgePrev[step] ?? false`；偵測 `top` 上升沿 `(!prev && top)` 或下降沿 `(prev && !top)`，執行 `writeBit(op, edge)`（僅於觸發該掃描週期為 `true`，下一週期自動變 `false`），並更新 `edgePrev[step] = top` |
 | `ALTP op` | 偵測 `top` 上升沿 `(!prev && top)` 時反轉 `op` 狀態：`writeBit(op, !readBit(op))`，更新 `edgePrev[step] = top` |
 | `ZRST start end` | 若 `top === true`，將 `start` 至 `end`（須為同類元件且 `start <= end`）區間內所有元件執行 `RST` |
+| `CMP S1 S2 D` | （FNC 10，Phase 4.1）若 `top === true`，比較數值 `S1` 與 `S2`（支援 `K` 整數、`C0–C63` 當前值、`T0–T255` 當前格數、`D0–D255`）：`S1 > S2` → `D=1, D+1=0, D+2=0`；`S1 == S2` → `D=0, D+1=1, D+2=0`；`S1 < S2` → `D=0, D+1=0, D+2=1`。`top === false` 時保持 `D..D+2` 原狀態不變更 |
 | `END` | 終止本輪掃描，清空 `stack`，進入階段 3 輸出刷新 |
 
 ### 3.4 嚴格三階段掃描週期（`vm.step(inputs, dtMs)`）

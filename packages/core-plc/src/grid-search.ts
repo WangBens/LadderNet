@@ -83,6 +83,11 @@ function collectSymbolSearchTerms(sym: GridCellSymbol): { terms: string[]; label
         terms: ['ZRST', out.start, out.end, `ZRST ${out.start} ${out.end}`],
         label: `ZRST ${out.start} ${out.end}`,
       };
+    case 'COIL_CMP':
+      return {
+        terms: ['CMP', out.s1, out.s2, out.dest, `CMP ${out.s1} ${out.s2} ${out.dest}`],
+        label: `CMP ${out.s1} ${out.s2} ${out.dest}`,
+      };
   }
 }
 

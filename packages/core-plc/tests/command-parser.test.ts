@@ -205,7 +205,7 @@ describe('Phase 2.6: GX Works2 Keyboard Command Parser & Autocomplete Catalog', 
     expect(listOutC).toEqual(['OUT C']);
 
     const listF8 = filterCommandSuggestions('', { appOnlyWhenEmpty: true }).map((e) => e.keyword);
-    expect(listF8).toEqual(['SET', 'RST', 'OUT T', 'OUT C', 'PLS', 'PLF', 'ALTP', 'ZRST']);
+    expect(listF8).toEqual(['SET', 'RST', 'OUT T', 'OUT C', 'PLS', 'PLF', 'ALTP', 'ZRST', 'CMP']);
   });
 
   it('formats existing grid symbols back to editable GX Works2 commands', () => {

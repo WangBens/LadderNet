@@ -44,13 +44,16 @@ export function runComplianceChecks(
   const baseNormalInputs: Record<string, boolean> = {
     NFB: true,
     CB1: false,
-    CB2: true,
+    CB2: false,
     PB1: false,
     PB2: false,
     PB6: false,
     EMO: false,
     EMS: false,
     COS: false,
+    COS2: true,
+    LS1D: false,
+    LS1U: false,
     TH1: false,
     TH2: false,
     TH3: false,
@@ -215,13 +218,16 @@ export function runComplianceChecks(
           actual: '未偵測到 PLC 輸入變化（疑為未接線或漏接 S/S 電源）',
         });
       } else if (!breakEqualsTrip) {
+        const isEms = compId === 'EMS' || compId === 'EMO';
         failures.push({
           caseName: COMPLIANCE_CASE_NAME,
           stepIndex: total - 1,
           timeMs: 0,
           tier: 'PRIMARY',
           failCode: 'ERR_TH_NOT_FAILSAFE_NC',
-          errorMsg: `${compId} 違反 §4.2 規定：控制接點斷線時未等同過載跳脫（須使用 NC b 接點 Fail-Safe 接法）`,
+          errorMsg: isEms
+            ? `${compId} 違反 §7.3 規定：急停接點斷線時未等同急停動作（須使用 NC b 接點 Fail-Safe 接法）`
+            : `${compId} 違反 §4.2 規定：控制接點斷線時未等同過載跳脫（須使用 NC b 接點 Fail-Safe 接法）`,
           failedComponent: compId,
           expected: '斷線狀態之 PLC 輸入 === 跳脫狀態之 PLC 輸入（NC）',
           actual: '斷線狀態不等同跳脫狀態（疑為誤接 NO 接點）',

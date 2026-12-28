@@ -1,10 +1,14 @@
 import {
+  assertCmpSourceOperand,
   assertReadableBitOperand,
   assertValidPreset,
   assertWritableCoilOperand,
+  expandCmpDestinations,
   expandZrstRange,
   getTimerSpec,
   normalizeOctalAddress,
+  parseDeviceAddress,
+  type ParsedCmpSource,
   type ParsedDevice,
 } from './devices.js';
 import {
@@ -24,6 +28,9 @@ interface CompiledVmInstruction {
   targetBitKey?: string;
   preset?: number;
   zrstTargets?: ParsedDevice[];
+  cmpS1?: ParsedCmpSource;
+  cmpS2?: ParsedCmpSource;
+  cmpDests?: [ParsedDevice, ParsedDevice, ParsedDevice];
 }
 
 interface StlBlockOwned {
@@ -111,7 +118,7 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
 
     case 'STL': {
       if (inst.operand === undefined) {
-        throw new InvalidAddressError('', '指令 STL 缺少步進狀態元件（S0–S99）', inst.rungIndex);
+        throw new InvalidAddressError('', '指令 STL 缺少步進狀態元件（S0–S599）', inst.rungIndex);
       }
       base.target = assertWritableCoilOperand(inst.operand, ['S'], 'STL', inst.rungIndex);
       return base;
@@ -178,6 +185,20 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
       return base;
     }
 
+    case 'CMP': {
+      if (inst.s1 === undefined || inst.s2 === undefined || inst.operand === undefined) {
+        throw new InvalidAddressError(
+          inst.operand ?? '',
+          '指令 CMP 缺少來源或目標操作數（格式：CMP S1 S2 D）',
+          inst.rungIndex,
+        );
+      }
+      base.cmpS1 = assertCmpSourceOperand(inst.s1, inst.rungIndex);
+      base.cmpS2 = assertCmpSourceOperand(inst.s2, inst.rungIndex);
+      base.cmpDests = expandCmpDestinations(inst.operand, inst.rungIndex);
+      return base;
+    }
+
     case 'ANB':
     case 'ORB':
     case 'MPS':
@@ -227,6 +248,30 @@ export class PlcVM {
 
   public isPowered(): boolean {
     return this.powered;
+  }
+
+  /**
+   * Phase 4.1：HMI 通訊寫入內部輔助繼電器（嚴格僅限一般 M0–M499，禁止寫入實體 X/Y 或特殊繼電器 M8000+）。
+   */
+  public writeHmiBit(addr: string, value: boolean): void {
+    const parsed = parseDeviceAddress(addr.trim().toUpperCase());
+    if (parsed === null || parsed.family !== 'M' || parsed.isSpecial) {
+      throw new InvalidAddressError(
+        addr,
+        `HMI 僅允許寫入一般內部輔助繼電器 M0–M499，禁止寫入：${addr}`,
+      );
+    }
+    this.mem.M[parsed.value] = value;
+  }
+
+  /**
+   * Phase 4.1：寫入資料暫存器 D0–D255（供 CMP 數值比較測試與未來類比／數值題目使用）。
+   */
+  public writeDataRegister(index: number, value: number): void {
+    if (!Number.isInteger(index) || index < 0 || index > 255) {
+      throw new InvalidAddressError(`D${index}`, `無效的資料暫存器位址：D${index}`);
+    }
+    this.mem.D[index] = Math.trunc(value);
   }
 
   /**
@@ -356,6 +401,13 @@ export class PlcVM {
           }
         }
       }
+      if (inst.op === 'CMP' && inst.cmpDests !== undefined) {
+        for (const dev of inst.cmpDests) {
+          if (dev.family === 'Y') {
+            this.mem.Y[dev.normalized] = false;
+          }
+        }
+      }
     }
   }
 
@@ -381,6 +433,27 @@ export class PlcVM {
       scanCount: this.mem.scanCount,
       powered: this.powered,
     };
+  }
+
+  private readCmpSourceValue(src: ParsedCmpSource): number {
+    if (src.kind === 'CONST') {
+      return src.value;
+    }
+    const dev = src.device;
+    switch (dev.family) {
+      case 'C':
+        return this.mem.C[dev.value]?.acc ?? 0;
+      case 'T': {
+        const t = this.mem.T[dev.value];
+        if (t === undefined) return 0;
+        const unit = getTimerSpec(dev.value).unitMs;
+        return Math.floor(t.accMs / unit);
+      }
+      case 'D':
+        return this.mem.D[dev.value] ?? 0;
+      default:
+        return 0;
+    }
   }
 
   private readBit(dev: ParsedDevice): boolean {
@@ -854,6 +927,19 @@ export class PlcVM {
             for (const dev of inst.zrstTargets) {
               this.resetDevice(dev);
             }
+          }
+          break;
+        }
+        case 'CMP': {
+          const top = this.peekStack(stack, inst);
+          // 嚴格對齊三菱 FX 手冊 FNC 10：驅動條件為 TRUE 時更新 D/D+1/D+2；FALSE 時保持既有狀態不清除
+          if (top && inst.cmpS1 && inst.cmpS2 && inst.cmpDests) {
+            const v1 = this.readCmpSourceValue(inst.cmpS1);
+            const v2 = this.readCmpSourceValue(inst.cmpS2);
+            const [dGt, dEq, dLt] = inst.cmpDests;
+            this.writeBit(dGt, v1 > v2);
+            this.writeBit(dEq, v1 === v2);
+            this.writeBit(dLt, v1 < v2);
           }
           break;
         }

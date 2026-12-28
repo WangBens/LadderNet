@@ -8,6 +8,7 @@ import { extractIoMapping } from '@laddernet/core-wiring';
 import {
   IconAlertOctagon,
   IconAlertTriangle,
+  IconArrowLeft,
   IconBook2,
   IconCheck,
   IconChevronRight,
@@ -22,12 +23,13 @@ import {
   IconRotateClockwise,
   IconTopologyStar3,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionGuideView } from './components/ActionGuideView.js';
 import { DeviceWatchBar } from './components/DeviceWatchBar.js';
 import { GraderPanel } from './components/GraderPanel.js';
 import { LadderEditor } from './components/LadderEditor.js';
 import { PlantPanel } from './components/PlantPanel.js';
+import { QuestionLobby } from './components/QuestionLobby.js';
 import { Stage2Sidebar } from './components/Stage2Sidebar.js';
 import { WiringAuditPanel } from './components/WiringAuditPanel.js';
 import { WiringBoard } from './components/WiringBoard.js';
@@ -38,7 +40,13 @@ import {
   useWiringStore,
   type ExamStage,
 } from './store/useWorkspaceStore.js';
+import {
+  loadWorkspaceSnapshot,
+  saveWorkspaceSnapshot,
+  type PersistedWorkspaceV1,
+} from './store/workspacePersistence.js';
 
+type AppViewMode = 'lobby' | 'workspace';
 type Stage3ViewMode = 'plant' | 'monitor';
 
 interface Stage3SyncIssue {
@@ -47,10 +55,13 @@ interface Stage3SyncIssue {
 }
 
 export function App() {
+  const [viewMode, setViewMode] = useState<AppViewMode>('lobby');
+  const [lobbyRefreshKey, setLobbyRefreshKey] = useState(0);
   const [gradeReport, setGradeReport] = useState<GradeReport | null>(null);
   const [isGrading, setIsGrading] = useState(false);
   const [stage3View, setStage3View] = useState<Stage3ViewMode>('plant');
   const [stage3SyncIssue, setStage3SyncIssue] = useState<Stage3SyncIssue | null>(null);
+  const hydratedQuestionRef = useRef<string | null>(null);
 
   const activeQuestionId = useWiringStore((s) => s.activeQuestionId);
   const stage = useWiringStore((s) => s.stage);
@@ -60,6 +71,8 @@ export function App() {
   const activeWireColor = useWiringStore((s) => s.activeWireColor);
   const placedComponents = useWiringStore((s) => s.placedComponents);
   const netlist = useWiringStore((s) => s.netlist);
+  const lastGradePassed = useWiringStore((s) => s.lastGradePassed);
+  const lastGradeSummary = useWiringStore((s) => s.lastGradeSummary);
 
   const setStage = useWiringStore((s) => s.setStage);
   const setActiveWireColor = useWiringStore((s) => s.setActiveWireColor);
@@ -75,13 +88,17 @@ export function App() {
   const loadGoldenWiring = useWiringStore((s) => s.loadGoldenWiring);
   const skipWiringAndEnterStage2 = useWiringStore((s) => s.skipWiringAndEnterStage2);
   const clearWires = useWiringStore((s) => s.clearWires);
+  const hydrateWiring = useWiringStore((s) => s.hydrateFromSnapshot);
+  const recordGradeResult = useWiringStore((s) => s.recordGradeResult);
 
+  const grid = useLadderStore((s) => s.grid);
   const compiledProgram = useLadderStore((s) => s.compiledProgram);
   const dirtyRungIndices = useLadderStore((s) => s.dirtyRungIndices);
   const gridErrors = useLadderStore((s) => s.gridErrors);
   const stage3Unlocked = useLadderStore((s) => s.stage3Unlocked);
   const ladderStagePassed = useLadderStore((s) => s.ladderStagePassed);
   const convertF4 = useLadderStore((s) => s.convertF4);
+  const hydrateLadder = useLadderStore((s) => s.hydrateFromSnapshot);
 
   const sim = useSimulationLoop(netlist, compiledProgram);
 
@@ -98,6 +115,94 @@ export function App() {
     () => extractProgramWatchDevices(compiledProgram),
     [compiledProgram],
   );
+
+  const flushCurrentWorkspace = useCallback(() => {
+    const wiring = useWiringStore.getState();
+    const ladder = useLadderStore.getState();
+    const snapshot: PersistedWorkspaceV1 = {
+      version: 1,
+      questionId: wiring.activeQuestionId,
+      savedAt: Date.now(),
+      stage: wiring.stage,
+      stage2Unlocked: wiring.stage2Unlocked,
+      wiringStagePassed: wiring.wiringStagePassed,
+      placedComponents: wiring.placedComponents,
+      netlist: wiring.netlist,
+      grid: ladder.grid,
+      compiledProgram: ladder.compiledProgram,
+      stage3Unlocked: ladder.stage3Unlocked,
+      ladderStagePassed: ladder.ladderStagePassed,
+      lastGradePassed: wiring.lastGradePassed,
+      ...(wiring.lastGradeSummary !== null
+        ? { lastGradeSummary: wiring.lastGradeSummary }
+        : {}),
+    };
+    saveWorkspaceSnapshot(snapshot);
+  }, []);
+
+  // 進入指定題目工作區：自該題 localStorage 嚴格還原（絕不覆蓋使用者自訂接線）
+  const handleSelectQuestion = useCallback(
+    (questionId: string) => {
+      const saved = loadWorkspaceSnapshot(questionId);
+      hydrateWiring(questionId, saved);
+      hydrateLadder(saved);
+      useLadderStore.temporal.getState().clear();
+      hydratedQuestionRef.current = questionId;
+      setGradeReport(null);
+      setStage3View('plant');
+      setStage3SyncIssue(null);
+      setViewMode('workspace');
+    },
+    [hydrateWiring, hydrateLadder],
+  );
+
+  // 返回題庫大廳：立即停止模擬靜音並同步保存目前進度
+  const handleReturnToLobby = useCallback(() => {
+    if (sim.isRunning) {
+      sim.stopRun();
+    }
+    flushCurrentWorkspace();
+    hydratedQuestionRef.current = null;
+    setLobbyRefreshKey((k) => k + 1);
+    setViewMode('lobby');
+  }, [sim, flushCurrentWorkspace]);
+
+  // Phase 4.1：按題號分題 debounce（350ms）自動存檔至 localStorage
+  useEffect(() => {
+    if (viewMode !== 'workspace') return;
+    if (hydratedQuestionRef.current !== activeQuestionId) return;
+    const timer = window.setTimeout(() => {
+      flushCurrentWorkspace();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    viewMode,
+    activeQuestionId,
+    stage,
+    stage2Unlocked,
+    wiringStagePassed,
+    placedComponents,
+    netlist,
+    grid,
+    compiledProgram,
+    stage3Unlocked,
+    ladderStagePassed,
+    lastGradePassed,
+    lastGradeSummary,
+    flushCurrentWorkspace,
+  ]);
+
+  // 視窗關閉／重新整理前立即刷盤避免最後 350ms 編輯遺失
+  useEffect(() => {
+    if (viewMode !== 'workspace') return;
+    const onBeforeUnload = () => {
+      if (hydratedQuestionRef.current === useWiringStore.getState().activeQuestionId) {
+        flushCurrentWorkspace();
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [viewMode, flushCurrentWorkspace]);
 
   /**
    * 進入關卡 3、啟動模擬或交卷前自動複驗外部接線與階梯圖 F4 轉換：
@@ -182,7 +287,7 @@ export function App() {
 
   // Phase 3.3：關卡 3 模擬中按下空白鍵（焦點非輸入框／按鈕）快捷暫停／繼續定格
   useEffect(() => {
-    if (stage !== 3 || !sim.isRunning) return;
+    if (viewMode !== 'workspace' || stage !== 3 || !sim.isRunning) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
@@ -223,18 +328,43 @@ export function App() {
         { nowMs: () => performance.now() },
       );
       setGradeReport(report);
+      recordGradeResult(report.passed, {
+        primaryPassed: report.primaryPassed,
+        primaryTotal: report.primaryTotal,
+        secondaryFailed: report.secondaryFailed,
+        secondaryMaxAllowed: report.secondaryMaxAllowed,
+      });
+      flushCurrentWorkspace();
       setIsGrading(false);
     }, 16);
-  }, [syncAndVerifyForStage3, questionUi]);
+  }, [syncAndVerifyForStage3, questionUi, recordGradeResult, flushCurrentWorkspace]);
 
   const stage2Ready = ladderStagePassed && dirtyRungIndices.length === 0 && gridErrors.length === 0;
   const stage3Accessible = stage3Unlocked || (wiringStagePassed && stage2Ready);
   const canRunOrGrade = stage3SyncIssue === null && !sim.wiringResult.shortCircuit;
 
+  if (viewMode === 'lobby') {
+    return (
+      <QuestionLobby
+        refreshKey={lobbyRefreshKey}
+        onSelectQuestion={handleSelectQuestion}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="top-bar">
         <div className="brand-block">
+          <button
+            type="button"
+            className="btn-back-lobby"
+            onClick={handleReturnToLobby}
+            title="自動保存目前進度並返回 01300 題庫大廳"
+          >
+            <IconArrowLeft size={14} />
+            <span>題庫大廳</span>
+          </button>
           <div className="brand-logo">
             <IconCpu size={18} />
           </div>

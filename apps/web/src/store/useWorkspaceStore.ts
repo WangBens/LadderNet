@@ -50,6 +50,10 @@ import {
   type PlacedComponentState,
   type Q1ComponentId,
 } from './wiringCatalog.js';
+import type {
+  PersistedGradeSummary,
+  PersistedWorkspaceV1,
+} from './workspacePersistence.js';
 
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -113,6 +117,7 @@ interface LadderStoreState {
   loadGoldenStlProgram: () => void;
   clearProgram: () => void;
   importAstProgram: (program: LadderProgram) => void;
+  hydrateFromSnapshot: (snapshot: PersistedWorkspaceV1 | null) => void;
 }
 
 export const useLadderStore = create<LadderStoreState>()(
@@ -447,6 +452,32 @@ export const useLadderStore = create<LadderStoreState>()(
           }
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
+
+      hydrateFromSnapshot: (snapshot) =>
+        set((state) => {
+          if (snapshot === null) {
+            state.grid = createBlankGridProgram(DEFAULT_GRID_COLS);
+            state.compiledProgram = { rungs: [] };
+            state.dirtyRungIndices = [];
+            state.gridErrors = [];
+            state.stage3Unlocked = false;
+            state.ladderStagePassed = false;
+            state.cursor = { rungIdx: 0, row: 0, col: 0 };
+            return;
+          }
+          const restoredGrid = ensureTrailingBlankRung(
+            cloneJson(snapshot.grid),
+            DEFAULT_GRID_COLS,
+          );
+          state.grid = restoredGrid;
+          state.compiledProgram = cloneJson(snapshot.compiledProgram);
+          state.dirtyRungIndices = [];
+          state.gridErrors = [];
+          state.stage3Unlocked = Boolean(snapshot.stage3Unlocked);
+          state.ladderStagePassed =
+            Boolean(snapshot.ladderStagePassed) && snapshot.compiledProgram.rungs.length > 0;
+          state.cursor = { rungIdx: 0, row: 0, col: 0 };
+        }),
     })),
     {
       limit: 50,
@@ -473,8 +504,15 @@ interface WiringStoreState {
   activeWireColor: WireColor;
   placedComponents: PlacedComponentState[];
   netlist: Netlist;
+  lastGradePassed: boolean;
+  lastGradeSummary: PersistedGradeSummary | null;
 
   setActiveQuestion: (questionId: string) => void;
+  hydrateFromSnapshot: (
+    questionId: string,
+    snapshot: PersistedWorkspaceV1 | null,
+  ) => void;
+  recordGradeResult: (passed: boolean, summary: PersistedGradeSummary) => void;
   setStage: (stage: ExamStage) => void;
   setActiveWireColor: (color: WireColor) => void;
   placeComponent: (
@@ -519,6 +557,8 @@ export const useWiringStore = create<WiringStoreState>()(
     activeWireColor: 'DC_BLUE',
     placedComponents: [],
     netlist: createEmptyExamNetlist('q1'),
+    lastGradePassed: false,
+    lastGradeSummary: null,
 
     setActiveQuestion: (questionId) =>
       set((state) => {
@@ -530,6 +570,61 @@ export const useWiringStore = create<WiringStoreState>()(
         state.wiringAuditResult = null;
         state.placedComponents = [];
         state.netlist = createEmptyExamNetlist(qDef.questionId);
+        state.lastGradePassed = false;
+        state.lastGradeSummary = null;
+      }),
+
+    hydrateFromSnapshot: (questionId, snapshot) =>
+      set((state) => {
+        const qDef = getQuestionUi(questionId);
+        state.activeQuestionId = qDef.questionId;
+        if (snapshot === null) {
+          state.stage = 1;
+          state.stage2Unlocked = false;
+          state.wiringStagePassed = false;
+          state.wiringAuditResult = null;
+          state.placedComponents = [];
+          state.netlist = createEmptyExamNetlist(qDef.questionId);
+          state.lastGradePassed = false;
+          state.lastGradeSummary = null;
+          return;
+        }
+        const restoredNetlist = cloneJson(snapshot.netlist);
+        state.placedComponents = cloneJson(snapshot.placedComponents);
+        state.netlist = restoredNetlist;
+        state.stage2Unlocked = Boolean(snapshot.stage2Unlocked);
+        state.lastGradePassed = Boolean(snapshot.lastGradePassed);
+        state.lastGradeSummary = snapshot.lastGradeSummary
+          ? { ...snapshot.lastGradeSummary }
+          : null;
+
+        if (snapshot.wiringStagePassed) {
+          const audit = validateWiringStage(cloneJson(restoredNetlist), qDef.questionId);
+          state.wiringAuditResult = audit;
+          state.wiringStagePassed = audit.passed;
+          if (audit.passed) {
+            state.stage2Unlocked = true;
+          }
+        } else {
+          state.wiringAuditResult = null;
+          state.wiringStagePassed = false;
+        }
+
+        const safeStage: ExamStage =
+          snapshot.stage === 3 && !snapshot.stage3Unlocked
+            ? state.stage2Unlocked
+              ? 2
+              : 1
+            : snapshot.stage === 2 && !state.stage2Unlocked
+              ? 1
+              : snapshot.stage;
+        state.stage = safeStage;
+      }),
+
+    recordGradeResult: (passed, summary) =>
+      set((state) => {
+        state.lastGradePassed = passed;
+        state.lastGradeSummary = { ...summary };
       }),
 
     setStage: (stage) =>
@@ -737,6 +832,8 @@ export const useWiringStore = create<WiringStoreState>()(
         state.netlist = createEmptyExamNetlist(state.activeQuestionId);
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
+        state.lastGradePassed = false;
+        state.lastGradeSummary = null;
         state.stage = 1;
       }),
 

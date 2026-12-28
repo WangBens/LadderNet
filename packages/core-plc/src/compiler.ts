@@ -1,7 +1,9 @@
 import {
+  assertCmpSourceOperand,
   assertReadableBitOperand,
   assertValidPreset,
   assertWritableCoilOperand,
+  expandCmpDestinations,
   expandZrstRange,
 } from './devices.js';
 import {
@@ -21,6 +23,8 @@ interface RawInstruction {
   operand?: string;
   preset?: number;
   endOperand?: string;
+  s1?: string;
+  s2?: string;
 }
 
 function contactOpcodeForMode(
@@ -228,6 +232,19 @@ function compileOutput(
       });
       return;
     }
+    case 'COIL_CMP': {
+      const s1 = assertCmpSourceOperand(output.s1, rungIndex);
+      const s2 = assertCmpSourceOperand(output.s2, rungIndex);
+      const [dest0] = expandCmpDestinations(output.dest, rungIndex);
+      out.push({
+        rungIndex,
+        op: 'CMP',
+        s1: s1.normalized,
+        s2: s2.normalized,
+        operand: dest0.normalized,
+      });
+      return;
+    }
   }
 }
 
@@ -351,6 +368,12 @@ export function compileLadderToDsl(program: LadderProgram): PlcInstruction[] {
     if (inst.endOperand !== undefined) {
       built.endOperand = inst.endOperand;
     }
+    if (inst.s1 !== undefined) {
+      built.s1 = inst.s1;
+    }
+    if (inst.s2 !== undefined) {
+      built.s2 = inst.s2;
+    }
     return built;
   });
 }
@@ -363,6 +386,12 @@ export function formatDslToText(instructions: ReadonlyArray<PlcInstruction>): st
     .map((inst) => {
       const stepStr = String(inst.step).padStart(4, '0');
       const parts: string[] = [stepStr, inst.op];
+      if (inst.op === 'CMP') {
+        if (inst.s1 !== undefined) parts.push(inst.s1);
+        if (inst.s2 !== undefined) parts.push(inst.s2);
+        if (inst.operand !== undefined) parts.push(inst.operand);
+        return parts.join(' ');
+      }
       if (inst.operand !== undefined) {
         parts.push(inst.operand);
       }

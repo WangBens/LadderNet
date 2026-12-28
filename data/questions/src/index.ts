@@ -1,12 +1,21 @@
 import type { TestbenchSuite } from '@laddernet/core-grader';
-import type { LadderProgram } from '@laddernet/core-plc';
+import type { HmiScreenConfig, LadderProgram } from '@laddernet/core-plc';
 import type { Netlist } from '@laddernet/core-wiring';
 import goldenLadderJson from '../q1/golden-ladder.json' with { type: 'json' };
 import goldenLadderStlJson from '../q1/golden-ladder-stl.json' with { type: 'json' };
 import goldenNetlistJson from '../q1/golden-netlist.json' with { type: 'json' };
 import testbenchJson from '../q1/testbench.json' with { type: 'json' };
+import q2GoldenHmiJson from '../q2/golden-hmi.json' with { type: 'json' };
+import q2GoldenLadderStlJson from '../q2/golden-ladder-stl.json' with { type: 'json' };
+import q2GoldenNetlistJson from '../q2/golden-netlist.json' with { type: 'json' };
+import q2TestbenchJson from '../q2/testbench.json' with { type: 'json' };
 
 export const q1GoldenNetlist: Netlist = goldenNetlistJson as Netlist;
 export const q1GoldenLadder: LadderProgram = goldenLadderJson as LadderProgram;
 export const q1GoldenLadderStl: LadderProgram = goldenLadderStlJson as LadderProgram;
 export const q1TestbenchSuite: TestbenchSuite = testbenchJson as TestbenchSuite;
+
+export const q2GoldenNetlist: Netlist = q2GoldenNetlistJson as Netlist;
+export const q2GoldenHmi: HmiScreenConfig = q2GoldenHmiJson as HmiScreenConfig;
+export const q2GoldenLadderStl: LadderProgram = q2GoldenLadderStlJson as LadderProgram;
+export const q2TestbenchSuite: TestbenchSuite = q2TestbenchJson as TestbenchSuite;

@@ -653,4 +653,99 @@ describe('Phase 2.10: External PSU (AC220V -> DC24V), DC_SOURCE_CONFLICT & SR St
     expect(y1?.chainLabel).toContain('MC1(NC)');
     expect(y1?.chainLabel).toContain('MC2');
   });
+
+  it('Phase 4.1: verifies HMI DC 24V power from external PSU (valid, missing, reversed polarity, wrong color) and CB1 series NC trip', () => {
+    const buildQ2MiniNetlist = (): Netlist => ({
+      nodes: [
+        { id: 'ac_l', type: 'POWER_AC_L' },
+        { id: 'ac_n', type: 'POWER_AC_N' },
+        { id: 'plc_l', type: 'PLC_AC_L' },
+        { id: 'plc_n', type: 'PLC_AC_N' },
+        { id: 'psu_l', type: 'PSU_AC_L' },
+        { id: 'psu_n', type: 'PSU_AC_N' },
+        { id: 'psu_24v', type: 'PSU_DC_POS' },
+        { id: 'psu_0v', type: 'PSU_DC_GND' },
+        { id: 'hmi_24v', type: 'HMI_DC_POS' },
+        { id: 'hmi_0v', type: 'HMI_DC_GND' },
+        { id: 'hmi_g', type: 'HMI_DC_G' },
+        { id: 'plc_24v', type: 'POWER_POS' },
+        { id: 'plc_0v', type: 'POWER_GND' },
+        { id: 'plc_ss', type: 'PLC_SS' },
+        { id: 'plc_x11', type: 'PLC_IN', address: 'X11' },
+        { id: 'plc_c1', type: 'PLC_COM', comGroup: 'C1' },
+        { id: 'plc_y1', type: 'PLC_OUT', address: 'Y1', comGroup: 'C1' },
+        { id: 'cb1_a', type: 'CONTACT_PIN', componentId: 'CB1', contactType: 'NC', pin: 'A' },
+        { id: 'cb1_b', type: 'CONTACT_PIN', componentId: 'CB1', contactType: 'NC', pin: 'B' },
+        { id: 'mc1_a', type: 'LOAD_PIN', componentId: 'MC1', pin: 'A' },
+        { id: 'mc1_b', type: 'LOAD_PIN', componentId: 'MC1', pin: 'B' },
+        { id: 'mc1_fb_a', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NO', pin: 'A' },
+        { id: 'mc1_fb_b', type: 'CONTACT_PIN', componentId: 'MC1', contactType: 'NO', pin: 'B' },
+      ],
+      edges: [
+        { id: 'e_plc_l', from: 'ac_l', to: 'plc_l', wireColor: 'AC_YELLOW' },
+        { id: 'e_plc_n', from: 'ac_n', to: 'plc_n', wireColor: 'AC_YELLOW' },
+        { id: 'e_psu_l', from: 'ac_l', to: 'psu_l', wireColor: 'AC_YELLOW' },
+        { id: 'e_psu_n', from: 'ac_n', to: 'psu_n', wireColor: 'AC_YELLOW' },
+        { id: 'e_hmi_p', from: 'psu_24v', to: 'hmi_24v', wireColor: 'DC_BLUE' },
+        { id: 'e_hmi_g', from: 'psu_0v', to: 'hmi_0v', wireColor: 'DC_BLUE' },
+        { id: 'e_ss', from: 'plc_0v', to: 'plc_ss', wireColor: 'DC_BLUE' },
+        { id: 'e_mc1fb1', from: 'plc_24v', to: 'mc1_fb_a', wireColor: 'DC_BLUE' },
+        { id: 'e_mc1fb2', from: 'mc1_fb_b', to: 'plc_x11', wireColor: 'DC_BLUE' },
+        { id: 'e_c1', from: 'ac_l', to: 'plc_c1', wireColor: 'AC_YELLOW' },
+        { id: 'e_y1_cb1', from: 'plc_y1', to: 'cb1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_cb1_mc1', from: 'cb1_b', to: 'mc1_a', wireColor: 'AC_YELLOW' },
+        { id: 'e_mc1_n', from: 'mc1_b', to: 'ac_n', wireColor: 'AC_YELLOW' },
+      ],
+    });
+
+    // 1. 正常受電、CB1 閉合（CB1=false）時 Y1 驅動 MC1；CB1 跳開（CB1=true）切斷 MC1
+    const nl = buildQ2MiniNetlist();
+    expect(analyzeWireColors(nl, { requireExplicitColor: true })).toEqual([]);
+    const okRes = solveWiring(nl, { CB1: false, MC1: true }, { Y1: true });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.plantLoads.MC1).toBe(true);
+    expect(okRes.plcInputs.X11).toBe(true);
+
+    const trippedRes = solveWiring(nl, { CB1: true, MC1: false }, { Y1: true });
+    expect(trippedRes.ok).toBe(true);
+    expect(trippedRes.plantLoads.MC1).toBe(false);
+
+    const ioOk = extractIoMapping(nl);
+    expect(ioOk.hmiDcPowered).toBe(true);
+    expect(ioOk.hmiPoweredByPsu).toBe(true);
+    expect(ioOk.hmiPolarityReversed).toBe(false);
+
+    // 2. 未接 HMI 電源 → MISSING_HMI_DC_POWER
+    const noHmi: Netlist = {
+      nodes: nl.nodes,
+      edges: nl.edges.filter((e) => e.id !== 'e_hmi_p'),
+    };
+    const noHmiRes = solveWiring(noHmi, { CB1: false }, { Y1: false });
+    expect(noHmiRes.ok).toBe(false);
+    expect(noHmiRes.diagnostics.some((d) => d.code === 'MISSING_HMI_DC_POWER')).toBe(true);
+    expect(extractIoMapping(noHmi).hmiDcPowered).toBe(false);
+
+    // 3. HMI 正負極反接 → MISSING_HMI_DC_POWER (極性反接)
+    const revHmi: Netlist = {
+      nodes: nl.nodes,
+      edges: nl.edges.map((e) => {
+        if (e.id === 'e_hmi_p') return { ...e, to: 'hmi_0v' };
+        if (e.id === 'e_hmi_g') return { ...e, to: 'hmi_24v' };
+        return e;
+      }),
+    };
+    const revRes = solveWiring(revHmi, { CB1: false }, { Y1: false });
+    expect(revRes.ok).toBe(false);
+    expect(
+      revRes.diagnostics.find((d) => d.code === 'MISSING_HMI_DC_POWER')?.message,
+    ).toContain('極性反接');
+    expect(extractIoMapping(revHmi).hmiPolarityReversed).toBe(true);
+
+    // 4. HMI 電源線誤用黃線 → WIRE_COLOR_MISMATCH
+    const wrongColor: Netlist = {
+      nodes: nl.nodes,
+      edges: nl.edges.map((e) => (e.id === 'e_hmi_p' ? { ...e, wireColor: 'AC_YELLOW' } : e)),
+    };
+    expect(analyzeWireColors(wrongColor, { requireExplicitColor: true }).length).toBeGreaterThan(0);
+  });
 });

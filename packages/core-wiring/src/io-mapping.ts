@@ -56,6 +56,9 @@ export interface IoMappingReport {
   srDcPowered: boolean;
   srPoweredByPsu: boolean;
   srPolarityReversed: boolean;
+  hmiDcPowered: boolean;
+  hmiPoweredByPsu: boolean;
+  hmiPolarityReversed: boolean;
   usesPlcInternalDc24v: boolean;
   usesExternalPsuDc24v: boolean;
   inputs: IoInputMappingEntry[];
@@ -219,6 +222,8 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
   const psuAcNIds: string[] = [];
   const srDcPosIds: string[] = [];
   const srDcGndIds: string[] = [];
+  const hmiDcPosIds: string[] = [];
+  const hmiDcGndIds: string[] = [];
   const powerAcLIds = new Set<string>();
   const powerAcNIds = new Set<string>();
   const allDcPowerIds = new Set<string>();
@@ -284,6 +289,14 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
         break;
       case 'SR_DC_GND':
         srDcGndIds.push(node.id);
+        break;
+      case 'HMI_DC_POS':
+        hmiDcPosIds.push(node.id);
+        break;
+      case 'HMI_DC_GND':
+        hmiDcGndIds.push(node.id);
+        break;
+      case 'HMI_DC_G':
         break;
       case 'POWER_AC_L':
         powerAcLIds.add(node.id);
@@ -483,6 +496,35 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
   const srDcPowered = !hasSrDc || srOnPsuCorrect || srOnIntCorrect;
   const srPoweredByPsu = !hasSrDc || srOnPsuCorrect;
   const srPolarityReversed = hasSrDc && !srDcPowered && (srOnPsuReversed || srOnIntReversed);
+
+  const hasHmiDc = hmiDcPosIds.length > 0 && hmiDcGndIds.length > 0;
+  const hmiOnPsuCorrect =
+    psuAcPowered &&
+    psuDcPosIds.size > 0 &&
+    psuDcGndIds.size > 0 &&
+    hmiDcPosIds.some((id) => psuPosWireReach.has(id)) &&
+    hmiDcGndIds.some((id) => psuGndWireReach.has(id));
+  const hmiOnPsuReversed =
+    psuAcPowered &&
+    psuDcPosIds.size > 0 &&
+    psuDcGndIds.size > 0 &&
+    hmiDcPosIds.some((id) => psuGndWireReach.has(id)) &&
+    hmiDcGndIds.some((id) => psuPosWireReach.has(id));
+  const hmiOnIntCorrect =
+    powerPosIds.size > 0 &&
+    powerGndIds.size > 0 &&
+    hmiDcPosIds.some((id) => posWireReach.has(id)) &&
+    hmiDcGndIds.some((id) => gndWireReach.has(id));
+  const hmiOnIntReversed =
+    powerPosIds.size > 0 &&
+    powerGndIds.size > 0 &&
+    hmiDcPosIds.some((id) => gndWireReach.has(id)) &&
+    hmiDcGndIds.some((id) => posWireReach.has(id));
+
+  const hmiDcPowered = !hasHmiDc || hmiOnPsuCorrect || hmiOnIntCorrect;
+  const hmiPoweredByPsu = !hasHmiDc || hmiOnPsuCorrect;
+  const hmiPolarityReversed =
+    hasHmiDc && !hmiDcPowered && (hmiOnPsuReversed || hmiOnIntReversed);
 
   const ssOnPsuPos = psuAcPowered && plcSsIds.some((id) => psuPosWireReach.has(id));
   const ssOnPsuGnd = psuAcPowered && plcSsIds.some((id) => psuGndWireReach.has(id));
@@ -789,6 +831,9 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     srDcPowered,
     srPoweredByPsu,
     srPolarityReversed,
+    hmiDcPowered,
+    hmiPoweredByPsu,
+    hmiPolarityReversed,
     usesPlcInternalDc24v,
     usesExternalPsuDc24v,
     inputs,

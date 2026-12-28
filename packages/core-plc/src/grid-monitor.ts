@@ -71,6 +71,7 @@ function isOutputActiveInMemory(mem: PlcMemory, output: OutputNode): boolean {
       return readBit(mem, output.operand);
     case 'COIL_RST':
     case 'COIL_ZRST':
+    case 'COIL_CMP':
       return false;
   }
 }

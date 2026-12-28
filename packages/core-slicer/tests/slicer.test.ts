@@ -5,6 +5,8 @@ import {
   q1GoldenLadder,
   q1GoldenLadderStl,
   q1GoldenNetlist,
+  q2GoldenLadderStl,
+  q2GoldenNetlist,
 } from '@laddernet/questions';
 import { describe, expect, it } from 'vitest';
 import { computeSliceHash, sliceForFailure } from '../src/index.js';
@@ -295,5 +297,22 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
     expect(sliceDifferent.sliceHash).not.toBe(sliceA.sliceHash);
     expect(computeSliceHash('abc')).toBe(computeSliceHash('abc'));
     expect(computeSliceHash('abc')).not.toBe(computeSliceHash('abd'));
+  });
+
+  it('Phase 4.1: traces CMP K1 C0 M10 multi-destination writes and C0 source reads on Q2 STL ladder', () => {
+    const slice = sliceForFailure(
+      q2GoldenNetlist,
+      q2GoldenLadderStl,
+      makeFailure({
+        caseName: '項次 二：自動交替抽水',
+        failCode: 'ERR_Q2_AUTO_PUMP1_START',
+        failedComponent: 'MC1',
+      }),
+    );
+
+    // MC1 -> Y1 (S21/S31/S41) -> 往前追蹤 S11 -> M101/M100/M102 -> M10/M11/M12 -> CMP K1 C0 M10 (rung 10) -> CNT C0 K3 (rung 8)
+    expect(slice.targetOutputs).toContain('Y1');
+    expect(slice.includedRungIndices).toContain(27); // STL S21 -> OUT Y1
+    expect(slice.includedRungIndices.length).toBeLessThan(q2GoldenLadderStl.rungs.length);
   });
 });

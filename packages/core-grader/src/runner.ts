@@ -2,7 +2,10 @@ import type { PlantModel, Q1PlantSnapshot } from '@laddernet/core-plant';
 import {
   CompileError,
   compileLadderToDsl,
+  HmiRuntimeBridge,
   PlcVM,
+  validateHmiConfig,
+  type HmiScreenConfig,
   type LadderProgram,
   type PlcInstruction,
 } from '@laddernet/core-plc';
@@ -33,6 +36,10 @@ export interface ClosedLoopTickResult<TSnapshot = Q1PlantSnapshot> {
   wiringPost: WiringSolveResult;
   plcOutputs: Record<string, boolean>;
   plantSnapshot: TSnapshot;
+  /** 含 HMI 題目時回傳目前各 HMI 指示燈動作布林值（true=紅燈動作/異常，false=綠燈正常/熄滅） */
+  hmiLampLoads?: Record<string, boolean>;
+  /** HMI 是否受電線上（未接外掛 DC 24V 或 NFB OFF 時為 false） */
+  hmiPowered?: boolean;
 }
 
 const MAX_CONTACTOR_CONVERGENCE_PASSES = 3;
@@ -53,6 +60,7 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
   vm: PlcVM,
   prevPlcOutputs: Record<string, boolean>,
   dtMs: number,
+  hmiBridge?: HmiRuntimeBridge,
 ): ClosedLoopTickResult<TSnapshot> {
   const solver: WiringSolver =
     'solve' in netlistOrSolver
@@ -65,20 +73,41 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
   const plcAcMissing = wiringPre.diagnostics.some(
     (d) => d.code === 'MISSING_PLC_AC_POWER',
   );
+  const hmiDcMissing = wiringPre.diagnostics.some(
+    (d) => d.code === 'MISSING_HMI_DC_POWER',
+  );
+  const hasOnlyPowerMissingDiags =
+    wiringPre.diagnostics.length > 0 &&
+    wiringPre.diagnostics.every(
+      (d) =>
+        d.code === 'MISSING_PLC_AC_POWER' || d.code === 'MISSING_HMI_DC_POWER',
+    );
 
-  if (wiringPre.shortCircuit || (!wiringPre.ok && !plcAcMissing)) {
+  if (wiringPre.shortCircuit || (!wiringPre.ok && !hasOnlyPowerMissingDiags)) {
+    if (hmiBridge !== undefined) {
+      hmiBridge.setPowered(false);
+    }
     return {
       wiringPre,
       wiringPost: wiringPre,
       plcOutputs: prevPlcOutputs,
       plantSnapshot: plant.getSnapshot(),
+      ...(hmiBridge !== undefined
+        ? {
+            hmiLampLoads: hmiBridge.readCanonicalLampBooleans(vm.getMemorySnapshot()),
+            hmiPowered: false,
+          }
+        : {}),
     };
   }
 
-  // 主斷路器 NFB OFF 或 PLC 失電：停止 PLC 掃描、強制全輸出與物理負載歸零
+  // 主斷路器 NFB OFF 或 PLC 失電：停止 PLC 掃描、強制全輸出與物理負載歸零（HMI 亦同步離線）
   const plcPowered = mainPowerOn && !plcAcMissing;
   if (!plcPowered) {
     const offOutputs = vm.powerOff(dtMs);
+    if (hmiBridge !== undefined) {
+      hmiBridge.setPowered(false);
+    }
     plant.syncContactorFeedback({});
     plant.stepPhysics({}, dtMs);
     const zeroLoads: Record<string, boolean> = {};
@@ -99,12 +128,31 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
       wiringPost: wiringOff,
       plcOutputs: offOutputs,
       plantSnapshot: plant.getSnapshot(),
+      ...(hmiBridge !== undefined
+        ? {
+            hmiLampLoads: hmiBridge.readCanonicalLampBooleans(vm.getMemorySnapshot()),
+            hmiPowered: false,
+          }
+        : {}),
     };
+  }
+
+  const hmiPowered = mainPowerOn && !hmiDcMissing;
+  if (hmiBridge !== undefined) {
+    hmiBridge.setPowered(hmiPowered);
   }
 
   // NFB OFF → ON（或 PLC 重新受電）：自動執行冷重啟，清非積算元件並重新觸發 M8002
   if (!vm.isPowered()) {
     vm.powerCycle();
+    if (hmiBridge !== undefined) {
+      hmiBridge.onPlcColdRestart();
+    }
+  }
+
+  // 掃描前由 HMI 注入按鈕 / 三段切換開關至 PLC M 區
+  if (hmiBridge !== undefined) {
+    hmiBridge.injectToVm(vm);
   }
 
   const plcOutputs = vm.step(wiringPre.plcInputs, dtMs);
@@ -126,12 +174,21 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
   }
 
   let curWiring = outputsChanged ? solver.solve(preInputs, plcOutputs) : wiringPre;
-  if (curWiring.shortCircuit || !curWiring.ok) {
+  const curHasOnlyHmiMissing =
+    curWiring.diagnostics.length > 0 &&
+    curWiring.diagnostics.every((d) => d.code === 'MISSING_HMI_DC_POWER');
+  if (curWiring.shortCircuit || (!curWiring.ok && !curHasOnlyHmiMissing)) {
     return {
       wiringPre,
       wiringPost: curWiring,
       plcOutputs,
       plantSnapshot: plant.getSnapshot(),
+      ...(hmiBridge !== undefined
+        ? {
+            hmiLampLoads: hmiBridge.readCanonicalLampBooleans(vm.getMemorySnapshot()),
+            hmiPowered,
+          }
+        : {}),
     };
   }
 
@@ -142,12 +199,21 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
       break;
     }
     curWiring = solver.solve(plant.getPhysicalInputs(), plcOutputs);
-    if (curWiring.shortCircuit || !curWiring.ok) {
+    const passOnlyHmiMissing =
+      curWiring.diagnostics.length > 0 &&
+      curWiring.diagnostics.every((d) => d.code === 'MISSING_HMI_DC_POWER');
+    if (curWiring.shortCircuit || (!curWiring.ok && !passOnlyHmiMissing)) {
       return {
         wiringPre,
         wiringPost: curWiring,
         plcOutputs,
         plantSnapshot: plant.getSnapshot(),
+        ...(hmiBridge !== undefined
+          ? {
+              hmiLampLoads: hmiBridge.readCanonicalLampBooleans(vm.getMemorySnapshot()),
+              hmiPowered,
+            }
+          : {}),
       };
     }
   }
@@ -159,6 +225,12 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
     wiringPost: curWiring,
     plcOutputs,
     plantSnapshot: plant.getSnapshot(),
+    ...(hmiBridge !== undefined
+      ? {
+          hmiLampLoads: hmiBridge.readCanonicalLampBooleans(vm.getMemorySnapshot()),
+          hmiPowered,
+        }
+      : {}),
   };
 }
 
@@ -190,10 +262,13 @@ function runSingleCase(
   solver: WiringSolver,
   instructions: ReadonlyArray<PlcInstruction>,
   testCase: TestbenchCase,
+  hmiConfig?: HmiScreenConfig,
 ): { result: CaseGradeResult; simulatedMs: number } {
   const questionCore = getQuestionCore(questionId);
   const plant = questionCore.createPlant();
   const vm = new PlcVM(instructions);
+  const hmiBridge =
+    hmiConfig !== undefined ? new HmiRuntimeBridge(hmiConfig) : undefined;
   let lastPlcOutputs: Record<string, boolean> = {};
   let virtualTimeMs = 0;
 
@@ -217,6 +292,7 @@ function runSingleCase(
         vm,
         lastPlcOutputs,
         HEADLESS_DT_MS,
+        hmiBridge,
       );
       const errWiring =
         tick.wiringPre.shortCircuit || !tick.wiringPre.ok
@@ -246,7 +322,10 @@ function runSingleCase(
       lastPlcOutputs = tick.plcOutputs;
 
       if (collectSamples) {
-        samples.push({ ...tick.wiringPost.plantLoads });
+        samples.push({
+          ...tick.wiringPost.plantLoads,
+          ...(tick.hmiLampLoads ?? {}),
+        });
       }
     }
 
@@ -257,9 +336,13 @@ function runSingleCase(
     const step = testCase.steps[stepIdx];
     if (step === undefined) continue;
 
-    // 1. 執行實體操作動作
+    // 1. 執行實體或 HMI 操作動作（HMI 元件優先交由 HmiRuntimeBridge 處理）
     if (step.action !== undefined && step.target !== undefined) {
-      plant.applyAction(step.action, step.target, step.value);
+      const handledByHmi =
+        hmiBridge?.applyAction(step.action, step.target, step.value) ?? false;
+      if (!handledByHmi) {
+        plant.applyAction(step.action, step.target, step.value);
+      }
 
       if (step.durationMs !== undefined && step.durationMs > 0) {
         const holdRes = advanceTicks(step.durationMs, false);
@@ -271,7 +354,11 @@ function runSingleCase(
           break;
         }
         if (step.action === 'PRESS') {
-          plant.applyAction('RELEASE', step.target);
+          if (handledByHmi) {
+            hmiBridge?.applyAction('RELEASE', step.target);
+          } else {
+            plant.applyAction('RELEASE', step.target);
+          }
         }
       } else {
         // 推進 2 個掃描週期（40ms）讓瞬時事件進入 PLC 與負載刷新
@@ -472,6 +559,37 @@ export function runTestbench(
     });
   }
 
+  // 1B. 若題目提供 HMI 設定，執行靜態 HMI 合規檢查（文字、燈色、按鍵與三段開關）
+  if (options?.hmiConfig !== undefined) {
+    const hmiAudit = validateHmiConfig(options.hmiConfig, suite.questionId);
+    const hmiFailures: FailureReportItem[] = hmiAudit.checks
+      .filter((c) => !c.passed)
+      .map((c, idx) => ({
+        caseName: '人機介面（HMI）畫面與元件合規檢核',
+        stepIndex: idx,
+        timeMs: 0,
+        tier: 'PRIMARY',
+        failCode: `ERR_HMI_${c.id}`,
+        errorMsg: `${c.title}：${c.detail}`,
+        failedComponent: 'HMI',
+        expected: '符合官方人機介面規格（14 處文字、紅綠配色、7 燈 2 鈕 1 切換開關）',
+        actual: c.detail,
+      }));
+    primaryTotal += hmiAudit.totalCount;
+    primaryFailed += hmiFailures.length;
+    allFailures.push(...hmiFailures);
+    caseResults.push({
+      caseId: 'HMI',
+      caseName: '人機介面（HMI）畫面與元件合規檢核',
+      passed: hmiFailures.length === 0,
+      primaryTotal: hmiAudit.totalCount,
+      primaryFailed: hmiFailures.length,
+      secondaryTotal: 0,
+      secondaryFailed: 0,
+      failures: hmiFailures,
+    });
+  }
+
   // 2. 預編譯一次 Netlist 求解器，並依序執行所有 TestbenchCase（各案以全新 Plant + VM 隔離）
   const sharedSolver = createWiringSolver(netlist);
   for (const testCase of suite.cases) {
@@ -480,6 +598,7 @@ export function runTestbench(
       sharedSolver,
       instructions,
       testCase,
+      options?.hmiConfig,
     );
     simulatedVirtualMs += simulatedMs;
     primaryTotal += result.primaryTotal;

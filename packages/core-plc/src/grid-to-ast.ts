@@ -1,8 +1,10 @@
 import { compileLadderToDsl } from './compiler.js';
 import {
+  assertCmpSourceOperand,
   assertReadableBitOperand,
   assertValidPreset,
   assertWritableCoilOperand,
+  expandCmpDestinations,
   expandZrstRange,
 } from './devices.js';
 import {
@@ -156,6 +158,17 @@ function validateOutputNode(
         const first = expanded[0]!;
         const last = expanded[expanded.length - 1]!;
         return { type: 'COIL_ZRST', start: first.normalized, end: last.normalized };
+      }
+      case 'COIL_CMP': {
+        const s1 = assertCmpSourceOperand(node.s1, rungIndex);
+        const s2 = assertCmpSourceOperand(node.s2, rungIndex);
+        const [dest0] = expandCmpDestinations(node.dest, rungIndex);
+        return {
+          type: 'COIL_CMP',
+          s1: s1.normalized,
+          s2: s2.normalized,
+          dest: dest0.normalized,
+        };
       }
     }
   } catch (err) {

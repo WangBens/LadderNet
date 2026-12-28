@@ -13,6 +13,9 @@ export type WiringNodeType =
   | 'PSU_DC_GND'  // 外掛直流電源供應器 DC 0V 輸出端
   | 'SR_DC_POS'   // 安全電驛模組 DC 24V+ 供電端（具線圈阻抗，與 0V 及乾接點絕緣）
   | 'SR_DC_GND'   // 安全電驛模組 DC 0V 供電端
+  | 'HMI_DC_POS'  // 人機介面（HMI）DC 24V+ 供電端（具電源阻抗，與 0V/G 絕緣）
+  | 'HMI_DC_GND'  // 人機介面（HMI）DC 0V 供電端
+  | 'HMI_DC_G'    // 人機介面（HMI）保護接地端 G
   | 'PLC_AC_L'    // PLC 左側交流受電端 L（具電源阻抗，與 N/G 絕緣）
   | 'PLC_AC_N'    // PLC 左側交流受電端 N
   | 'PLC_AC_G'    // PLC 左側保護接地端 G
@@ -54,6 +57,7 @@ export type WiringDiagnosticCode =
   | 'MISSING_PLC_AC_POWER'
   | 'MISSING_PSU_AC_POWER'
   | 'MISSING_SR_DC_POWER'
+  | 'MISSING_HMI_DC_POWER'
   | 'MISSING_SS_POWER'
   | 'POLARITY_MISMATCH'
   | 'WIRE_COLOR_MISMATCH'

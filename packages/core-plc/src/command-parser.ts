@@ -1,4 +1,6 @@
 import {
+  assertCmpSourceOperand,
+  expandCmpDestinations,
   getTimerSpec,
   isValidOctalAddress,
   parseDeviceAddress,
@@ -46,7 +48,8 @@ export type OutputCommandMnemonic =
   | 'PLS'
   | 'PLF'
   | 'ALTP'
-  | 'ZRST';
+  | 'ZRST'
+  | 'CMP';
 
 export type ParsedCommandPlacement =
   | {
@@ -317,6 +320,15 @@ export const LADDER_COMMAND_CATALOG: ReadonlyArray<LadderCommandCatalogEntry> = 
     description: '區間批次復位清除',
   },
   {
+    keyword: 'CMP',
+    insertText: 'CMP ',
+    category: 'APP',
+    symbol: '[CMP]',
+    syntax: 'CMP <S1> <S2> <D>',
+    example: 'CMP K1 C0 M10',
+    description: '數值比較（S1>S2→D、S1=S2→D+1、S1<S2→D+2）',
+  },
+  {
     keyword: 'TMR',
     insertText: 'TMR ',
     category: 'APP',
@@ -339,7 +351,7 @@ export const LADDER_COMMAND_CATALOG: ReadonlyArray<LadderCommandCatalogEntry> = 
     insertText: 'STL ',
     category: 'APP',
     symbol: '[STL]',
-    syntax: 'STL S<0–499>',
+    syntax: 'STL S<0–599>',
     example: 'STL S0',
     description: '步進階梯圖狀態接點（開啟 Sx 步進區間，支援並行雙步進）',
   },
@@ -363,6 +375,7 @@ const F8_APP_KEYWORDS: ReadonlyArray<string> = [
   'PLF',
   'ALTP',
   'ZRST',
+  'CMP',
 ];
 
 /**
@@ -478,7 +491,7 @@ function validateOperandToken(rawToken: string): AddressValidation {
       ok: false,
       error: {
         code: 'INVALID_ADDRESS',
-        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M499、M8000–M8014、T0–T255、C0–C63、S0–S499、D0–D255）`,
+        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M499、M8000–M8014、T0–T255、C0–C63、S0–S599、D0–D255）`,
         badToken: rawToken,
       },
     };
@@ -1072,6 +1085,58 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     };
   }
 
+  // 7b. 三操作數數值比較指令（CMP S1 S2 D，FNC 10）
+  if (cmd === 'CMP') {
+    if (rawTokens.length < 4) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: '指令 CMP 需要 3 個操作數：來源 1、來源 2 與起始目標位元（例：CMP K1 C0 M10）',
+        },
+      };
+    }
+    if (rawTokens.length > 4) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: '指令 CMP 僅接受 3 個操作數（例：CMP K1 C0 M10）',
+          badToken: rawTokens[4]!,
+        },
+      };
+    }
+    try {
+      const s1 = assertCmpSourceOperand(rawTokens[1]!);
+      const s2 = assertCmpSourceOperand(rawTokens[2]!);
+      const [d0] = expandCmpDestinations(rawTokens[3]!);
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'CMP',
+          node: {
+            type: 'COIL_CMP',
+            s1: s1.normalized,
+            s2: s2.normalized,
+            dest: d0.normalized,
+          },
+        },
+        normalizedText: `CMP ${s1.normalized} ${s2.normalized} ${d0.normalized}`,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_ADDRESS',
+          message: msg,
+          badToken: rawTokens[3]!,
+        },
+      };
+    }
+  }
+
   // 8. Phase 2.8.5：省略指令名之軟元件簡寫（x0/t0/c0/m0/m8013/s0 -> 常開接點；y0 -> 輸出線圈；t0 k50 / c0 k3 -> 計時／計數線圈）
   if (SHORTHAND_DEVICE_TOKEN_RE.test(cmd)) {
     const addr = validateOperandToken(rawCmd);
@@ -1334,6 +1399,20 @@ export function describeCommandPreview(rawInput: string): CommandPreviewHint | n
         badge: '區間復位',
         text: `Enter → 區間復位 [ZRST ${out.start} ${out.end}]`,
       };
+    case 'COIL_CMP': {
+      let detail = '';
+      try {
+        const [d0, d1, d2] = expandCmpDestinations(out.dest);
+        detail = `（${d0.normalized}:> ${d1.normalized}:= ${d2.normalized}:<）`;
+      } catch {
+        detail = '';
+      }
+      return {
+        kind: 'READY',
+        badge: '數值比較',
+        text: `Enter → 比較指令 [CMP ${out.s1} ${out.s2} ${out.dest}]${detail}`,
+      };
+    }
   }
 }
 
@@ -1383,5 +1462,7 @@ export function formatCellSymbolToCommand(sym: GridCellSymbol, col: number): str
       return `ALTP ${out.operand}`;
     case 'COIL_ZRST':
       return `ZRST ${out.start} ${out.end}`;
+    case 'COIL_CMP':
+      return `CMP ${out.s1} ${out.s2} ${out.dest}`;
   }
 }
