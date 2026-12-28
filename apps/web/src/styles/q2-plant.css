@@ -1,0 +1,530 @@
+/* === Phase 4.2：第 2 題「兩部抽水機控制（含 HMI）」滿幅水塔、門板 HMI 與 DIN 鋁軌 === */
+
+.q2-plant-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.water-plant-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #26364f;
+  background: linear-gradient(180deg, #0d1628 0%, #09111f 100%);
+}
+.water-plant-card.is-paused {
+  border-color: #f59e0b;
+}
+
+.water-plant-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.water-plant-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: #f1f5f9;
+}
+.water-status-chip,
+.water-level-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.water-status-chip.is-ok {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.45);
+}
+.water-status-chip.is-warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+}
+.water-level-chip.is-low {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+}
+.water-level-chip.is-mid {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+.water-level-chip.is-full {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.45);
+}
+
+.water-quick-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.water-btn-wrap {
+  position: relative;
+  display: inline-flex;
+  border-radius: 6px;
+}
+.water-preset-btn,
+.water-drain-toggle {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #141e33;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.water-preset-btn:hover,
+.water-drain-toggle:hover {
+  border-color: #38bdf8;
+  color: #f8fafc;
+}
+.water-preset-btn.is-active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #fff;
+}
+.water-preset-btn.is-low-btn.is-active {
+  background: #b91c1c;
+  border-color: #f87171;
+  color: #fff;
+}
+.water-drain-toggle.is-active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+.water-slider-wrap input[type='range'] {
+  width: 92px;
+  accent-color: #38bdf8;
+  vertical-align: middle;
+}
+
+.water-plant-svg {
+  width: 100%;
+  height: clamp(165px, 20vh, 195px);
+  display: block;
+}
+
+@keyframes q2PipeFlowAnim {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.q2-pipe-flow {
+  animation: q2PipeFlowAnim 0.55s linear infinite;
+}
+
+/* 下方控制箱雙欄 */
+.q2-cabinet-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(300px, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.q2-door-panel,
+.q2-din-panel {
+  border-radius: 10px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 雙類比表列 */
+.q2-meters-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.q2-meter-unit {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #09111f;
+  border: 1px solid #24324a;
+}
+.q2-analog-face {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.q2-meter-svg {
+  width: 96px;
+  height: 54px;
+  flex-shrink: 0;
+}
+.q2-meter-lbl {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.q2-selector-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+}
+.q2-selector-pills button {
+  padding: 2px 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #141e33;
+  color: #94a3b8;
+}
+.q2-selector-pills button.is-active {
+  background: #0369a1;
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+/* 內嵌 7 吋 HMI 等比外框 */
+.q2-door-hmi-wrap {
+  width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid #334155;
+  background: #020617;
+}
+
+/* 門板底部：BZ / EMS / COS2 */
+.q2-door-bottom-controls {
+  display: grid;
+  grid-template-columns: 1.15fr 0.9fr 1.1fr;
+  gap: 8px;
+  align-items: center;
+}
+.q2-bz-box {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #09111f;
+  border: 1px solid #334155;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.q2-bz-box.is-sounding {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+}
+@keyframes q2BzBlink {
+  0%, 49% {
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
+    border-color: #ef4444;
+  }
+  50%, 100% {
+    box-shadow: none;
+    border-color: #475569;
+  }
+}
+.q2-bz-box.is-blink {
+  animation: q2BzBlink 1s step-end infinite;
+}
+.q2-bz-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #f1f5f9;
+}
+.q2-bz-led {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #334155;
+}
+.q2-bz-box.is-sounding .q2-bz-led {
+  background: #f59e0b;
+  box-shadow: 0 0 8px #f59e0b;
+}
+.q2-bz-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+.q2-sound-btn {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.q2-ems-wrap,
+.q2-cos2-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  background: #09111f;
+  border: 1px solid #24324a;
+}
+.q2-ems-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: 3px solid #991b1b;
+  background: radial-gradient(circle at 35% 30%, #f87171 0%, #dc2626 60%, #7f1d1d 100%);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  box-shadow: 0 4px 0 #450a0a;
+  transition: transform 90ms ease;
+}
+.q2-ems-btn.is-latched {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #450a0a, 0 0 14px rgba(239, 68, 68, 0.8);
+  border-color: #fde047;
+}
+.q2-cos2-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: 100%;
+}
+.q2-cos2-switch button {
+  padding: 6px 4px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #141e33;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+}
+.q2-cos2-switch button.is-active.is-warn {
+  background: rgba(245, 158, 11, 0.25);
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+.q2-cos2-switch button.is-active.is-ok {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: #22c55e;
+  color: #86efac;
+}
+.q2-ctrl-cap {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-align: center;
+}
+
+/* 右側 DIN 鋁軌器具板 */
+.q2-din-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #f1f5f9;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #24324a;
+}
+.q2-din-header span {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.q2-breakers-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.q2-breaker-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 6px;
+  border-radius: 8px;
+  background: #111b2f;
+  border: 1px solid #334155;
+}
+.q2-breaker-card.is-tripped,
+.q2-breaker-card.is-off {
+  border-color: #ef4444;
+  background: rgba(127, 29, 29, 0.24);
+}
+.q2-brk-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  text-align: center;
+}
+.q2-brk-toggle {
+  width: 100%;
+  padding: 5px 4px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid transparent;
+}
+.q2-brk-toggle.is-on {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: #22c55e;
+  color: #86efac;
+}
+.q2-brk-toggle.is-off {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: #ef4444;
+  color: #fecaca;
+}
+.q2-brk-sub {
+  font-size: 9.5px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.q2-contactors-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex: 1;
+}
+.q2-contactor-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #09111f;
+  border: 1px solid #334155;
+}
+.q2-contactor-stack.is-tripped {
+  border-color: #ef4444;
+}
+.q2-mc-block,
+.q2-th-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 7px;
+  border-radius: 6px;
+  background: #111b2f;
+  border: 1px solid #24324a;
+}
+.q2-mc-head,
+.q2-th-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #f1f5f9;
+}
+.q2-mc-win {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  background: #1e293b;
+  color: #94a3b8;
+}
+.q2-mc-win.is-pulled {
+  background: rgba(249, 115, 22, 0.28);
+  border: 1px solid #fb923c;
+  color: #fed7aa;
+}
+.q2-force-btn {
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px dashed #475569;
+  background: #0f172a;
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.q2-force-btn.is-active {
+  background: rgba(239, 68, 68, 0.28);
+  border: 1px solid #ef4444;
+  color: #fecaca;
+}
+.q2-th-state {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.q2-th-state.is-ok {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+}
+.q2-th-state.is-trip {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+}
+.q2-th-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.q2-th-test,
+.q2-th-reset {
+  position: relative;
+  padding: 5px 4px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid #334155;
+  background: #141e33;
+  color: #e2e8f0;
+}
+.q2-th-test.is-active,
+.q2-th-test:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: #ef4444;
+  color: #fecaca;
+}
+.q2-th-reset:hover {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: #22c55e;
+  color: #86efac;
+}
+
+@media (max-width: 1120px) {
+  .q2-cabinet-grid {
+    grid-template-columns: 1fr;
+  }
+}

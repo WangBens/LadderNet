@@ -14,6 +14,7 @@ import {
   IconChevronRight,
   IconCpu,
   IconDeviceDesktopAnalytics,
+  IconDeviceTablet,
   IconEye,
   IconLock,
   IconPlayerPause,
@@ -27,30 +28,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionGuideView } from './components/ActionGuideView.js';
 import { DeviceWatchBar } from './components/DeviceWatchBar.js';
 import { GraderPanel } from './components/GraderPanel.js';
+import { HmiDesigner } from './components/hmi/HmiDesigner.js';
 import { LadderEditor } from './components/LadderEditor.js';
 import { PlantPanel } from './components/PlantPanel.js';
+import { Q2PlantPanel } from './components/Q2PlantPanel.js';
 import { QuestionLobby } from './components/QuestionLobby.js';
 import { Stage2Sidebar } from './components/Stage2Sidebar.js';
 import { WiringAuditPanel } from './components/WiringAuditPanel.js';
 import { WiringBoard } from './components/WiringBoard.js';
 import { useSimulationLoop } from './hooks/useSimulationLoop.js';
 import { getQuestionUi } from './questions/registry.js';
+import { useHmiStore } from './store/useHmiStore.js';
 import {
   useLadderStore,
   useWiringStore,
-  type ExamStage,
 } from './store/useWorkspaceStore.js';
 import {
   loadWorkspaceSnapshot,
   saveWorkspaceSnapshot,
   type PersistedWorkspaceV1,
+  type StageKey,
 } from './store/workspacePersistence.js';
+import { buildDeviceCommentMap } from './utils/deviceComments.js';
 
 type AppViewMode = 'lobby' | 'workspace';
-type Stage3ViewMode = 'plant' | 'monitor';
+type SimViewMode = 'plant' | 'monitor';
 
-interface Stage3SyncIssue {
-  kind: 'WIRING' | 'LADDER';
+interface SimSyncIssue {
+  kind: 'WIRING' | 'HMI' | 'LADDER';
   message: string;
 }
 
@@ -59,11 +64,13 @@ export function App() {
   const [lobbyRefreshKey, setLobbyRefreshKey] = useState(0);
   const [gradeReport, setGradeReport] = useState<GradeReport | null>(null);
   const [isGrading, setIsGrading] = useState(false);
-  const [stage3View, setStage3View] = useState<Stage3ViewMode>('plant');
-  const [stage3SyncIssue, setStage3SyncIssue] = useState<Stage3SyncIssue | null>(null);
+  const [simView, setSimView] = useState<SimViewMode>('plant');
+  const [simSyncIssue, setSimSyncIssue] = useState<SimSyncIssue | null>(null);
   const hydratedQuestionRef = useRef<string | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
 
   const activeQuestionId = useWiringStore((s) => s.activeQuestionId);
+  const stageKey = useWiringStore((s) => s.stageKey);
   const stage = useWiringStore((s) => s.stage);
   const stage2Unlocked = useWiringStore((s) => s.stage2Unlocked);
   const wiringStagePassed = useWiringStore((s) => s.wiringStagePassed);
@@ -91,6 +98,12 @@ export function App() {
   const hydrateWiring = useWiringStore((s) => s.hydrateFromSnapshot);
   const recordGradeResult = useWiringStore((s) => s.recordGradeResult);
 
+  const hmiConfig = useHmiStore((s) => s.hmiConfig);
+  const hmiStagePassed = useHmiStore((s) => s.hmiStagePassed);
+  const stageLadderUnlocked = useHmiStore((s) => s.stageLadderUnlocked);
+  const runHmiAudit = useHmiStore((s) => s.runHmiAudit);
+  const hydrateHmi = useHmiStore((s) => s.hydrateFromSnapshot);
+
   const grid = useLadderStore((s) => s.grid);
   const compiledProgram = useLadderStore((s) => s.compiledProgram);
   const dirtyRungIndices = useLadderStore((s) => s.dirtyRungIndices);
@@ -100,34 +113,64 @@ export function App() {
   const convertF4 = useLadderStore((s) => s.convertF4);
   const hydrateLadder = useLadderStore((s) => s.hydrateFromSnapshot);
 
-  const sim = useSimulationLoop(netlist, compiledProgram);
-
   const questionUi = useMemo(
     () => getQuestionUi(activeQuestionId),
     [activeQuestionId],
   );
+  const effectiveHmiConfig = questionUi.hasHmi ? hmiConfig : null;
+
+  const sim = useSimulationLoop(activeQuestionId, netlist, compiledProgram, {
+    hmiConfig: effectiveHmiConfig,
+  });
+
   const ioMapping = useMemo(() => extractIoMapping(netlist), [netlist]);
   const powerSpec = useMemo(
     () => getQuestionWiringPowerSpec(activeQuestionId),
     [activeQuestionId],
   );
-  const stage3WatchDevices = useMemo(
+  const simWatchDevices = useMemo(
     () => extractProgramWatchDevices(compiledProgram),
     [compiledProgram],
   );
+  const deviceComments = useMemo(
+    () => buildDeviceCommentMap(ioMapping, effectiveHmiConfig),
+    [ioMapping, effectiveHmiConfig],
+  );
+
+  // 動態關卡編號（第 1 題 4 關卡；第 2 題含 HMI 為 5 關卡）
+  const ladderStageNum = questionUi.hasHmi ? 3 : 2;
+  const simStageNum = questionUi.hasHmi ? 4 : 3;
+  const functionalCaseCount = questionUi.hasHmi ? 9 : 11;
+
+  const cancelPendingSaveTimer = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+  }, []);
 
   const flushCurrentWorkspace = useCallback(() => {
     const wiring = useWiringStore.getState();
+    const hmi = useHmiStore.getState();
     const ladder = useLadderStore.getState();
+    const qUi = getQuestionUi(wiring.activeQuestionId);
     const snapshot: PersistedWorkspaceV1 = {
       version: 1,
       questionId: wiring.activeQuestionId,
       savedAt: Date.now(),
       stage: wiring.stage,
+      stageKey: wiring.stageKey,
       stage2Unlocked: wiring.stage2Unlocked,
       wiringStagePassed: wiring.wiringStagePassed,
       placedComponents: wiring.placedComponents,
       netlist: wiring.netlist,
+      ...(qUi.hasHmi
+        ? {
+            hmiConfig: hmi.hmiConfig,
+            hmiStagePassed: hmi.hmiStagePassed,
+            stageLadderUnlocked: hmi.stageLadderUnlocked,
+          }
+        : {}),
       grid: ladder.grid,
       compiledProgram: ladder.compiledProgram,
       stage3Unlocked: ladder.stage3Unlocked,
@@ -140,82 +183,117 @@ export function App() {
     saveWorkspaceSnapshot(snapshot);
   }, []);
 
-  // 進入指定題目工作區：自該題 localStorage 嚴格還原（絕不覆蓋使用者自訂接線）
+  // Safeguard #2：進入或切換題目時先取消防抖並同步刷盤舊題，再還原新題並清空雙 zundo 歷史
   const handleSelectQuestion = useCallback(
     (questionId: string) => {
+      cancelPendingSaveTimer();
+      if (hydratedQuestionRef.current !== null) {
+        if (sim.isRunning) {
+          sim.stopRun();
+        }
+        flushCurrentWorkspace();
+      }
       const saved = loadWorkspaceSnapshot(questionId);
       hydrateWiring(questionId, saved);
+      hydrateHmi(questionId, saved);
       hydrateLadder(saved);
       useLadderStore.temporal.getState().clear();
+      useHmiStore.temporal.getState().clear();
       hydratedQuestionRef.current = questionId;
       setGradeReport(null);
-      setStage3View('plant');
-      setStage3SyncIssue(null);
+      setSimView('plant');
+      setSimSyncIssue(null);
       setViewMode('workspace');
     },
-    [hydrateWiring, hydrateLadder],
+    [cancelPendingSaveTimer, sim, flushCurrentWorkspace, hydrateWiring, hydrateHmi, hydrateLadder],
   );
 
-  // 返回題庫大廳：立即停止模擬靜音並同步保存目前進度
+  // Safeguard #2：返回題庫大廳時先停機靜音、取消防抖計時器並同步刷盤，再清空雙 zundo 歷史
   const handleReturnToLobby = useCallback(() => {
     if (sim.isRunning) {
       sim.stopRun();
     }
-    flushCurrentWorkspace();
+    cancelPendingSaveTimer();
+    if (hydratedQuestionRef.current !== null) {
+      flushCurrentWorkspace();
+    }
+    useLadderStore.temporal.getState().clear();
+    useHmiStore.temporal.getState().clear();
     hydratedQuestionRef.current = null;
     setLobbyRefreshKey((k) => k + 1);
     setViewMode('lobby');
-  }, [sim, flushCurrentWorkspace]);
+  }, [sim, cancelPendingSaveTimer, flushCurrentWorkspace]);
 
-  // Phase 4.1：按題號分題 debounce（350ms）自動存檔至 localStorage
+  // 按題號分題 debounce（350ms）自動存檔至 localStorage（包含 HMI 組態與審核狀態）
   useEffect(() => {
     if (viewMode !== 'workspace') return;
     if (hydratedQuestionRef.current !== activeQuestionId) return;
-    const timer = window.setTimeout(() => {
+    cancelPendingSaveTimer();
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
       flushCurrentWorkspace();
     }, 350);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelPendingSaveTimer();
+    };
   }, [
     viewMode,
     activeQuestionId,
     stage,
+    stageKey,
     stage2Unlocked,
     wiringStagePassed,
     placedComponents,
     netlist,
+    hmiConfig,
+    hmiStagePassed,
+    stageLadderUnlocked,
     grid,
     compiledProgram,
     stage3Unlocked,
     ladderStagePassed,
     lastGradePassed,
     lastGradeSummary,
+    cancelPendingSaveTimer,
     flushCurrentWorkspace,
   ]);
 
-  // 視窗關閉／重新整理前立即刷盤避免最後 350ms 編輯遺失
+  // 視窗關閉／重新整理前立即取消防抖並刷盤避免最後 350ms 編輯遺失
   useEffect(() => {
     if (viewMode !== 'workspace') return;
     const onBeforeUnload = () => {
+      cancelPendingSaveTimer();
       if (hydratedQuestionRef.current === useWiringStore.getState().activeQuestionId) {
         flushCurrentWorkspace();
       }
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [viewMode, flushCurrentWorkspace]);
+  }, [viewMode, cancelPendingSaveTimer, flushCurrentWorkspace]);
 
   /**
-   * 進入關卡 3、啟動模擬或交卷前自動複驗外部接線與階梯圖 F4 轉換：
-   * 通過即無縫套用最新接線與壓縮後程式；失敗則產出明確阻擋提示與一鍵跳回修正鈕。
+   * 進入模擬關卡、啟動模擬或交卷前自動跨關卡複驗：
+   * 接線 →（含 HMI 題目複驗 HMI 5/5）→ 階梯圖 F4 轉換。
    */
-  const syncAndVerifyForStage3 = useCallback((): boolean => {
+  const syncAndVerifyForSimulate = useCallback((): boolean => {
     const audit = runWiringAudit();
     if (!audit.passed) {
-      setStage3SyncIssue({
+      setSimSyncIssue({
         kind: 'WIRING',
         message: `外部接線修改後尚未通過審核（${audit.passedCount}/${audit.totalCount} 項通過），請跳回關卡 1 修正後再啟動模擬或批改。`,
       });
       return false;
+    }
+
+    if (questionUi.hasHmi) {
+      const hmiAudit = runHmiAudit();
+      if (!hmiAudit.passed) {
+        setSimSyncIssue({
+          kind: 'HMI',
+          message: `7 吋 HMI 畫面審核未通過（${hmiAudit.passedCount}/${hmiAudit.totalCount} 項通過），請跳回關卡 2 修正後再啟動模擬或批改。`,
+        });
+        return false;
+      }
     }
 
     const ladderState = useLadderStore.getState();
@@ -226,68 +304,79 @@ export function App() {
     ) {
       const f4 = convertF4();
       if (!f4.ok) {
-        setStage3SyncIssue({
+        setSimSyncIssue({
           kind: 'LADDER',
-          message: '階梯圖自動 F4 轉換失敗（尚有拓樸或語法錯誤），請跳回關卡 2 修正錯誤格。',
+          message: `階梯圖自動 F4 轉換失敗（尚有拓樸或語法錯誤），請跳回關卡 ${ladderStageNum} 修正錯誤格。`,
         });
         return false;
       }
       if (f4.isEmpty) {
-        setStage3SyncIssue({
+        setSimSyncIssue({
           kind: 'LADDER',
-          message: '階梯圖目前為空程式，請跳回關卡 2 撰寫至少 1 條階梯並按 F4 轉換。',
+          message: `階梯圖目前為空程式，請跳回關卡 ${ladderStageNum} 撰寫至少 1 條階梯並按 F4 轉換。`,
         });
         return false;
       }
     }
 
-    setStage3SyncIssue(null);
+    setSimSyncIssue(null);
     return true;
-  }, [runWiringAudit, convertF4]);
+  }, [runWiringAudit, runHmiAudit, questionUi.hasHmi, convertF4, ladderStageNum]);
+
+  const ladderReady =
+    ladderStagePassed && dirtyRungIndices.length === 0 && gridErrors.length === 0;
+  const hmiAccessible = stage2Unlocked || wiringStagePassed;
+  const ladderAccessible = questionUi.hasHmi
+    ? stageLadderUnlocked || (wiringStagePassed && hmiStagePassed)
+    : stage2Unlocked || wiringStagePassed;
+  const simAccessible =
+    stage3Unlocked ||
+    (wiringStagePassed && (!questionUi.hasHmi || hmiStagePassed) && ladderReady);
 
   /**
-   * 全關卡切換入口（邊界防呆 #4：從關卡 3 切離至關卡 0/1/2 時自動先 STOP 模擬）。
+   * 語意化全關卡切換入口（從模擬關卡切離時自動先 STOP 模擬）。
    */
-  const navigateToStage = useCallback(
-    (target: ExamStage) => {
-      if (sim.isRunning && target !== 3) {
+  const navigateToStageKey = useCallback(
+    (target: StageKey) => {
+      if (sim.isRunning && target !== 'simulate') {
         sim.stopRun();
       }
-      if (target === 0) {
-        setStage3SyncIssue(null);
-        setStage(0);
+      if (target === 'guide' || target === 'wiring') {
+        setSimSyncIssue(null);
+        setStage(target);
         return;
       }
-      if (target === 1) {
-        setStage3SyncIssue(null);
-        setStage(1);
+      if (target === 'hmi') {
+        if (!questionUi.hasHmi || !hmiAccessible) return;
+        setSimSyncIssue(null);
+        setStage('hmi');
         return;
       }
-      if (target === 2) {
-        if (!stage2Unlocked && !wiringStagePassed) return;
-        setStage3SyncIssue(null);
-        setStage(2);
+      if (target === 'ladder') {
+        if (!ladderAccessible) return;
+        setSimSyncIssue(null);
+        setStage('ladder');
         return;
       }
-      // target === 3
-      if (!stage3Unlocked && !(wiringStagePassed && ladderStagePassed)) return;
-      syncAndVerifyForStage3();
-      setStage(3);
+      // target === 'simulate'
+      if (!simAccessible) return;
+      syncAndVerifyForSimulate();
+      setStage('simulate');
     },
     [
       sim,
-      stage2Unlocked,
-      wiringStagePassed,
-      stage3Unlocked,
-      ladderStagePassed,
+      questionUi.hasHmi,
+      hmiAccessible,
+      ladderAccessible,
+      simAccessible,
       setStage,
-      syncAndVerifyForStage3,
+      syncAndVerifyForSimulate,
     ],
   );
 
-  // Phase 3.3：關卡 3 模擬中按下空白鍵（焦點非輸入框／按鈕）快捷暫停／繼續定格
+  // 模擬中按下空白鍵（焦點非輸入框／按鈕）快捷暫停／繼續定格
   useEffect(() => {
-    if (viewMode !== 'workspace' || stage !== 3 || !sim.isRunning) return;
+    if (viewMode !== 'workspace' || stageKey !== 'simulate' || !sim.isRunning) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
@@ -306,26 +395,30 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stage, sim]);
+  }, [viewMode, stageKey, sim]);
 
   const handleStartRun = useCallback(() => {
-    const ok = syncAndVerifyForStage3();
+    const ok = syncAndVerifyForSimulate();
     if (!ok) return;
     window.setTimeout(() => sim.startRun(), 0);
-  }, [syncAndVerifyForStage3, sim]);
+  }, [syncAndVerifyForSimulate, sim]);
 
   const handleRunGrade = useCallback(() => {
-    const ok = syncAndVerifyForStage3();
+    const ok = syncAndVerifyForSimulate();
     if (!ok) return;
     setIsGrading(true);
     window.setTimeout(() => {
       const latestNetlist = useWiringStore.getState().netlist;
       const latestProgram = useLadderStore.getState().compiledProgram;
+      const latestHmi = useHmiStore.getState().hmiConfig;
       const report = runTestbench(
         latestNetlist,
         latestProgram,
         questionUi.testbenchSuite,
-        { nowMs: () => performance.now() },
+        {
+          nowMs: () => performance.now(),
+          ...(questionUi.hasHmi ? { hmiConfig: latestHmi } : {}),
+        },
       );
       setGradeReport(report);
       recordGradeResult(report.passed, {
@@ -337,11 +430,9 @@ export function App() {
       flushCurrentWorkspace();
       setIsGrading(false);
     }, 16);
-  }, [syncAndVerifyForStage3, questionUi, recordGradeResult, flushCurrentWorkspace]);
+  }, [syncAndVerifyForSimulate, questionUi, recordGradeResult, flushCurrentWorkspace]);
 
-  const stage2Ready = ladderStagePassed && dirtyRungIndices.length === 0 && gridErrors.length === 0;
-  const stage3Accessible = stage3Unlocked || (wiringStagePassed && stage2Ready);
-  const canRunOrGrade = stage3SyncIssue === null && !sim.wiringResult.shortCircuit;
+  const canRunOrGrade = simSyncIssue === null && !sim.wiringResult.shortCircuit;
 
   if (viewMode === 'lobby') {
     return (
@@ -374,13 +465,13 @@ export function App() {
           </div>
         </div>
 
-        {/* Phase 3.3：獨立「0 題目動作導覽」＋ 三關卡全連通 Stepper */}
-        <nav className="stage-stepper" aria-label="模式與三關卡進度">
+        {/* 動態 4 關卡（Q1） / 5 關卡（Q2 含 HMI）語意化 Stepper */}
+        <nav className="stage-stepper" aria-label="模式與關卡進度">
           <button
             type="button"
-            className={`stage-step is-guide-mode ${stage === 0 ? 'is-active' : ''}`}
-            title="無須解鎖隨時點入：獨立黃金示範沙盒，自由操作或互動教學熟悉第 1 題動作與官方評分表"
-            onClick={() => navigateToStage(0)}
+            className={`stage-step is-guide-mode ${stageKey === 'guide' ? 'is-active' : ''}`}
+            title="無須解鎖隨時點入：獨立黃金示範沙盒，自由操作或互動教學熟悉動作與官方評分表"
+            onClick={() => navigateToStageKey('guide')}
           >
             <span className="step-num">0</span>
             <IconBook2 size={14} />
@@ -391,8 +482,8 @@ export function App() {
 
           <button
             type="button"
-            className={`stage-step ${stage === 1 ? 'is-active' : ''} ${wiringStagePassed ? 'is-passed' : ''}`}
-            onClick={() => navigateToStage(1)}
+            className={`stage-step ${stageKey === 'wiring' ? 'is-active' : ''} ${wiringStagePassed ? 'is-passed' : ''}`}
+            onClick={() => navigateToStageKey('wiring')}
           >
             <span className="step-num">
               {wiringStagePassed ? <IconCheck size={12} /> : '1'}
@@ -401,70 +492,101 @@ export function App() {
             <span>關卡 1：外部接線</span>
           </button>
 
+          {questionUi.hasHmi && (
+            <>
+              <IconChevronRight size={14} className="stepper-arrow" />
+              <button
+                type="button"
+                className={`stage-step ${stageKey === 'hmi' ? 'is-active' : ''} ${hmiStagePassed ? 'is-passed' : ''} ${!hmiAccessible ? 'is-locked' : ''}`}
+                disabled={!hmiAccessible}
+                title={
+                  hmiAccessible
+                    ? '前往關卡 2：繪製 7 吋 HMI 人機介面'
+                    : '通過關卡 1 外部接線審核後解鎖'
+                }
+                onClick={() => navigateToStageKey('hmi')}
+              >
+                <span className="step-num">
+                  {hmiStagePassed ? (
+                    <IconCheck size={12} />
+                  ) : hmiAccessible ? (
+                    '2'
+                  ) : (
+                    <IconLock size={11} />
+                  )}
+                </span>
+                <IconDeviceTablet size={14} />
+                <span>關卡 2：繪製 HMI</span>
+              </button>
+            </>
+          )}
+
           <IconChevronRight size={14} className="stepper-arrow" />
 
           <button
             type="button"
-            className={`stage-step ${stage === 2 ? 'is-active' : ''} ${stage2Ready ? 'is-passed' : ''} ${!stage2Unlocked && !wiringStagePassed ? 'is-locked' : ''}`}
-            disabled={!stage2Unlocked && !wiringStagePassed}
+            className={`stage-step ${stageKey === 'ladder' ? 'is-active' : ''} ${ladderReady ? 'is-passed' : ''} ${!ladderAccessible ? 'is-locked' : ''}`}
+            disabled={!ladderAccessible}
             title={
-              stage2Unlocked || wiringStagePassed
-                ? '前往關卡 2：全畫面撰寫階梯圖'
-                : '通過關卡 1 外部接線審核後解鎖'
+              ladderAccessible
+                ? `前往關卡 ${ladderStageNum}：全畫面撰寫階梯圖`
+                : questionUi.hasHmi
+                  ? '通過關卡 2 HMI 審核後解鎖'
+                  : '通過關卡 1 外部接線審核後解鎖'
             }
-            onClick={() => navigateToStage(2)}
+            onClick={() => navigateToStageKey('ladder')}
           >
             <span className="step-num">
-              {stage2Ready ? (
+              {ladderReady ? (
                 <IconCheck size={12} />
-              ) : stage2Unlocked || wiringStagePassed ? (
-                '2'
+              ) : ladderAccessible ? (
+                String(ladderStageNum)
               ) : (
                 <IconLock size={11} />
               )}
             </span>
             <IconTopologyStar3 size={14} />
-            <span>關卡 2：撰寫階梯圖</span>
+            <span>關卡 {ladderStageNum}：撰寫階梯圖</span>
           </button>
 
           <IconChevronRight size={14} className="stepper-arrow" />
 
           <button
             type="button"
-            className={`stage-step ${stage === 3 ? 'is-active' : ''} ${gradeReport?.passed ? 'is-passed' : ''} ${!stage3Accessible ? 'is-locked' : ''}`}
-            disabled={!stage3Accessible}
+            className={`stage-step ${stageKey === 'simulate' ? 'is-active' : ''} ${gradeReport?.passed ? 'is-passed' : ''} ${!simAccessible ? 'is-locked' : ''}`}
+            disabled={!simAccessible}
             title={
-              stage3Accessible
-                ? '前往關卡 3：機台模擬與 11 大項自動批改'
-                : '於關卡 2 按 F4 轉換通過（非空程式）後解鎖'
+              simAccessible
+                ? `前往關卡 ${simStageNum}：機台模擬與 ${functionalCaseCount} 大項自動批改`
+                : `於關卡 ${ladderStageNum} 按 F4 轉換通過（非空程式）後解鎖`
             }
-            onClick={() => navigateToStage(3)}
+            onClick={() => navigateToStageKey('simulate')}
           >
             <span className="step-num">
               {gradeReport?.passed ? (
                 <IconCheck size={12} />
-              ) : stage3Accessible ? (
-                '3'
+              ) : simAccessible ? (
+                String(simStageNum)
               ) : (
                 <IconLock size={11} />
               )}
             </span>
             <IconDeviceDesktopAnalytics size={14} />
-            <span>關卡 3：機台模擬與批改</span>
+            <span>關卡 {simStageNum}：機台模擬與批改</span>
           </button>
         </nav>
 
         <div className="top-actions">
-          {stage === 0 ? (
+          {stageKey === 'guide' ? (
             <button
               type="button"
               className="btn-guide-to-exam"
-              onClick={() => navigateToStage(1)}
-              title="回到關卡 1 進行實作（您的接線與階梯圖進度完全保留）"
+              onClick={() => navigateToStageKey('wiring')}
+              title="回到關卡 1 進行實作（您的接線、HMI 與階梯圖進度完全保留）"
             >
               前往關卡 1 開始實作 <IconChevronRight size={14} />
             </button>
-          ) : stage === 3 ? (
+          ) : stageKey === 'simulate' ? (
             <>
               <div className={`sim-clock ${sim.isPaused ? 'is-paused' : ''}`}>
                 <span>
@@ -495,7 +617,7 @@ export function App() {
                     type="button"
                     className={sim.isPaused ? 'btn-resume-sim' : 'btn-pause-sim'}
                     onClick={sim.togglePause}
-                    title="凍結時間與輸送帶定格觀察（快捷鍵 Space）"
+                    title="凍結時間與機台狀態定格觀察（快捷鍵 Space）"
                   >
                     {sim.isPaused ? <IconPlayerPlay size={14} /> : <IconPlayerPause size={14} />}
                     {sim.isPaused ? '繼續' : '暫停'}
@@ -515,12 +637,20 @@ export function App() {
                 <IconRotateClockwise size={14} /> 復歸
               </button>
             </>
-          ) : stage === 2 ? (
+          ) : stageKey === 'ladder' ? (
             <div className="stage1-status-pill">
-              {stage2Ready ? (
-                <span className="pill-ok">✓ F4 轉換通過 · 關卡 3 已解鎖</span>
+              {ladderReady ? (
+                <span className="pill-ok">✓ F4 轉換通過 · 關卡 {simStageNum} 已解鎖</span>
               ) : (
                 <span className="pill-pending">編輯後按 F4 轉換（自動緊縮排版）</span>
+              )}
+            </div>
+          ) : stageKey === 'hmi' ? (
+            <div className="stage1-status-pill">
+              {hmiStagePassed ? (
+                <span className="pill-ok">✓ HMI 5/5 審核通過 · 關卡 3 已解鎖</span>
+              ) : (
+                <span className="pill-pending">完成繪製後按右側「審核 HMI 畫面」</span>
               )}
             </div>
           ) : (
@@ -535,7 +665,7 @@ export function App() {
         </div>
       </header>
 
-      {stage !== 0 && sim.wiringResult.shortCircuit && (
+      {stageKey !== 'guide' && sim.wiringResult.shortCircuit && (
         <div className="short-circuit-banner" role="alert">
           <IconAlertOctagon size={17} />
           <strong>
@@ -552,18 +682,25 @@ export function App() {
       )}
 
       {/* === 獨立模式 0：題目動作導覽與工廠實務教學（完全隔離之黃金示範沙盒） === */}
-      {stage === 0 && (
+      {stageKey === 'guide' && (
         <ActionGuideView
           questionId={activeQuestionId}
-          onGoToStage1={() => navigateToStage(1)}
+          onGoToStage1={() => navigateToStageKey('wiring')}
         />
       )}
 
       {/* === 關卡 1：外部接線 === */}
-      {stage === 1 && (
+      {stageKey === 'wiring' && (
         <main className="workbench-layout stage-1-layout">
           <section className="stage1-canvas-pane">
             <WiringBoard
+              questionId={activeQuestionId}
+              questionLabel={questionUi.shortTitle}
+              hasSafetyRelay={questionUi.hasSafetyRelay}
+              hasHmi={questionUi.hasHmi}
+              plcBannerLabel={questionUi.plcBannerLabel}
+              catalogItems={questionUi.wiringCatalog.items}
+              catalogById={questionUi.wiringCatalog.byId}
               netlist={netlist}
               placedComponents={placedComponents}
               activeWireColor={activeWireColor}
@@ -573,9 +710,14 @@ export function App() {
               psuAcPowered={ioMapping.psuAcPowered}
               srDcPowered={ioMapping.srDcPowered}
               srPolarityReversed={ioMapping.srPolarityReversed}
+              hmiDcPowered={ioMapping.hmiDcPowered}
+              hmiPolarityReversed={ioMapping.hmiPolarityReversed}
               allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}
               plcMemory={sim.plcMemory}
               plantSnapshot={sim.plantSnapshot}
+              skipButtonLabel={
+                questionUi.hasHmi ? '跳過接線（進 HMI）' : '跳過接線（專練程式）'
+              }
               onSetActiveWireColor={setActiveWireColor}
               onPlaceComponent={placeComponent}
               onMoveComponent={moveComponent}
@@ -592,27 +734,48 @@ export function App() {
           </section>
 
           <WiringAuditPanel
+            questionLabel={questionUi.shortTitle}
+            checkCount={questionUi.stageWiringCheckCount}
+            hasSafetyRelay={questionUi.hasSafetyRelay}
+            hasHmi={questionUi.hasHmi}
             auditResult={wiringAuditResult}
             netlist={netlist}
             hasExistingWork={placedComponents.length > 0 || netlist.edges.length > 0}
             liveIoMapping={ioMapping}
             wiringStagePassed={wiringStagePassed}
             allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}
+            nextStageLabel={
+              questionUi.hasHmi
+                ? '進入關卡 2：繪製 HMI'
+                : '進入關卡 2：撰寫階梯圖'
+            }
             onRunAudit={runWiringAudit}
-            onEnterStage2={() => navigateToStage(2)}
+            onEnterStage2={() =>
+              navigateToStageKey(questionUi.hasHmi ? 'hmi' : 'ladder')
+            }
             onSkipWiringToStage2={skipWiringAndEnterStage2}
           />
         </main>
       )}
 
-      {/* === 關卡 2：全畫面專心撰寫階梯圖 ＋ 右側即時 I/O 對照表 === */}
-      {stage === 2 && (
+      {/* === 關卡 2（僅第 2 題）：7 吋 HMI 視覺設計器 === */}
+      {questionUi.hasHmi && stageKey === 'hmi' && (
+        <HmiDesigner
+          questionId={activeQuestionId}
+          onEnterLadder={() => navigateToStageKey('ladder')}
+        />
+      )}
+
+      {/* === 撰寫階梯圖（Q1 為關卡 2，Q2 為關卡 3） === */}
+      {stageKey === 'ladder' && (
         <main className="workbench-layout stage-2-coding-layout">
           <section className="stage2-full-ladder">
             <div className="lower-pane-header">
               <strong>GX Works2 階梯圖編輯器</strong>
               <span className="shortcut-hint">
-                直打指令（x0 / y0 / stl s0 / t0 k50 / ret）· F4 轉換壓縮 · ⌃方向鍵拉線 · ⌃F 搜尋
+                {questionUi.hasHmi
+                  ? '直打指令（x1 / y1 / stl s0 / cmp k1 c0 m10 / t99 k20）· F4 轉換壓縮 · 註解 · ⌃F 搜尋'
+                  : '直打指令（x0 / y0 / stl s0 / t0 k50 / ret）· F4 轉換壓縮 · ⌃方向鍵拉線 · ⌃F 搜尋'}
               </span>
             </div>
             <LadderEditor
@@ -620,6 +783,11 @@ export function App() {
               isRunning={false}
               dslText={sim.dslText}
               compileError={sim.compileError}
+              deviceComments={deviceComments}
+              hasTraditionalDemo={questionUi.hasTraditionalDemo}
+              demoSectionTitle={
+                questionUi.hasHmi ? '載入第 2 題示範程式' : '載入第 1 題示範程式'
+              }
             />
           </section>
 
@@ -627,6 +795,9 @@ export function App() {
             ioMapping={ioMapping}
             plcInputs={sim.wiringResult.plcInputs}
             plcMemory={sim.plcMemory}
+            hmiConfig={effectiveHmiConfig}
+            stageNumber={ladderStageNum}
+            nextStageNumber={simStageNum}
             compiledRungCount={compiledProgram.rungs.length}
             dirtyCount={dirtyRungIndices.length}
             errorCount={gridErrors.length}
@@ -634,29 +805,37 @@ export function App() {
             onConvertF4={() => {
               convertF4();
             }}
-            onEnterStage3={() => navigateToStage(3)}
+            onEnterStage3={() => navigateToStageKey('simulate')}
           />
         </main>
       )}
 
-      {/* === 關卡 3：全幅機台模擬動畫 ＋ 唯讀電力流監控切換 ＋ 11 大項自動批改 === */}
-      {stage === 3 && (
+      {/* === 機台模擬與自動批改（Q1 為關卡 3，Q2 為關卡 4） === */}
+      {stageKey === 'simulate' && (
         <main className="workbench-layout stage-3-layout">
           <section className="stage3-main-pane">
-            {stage3SyncIssue !== null && (
+            {simSyncIssue !== null && (
               <div className="stage3-sync-banner" role="alert">
                 <IconAlertTriangle size={17} />
-                <span className="sync-msg">{stage3SyncIssue.message}</span>
+                <span className="sync-msg">{simSyncIssue.message}</span>
                 <button
                   type="button"
                   className="btn-sync-jump"
                   onClick={() =>
-                    navigateToStage(stage3SyncIssue.kind === 'WIRING' ? 1 : 2)
+                    navigateToStageKey(
+                      simSyncIssue.kind === 'WIRING'
+                        ? 'wiring'
+                        : simSyncIssue.kind === 'HMI'
+                          ? 'hmi'
+                          : 'ladder',
+                    )
                   }
                 >
-                  {stage3SyncIssue.kind === 'WIRING'
+                  {simSyncIssue.kind === 'WIRING'
                     ? '跳回關卡 1 修正接線'
-                    : '跳回關卡 2 修正階梯圖'}
+                    : simSyncIssue.kind === 'HMI'
+                      ? '跳回關卡 2 修正 HMI'
+                      : `跳回關卡 ${ladderStageNum} 修正階梯圖`}
                 </button>
               </div>
             )}
@@ -665,18 +844,19 @@ export function App() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={stage3View === 'plant'}
-                className={`pane-tab ${stage3View === 'plant' ? 'is-active' : ''}`}
-                onClick={() => setStage3View('plant')}
+                aria-selected={simView === 'plant'}
+                className={`pane-tab ${simView === 'plant' ? 'is-active' : ''}`}
+                onClick={() => setSimView('plant')}
               >
-                <IconDeviceDesktopAnalytics size={15} /> 機台操作盤與輸送帶
+                <IconDeviceDesktopAnalytics size={15} />{' '}
+                {questionUi.hasHmi ? '蓄水池、雙泵與 HMI 盤面' : '機台操作盤與輸送帶'}
               </button>
               <button
                 type="button"
                 role="tab"
-                aria-selected={stage3View === 'monitor'}
-                className={`pane-tab ${stage3View === 'monitor' ? 'is-active' : ''}`}
-                onClick={() => setStage3View('monitor')}
+                aria-selected={simView === 'monitor'}
+                className={`pane-tab ${simView === 'monitor' ? 'is-active' : ''}`}
+                onClick={() => setSimView('monitor')}
               >
                 <IconEye size={15} /> 階梯圖（{compiledProgram.rungs.length} 階
                 {sim.isRunning ? ' · RUN' : ' · 可編'}）
@@ -684,20 +864,34 @@ export function App() {
             </div>
 
             <div className="stage3-view-body">
-              {stage3View === 'plant' ? (
+              {simView === 'plant' ? (
                 <div className="stage3-plant-stack">
                   <div className="stage3-plant-scroll">
-                    <PlantPanel
-                      snapshot={sim.plantSnapshot}
-                      isRunning={sim.isRunning}
-                      isPaused={sim.isPaused}
-                      buzzerSoundEnabled={sim.buzzerSoundEnabled}
-                      onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
-                      onAction={sim.dispatchAction}
-                    />
+                    {questionUi.hasHmi && 'pumps' in sim.plantSnapshot ? (
+                      <Q2PlantPanel
+                        snapshot={sim.plantSnapshot}
+                        hmiConfig={hmiConfig}
+                        hmiSnapshot={sim.hmiSnapshot}
+                        hmiPowered={sim.hmiPowered}
+                        isRunning={sim.isRunning}
+                        isPaused={sim.isPaused}
+                        buzzerSoundEnabled={sim.buzzerSoundEnabled}
+                        onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+                        onAction={sim.dispatchAction}
+                      />
+                    ) : 'motors' in sim.plantSnapshot ? (
+                      <PlantPanel
+                        snapshot={sim.plantSnapshot}
+                        isRunning={sim.isRunning}
+                        isPaused={sim.isPaused}
+                        buzzerSoundEnabled={sim.buzzerSoundEnabled}
+                        onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+                        onAction={sim.dispatchAction}
+                      />
+                    ) : null}
                   </div>
                   <DeviceWatchBar
-                    devices={stage3WatchDevices}
+                    devices={simWatchDevices}
                     plcMemory={sim.plcMemory}
                     title="動態軟元件監看："
                   />
@@ -708,6 +902,11 @@ export function App() {
                   isRunning={sim.isRunning}
                   dslText={sim.dslText}
                   compileError={sim.compileError}
+                  deviceComments={deviceComments}
+                  hasTraditionalDemo={questionUi.hasTraditionalDemo}
+                  demoSectionTitle={
+                    questionUi.hasHmi ? '載入第 2 題示範程式' : '載入第 1 題示範程式'
+                  }
                   readOnly={sim.isRunning}
                   lockedByRunMode={sim.isRunning}
                   onStopSimulation={sim.stopRun}
@@ -720,6 +919,10 @@ export function App() {
             questionId={questionUi.testbenchSuite.questionId}
             netlist={netlist}
             program={compiledProgram}
+            hmiConfig={effectiveHmiConfig}
+            hmiSnapshot={questionUi.hasHmi ? sim.hmiSnapshot : null}
+            stageNumber={simStageNum}
+            functionalCaseCount={functionalCaseCount}
             report={gradeReport}
             isGrading={isGrading}
             onRunGrade={handleRunGrade}

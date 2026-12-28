@@ -12,6 +12,7 @@ export interface HmiTextElement {
   y: number;
   width?: number;
   height?: number;
+  fontSize?: number;
   color?: string;
   role?: 'TITLE' | 'CANDIDATE_INFO' | 'LABEL';
 }
@@ -30,6 +31,9 @@ export interface HmiBitLampElement {
   onText?: string;
   /** 若為 true，當軟元件為 FALSE 時視為動作（例如直接綁定 NC 的 X6 急停接點） */
   invert?: boolean;
+  shape?: 'CIRCLE' | 'RECT';
+  width?: number;
+  height?: number;
   x: number;
   y: number;
 }
@@ -45,6 +49,9 @@ export interface HmiBitSwitchElement {
   mode: 'MOMENTARY' | 'TOGGLE';
   offColor: HmiColor;
   onColor: HmiColor;
+  shape?: 'CIRCLE' | 'RECT';
+  width?: number;
+  height?: number;
   x: number;
   y: number;
 }
@@ -71,6 +78,8 @@ export interface HmiSelector3PosElement {
   positions: [string, string, string];
   initialPosition: string;
   binding: HmiSelector3PosBinding;
+  width?: number;
+  height?: number;
   x: number;
   y: number;
 }

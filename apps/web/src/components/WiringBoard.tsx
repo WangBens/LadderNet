@@ -1,4 +1,4 @@
-import type { Q1PlantSnapshot } from '@laddernet/core-plant';
+import type { Q1PlantSnapshot, Q2PlantSnapshot } from '@laddernet/core-plant';
 import type { PlcMemory } from '@laddernet/core-plc';
 import {
   analyzeWireColors,
@@ -41,10 +41,9 @@ import type { AddWireResult } from '../store/useWorkspaceStore.js';
 import {
   PLC_COM_GROUPS,
   PLC_INPUT_ADDRESSES,
-  Q1_COMPONENT_BY_ID,
-  Q1_COMPONENT_CATALOG,
   type PlacedComponentState,
-  type Q1ComponentId,
+  type Q1ComponentCatalogItem,
+  type WiringComponentId,
 } from '../store/wiringCatalog.js';
 import type { Point2D, RoutedWirePath } from '../utils/wireGeometry.js';
 import { ConfirmModal } from './ConfirmModal.js';
@@ -67,6 +66,13 @@ import {
 export type { PinJunctionState, SrRemoteLink };
 
 interface WiringBoardProps {
+  questionId: string;
+  questionLabel: string;
+  hasSafetyRelay: boolean;
+  hasHmi: boolean;
+  plcBannerLabel: string;
+  catalogItems: ReadonlyArray<Q1ComponentCatalogItem>;
+  catalogById: Readonly<Record<string, Q1ComponentCatalogItem>>;
   netlist: Netlist;
   placedComponents: PlacedComponentState[];
   activeWireColor: WireColor;
@@ -76,18 +82,21 @@ interface WiringBoardProps {
   psuAcPowered: boolean;
   srDcPowered: boolean;
   srPolarityReversed: boolean;
+  hmiDcPowered?: boolean;
+  hmiPolarityReversed?: boolean;
   allowPlcInternalDc24v: boolean;
   plcMemory: PlcMemory | null;
-  plantSnapshot: Q1PlantSnapshot;
+  plantSnapshot: Q1PlantSnapshot | Q2PlantSnapshot;
+  skipButtonLabel?: string;
   onSetActiveWireColor: (color: WireColor) => void;
   onPlaceComponent: (
-    id: Q1ComponentId,
+    id: WiringComponentId,
     pos?: { x: number; y: number },
     contactType?: 'NO' | 'NC',
   ) => void;
-  onMoveComponent: (id: Q1ComponentId, pos: { x: number; y: number }) => void;
-  onRemoveComponent: (id: Q1ComponentId) => void;
-  onToggleContactType: (id: Q1ComponentId) => void;
+  onMoveComponent: (id: WiringComponentId, pos: { x: number; y: number }) => void;
+  onRemoveComponent: (id: WiringComponentId) => void;
+  onToggleContactType: (id: WiringComponentId) => void;
   onAddWire: (
     from: string,
     to: string,
@@ -107,7 +116,17 @@ const VERTICAL_ALIGN_SNAP_PX = 10;
 
 type WiringConfirmKind = 'CLEAR' | 'LOAD_GOLDEN' | 'SKIP_TO_STAGE2';
 
+function isQ1Snap(snap: Q1PlantSnapshot | Q2PlantSnapshot): snap is Q1PlantSnapshot {
+  return 'safetyRelay' in snap;
+}
+
 function WiringBoardInner({
+  questionLabel,
+  hasSafetyRelay,
+  hasHmi,
+  plcBannerLabel,
+  catalogItems,
+  catalogById,
   netlist,
   placedComponents,
   activeWireColor,
@@ -117,9 +136,12 @@ function WiringBoardInner({
   psuAcPowered,
   srDcPowered,
   srPolarityReversed,
+  hmiDcPowered = true,
+  hmiPolarityReversed = false,
   allowPlcInternalDc24v,
   plcMemory,
   plantSnapshot,
+  skipButtonLabel = '跳過接線（專練程式）→',
   onSetActiveWireColor,
   onPlaceComponent,
   onMoveComponent,
@@ -145,7 +167,7 @@ function WiringBoardInner({
     y: number;
   } | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [selectedCompId, setSelectedCompId] = useState<Q1ComponentId | null>(null);
+  const [selectedCompId, setSelectedCompId] = useState<WiringComponentId | null>(null);
   const [hoveredSrLink, setHoveredSrLink] = useState<SrRemoteLink | null>(null);
   const [pinsCoveredByBusDot, setPinsCoveredByBusDot] = useState<Set<string>>(() => new Set());
   const [routedPaths, setRoutedPaths] = useState<Map<string, RoutedWirePath>>(() => new Map());
@@ -251,7 +273,7 @@ function WiringBoardInner({
   }, [netlist.edges]);
 
   const placedById = useMemo(() => {
-    const map = new Map<Q1ComponentId, PlacedComponentState>();
+    const map = new Map<WiringComponentId, PlacedComponentState>();
     for (const c of placedComponents) map.set(c.id, c);
     return map;
   }, [placedComponents]);
@@ -277,6 +299,9 @@ function WiringBoardInner({
     map.set('xps_14', 'sr_unit');
     map.set('xps_23', 'sr_unit');
     map.set('xps_24', 'sr_unit');
+    map.set('hmi_dc_pos', 'hmi_unit');
+    map.set('hmi_dc_gnd', 'hmi_unit');
+    map.set('hmi_dc_g', 'hmi_unit');
     map.set('plc_ac_l', 'plc_unit');
     map.set('plc_ac_n', 'plc_unit');
     map.set('plc_ac_g', 'plc_unit');
@@ -293,55 +318,61 @@ function WiringBoardInner({
       }
     }
     for (const comp of placedComponents) {
-      const spec = Q1_COMPONENT_BY_ID[comp.id];
+      const spec = catalogById[comp.id];
+      if (!spec) continue;
       for (const pin of spec.pinIds) {
         map.set(pin, `dev_${comp.id}`);
       }
     }
     return map;
-  }, [placedComponents]);
+  }, [placedComponents, catalogById]);
 
   const getDeviceActive = useCallback(
-    (id: Q1ComponentId): boolean => {
+    (id: WiringComponentId): boolean => {
+      if (isQ1Snap(plantSnapshot)) {
+        const c = plantSnapshot.controls;
+        const l = plantSnapshot.loads;
+        switch (id) {
+          case 'PB2': return c.pb2Pressed;
+          case 'PB1': return c.pb1Pressed;
+          case 'COS': return c.cosPosition === '2';
+          case 'TH1': return !c.th1Tripped;
+          case 'TH2': return !c.th2Tripped;
+          case 'TH3': return !c.th3Tripped;
+          case 'SR_13_14':
+          case 'SR_23_24': return plantSnapshot.safetyRelay.safeReady;
+          case 'MC1':
+          case 'MC1_AUX': return l.MC1;
+          case 'MC2':
+          case 'MC2_AUX': return l.MC2;
+          case 'MC3':
+          case 'MC3_AUX': return l.MC3;
+          case 'PL1': return l.PL1;
+          case 'PL2': return l.PL2;
+          case 'PL3': return l.PL3;
+          case 'PL4': return l.PL4;
+          case 'PL5': return l.PL5;
+          case 'BZ': return l.BZ;
+          default: return false;
+        }
+      }
       const c = plantSnapshot.controls;
       const l = plantSnapshot.loads;
       switch (id) {
-        case 'PB2':
-          return c.pb2Pressed;
-        case 'PB1':
-          return c.pb1Pressed;
-        case 'COS':
-          return c.cosPosition === '2';
-        case 'TH1':
-          return !c.th1Tripped;
-        case 'TH2':
-          return !c.th2Tripped;
-        case 'TH3':
-          return !c.th3Tripped;
-        case 'SR_13_14':
-        case 'SR_23_24':
-          return plantSnapshot.safetyRelay.safeReady;
+        case 'LS1D': return plantSnapshot.ls1dLow;
+        case 'LS1U': return plantSnapshot.ls1uNotFull;
+        case 'COS2': return c.cos2Position === '2';
+        case 'EMS': return !c.emsLatched;
+        case 'TH1': return !c.th1Tripped;
+        case 'TH2': return !c.th2Tripped;
+        case 'CB1': return c.cb1On;
+        case 'CB2': return c.cb2On;
         case 'MC1':
-        case 'MC1_AUX':
-          return l.MC1;
+        case 'MC1_AUX': return l.MC1 || c.forceMc1Closed;
         case 'MC2':
-        case 'MC2_AUX':
-          return l.MC2;
-        case 'MC3':
-        case 'MC3_AUX':
-          return l.MC3;
-        case 'PL1':
-          return l.PL1;
-        case 'PL2':
-          return l.PL2;
-        case 'PL3':
-          return l.PL3;
-        case 'PL4':
-          return l.PL4;
-        case 'PL5':
-          return l.PL5;
-        case 'BZ':
-          return l.BZ;
+        case 'MC2_AUX': return l.MC2 || c.forceMc2Closed;
+        case 'BZ': return l.BZ;
+        default: return false;
       }
     },
     [plantSnapshot],
@@ -441,7 +472,7 @@ function WiringBoardInner({
 
   const handleQuickPlaceSrRemote = useCallback(
     (link: SrRemoteLink) => {
-      const targetId: Q1ComponentId = link === 'EMO_IN' ? 'SR_13_14' : 'SR_23_24';
+      const targetId: WiringComponentId = link === 'EMO_IN' ? 'SR_13_14' : 'SR_23_24';
       if (!placedById.has(targetId)) {
         onPlaceComponent(targetId);
       }
@@ -460,6 +491,7 @@ function WiringBoardInner({
       pinsCoveredByBusDot,
       hoveredSrLink,
       setHoveredSrLink,
+      catalogById,
       onPinShortClick: handlePinShortClick,
       onQuickPlaceSrRemote: handleQuickPlaceSrRemote,
     }),
@@ -469,10 +501,16 @@ function WiringBoardInner({
       junctionByPin,
       pinsCoveredByBusDot,
       hoveredSrLink,
+      catalogById,
       handlePinShortClick,
       handleQuickPlaceSrRemote,
     ],
   );
+
+  const cosPosForView: '1' | '2' = isQ1Snap(plantSnapshot)
+    ? plantSnapshot.controls.cosPosition
+    : plantSnapshot.controls.cos2Position;
+  const srReadyForView = isQ1Snap(plantSnapshot) ? plantSnapshot.safetyRelay.safeReady : false;
 
   const stateFingerprint = useMemo(() => {
     const xBits = PLC_INPUT_ADDRESSES.map((k) => (wiringResult.plcInputs[k] ? '1' : '0')).join('');
@@ -482,8 +520,11 @@ function WiringBoardInner({
     const compKey = placedComponents
       .map((c) => `${c.id}:${c.contactType ?? ''}:${getDeviceActive(c.id) ? '1' : '0'}`)
       .join(',');
-    return `${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${plantSnapshot.controls.cosPosition}|${plantSnapshot.safetyRelay.safeReady ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}`;
+    return `${plcBannerLabel}|${hasSafetyRelay ? '1' : '0'}|${hasHmi ? '1' : '0'}|${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${hmiDcPowered ? '1' : '0'}|${hmiPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${cosPosForView}|${srReadyForView ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}`;
   }, [
+    plcBannerLabel,
+    hasSafetyRelay,
+    hasHmi,
     wiringResult.plcInputs,
     plcMemory,
     placedComponents,
@@ -493,9 +534,11 @@ function WiringBoardInner({
     psuAcPowered,
     srDcPowered,
     srPolarityReversed,
+    hmiDcPowered,
+    hmiPolarityReversed,
     allowPlcInternalDc24v,
-    plantSnapshot.controls.cosPosition,
-    plantSnapshot.safetyRelay.safeReady,
+    cosPosForView,
+    srReadyForView,
     shortNodeIds,
     selectedCompId,
   ]);
@@ -509,19 +552,36 @@ function WiringBoardInner({
         }
       }
 
-      const srNode: WiringCanvasNode = {
-        id: 'sr_unit',
-        type: 'srUnit',
-        position: posMap.get('sr_unit') ?? { x: -415, y: 108 },
-        draggable: false,
-        selectable: false,
-        data: {
-          srDcPowered,
-          srPolarityReversed,
-          safeReady: plantSnapshot.safetyRelay.safeReady,
-          shortNodeIds,
-        },
-      };
+      const fixedNodes: WiringCanvasNode[] = [];
+      if (hasSafetyRelay) {
+        fixedNodes.push({
+          id: 'sr_unit',
+          type: 'srUnit',
+          position: posMap.get('sr_unit') ?? { x: -415, y: 108 },
+          draggable: false,
+          selectable: false,
+          data: {
+            srDcPowered,
+            srPolarityReversed,
+            safeReady: srReadyForView,
+            shortNodeIds,
+          },
+        });
+      }
+      if (hasHmi) {
+        fixedNodes.push({
+          id: 'hmi_unit',
+          type: 'hmiUnit',
+          position: posMap.get('hmi_unit') ?? { x: -136, y: 458 },
+          draggable: false,
+          selectable: false,
+          data: {
+            hmiDcPowered,
+            hmiPolarityReversed,
+            shortNodeIds,
+          },
+        });
+      }
 
       const psuNode: WiringCanvasNode = {
         id: 'psu_unit',
@@ -548,6 +608,7 @@ function WiringBoardInner({
         draggable: false,
         selectable: false,
         data: {
+          bannerLabel: plcBannerLabel,
           xState: wiringResult.plcInputs,
           yState: plcMemory?.Y ?? {},
           shortNodeIds,
@@ -568,7 +629,7 @@ function WiringBoardInner({
             compId: comp.id,
             ...(comp.contactType !== undefined ? { contactType: comp.contactType } : {}),
             active: getDeviceActive(comp.id),
-            cosPosition: plantSnapshot.controls.cosPosition,
+            cosPosition: cosPosForView,
             shortNodeIds,
             onToggleContactType,
             onRemoveComponent,
@@ -576,9 +637,12 @@ function WiringBoardInner({
         };
       });
 
-      return [srNode, psuNode, acSourceNode, plcNode, ...devNodes];
+      return [...fixedNodes, psuNode, acSourceNode, plcNode, ...devNodes];
     },
     [
+      hasSafetyRelay,
+      hasHmi,
+      plcBannerLabel,
       wiringResult.plcInputs,
       plcMemory,
       shortNodeIds,
@@ -587,12 +651,14 @@ function WiringBoardInner({
       psuAcPowered,
       srDcPowered,
       srPolarityReversed,
+      hmiDcPowered,
+      hmiPolarityReversed,
       allowPlcInternalDc24v,
       placedComponents,
       selectedCompId,
       getDeviceActive,
-      plantSnapshot.controls.cosPosition,
-      plantSnapshot.safetyRelay.safeReady,
+      cosPosForView,
+      srReadyForView,
       onToggleContactType,
       onRemoveComponent,
     ],
@@ -699,7 +765,7 @@ function WiringBoardInner({
       return;
     }
     if (node.id.startsWith('dev_')) {
-      const compId = node.id.slice(4) as Q1ComponentId;
+      const compId = node.id.slice(4);
       setSelectedCompId(compId);
       setSelectedEdgeId(null);
     } else {
@@ -854,7 +920,7 @@ function WiringBoardInner({
   ): void => {
     setSnapGuide(null);
     if (node.id.startsWith('dev_')) {
-      const compId = node.id.slice(4) as Q1ComponentId;
+      const compId = node.id.slice(4);
       const snap = computeVerticalSnapForNode(node);
       const finalPos =
         snap !== null
@@ -876,8 +942,8 @@ function WiringBoardInner({
 
   const handleDrop = (e: React.DragEvent): void => {
     e.preventDefault();
-    const rawId = e.dataTransfer.getData('application/laddernet-comp') as Q1ComponentId | '';
-    if (!rawId || !(rawId in Q1_COMPONENT_BY_ID)) return;
+    const rawId = e.dataTransfer.getData('application/laddernet-comp');
+    if (!rawId || !(rawId in catalogById)) return;
     const rawContact = e.dataTransfer.getData('application/laddernet-contact');
     const cType = rawContact === 'NO' || rawContact === 'NC' ? rawContact : undefined;
     const flowPos = reactFlow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -1008,15 +1074,15 @@ function WiringBoardInner({
           </div>
 
           <button type="button" className="btn-primary" onClick={handleLoadGoldenClick}>
-            <IconRefresh size={14} /> 載入第 1 題示範接線
+            <IconRefresh size={14} /> 載入{questionLabel}示範接線
           </button>
           <button
             type="button"
             className="btn-skip-wiring"
             onClick={handleSkipWiringClick}
-            title="自動套用標準接線並直接進入關卡 2 練習階梯圖程式"
+            title="自動套用標準接線並直接進入下一關"
           >
-            <IconPlayerTrackNext size={14} /> 跳過接線（專練程式）→
+            <IconPlayerTrackNext size={14} /> {skipButtonLabel}
           </button>
           <button
             type="button"
@@ -1036,7 +1102,7 @@ function WiringBoardInner({
             <IconTrash size={14} /> 清空重接
           </button>
           <span className="hint-text">
-            {placedComponents.length}/{Q1_COMPONENT_CATALOG.length} 元件 · {netlist.edges.length} 線
+            {placedComponents.length}/{catalogItems.length} 元件 · {netlist.edges.length} 線
           </span>
 
           <div ref={helpAnchorRef} className="wiring-help-anchor">
@@ -1094,7 +1160,7 @@ function WiringBoardInner({
 
       {/* 放大版可收合現場元件託盤（已模組化至 wiring/ComponentTray.tsx） */}
       <ComponentTray
-        items={Q1_COMPONENT_CATALOG}
+        items={catalogItems}
         placedComponents={placedComponents}
         placedById={placedById}
         collapsed={trayCollapsed}
@@ -1221,8 +1287,8 @@ function WiringBoardInner({
           confirmKind === 'CLEAR'
             ? `將移除畫布上全部 ${placedComponents.length} 顆現場元件與 ${netlist.edges.length} 條導線，此操作無法復原。`
             : confirmKind === 'LOAD_GOLDEN'
-              ? `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，載入第 1 題示範接線將覆蓋您目前的配線。`
-              : `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，跳過接線將以標準接線覆蓋並直接進入關卡 2。`
+              ? `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，載入${questionLabel}示範接線將覆蓋您目前的配線。`
+              : `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，跳過接線將以標準接線覆蓋並直接進入下一關。`
         }
         confirmLabel={
           confirmKind === 'CLEAR'

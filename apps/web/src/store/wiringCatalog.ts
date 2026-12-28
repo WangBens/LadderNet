@@ -26,19 +26,25 @@ export type Q1ComponentId =
   | 'PL4'
   | 'PL5';
 
+/** 跨題泛化現場元件 ID（Q1 沿用 Q1ComponentId，Q2 新增 LS1D/LS1U/COS2/EMS/CB1/CB2 等） */
+export type WiringComponentId = string;
+
 export type Q1DeviceKind =
   | 'PB'
   | 'TH'
   | 'COS'
+  | 'EMS'
+  | 'FLOAT'
+  | 'BREAKER'
   | 'SR_CONTACT'
   | 'MC_COIL'
   | 'MC_AUX'
   | 'PL'
   | 'BZ';
 
-export interface Q1ComponentCatalogItem {
-  id: Q1ComponentId;
-  /** 畫布與託盤顯示代號（例：PB1、SR 13-14、MC1-a、PL1） */
+export interface Q1ComponentCatalogItem<TId extends string = string> {
+  id: TId;
+  /** 畫布與託盤顯示代號（例：PB1、SR 13-14、MC1-a、PL1、LS1D、CB1） */
   shortLabel: string;
   /** 無劇透元件名稱（不提示該選 NO 或 NC；SR 遠端接點清楚標示為 XPS-AF 遠端符號） */
   title: string;
@@ -50,12 +56,14 @@ export interface Q1ComponentCatalogItem {
   goldenContactType?: 'NO' | 'NC';
   /** 安全電驛遠端接點端子編號（13/14 或 23/24） */
   srTerminalPair?: ['13', '14'] | ['23', '24'];
+  /** 3 腳切換開關左右下腳文字（預設 ['1', '2']；Q2 COS2 為 ['1 缺水', '2 允許']） */
+  cosPinLabels?: [string, string];
   defaultPos: { x: number; y: number };
   pinIds: string[];
 }
 
-export interface PlacedComponentState {
-  id: Q1ComponentId;
+export interface PlacedComponentState<TId extends string = string> {
+  id: TId;
   position: { x: number; y: number };
   contactType?: 'NO' | 'NC';
 }
@@ -449,5 +457,285 @@ export function createNodesForComponent(
   return [
     { id: `${p}_a`, type: 'LOAD_PIN', componentId: item.physicalComponentId, pin: 'A' },
     { id: `${p}_b`, type: 'LOAD_PIN', componentId: item.physicalComponentId, pin: 'B' },
+  ];
+}
+
+// =========================================================================
+// Phase 4.2：01300 乙級第一站第二題「兩部抽水機控制」專屬 13 顆直式現場元件目錄
+// （對齊課本 Page 2-7，PLC 本體同位於 { x: 130, y: 245 }，不含安全電驛 XPS-AF）
+// =========================================================================
+
+export type Q2ComponentId =
+  | 'LS1D'
+  | 'LS1U'
+  | 'COS2'
+  | 'EMS'
+  | 'MC1_AUX'
+  | 'MC2_AUX'
+  | 'TH1'
+  | 'TH2'
+  | 'BZ'
+  | 'CB1'
+  | 'MC1'
+  | 'CB2'
+  | 'MC2';
+
+export const Q2_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem<Q2ComponentId>> = [
+  // === 輸入端直式元件（DC 24V 藍線，對齊 X1=423, X2=473, X3=523, X6=673, X11=823, X12=873, X13=923, X14=973） ===
+  {
+    id: 'LS1D',
+    shortLabel: 'LS1D',
+    title: '水塔下水位浮球（LS1D）',
+    zone: 'input',
+    kind: 'FLOAT',
+    physicalComponentId: 'LS1D',
+    goldenContactType: 'NO',
+    defaultPos: { x: 399, y: 74 },
+    pinIds: ['ls1d_a', 'ls1d_b'],
+  },
+  {
+    id: 'LS1U',
+    shortLabel: 'LS1U',
+    title: '水塔上水位浮球（LS1U）',
+    zone: 'input',
+    kind: 'FLOAT',
+    physicalComponentId: 'LS1U',
+    goldenContactType: 'NO',
+    defaultPos: { x: 449, y: 74 },
+    pinIds: ['ls1u_a', 'ls1u_b'],
+  },
+  {
+    id: 'COS2',
+    shortLabel: 'COS2',
+    title: '蓄水池浮球切換開關（COS2）',
+    zone: 'input',
+    kind: 'COS',
+    physicalComponentId: 'COS2',
+    cosPinLabels: ['1 缺水', '2 允許'],
+    defaultPos: { x: 500, y: 74 },
+    pinIds: ['cos2_com', 'cos2_1_nc', 'cos2_2_no'],
+  },
+  {
+    id: 'EMS',
+    shortLabel: 'EMS',
+    title: '緊急停止按鈕（EMS 1b）',
+    zone: 'input',
+    kind: 'EMS',
+    physicalComponentId: 'EMS',
+    goldenContactType: 'NC',
+    defaultPos: { x: 649, y: 74 },
+    pinIds: ['ems_a', 'ems_b'],
+  },
+  {
+    id: 'MC1_AUX',
+    shortLabel: 'MC1-a',
+    title: '#1 接觸器輸出確認輔點（MC1-a）',
+    zone: 'input',
+    kind: 'MC_AUX',
+    physicalComponentId: 'MC1',
+    goldenContactType: 'NO',
+    defaultPos: { x: 799, y: 74 },
+    pinIds: ['mc1_fb_a', 'mc1_fb_b'],
+  },
+  {
+    id: 'MC2_AUX',
+    shortLabel: 'MC2-a',
+    title: '#2 接觸器輸出確認輔點（MC2-a）',
+    zone: 'input',
+    kind: 'MC_AUX',
+    physicalComponentId: 'MC2',
+    goldenContactType: 'NO',
+    defaultPos: { x: 849, y: 74 },
+    pinIds: ['mc2_fb_a', 'mc2_fb_b'],
+  },
+  {
+    id: 'TH1',
+    shortLabel: 'TH1',
+    title: '#1 積熱電驛（TH1）',
+    zone: 'input',
+    kind: 'TH',
+    physicalComponentId: 'TH1',
+    goldenContactType: 'NC',
+    defaultPos: { x: 899, y: 74 },
+    pinIds: ['th1_a', 'th1_b'],
+  },
+  {
+    id: 'TH2',
+    shortLabel: 'TH2',
+    title: '#2 積熱電驛（TH2）',
+    zone: 'input',
+    kind: 'TH',
+    physicalComponentId: 'TH2',
+    goldenContactType: 'NC',
+    defaultPos: { x: 949, y: 74 },
+    pinIds: ['th2_a', 'th2_b'],
+  },
+
+  // === 輸出端直式元件（AC 220V 黃線，對齊 C0/Y0=271, C1/Y1=375, C2/Y2=479） ===
+  {
+    id: 'BZ',
+    shortLabel: 'BZ',
+    title: '過載警報蜂鳴器（BZ）',
+    zone: 'output',
+    kind: 'BZ',
+    physicalComponentId: 'BZ',
+    defaultPos: { x: 243, y: 552 },
+    pinIds: ['bz_a', 'bz_b'],
+  },
+  {
+    id: 'CB1',
+    shortLabel: 'CB1',
+    title: '輸出確認測試斷路器（CB1）',
+    zone: 'output',
+    kind: 'BREAKER',
+    physicalComponentId: 'CB1',
+    goldenContactType: 'NC',
+    defaultPos: { x: 352, y: 452 },
+    pinIds: ['cb1_a', 'cb1_b'],
+  },
+  {
+    id: 'MC1',
+    shortLabel: 'MC1',
+    title: '#1 抽水機接觸器線圈（MC1）',
+    zone: 'output',
+    kind: 'MC_COIL',
+    physicalComponentId: 'MC1',
+    defaultPos: { x: 352, y: 552 },
+    pinIds: ['mc1_a', 'mc1_b'],
+  },
+  {
+    id: 'CB2',
+    shortLabel: 'CB2',
+    title: '輸出確認測試斷路器（CB2）',
+    zone: 'output',
+    kind: 'BREAKER',
+    physicalComponentId: 'CB2',
+    goldenContactType: 'NC',
+    defaultPos: { x: 456, y: 452 },
+    pinIds: ['cb2_a', 'cb2_b'],
+  },
+  {
+    id: 'MC2',
+    shortLabel: 'MC2',
+    title: '#2 抽水機接觸器線圈（MC2）',
+    zone: 'output',
+    kind: 'MC_COIL',
+    physicalComponentId: 'MC2',
+    defaultPos: { x: 456, y: 552 },
+    pinIds: ['mc2_a', 'mc2_b'],
+  },
+];
+
+export const Q2_COMPONENT_BY_ID: Record<string, Q1ComponentCatalogItem> = Object.fromEntries(
+  Q2_COMPONENT_CATALOG.map((item) => [item.id, item]),
+);
+
+export function createQ2DefaultPlacedComponents(): PlacedComponentState[] {
+  return Q2_COMPONENT_CATALOG.map((item) => ({
+    id: item.id,
+    position: { ...item.defaultPos },
+    ...(item.goldenContactType !== undefined
+      ? { contactType: item.goldenContactType }
+      : {}),
+  }));
+}
+
+/**
+ * 建立第 2 題 4 座常駐盤內主體基礎節點（AC 220V、DC 24V POWER、FX3G/3U MR PLC、HMI 24V/0V/G；無 XPS-AF）。
+ */
+export function createQ2BaseNodes(): WiringNode[] {
+  const nodes: WiringNode[] = [
+    { id: 'pwr_24v', type: 'POWER_POS' },
+    { id: 'pwr_0v', type: 'POWER_GND' },
+    { id: 'pwr_ac_l', type: 'POWER_AC_L' },
+    { id: 'pwr_ac_n', type: 'POWER_AC_N' },
+    { id: 'psu_ac_l', type: 'PSU_AC_L' },
+    { id: 'psu_ac_n', type: 'PSU_AC_N' },
+    { id: 'psu_dc_pos', type: 'PSU_DC_POS' },
+    { id: 'psu_dc_gnd', type: 'PSU_DC_GND' },
+    { id: 'hmi_dc_pos', type: 'HMI_DC_POS' },
+    { id: 'hmi_dc_gnd', type: 'HMI_DC_GND' },
+    { id: 'hmi_dc_g', type: 'HMI_DC_G' },
+    { id: 'plc_ac_l', type: 'PLC_AC_L' },
+    { id: 'plc_ac_n', type: 'PLC_AC_N' },
+    { id: 'plc_ac_g', type: 'PLC_AC_G' },
+    { id: 'plc_ss', type: 'PLC_SS' },
+  ];
+  for (const addr of PLC_INPUT_ADDRESSES) {
+    nodes.push({ id: `plc_${addr.toLowerCase()}`, type: 'PLC_IN', address: addr });
+  }
+  for (const grp of PLC_COM_GROUPS) {
+    nodes.push({ id: grp.comId, type: 'PLC_COM', comGroup: grp.comGroup });
+    for (const yAddr of grp.outputs) {
+      nodes.push({
+        id: `plc_${yAddr.toLowerCase()}`,
+        type: 'PLC_OUT',
+        address: yAddr,
+        comGroup: grp.comGroup,
+      });
+    }
+  }
+  return nodes;
+}
+
+export function createNodesForQ2Component(
+  id: string,
+  contactTypeOverride?: 'NO' | 'NC',
+): WiringNode[] {
+  const item = Q2_COMPONENT_BY_ID[id];
+  if (!item) return [];
+
+  if (item.kind === 'TH' || item.kind === 'EMS' || item.kind === 'FLOAT' || item.kind === 'BREAKER') {
+    const cType = contactTypeOverride ?? item.goldenContactType ?? 'NO';
+    return [
+      {
+        id: item.pinIds[0]!,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: cType,
+        contactIndex: 0,
+        pin: 'A',
+      },
+      {
+        id: item.pinIds[1]!,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: cType,
+        contactIndex: 0,
+        pin: 'B',
+      },
+    ];
+  }
+  if (item.kind === 'COS') {
+    return [
+      { id: item.pinIds[0]!, type: 'CONTACT_PIN', componentId: item.physicalComponentId, contactIndex: 0, pin: 'COM' },
+      { id: item.pinIds[1]!, type: 'CONTACT_PIN', componentId: item.physicalComponentId, contactType: 'NC', contactIndex: 0, pin: 'B' },
+      { id: item.pinIds[2]!, type: 'CONTACT_PIN', componentId: item.physicalComponentId, contactType: 'NO', contactIndex: 0, pin: 'B' },
+    ];
+  }
+  if (item.kind === 'MC_AUX') {
+    return [
+      {
+        id: item.pinIds[0]!,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: 'NO',
+        contactIndex: 0,
+        pin: 'A',
+      },
+      {
+        id: item.pinIds[1]!,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: 'NO',
+        contactIndex: 0,
+        pin: 'B',
+      },
+    ];
+  }
+  // MC_COIL / BZ / PL
+  return [
+    { id: item.pinIds[0]!, type: 'LOAD_PIN', componentId: item.physicalComponentId, pin: 'A' },
+    { id: item.pinIds[1]!, type: 'LOAD_PIN', componentId: item.physicalComponentId, pin: 'B' },
   ];
 }

@@ -1089,6 +1089,12 @@
   color: #bae6fd;
 }
 
+.lobby-progress-pill.is-hmi_passed {
+  background: rgba(20, 184, 166, 0.18);
+  border: 1px solid rgba(45, 212, 191, 0.55);
+  color: #99f6e4;
+}
+
 .lobby-progress-pill.is-ladder_passed {
   background: rgba(99, 102, 241, 0.18);
   border: 1px solid rgba(129, 140, 248, 0.55);

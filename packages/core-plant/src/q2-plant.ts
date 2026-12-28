@@ -14,6 +14,9 @@ const WATER_LEVEL_HIGH_THRESHOLD = 90;
 const WATER_LEVEL_LOW_THRESHOLD = 20;
 /** 單部抽水機注水速率（%/秒）；兼顧即時動畫觀賞性與 10~15 秒測試視窗不提前觸頂 */
 const PUMP_FILL_RATE_PCT_PER_SEC = 2.0;
+const AUTO_DRAIN_IDLE_RATE_PCT_PER_SEC = 4.5;
+const AUTO_DRAIN_RUNNING_OFFSET_PCT_PER_SEC = 0.4;
+const AUTO_DRAIN_MIN_LEVEL_PCT = 5;
 const SINGLE_PUMP_CURRENT_A = 7.8;
 
 function createInitialControls(): Q2ControlInputs {
@@ -29,6 +32,7 @@ function createInitialControls(): Q2ControlInputs {
     th2Tripped: false,
     forceMc1Closed: false,
     forceMc2Closed: false,
+    autoDrainEnabled: false,
   };
 }
 
@@ -208,6 +212,11 @@ export class Q2PlantModel implements PlantModel<Q2PlantSnapshot> {
           this.controls.asPosition = parseAsPosition(value);
         }
         break;
+      case 'AUTO_DRAIN':
+        if (action === 'SET_SWITCH') {
+          this.controls.autoDrainEnabled = Boolean(value);
+        }
+        break;
       default:
         break;
     }
@@ -276,12 +285,29 @@ export class Q2PlantModel implements PlantModel<Q2PlantSnapshot> {
       }
     }
 
-    // 僅於蓄水池允許抽水（COS2 = '2'）且泵浦運轉時，水塔水位緩步上升
-    if (dtSec > 0 && this.controls.cos2Position === '2') {
-      const runningCount = (m1Running ? 1 : 0) + (m2Running ? 1 : 0);
-      if (runningCount > 0) {
+    // 水塔水位物理積分：預設僅在蓄水池允許抽水（COS2='2'）且泵浦運轉時注水；
+    // 若開啟自動用水消耗（autoDrainEnabled=true），停泵時自動下降、運轉時扣除微幅用水量。
+    if (dtSec > 0) {
+      const runningCount =
+        this.controls.cos2Position === '2'
+          ? (m1Running ? 1 : 0) + (m2Running ? 1 : 0)
+          : 0;
+      let deltaPct = runningCount * PUMP_FILL_RATE_PCT_PER_SEC * dtSec;
+      if (this.controls.autoDrainEnabled === true) {
+        if (runningCount === 0) {
+          if (this.waterLevelPct > AUTO_DRAIN_MIN_LEVEL_PCT) {
+            deltaPct = -AUTO_DRAIN_IDLE_RATE_PCT_PER_SEC * dtSec;
+          }
+        } else {
+          deltaPct -= AUTO_DRAIN_RUNNING_OFFSET_PCT_PER_SEC * dtSec;
+        }
+      }
+      if (deltaPct !== 0) {
+        const nextLevel = this.waterLevelPct + deltaPct;
         this.waterLevelPct = clampWaterLevel(
-          this.waterLevelPct + runningCount * PUMP_FILL_RATE_PCT_PER_SEC * dtSec,
+          this.controls.autoDrainEnabled === true && runningCount === 0
+            ? Math.max(AUTO_DRAIN_MIN_LEVEL_PCT, nextLevel)
+            : nextLevel,
         );
       }
     }

@@ -1,5 +1,10 @@
 import type { FailureReportItem, GradeReport } from '@laddernet/core-grader';
-import type { LadderProgram, PlcMemory } from '@laddernet/core-plc';
+import type {
+  HmiRuntimeSnapshot,
+  HmiScreenConfig,
+  LadderProgram,
+  PlcMemory,
+} from '@laddernet/core-plc';
 import type { IoMappingReport, Netlist } from '@laddernet/core-wiring';
 import {
   IconArrowDownRight,
@@ -28,6 +33,11 @@ interface GraderPanelProps {
   questionId: string;
   netlist: Netlist;
   program: LadderProgram;
+  hmiConfig?: HmiScreenConfig | null;
+  hmiSnapshot?: HmiRuntimeSnapshot | null;
+  stageNumber?: number;
+  functionalCaseCount?: number;
+  emptyChecklist?: ReadonlyArray<string>;
   report: GradeReport | null;
   isGrading: boolean;
   onRunGrade: () => void;
@@ -44,6 +54,11 @@ export function GraderPanel({
   questionId,
   netlist,
   program,
+  hmiConfig = null,
+  hmiSnapshot = null,
+  stageNumber = 3,
+  functionalCaseCount = 11,
+  emptyChecklist,
   report,
   isGrading,
   onRunGrade,
@@ -107,7 +122,7 @@ export function GraderPanel({
       {/* 頂部常駐交卷批改與考生友善精簡結果 */}
       <div className="grader-header compact">
         <div className="grader-status-summary">
-          <strong className="grader-panel-title">關卡 3：黑箱批改與監控</strong>
+          <strong className="grader-panel-title">關卡 {stageNumber}：黑箱批改與監控</strong>
           {candidateSummary !== null && report !== null ? (
             <span className={`mini-grade-pill ${report.passed ? 'pass' : 'fail'}`}>
               {report.passed
@@ -140,8 +155,8 @@ export function GraderPanel({
             disabled={isGrading || !canGrade}
             title={
               canGrade
-                ? '以 dt=20ms 無頭加速執行 11 大項評分'
-                : '請先通過接線審核與階梯圖 F4 轉換'
+                ? `以 dt=20ms 無頭加速執行 ${functionalCaseCount} 大項評分`
+                : '請先通過前置審核與階梯圖 F4 轉換'
             }
           >
             <IconPlayerPlay size={14} />
@@ -150,7 +165,7 @@ export function GraderPanel({
         </div>
       </div>
 
-      {/* 雙分頁切換：黑箱自動批改 (11 大項) / 即時 I/O 燈號對照 */}
+      {/* 雙分頁切換：黑箱自動批改 / 即時 I/O（與 HMI）對照 */}
       <div className="right-tabs" role="tablist">
         <button
           type="button"
@@ -159,7 +174,7 @@ export function GraderPanel({
           className={`right-tab ${activeTab === 'grade' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('grade')}
         >
-          <IconClipboardList size={14} /> 黑箱自動批改 (11 大項)
+          <IconClipboardList size={14} /> 黑箱自動批改 ({functionalCaseCount} 大項)
         </button>
         <button
           type="button"
@@ -168,7 +183,7 @@ export function GraderPanel({
           className={`right-tab ${activeTab === 'io' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('io')}
         >
-          <IconTable size={14} /> 即時 I/O 對照
+          <IconTable size={14} /> {hmiConfig ? '即時 I/O 與 HMI' : '即時 I/O 對照'}
           <span className="tab-count">{wiredCount}</span>
         </button>
       </div>
@@ -178,14 +193,28 @@ export function GraderPanel({
           ioMapping={ioMapping}
           plcInputs={plcInputs}
           plcMemory={plcMemory}
+          hmiConfig={hmiConfig}
+          hmiSnapshot={hmiSnapshot}
         />
       ) : report === null || candidateSummary === null ? (
         <div className="grader-empty">
           <p>按「交卷批改」1 秒完成全項自動檢核：</p>
           <ul>
-            <li>§4 合規檢查（PL 串 MC、EMO 經 SR、TH 為 NC）</li>
-            <li>官方 壹～拾壹 全部 11 大項與安全電驛測試</li>
-            <li>主要功能 0 容錯 ＋ 次要功能 65 項（容許 ≤ 13）</li>
+            {(emptyChecklist ??
+              (hmiConfig
+                ? [
+                    '§7.3 / §7.4 合規與輸出確認保護檢查',
+                    `官方全部 ${functionalCaseCount} 大項動作與 HMI 燈色檢核`,
+                    '主要功能 0 容錯 ＋ 次要功能容錯門檻檢核',
+                  ]
+                : [
+                    '§4 合規檢查（PL 串 MC、EMO 經 SR、TH 為 NC）',
+                    '官方 壹～拾壹 全部 11 大項與安全電驛測試',
+                    '主要功能 0 容錯 ＋ 次要功能 65 項（容許 ≤ 13）',
+                  ])
+            ).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
           </ul>
         </div>
       ) : (

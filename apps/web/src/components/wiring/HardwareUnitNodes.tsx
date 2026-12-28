@@ -4,11 +4,13 @@ import { useContext } from 'react';
 import {
   PLC_COM_GROUPS,
   PLC_INPUT_ADDRESSES,
-  Q1_COMPONENT_BY_ID,
 } from '../../store/wiringCatalog.js';
 import {
+  BreakerSymbolSvg,
   BzSymbolSvg,
   CosSymbolSvg,
+  EmsButtonSymbolSvg,
+  FloatSwitchSymbolSvg,
   McAuxSymbolSvg,
   McCoilSymbolSvg,
   PbSymbolSvg,
@@ -21,6 +23,7 @@ import {
   ScrewVisual,
   TerminalHandle,
   type AcSourceNodeData,
+  type HmiPowerUnitNodeData,
   type PlcUnitNodeData,
   type PsuUnitNodeData,
   type SrRemoteLink,
@@ -528,7 +531,7 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
 
         <div className="fx-plc-body-center">
           <div className="fx-brand">
-            <span className="fx-model">FX 3G/3U M R PLC -- 第一題</span>
+            <span className="fx-model">{data.bannerLabel}</span>
             <span className="fx-desc">
               上排 DC 24V 輸入（藍線 · 內部 24V 與外掛 PSU 雙域隔離） ／ 下排 C0–C5 繼電器輸出 AC 220V（黃線）
             </span>
@@ -590,18 +593,93 @@ function PlcUnitNode({ data }: NodeProps<Node<PlcUnitNodeData, 'plcUnit'>>) {
 }
 
 /**
- * Phase 3.2：全直式標準工業配線 SVG 電氣符號節點：
- * - 單擊顯示清晰虛線選取框（可直接拖移位置）
- * - 選取框右上角常駐明顯 × 刪除鈕（nodrag nopan + stopPropagation），PB/TH 左上角常駐精簡 a/b 切換鈕
- * - SR 13-14 / SR 23-24 與左側 XPS-AF 底部箭頭雙向懸停聯動發光
+ * 第 2 題左下角常駐主體：HMI 人機介面 DC 24V 電源端子座（24V / 0V / G，無 XPS-AF）
+ */
+function HmiPowerUnitNode({ data }: NodeProps<Node<HmiPowerUnitNodeData, 'hmiUnit'>>) {
+  const shortSet = new Set(data.shortNodeIds);
+  const posShort = shortSet.has('hmi_dc_pos');
+  const gndShort = shortSet.has('hmi_dc_gnd');
+
+  return (
+    <div
+      className={`hmi-power-unit-box ${
+        data.hmiPolarityReversed
+          ? 'is-reversed'
+          : data.hmiDcPowered
+            ? 'is-powered'
+            : 'is-unpowered'
+      }`}
+    >
+      <div className="hmi-pwr-top-pins">
+        <div className={`hmi-pwr-pin-col ${posShort ? 'is-short' : ''}`}>
+          <TerminalHandle
+            pinId="hmi_dc_pos"
+            position={Position.Top}
+            compactHit
+            className="top is-dc-pin"
+            isActive={data.hmiDcPowered}
+            isShort={posShort}
+            title="HMI 電源正極 24V（須接外掛 DC 24V POWER 24V，直流藍線）"
+          />
+          <ScrewVisual short={posShort} />
+          <span>24V</span>
+        </div>
+        <div className={`hmi-pwr-pin-col ${gndShort ? 'is-short' : ''}`}>
+          <TerminalHandle
+            pinId="hmi_dc_gnd"
+            position={Position.Top}
+            compactHit
+            className="top is-dc-pin"
+            isShort={gndShort}
+            title="HMI 電源負極 0V（須接外掛 DC 24V POWER 0V，直流藍線）"
+          />
+          <ScrewVisual short={gndShort} />
+          <span>0V</span>
+        </div>
+        <div className="hmi-pwr-pin-col">
+          <TerminalHandle
+            pinId="hmi_dc_g"
+            position={Position.Top}
+            compactHit
+            className="top is-dc-pin"
+            title="HMI 保護接地 G"
+          />
+          <ScrewVisual />
+          <span>G</span>
+        </div>
+      </div>
+      <div className="hmi-pwr-body">
+        <strong>HMI</strong>
+        <span className="hmi-pwr-sub">7 吋人機介面</span>
+        <span
+          className={`hmi-pwr-led ${
+            data.hmiPolarityReversed ? 'is-bad' : data.hmiDcPowered ? 'is-on' : 'is-off'
+          }`}
+        >
+          {data.hmiPolarityReversed
+            ? '極性反接！'
+            : data.hmiDcPowered
+              ? 'POWER OK'
+              : '未受電'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Phase 3.2 / 4.2：全直式標準工業配線 SVG 電氣符號節點（支援 Q1 & Q2 多題目錄）
  */
 function ElectricalSymbolNode({
   data,
   selected,
 }: NodeProps<Node<SymbolDeviceNodeData, 'elecSymbol'>>) {
-  const { hoveredSrLink, setHoveredSrLink } = useContext(BoardInteractionContext);
-  const spec = Q1_COMPONENT_BY_ID[data.compId];
+  const { hoveredSrLink, setHoveredSrLink, catalogById } = useContext(BoardInteractionContext);
+  const spec = catalogById[data.compId];
+  if (!spec) return null;
   const shortSet = new Set(data.shortNodeIds);
+  const isContactEditable =
+    spec.kind === 'PB' || spec.kind === 'TH' || spec.kind === 'EMS';
 
   const selectionOverlay = selected ? (
     <>
@@ -618,7 +696,7 @@ function ElectricalSymbolNode({
       >
         <IconX size={11} />
       </button>
-      {(spec.kind === 'PB' || spec.kind === 'TH') && (
+      {isContactEditable && (
         <button
           type="button"
           className="elec-sel-ab nodrag nopan"
@@ -637,8 +715,13 @@ function ElectricalSymbolNode({
     </>
   ) : null;
 
-  // 1. 直式按鈕 PB1 / PB2 與直式積熱電驛 TH1–TH3
-  if (spec.kind === 'PB' || spec.kind === 'TH') {
+  // 1. 直式按鈕 PB / 積熱電驛 TH / 緊急停止 EMS / 水塔浮球 FLOAT
+  if (
+    spec.kind === 'PB' ||
+    spec.kind === 'TH' ||
+    spec.kind === 'EMS' ||
+    spec.kind === 'FLOAT'
+  ) {
     const cType = data.contactType ?? 'NO';
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
@@ -646,10 +729,16 @@ function ElectricalSymbolNode({
       <div
         className={`elec-node kind-vswitch kind-${spec.kind.toLowerCase()} ${data.active ? 'is-live' : ''} ${selected ? 'is-selected' : ''}`}
         onContextMenu={(e) => {
-          e.preventDefault();
-          data.onToggleContactType(spec.id);
+          if (isContactEditable) {
+            e.preventDefault();
+            data.onToggleContactType(spec.id);
+          }
         }}
-        title={`${spec.shortLabel}（點擊選取拖移或右上角 × 刪除；右鍵可切換 a/b 接點）`}
+        title={
+          isContactEditable
+            ? `${spec.shortLabel}（點擊選取拖移或右上角 × 刪除；右鍵可切換 a/b 接點）`
+            : `${spec.shortLabel}（點擊選取拖移或右上角 × 刪除）`
+        }
       >
         {selectionOverlay}
 
@@ -661,10 +750,17 @@ function ElectricalSymbolNode({
           isShort={shortSet.has(pinA)}
           title={`${spec.shortLabel} 上端點 A`}
         />
-        {spec.kind === 'PB' ? (
+        {spec.kind === 'PB' && (
           <PbSymbolSvg contactType={cType} label={spec.shortLabel} active={data.active} />
-        ) : (
+        )}
+        {spec.kind === 'TH' && (
           <ThSymbolSvg contactType={cType} label={spec.shortLabel} tripped={!data.active} />
+        )}
+        {spec.kind === 'EMS' && (
+          <EmsButtonSymbolSvg contactType={cType} label={spec.shortLabel} active={data.active} />
+        )}
+        {spec.kind === 'FLOAT' && (
+          <FloatSwitchSymbolSvg label={spec.shortLabel} active={data.active} />
         )}
         <TerminalHandle
           pinId={pinB}
@@ -678,45 +774,63 @@ function ElectricalSymbolNode({
     );
   }
 
-  // 2. 直式 COS 3 腳二段切換開關
+  // 2. 直式 COS 3 腳二段切換開關（支援動態 pinIds 與自訂左右腳文字）
   if (spec.kind === 'COS') {
+    const comPin = spec.pinIds[0]!;
+    const p1Pin = spec.pinIds[1]!;
+    const p2Pin = spec.pinIds[2]!;
+    const leftText = spec.cosPinLabels?.[0] ?? '1';
+    const rightText = spec.cosPinLabels?.[1] ?? '2';
+    const [leftNum, leftSub] = leftText.includes(' ')
+      ? leftText.split(' ')
+      : [leftText, '正常'];
+    const [rightNum, rightSub] = rightText.includes(' ')
+      ? rightText.split(' ')
+      : [rightText, 'BZ'];
     return (
       <div
         className={`elec-node kind-vcos ${selected ? 'is-selected' : ''}`}
-        title="COS 直式二段切換開關（點擊選取拖移或右上角 × 刪除）"
+        title={`${spec.title}（點擊選取拖移或右上角 × 刪除）`}
       >
         {selectionOverlay}
 
         <TerminalHandle
-          pinId="cos_com"
+          pinId={comPin}
           position={Position.Top}
           className="top is-symbol-pin is-dc-pin"
           style={{ left: '50%' }}
-          isShort={shortSet.has('cos_com')}
-          title="COS 共用端 (COM)"
+          isShort={shortSet.has(comPin)}
+          title={`${spec.shortLabel} 共用端 (COM)`}
         />
-        <CosSymbolSvg position={data.cosPosition} label="COS" />
+        <CosSymbolSvg
+          position={data.cosPosition}
+          label={spec.shortLabel}
+          leftLabel={leftNum}
+          rightLabel={rightNum}
+          leftSub={leftSub}
+          rightSub={rightSub}
+        />
         <TerminalHandle
-          pinId="cos_1"
+          pinId={p1Pin}
           position={Position.Bottom}
           className="bottom is-symbol-pin is-dc-pin"
           style={{ left: '25%' }}
-          isShort={shortSet.has('cos_1')}
-          title="COS 位置 1 接點 (NC)"
+          isShort={shortSet.has(p1Pin)}
+          title={`${spec.shortLabel} 位置 ${leftText} (NC)`}
         />
         <TerminalHandle
-          pinId="cos_2"
+          pinId={p2Pin}
           position={Position.Bottom}
           className="bottom is-symbol-pin is-dc-pin"
           style={{ left: '75%' }}
-          isShort={shortSet.has('cos_2')}
-          title="COS 位置 2 接點 (NO)"
+          isShort={shortSet.has(p2Pin)}
+          title={`${spec.shortLabel} 位置 ${rightText} (NO)`}
         />
       </div>
     );
   }
 
-  // 2.5 直式 Safety Relay XPS-AF 遠端乾接點符號（與左側 XPS-AF EMO IN / MC OUT 箭頭雙向懸停聯動高亮）
+  // 2.5 直式 Safety Relay XPS-AF 遠端乾接點符號
   if (spec.kind === 'SR_CONTACT' && spec.srTerminalPair !== undefined) {
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
@@ -760,21 +874,22 @@ function ElectricalSymbolNode({
     );
   }
 
-  // 3. 直式 MC1-a ~ MC3-a 常開輔助接點符號
+  // 3. 直式 MC 常開輔助接點符號（Q1 在輸出端黃線；Q2 在輸入端藍線做輸出確認回授）
   if (spec.kind === 'MC_AUX') {
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
+    const pinCls = spec.zone === 'input' ? 'is-dc-pin' : 'is-ac-pin';
     return (
       <div
         className={`elec-node kind-mc-aux ${data.active ? 'is-live' : ''} ${selected ? 'is-selected' : ''}`}
-        title={`${spec.shortLabel}（點擊選取拖移或右上角 × 刪除）`}
+        title={`${spec.title}（點擊選取拖移或右上角 × 刪除）`}
       >
         {selectionOverlay}
 
         <TerminalHandle
           pinId={pinA}
           position={Position.Top}
-          className="top is-symbol-pin is-ac-pin"
+          className={`top is-symbol-pin ${pinCls}`}
           style={{ left: '50%' }}
           isShort={shortSet.has(pinA)}
           title={`${spec.shortLabel} 上端點 (13)`}
@@ -783,10 +898,41 @@ function ElectricalSymbolNode({
         <TerminalHandle
           pinId={pinB}
           position={Position.Bottom}
-          className="bottom is-symbol-pin is-ac-pin"
+          className={`bottom is-symbol-pin ${pinCls}`}
           style={{ left: '50%' }}
           isShort={shortSet.has(pinB)}
           title={`${spec.shortLabel} 下端點 (14)`}
+        />
+      </div>
+    );
+  }
+
+  // 3.5 直式 1P 輸出確認測試斷路器 CB1 / CB2（AC 黃線串接 Y → MC 線圈）
+  if (spec.kind === 'BREAKER') {
+    const pinA = spec.pinIds[0]!;
+    const pinB = spec.pinIds[1]!;
+    return (
+      <div
+        className={`elec-node kind-load kind-breaker ${!data.active ? 'is-tripped' : ''} ${selected ? 'is-selected' : ''}`}
+        title={`${spec.title}（串接於 PLC Y 與接觸器線圈之間供 §7.4 輸出確認測試）`}
+      >
+        {selectionOverlay}
+        <TerminalHandle
+          pinId={pinA}
+          position={Position.Top}
+          className="top is-symbol-pin is-ac-pin"
+          style={{ left: '50%' }}
+          isShort={shortSet.has(pinA)}
+          title={`${spec.shortLabel} 上端點`}
+        />
+        <BreakerSymbolSvg label={spec.shortLabel} tripped={!data.active} />
+        <TerminalHandle
+          pinId={pinB}
+          position={Position.Bottom}
+          className="bottom is-symbol-pin is-ac-pin"
+          style={{ left: '50%' }}
+          isShort={shortSet.has(pinB)}
+          title={`${spec.shortLabel} 下端點`}
         />
       </div>
     );
@@ -834,6 +980,7 @@ export const WIRING_NODE_TYPES = {
   acSource: AcSourceNode,
   psuUnit: PsuUnitNode,
   srUnit: SrUnitNode,
+  hmiUnit: HmiPowerUnitNode,
   elecSymbol: ElectricalSymbolNode,
 };
 

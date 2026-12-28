@@ -7,7 +7,10 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import type { Q1ComponentId } from '../../store/wiringCatalog.js';
+import type {
+  Q1ComponentCatalogItem,
+  WiringComponentId,
+} from '../../store/wiringCatalog.js';
 
 export type PinJunctionState = 'NONE' | 'DC_BLUE' | 'AC_YELLOW' | 'MIXED';
 export type SrRemoteLink = 'EMO_IN' | 'MC_OUT';
@@ -19,6 +22,7 @@ export interface BoardInteractionContextValue {
   pinsCoveredByBusDot: Set<string>;
   hoveredSrLink: SrRemoteLink | null;
   setHoveredSrLink: (link: SrRemoteLink | null) => void;
+  catalogById: Readonly<Record<string, Q1ComponentCatalogItem>>;
   onPinShortClick: (pinId: string) => void;
   onQuickPlaceSrRemote: (link: SrRemoteLink) => void;
 }
@@ -30,6 +34,7 @@ export const BoardInteractionContext = createContext<BoardInteractionContextValu
   pinsCoveredByBusDot: new Set(),
   hoveredSrLink: null,
   setHoveredSrLink: () => {},
+  catalogById: {},
   onPinShortClick: () => {},
   onQuickPlaceSrRemote: () => {},
 });
@@ -150,12 +155,19 @@ export function ScrewVisual({ short, ac }: { short?: boolean; ac?: boolean }) {
 }
 
 export interface PlcUnitNodeData extends Record<string, unknown> {
+  bannerLabel: string;
   xState: Record<string, boolean>;
   yState: Record<string, boolean>;
   shortNodeIds: string[];
   polarityLabel: string;
   plcAcPowered: boolean;
   allowPlcInternalDc24v: boolean;
+}
+
+export interface HmiPowerUnitNodeData extends Record<string, unknown> {
+  hmiDcPowered: boolean;
+  hmiPolarityReversed: boolean;
+  shortNodeIds: string[];
 }
 
 export interface AcSourceNodeData extends Record<string, unknown> {
@@ -175,13 +187,13 @@ export interface SrUnitNodeData extends Record<string, unknown> {
 }
 
 export interface SymbolDeviceNodeData extends Record<string, unknown> {
-  compId: Q1ComponentId;
+  compId: WiringComponentId;
   contactType?: 'NO' | 'NC';
   active: boolean;
   cosPosition: '1' | '2';
   shortNodeIds: string[];
-  onToggleContactType: (id: Q1ComponentId) => void;
-  onRemoveComponent: (id: Q1ComponentId) => void;
+  onToggleContactType: (id: WiringComponentId) => void;
+  onRemoveComponent: (id: WiringComponentId) => void;
 }
 
 export type WiringCanvasNode =
@@ -189,4 +201,5 @@ export type WiringCanvasNode =
   | Node<AcSourceNodeData, 'acSource'>
   | Node<PsuUnitNodeData, 'psuUnit'>
   | Node<SrUnitNodeData, 'srUnit'>
+  | Node<HmiPowerUnitNodeData, 'hmiUnit'>
   | Node<SymbolDeviceNodeData, 'elecSymbol'>;

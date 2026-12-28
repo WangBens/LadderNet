@@ -1,10 +1,12 @@
 import { createBlankGridProgram, DEFAULT_GRID_COLS } from '@laddernet/core-plc';
+import { q2GoldenHmi } from '@laddernet/questions';
 import { describe, expect, it } from 'vitest';
 import {
   clearWorkspaceSnapshot,
   getLobbyProgressSummary,
   getWorkspaceStorageKey,
   loadWorkspaceSnapshot,
+  resolveSnapshotStageKey,
   saveWorkspaceSnapshot,
   type PersistedWorkspaceV1,
   type StorageLike,
@@ -165,5 +167,42 @@ describe('Phase 4.1: Per-Question localStorage Workspace Persistence', () => {
     const passedSummary = getLobbyProgressSummary('q1', storage);
     expect(passedSummary.status).toBe('GRADE_PASSED');
     expect(passedSummary.detail).toContain('157/157');
+  });
+
+  it('persists Q2 hmiConfig/hmiStagePassed/stageKey, derives HMI_PASSED, and stays compatible with legacy Q1 snapshots (Phase 4.2)', () => {
+    const storage = createMemoryStorage();
+
+    // Legacy Q1 snapshot without stageKey resolves cleanly via numeric stage
+    const legacyQ1 = makeSnapshot({ questionId: 'q1', stage: 2 });
+    delete legacyQ1.stageKey;
+    expect(resolveSnapshotStageKey(legacyQ1)).toBe('ladder');
+    saveWorkspaceSnapshot(legacyQ1, storage);
+
+    // Q2 snapshot with HMI config & HMI_PASSED status
+    const q2Snap = makeSnapshot({
+      questionId: 'q2',
+      stage: 2,
+      stageKey: 'hmi',
+      wiringStagePassed: true,
+      stage2Unlocked: true,
+      hmiConfig: q2GoldenHmi,
+      hmiStagePassed: true,
+      stageLadderUnlocked: true,
+    });
+    expect(saveWorkspaceSnapshot(q2Snap, storage)).toBe(true);
+
+    const loadedQ2 = loadWorkspaceSnapshot('q2', storage);
+    expect(loadedQ2?.stageKey).toBe('hmi');
+    expect(loadedQ2?.hmiStagePassed).toBe(true);
+    expect(loadedQ2?.stageLadderUnlocked).toBe(true);
+    expect(loadedQ2?.hmiConfig?.elements.length).toBe(q2GoldenHmi.elements.length);
+
+    const q2Lobby = getLobbyProgressSummary('q2', storage);
+    expect(q2Lobby.status).toBe('HMI_PASSED');
+
+    // Q1 stays isolated
+    const loadedQ1 = loadWorkspaceSnapshot('q1', storage);
+    expect(loadedQ1?.hmiConfig).toBeUndefined();
+    expect(loadedQ1?.stage).toBe(2);
   });
 });

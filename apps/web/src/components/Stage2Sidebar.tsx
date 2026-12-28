@@ -1,4 +1,4 @@
-import type { PlcMemory } from '@laddernet/core-plc';
+import type { HmiScreenConfig, PlcMemory } from '@laddernet/core-plc';
 import type { IoMappingReport } from '@laddernet/core-wiring';
 import {
   IconArrowRight,
@@ -12,6 +12,10 @@ interface Stage2SidebarProps {
   ioMapping: IoMappingReport;
   plcInputs: Record<string, boolean>;
   plcMemory: PlcMemory | null;
+  hmiConfig?: HmiScreenConfig | null;
+  stageNumber?: number;
+  nextStageNumber?: number;
+  nextStageLabel?: string;
   compiledRungCount: number;
   dirtyCount: number;
   errorCount: number;
@@ -24,6 +28,10 @@ export function Stage2Sidebar({
   ioMapping,
   plcInputs,
   plcMemory,
+  hmiConfig = null,
+  stageNumber = 2,
+  nextStageNumber = stageNumber + 1,
+  nextStageLabel,
   compiledRungCount,
   dirtyCount,
   errorCount,
@@ -31,18 +39,22 @@ export function Stage2Sidebar({
   onConvertF4,
   onEnterStage3,
 }: Stage2SidebarProps) {
-  const readyForStage3 = ladderStagePassed && dirtyCount === 0 && errorCount === 0;
+  const readyForNext = ladderStagePassed && dirtyCount === 0 && errorCount === 0;
+  const resolvedNextLabel =
+    nextStageLabel ?? `進入關卡 ${nextStageNumber}：模擬與批改`;
 
   return (
     <aside className="grader-panel stage2-sidebar">
       <div className="grader-header compact">
         <div className="grader-status-summary">
-          <strong className="grader-panel-title">關卡 2：I/O 對照與轉換</strong>
+          <strong className="grader-panel-title">
+            關卡 {stageNumber}：{hmiConfig ? 'I/O 與 HMI 對照' : 'I/O 對照與轉換'}
+          </strong>
           {errorCount > 0 ? (
             <span className="mini-grade-pill fail">轉換失敗：{errorCount} 處錯誤</span>
           ) : dirtyCount > 0 ? (
             <span className="mini-grade-pill warn">尚有 {dirtyCount} 條階梯未按 F4 轉換</span>
-          ) : readyForStage3 ? (
+          ) : readyForNext ? (
             <span className="mini-grade-pill pass">轉換通過 · 共 {compiledRungCount} 條階梯</span>
           ) : (
             <span className="mini-grade-pill idle">尚未撰寫並轉換階梯圖</span>
@@ -58,28 +70,29 @@ export function Stage2Sidebar({
         </button>
       </div>
 
-      {/* 關卡 3 解鎖引導區 */}
+      {/* 下一關解鎖引導區 */}
       <div className="stage2-gate-box">
-        {readyForStage3 ? (
+        {readyForNext ? (
           <button
             type="button"
             className="btn-enter-stage3"
             onClick={onEnterStage3}
           >
-            <IconPlayerPlay size={15} /> 進入關卡 3：模擬與批改 <IconArrowRight size={15} />
+            <IconPlayerPlay size={15} /> {resolvedNextLabel} <IconArrowRight size={15} />
           </button>
         ) : (
           <div className="stage2-locked-hint">
-            <IconLock size={13} /> 寫完程式並按 F4 轉換通過即解鎖關卡 3
+            <IconLock size={13} /> 寫完程式並按 F4 轉換通過即解鎖關卡 {nextStageNumber}
           </div>
         )}
       </div>
 
-      {/* 即時 I/O 接線對照表（免捲動全覽） */}
+      {/* 即時 I/O ＋ HMI 雙對照表 */}
       <IoReferenceTable
         ioMapping={ioMapping}
         plcInputs={plcInputs}
         plcMemory={plcMemory}
+        hmiConfig={hmiConfig}
       />
     </aside>
   );

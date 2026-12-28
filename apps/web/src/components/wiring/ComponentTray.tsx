@@ -2,18 +2,18 @@ import { IconCheck, IconChevronDown, IconChevronUp, IconPlus } from '@tabler/ico
 import type {
   PlacedComponentState,
   Q1ComponentCatalogItem,
-  Q1ComponentId,
+  WiringComponentId,
 } from '../../store/wiringCatalog.js';
 import { MiniContactIconSvg } from '../ElectricalSymbols.js';
 
 interface ComponentTrayProps {
   items: ReadonlyArray<Q1ComponentCatalogItem>;
   placedComponents: PlacedComponentState[];
-  placedById: Map<Q1ComponentId, PlacedComponentState>;
+  placedById: Map<WiringComponentId, PlacedComponentState>;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   onPlaceComponent: (
-    id: Q1ComponentId,
+    id: WiringComponentId,
     pos?: { x: number; y: number },
     contactType?: 'NO' | 'NC',
   ) => void;
@@ -65,7 +65,7 @@ export function ComponentTray({
             <div className="comp-tray-pills">
               {inputTrayItems.map((item) => {
                 const placed = placedById.get(item.id);
-                if (item.kind === 'PB' || item.kind === 'TH') {
+                if (item.kind === 'PB' || item.kind === 'TH' || item.kind === 'EMS') {
                   const miniKind = item.kind;
                   return (
                     <div

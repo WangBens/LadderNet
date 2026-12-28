@@ -17,14 +17,20 @@ import {
   createPlcAndPowerBaseNodes,
   Q1_COMPONENT_BY_ID,
   Q1_COMPONENT_CATALOG,
+  type Q1ComponentId,
 } from '../store/wiringCatalog.js';
-import type { QuestionUiDefinition } from './types.js';
+import type { QuestionActionGuideBundle, QuestionUiDefinition } from './types.js';
 
 export const Q1_UI_DEFINITION: QuestionUiDefinition = {
   questionId: 'q1',
-  code: '01300-10802101',
+  code: '01300 乙級第一站 · 第一題',
   shortTitle: '第 1 題「自動啟閉控制」',
   title: '01300 工業配線乙級 · 第 1 題「自動啟閉控制」',
+  hasHmi: false,
+  hasSafetyRelay: true,
+  plcBannerLabel: 'FX 3G/3U MR PLC -- 第一題',
+  stageWiringCheckCount: 10,
+  hasTraditionalDemo: true,
   goldenNetlist: q1GoldenNetlist,
   goldenLadder: q1GoldenLadder,
   goldenLadderStl: q1GoldenLadderStl,
@@ -41,13 +47,14 @@ export const Q1_UI_DEFINITION: QuestionUiDefinition = {
     rubricItems: Q1_OFFICIAL_RUBRIC_ITEMS,
     rubricById: Q1_RUBRIC_BY_ID,
     tutorialUnits: Q1_TUTORIAL_UNITS,
-  },
+  } as unknown as QuestionActionGuideBundle,
   wiringCatalog: {
     items: Q1_COMPONENT_CATALOG,
     byId: Q1_COMPONENT_BY_ID,
     createBaseNodes: createPlcAndPowerBaseNodes,
     createDefaultPlacedComponents,
-    createNodesForComponent,
+    createNodesForComponent: (id, contactTypeOverride) =>
+      createNodesForComponent(id as Q1ComponentId, contactTypeOverride),
   },
   lookupRagRule: lookupQ1RagRule,
 };

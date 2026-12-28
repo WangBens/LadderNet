@@ -54,21 +54,26 @@ function recordsEqual(
 }
 
 /**
- * 依據結構化電路求解結果（solveWiring 診斷碼、extractIoMapping 拓樸、analyzeWireColors、
- * runComplianceChecks）將 10 項外部接線審核精確分流為 pass / pending / error，
- * 避免過度依賴純中文字串比對。
+ * Safeguard #1：嚴格依題目回傳各題獨立之常態未動作物理輸入向量（絕不覆蓋 Q1 的 CB2 預設狀態）。
  */
-export function classifyWiringAuditResult(
-  auditResult: WiringStageValidationResult,
-  netlist: Netlist,
-  liveIoMapping: IoMappingReport,
-  allowPlcInternalDc24v: boolean,
-): AuditPresentationSummary {
-  const coreDef = getQuestionCore(auditResult.questionId);
-  const spec = coreDef.wiringSpec;
-  const powerSpec = spec.powerSpec;
-
-  const normalInputs: Record<string, boolean> = {
+export function getNormalInputsForQuestion(questionId: string): Record<string, boolean> {
+  if (questionId === 'q2') {
+    return {
+      NFB: true,
+      CB1: false,
+      CB2: false,
+      EMS: false,
+      EMO: false,
+      COS2: true,
+      LS1D: false,
+      LS1U: false,
+      TH1: false,
+      TH2: false,
+      MC1: false,
+      MC2: false,
+    };
+  }
+  return {
     NFB: true,
     CB1: false,
     CB2: true,
@@ -86,19 +91,51 @@ export function classifyWiringAuditResult(
     MC2: false,
     MC3: false,
   };
-  const actuatedInputs: Record<string, boolean> = {
-    ...normalInputs,
-    PB1: true,
-    PB2: true,
-    COS: true,
-    TH1: true,
-    TH2: true,
-    TH3: true,
-    SR: true,
-    MC1: true,
-    MC2: true,
-    MC3: true,
-  };
+}
+
+/**
+ * 依據結構化電路求解結果（solveWiring 診斷碼、extractIoMapping 拓樸、analyzeWireColors、
+ * runComplianceChecks）將外部接線審核精確分流為 pass / pending / error，
+ * 避免過度依賴純中文字串比對。
+ */
+export function classifyWiringAuditResult(
+  auditResult: WiringStageValidationResult,
+  netlist: Netlist,
+  liveIoMapping: IoMappingReport,
+  allowPlcInternalDc24v: boolean,
+): AuditPresentationSummary {
+  const coreDef = getQuestionCore(auditResult.questionId);
+  const spec = coreDef.wiringSpec;
+  const powerSpec = spec.powerSpec;
+
+  const normalInputs = getNormalInputsForQuestion(auditResult.questionId);
+  const actuatedInputs: Record<string, boolean> =
+    auditResult.questionId === 'q2'
+      ? {
+          ...normalInputs,
+          LS1D: true,
+          LS1U: true,
+          COS2: false,
+          EMS: true,
+          EMO: true,
+          TH1: true,
+          TH2: true,
+          MC1: true,
+          MC2: true,
+        }
+      : {
+          ...normalInputs,
+          PB1: true,
+          PB2: true,
+          COS: true,
+          TH1: true,
+          TH2: true,
+          TH3: true,
+          SR: true,
+          MC1: true,
+          MC2: true,
+          MC3: true,
+        };
   const allOutAddrs: string[] = [];
   const allYTrue: Record<string, boolean> = {};
   for (const node of netlist.nodes) {
@@ -133,6 +170,13 @@ export function classifyWiringAuditResult(
     powerSpec.requiresSrDcPower &&
     liveIoMapping.srDcPowered &&
     !liveIoMapping.srPoweredByPsu;
+  const hmiPolarityViolation =
+    powerSpec.requiresHmiDcPower === true && liveIoMapping.hmiPolarityReversed;
+  const hmiWrongSourceViolation =
+    powerSpec.requiresHmiDcPower === true &&
+    powerSpec.requiresExternalPsu &&
+    liveIoMapping.hmiDcPowered &&
+    !liveIoMapping.hmiPoweredByPsu;
   const ssPolarityConflict = liveIoMapping.polarity === 'CONFLICT';
 
   // 4. 結構化輸入共用衝突 & 安全合規違規（區分「未接線」vs「實質接錯 NO 或直連 EMO」）
@@ -294,6 +338,30 @@ export function classifyWiringAuditResult(
     hasSrCutoffStructuralError = motorsNotCut || wiredAlarmsWronglyCut;
   }
 
+  let hasSeriesBreakerError = false;
+  if (
+    canProbeOutputs &&
+    spec.seriesBreakerLoads !== undefined &&
+    spec.seriesBreakerLoads.length > 0
+  ) {
+    for (const pair of spec.seriesBreakerLoads) {
+      const closedRes = solveWiring(
+        netlist,
+        { ...normalInputs, [pair.breakerId]: false },
+        allYTrue,
+      );
+      const trippedRes = solveWiring(
+        netlist,
+        { ...normalInputs, [pair.breakerId]: true },
+        allYTrue,
+      );
+      if (closedRes.plantLoads[pair.loadId] === true && trippedRes.plantLoads[pair.loadId] === true) {
+        hasSeriesBreakerError = true;
+        break;
+      }
+    }
+  }
+
   // 6. 逐項對映三態
   const classified: ClassifiedAuditCheck[] = auditResult.checks.map((item) => {
     if (item.passed) {
@@ -314,6 +382,15 @@ export function classifyWiringAuditResult(
           internalDcViolation ||
           srPolarityViolation ||
           srWrongSourceViolation;
+        break;
+      case 'CHECK_HMI_DC_POWER':
+        isError =
+          hasCriticalDiag ||
+          hmiPolarityViolation ||
+          hmiWrongSourceViolation;
+        break;
+      case 'CHECK_SERIES_BREAKER_CUTOFF':
+        isError = hasCriticalDiag || hasSeriesBreakerError;
         break;
       case 'CHECK_SS_POWER':
         isError = hasCriticalDiag || internalDcViolation || ssPolarityConflict;

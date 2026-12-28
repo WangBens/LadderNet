@@ -17,24 +17,34 @@ import { classifyWiringAuditResult } from '../utils/auditPresentation.js';
 import { ConfirmModal } from './ConfirmModal.js';
 
 interface WiringAuditPanelProps {
+  questionLabel: string;
+  checkCount: number;
+  hasSafetyRelay: boolean;
+  hasHmi: boolean;
   auditResult: WiringStageValidationResult | null;
   netlist: Netlist;
   hasExistingWork: boolean;
   liveIoMapping: IoMappingReport;
   wiringStagePassed: boolean;
   allowPlcInternalDc24v: boolean;
+  nextStageLabel?: string;
   onRunAudit: () => void;
   onEnterStage2: () => void;
   onSkipWiringToStage2: () => void;
 }
 
 export function WiringAuditPanel({
+  questionLabel,
+  checkCount,
+  hasSafetyRelay,
+  hasHmi,
   auditResult,
   netlist,
   hasExistingWork,
   liveIoMapping,
   wiringStagePassed,
   allowPlcInternalDc24v,
+  nextStageLabel = '進入關卡 2：撰寫階梯圖',
   onRunAudit,
   onEnterStage2,
   onSkipWiringToStage2,
@@ -95,7 +105,7 @@ export function WiringAuditPanel({
       <div className="audit-header">
         <div>
           <h2>外部接線審核</h2>
-          <p className="grader-sub">01300 第一題 · 10 項外部配線檢核</p>
+          <p className="grader-sub">01300 {questionLabel} · {checkCount} 項外部配線檢核</p>
         </div>
       </div>
 
@@ -125,24 +135,48 @@ export function WiringAuditPanel({
                 : '尚未接 AC L / N'}
           </strong>
         </div>
-        <div className="audit-summary-row">
-          <span>安全電驛 XPS-AF</span>
-          <strong
-            className={
-              liveIoMapping.srPolarityReversed
-                ? 'is-bad'
+        {hasSafetyRelay && (
+          <div className="audit-summary-row">
+            <span>安全電驛 XPS-AF</span>
+            <strong
+              className={
+                liveIoMapping.srPolarityReversed
+                  ? 'is-bad'
+                  : liveIoMapping.srPoweredByPsu
+                    ? 'is-ok'
+                    : 'is-muted'
+              }
+            >
+              {liveIoMapping.srPolarityReversed
+                ? 'A1/A2 極性反接！'
                 : liveIoMapping.srPoweredByPsu
-                  ? 'is-ok'
-                  : 'is-muted'
-            }
-          >
-            {liveIoMapping.srPolarityReversed
-              ? 'A1/A2 極性反接！'
-              : liveIoMapping.srPoweredByPsu
-                ? 'A1/A2 供電正常'
-                : '待由外掛 PSU 供電'}
-          </strong>
-        </div>
+                  ? 'A1/A2 供電正常'
+                  : '待由外掛 PSU 供電'}
+            </strong>
+          </div>
+        )}
+        {hasHmi && (
+          <div className="audit-summary-row">
+            <span>HMI 24V 電源</span>
+            <strong
+              className={
+                liveIoMapping.hmiPolarityReversed
+                  ? 'is-bad'
+                  : liveIoMapping.hmiDcPowered && liveIoMapping.hmiPoweredByPsu
+                    ? 'is-ok'
+                    : 'is-muted'
+              }
+            >
+              {liveIoMapping.hmiPolarityReversed
+                ? '24V/0V 極性反接！'
+                : liveIoMapping.hmiDcPowered && liveIoMapping.hmiPoweredByPsu
+                  ? '外掛 PSU 供電正常'
+                  : liveIoMapping.hmiDcPowered
+                    ? '誤接 PLC 內部 24V'
+                    : '待由外掛 PSU 供電'}
+            </strong>
+          </div>
+        )}
         <div className="audit-summary-row">
           <span>DC 輸入極性</span>
           <strong
@@ -178,7 +212,7 @@ export function WiringAuditPanel({
 
         {wiringStagePassed ? (
           <button type="button" className="btn-enter-stage2" onClick={onEnterStage2}>
-            <IconShieldCheck size={17} /> 進入關卡 2：撰寫階梯圖 <IconArrowRight size={16} />
+            <IconShieldCheck size={17} /> {nextStageLabel} <IconArrowRight size={16} />
           </button>
         ) : (
           <>
@@ -186,12 +220,12 @@ export function WiringAuditPanel({
               type="button"
               className="btn-skip-wiring-side"
               onClick={handleSkipClick}
-              title="一鍵套用課本標準接線並直接進入關卡 2 練習階梯圖"
+              title="一鍵套用課本標準接線並直接進入下一關"
             >
-              <IconPlayerTrackNext size={16} /> 一鍵跳過接線（專練 PLC 程式）
+              <IconPlayerTrackNext size={16} /> 一鍵跳過接線（專練後續）
             </button>
             <div className="stage2-locked-hint">
-              <IconLock size={14} /> 通過全部 10 項審核或點上方跳過即解鎖關卡 2
+              <IconLock size={14} /> 通過全部 {checkCount} 項審核或點上方跳過即解鎖關卡 2
             </div>
           </>
         )}
@@ -202,22 +236,39 @@ export function WiringAuditPanel({
         {presentation === null ? (
           <div className="audit-guide">
             <p>完成配線後按「審核外部接線」，4 大必過重點：</p>
-            <ul>
-              <li>
-                <strong>交流黃線 (2)</strong>：接 <code>AC 220V</code> 至 PLC、PSU 與所有 <code>Y / C0–C5</code> 輸出負載。
-              </li>
-              <li>
-                <strong>直流藍線 (1)</strong>：外掛 <code>PSU 24V/0V</code> 供電 <code>XPS-AF A1/A2</code>，切勿與 PLC 內部 24V 並聯。
-              </li>
-              <li>
-                <strong>安全與過載</strong>：<code>TH1–3</code> 必接 <code>NC</code>；<code>SR 23-24</code> 串切馬達迴路。
-              </li>
-              <li>
-                <strong>運轉燈合規</strong>：<code>PL1–PL3</code> 須外部串接對應 <code>MC1–3</code> 常開輔點。
-              </li>
-            </ul>
+            {hasHmi ? (
+              <ul>
+                <li>
+                  <strong>交流黃線 (2)</strong>：接 <code>AC 220V</code> 至 PLC、PSU 與 <code>C0–C2</code>（<code>BZ</code>、<code>CB1→MC1</code>、<code>CB2→MC2</code>）。
+                </li>
+                <li>
+                  <strong>直流藍線 (1)</strong>：外掛 <code>PSU 24V/0V</code> 獨立供電 <code>HMI</code>；PLC 內部 24V 供外部輸入。
+                </li>
+                <li>
+                  <strong>Fail-Safe NC (§7.3)</strong>：<code>TH1</code>、<code>TH2</code> 與 <code>EMS</code> 皆必接常閉 <code>b</code> 接點。
+                </li>
+                <li>
+                  <strong>輸出確認 (§7.4)</strong>：<code>CB1/CB2</code> 串接線圈前，<code>MC1-a/MC2-a</code> 接回 PLC 輸入端。
+                </li>
+              </ul>
+            ) : (
+              <ul>
+                <li>
+                  <strong>交流黃線 (2)</strong>：接 <code>AC 220V</code> 至 PLC、PSU 與所有 <code>Y / C0–C5</code> 輸出負載。
+                </li>
+                <li>
+                  <strong>直流藍線 (1)</strong>：外掛 <code>PSU 24V/0V</code> 供電 <code>XPS-AF A1/A2</code>，切勿與 PLC 內部 24V 並聯。
+                </li>
+                <li>
+                  <strong>安全與過載</strong>：<code>TH1–3</code> 必接 <code>NC</code>；<code>SR 23-24</code> 串切馬達迴路。
+                </li>
+                <li>
+                  <strong>運轉燈合規</strong>：<code>PL1–PL3</code> 須外部串接對應 <code>MC1–3</code> 常開輔點。
+                </li>
+              </ul>
+            )}
             <p className="audit-tip">
-              也可按「載入第 1 題示範接線」檢視標準課本接法。
+              也可按「載入{questionLabel}示範接線」檢視標準課本接法。
             </p>
           </div>
         ) : (

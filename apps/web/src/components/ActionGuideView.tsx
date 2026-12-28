@@ -17,9 +17,9 @@ import {
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  RubricCaseId,
-  TutorialUnitSpec,
-} from '../data/q1ActionGuideData.js';
+  GenericTutorialUnitSpec,
+} from '../questions/types.js';
+import type { GuideControlTarget } from './PlantPanel.js';
 import {
   useSimulationLoop,
   type SimSpeedMultiplier,
@@ -27,6 +27,7 @@ import {
 import { getQuestionUi } from '../questions/registry.js';
 import { DeviceWatchBar } from './DeviceWatchBar.js';
 import { PlantPanel } from './PlantPanel.js';
+import { Q2PlantPanel } from './Q2PlantPanel.js';
 
 type GuideMode = 'tutorial' | 'free';
 type StepPhase = 'AWAIT_ACTION' | 'OBSERVING' | 'STEP_DONE';
@@ -59,9 +60,13 @@ export function ActionGuideView({
   } = questionUi.actionGuide;
 
   const sim = useSimulationLoop(
+    questionId,
     questionUi.goldenNetlist,
     questionUi.goldenLadderStl,
-    { autoStart: false },
+    {
+      autoStart: false,
+      hmiConfig: questionUi.goldenHmi ?? null,
+    },
   );
 
   const [mode, setMode] = useState<GuideMode>('tutorial');
@@ -71,15 +76,16 @@ export function ActionGuideView({
   const [showFullRubric, setShowFullRubric] = useState<boolean>(false);
 
   // 自由模式展開檢視之官方評分表項次
-  const [expandedRubricIds, setExpandedRubricIds] = useState<Set<RubricCaseId>>(
-    () => new Set<RubricCaseId>(['壹', '貳']),
+  const [expandedRubricIds, setExpandedRubricIds] = useState<Set<string>>(
+    () => new Set<string>(['壹', '貳', '一', '二']),
   );
   const [otherDefectsOpen, setOtherDefectsOpen] = useState<boolean>(false);
 
-  const currentUnit: TutorialUnitSpec =
+  const currentUnit: GenericTutorialUnitSpec<unknown> =
     tutorialUnits[unitIdx] ?? tutorialUnits[0]!;
   const currentStep = currentUnit.steps[stepIdx] ?? currentUnit.steps[0]!;
-  const currentRubric = rubricById[currentStep.rubricCaseId];
+  const currentRubric =
+    rubricById[currentStep.rubricCaseId] ?? rubricItems[0]!;
 
   const isLastStepInUnit = stepIdx >= currentUnit.steps.length - 1;
   const isLastUnit = unitIdx >= tutorialUnits.length - 1;
@@ -217,11 +223,11 @@ export function ActionGuideView({
   // 「快轉至本段完成」：以固定 20ms 步長切片推進至達標，達標後維持 LIVE 運轉顯示「進入下一步 →」
   const handleFastForwardStep = useCallback(() => {
     if (mode !== 'tutorial' || !currentStep.fastForwardMs) return;
-    if (sim.plantSnapshot.controls.pb2Pressed) {
+    if ('pb2Pressed' in sim.plantSnapshot.controls && sim.plantSnapshot.controls.pb2Pressed) {
       sim.fastForwardMs(160);
       sim.dispatchAction('RELEASE', 'PB2');
     }
-    if (sim.plantSnapshot.controls.pb1Pressed) {
+    if ('pb1Pressed' in sim.plantSnapshot.controls && sim.plantSnapshot.controls.pb1Pressed) {
       sim.fastForwardMs(160);
       sim.dispatchAction('RELEASE', 'PB1');
     }
@@ -252,10 +258,14 @@ export function ActionGuideView({
       const nextIdx = stepIdx + 1;
       const nextStep = currentUnit.steps[nextIdx]!;
 
-      // 單元 4 銜接防呆：
+      // 單元 4 銜接防呆（僅限 Q1）：
       // - 進到步驟 2 (TH1 RESET 雙重解鎖) 時，若前一步 LIVE 觀察超過 15s 已清完停轉，自動無縫補回清料中場景；
       // - 進到步驟 3 (TH3 全線急停) 時，先恢復三台全速運轉再暫停框選 TH3，讓使用者親眼看見三台瞬間急停！
-      if (nextStep.id === 'u4-s2-double-unlock' && !sim.plantSnapshot.loads.MC2) {
+      if (
+        nextStep.id === 'u4-s2-double-unlock' &&
+        'MC2' in sim.plantSnapshot.loads &&
+        !sim.plantSnapshot.loads.MC2
+      ) {
         sim.resetMachine({ restartRun: true, paused: true });
         sim.dispatchAction('PRESS', 'PB2');
         sim.fastForwardMs(200);
@@ -334,7 +344,7 @@ export function ActionGuideView({
     [currentUnit, stepIdx, phase, sim],
   );
 
-  const toggleRubricExpand = (caseId: RubricCaseId) => {
+  const toggleRubricExpand = (caseId: string) => {
     setExpandedRubricIds((prev) => {
       const next = new Set(prev);
       if (next.has(caseId)) next.delete(caseId);
@@ -358,7 +368,9 @@ export function ActionGuideView({
   useEffect(() => {
     if (!highlightedTarget || !plantWrapRef.current) return;
     const raf = window.requestAnimationFrame(() => {
-      const targetEl = plantWrapRef.current?.querySelector('.hw-guide-target-ring');
+      const targetEl = plantWrapRef.current?.querySelector(
+        '.hw-guide-target-ring, .is-guide-target',
+      );
       if (targetEl && typeof targetEl.scrollIntoView === 'function') {
         targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
       }
@@ -368,6 +380,10 @@ export function ActionGuideView({
 
   const totalSecondaryWeight = useMemo(
     () => rubricItems.reduce((acc, it) => acc + it.secondaryWeight, 0),
+    [rubricItems],
+  );
+  const totalPrimaryChecks = useMemo(
+    () => rubricItems.reduce((acc, it) => acc + it.primaryChecksCount, 0),
     [rubricItems],
   );
 
@@ -546,26 +562,45 @@ export function ActionGuideView({
           </div>
         )}
 
-        {/* 滿幅大輸送帶 ＋ 1:1 控制箱門板與無裁切 DIN 鋁軌 */}
+        {/* 滿幅機台動畫 ＋ 1:1 控制箱門板與無裁切 DIN 鋁軌 */}
         <div ref={plantWrapRef} className="guide-plant-wrap">
-          <PlantPanel
-            snapshot={sim.plantSnapshot}
-            isRunning={sim.isRunning}
-            isPaused={sim.isPaused}
-            highlightedTarget={highlightedTarget}
-            highlightHint={highlightHint}
-            minMomentaryPulseMs={160}
-            buzzerSoundEnabled={sim.buzzerSoundEnabled}
-            onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
-            onAction={handlePanelAction}
-          />
+          {questionUi.hasHmi &&
+          questionUi.goldenHmi &&
+          'pumps' in sim.plantSnapshot ? (
+            <Q2PlantPanel
+              snapshot={sim.plantSnapshot}
+              hmiConfig={questionUi.goldenHmi}
+              hmiSnapshot={sim.hmiSnapshot}
+              hmiPowered={sim.hmiPowered}
+              isRunning={sim.isRunning}
+              isPaused={sim.isPaused}
+              highlightedTarget={highlightedTarget}
+              highlightHint={highlightHint}
+              minMomentaryPulseMs={160}
+              buzzerSoundEnabled={sim.buzzerSoundEnabled}
+              onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+              onAction={handlePanelAction}
+            />
+          ) : 'motors' in sim.plantSnapshot ? (
+            <PlantPanel
+              snapshot={sim.plantSnapshot}
+              isRunning={sim.isRunning}
+              isPaused={sim.isPaused}
+              highlightedTarget={highlightedTarget as GuideControlTarget | null}
+              highlightHint={highlightHint}
+              minMomentaryPulseMs={160}
+              buzzerSoundEnabled={sim.buzzerSoundEnabled}
+              onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+              onAction={handlePanelAction}
+            />
+          ) : null}
         </div>
 
         {/* Phase 3.5：由題目設定檔 watchDevices 動態驅動之底部軟元件監看條 */}
         <DeviceWatchBar
           devices={questionUi.watchDevices}
           plcMemory={sim.plcMemory}
-          title="積算計時："
+          title={questionUi.hasHmi ? '關鍵計數／計時：' : '積算計時：'}
         />
       </section>
 
@@ -713,15 +748,15 @@ export function ActionGuideView({
             <section className="guide-card free-summary-card">
               <header className="guide-card-header">
                 <span className="guide-card-kicker">自由操作 · 按 Space 隨時暫停定格</span>
-                <h3>01300 第一題 11 大項評分總覽</h3>
+                <h3>{questionUi.shortTitle} · {rubricItems.length} 大項評分總覽</h3>
               </header>
               <div className="rubric-tier-strip">
                 <div className="rubric-tier-pill is-primary">
                   <span>主要功能（0 容錯）</span>
-                  <strong>157 點</strong>
+                  <strong>{totalPrimaryChecks} 點</strong>
                 </div>
                 <div className="rubric-tier-pill is-secondary">
-                  <span>次要功能（容許 ≤ 13）</span>
+                  <span>次要功能</span>
                   <strong>{totalSecondaryWeight} 項</strong>
                 </div>
               </div>

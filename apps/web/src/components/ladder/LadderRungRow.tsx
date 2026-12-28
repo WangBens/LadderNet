@@ -27,6 +27,8 @@ interface LadderRungRowProps {
   isDirty: boolean;
   rungHasError: boolean;
   rungFlow: RungPowerFlow | null;
+  showDeviceComments: boolean;
+  deviceComments: Record<string, string>;
   cursor: GridCursor;
   dragState: DragState | null;
   errorByCellKey: Map<string, GridCompileError>;
@@ -67,6 +69,8 @@ export function LadderRungRow({
   isDirty,
   rungHasError,
   rungFlow,
+  showDeviceComments,
+  deviceComments,
   cursor,
   dragState,
   errorByCellKey,
@@ -373,17 +377,28 @@ export function LadderRungRow({
                                 <div
                                   className={`gx-token-box span-${span} ${cellLive ? 'is-live' : ''}`}
                                 >
-                                  {rowOutTokens.tokens.map((tok, tokIdx) => (
-                                    <span
-                                      key={tokIdx}
-                                      className={`gx-tok-cell ${tokIdx === 0 ? 'is-mnemonic' : 'is-operand'}`}
-                                    >
-                                      <span className="gx-tok-text">{tok}</span>
-                                      {tokIdx === 1 && liveReadout !== null && (
-                                        <span className="gx-tok-live">{liveReadout}</span>
-                                      )}
-                                    </span>
-                                  ))}
+                                  {rowOutTokens.tokens.map((tok, tokIdx) => {
+                                    const tokComment =
+                                      showDeviceComments && tokIdx >= 1
+                                        ? deviceComments[tok.trim().toUpperCase()]
+                                        : undefined;
+                                    return (
+                                      <span
+                                        key={tokIdx}
+                                        className={`gx-tok-cell ${tokIdx === 0 ? 'is-mnemonic' : 'is-operand'}`}
+                                      >
+                                        <span className="gx-tok-text">{tok}</span>
+                                        {tokIdx === 1 && liveReadout !== null && (
+                                          <span className="gx-tok-live">{liveReadout}</span>
+                                        )}
+                                        {tokComment && (
+                                          <span className="gx-tok-comment" title={tokComment}>
+                                            {tokComment}
+                                          </span>
+                                        )}
+                                      </span>
+                                    );
+                                  })}
                                 </div>
                               </div>,
                             );
@@ -499,6 +514,10 @@ export function LadderRungRow({
 
                               {sym?.kind === 'CONTACT' && (() => {
                                 const g = contactGraphic(sym.node);
+                                const cmt =
+                                  showDeviceComments && 'operand' in sym.node
+                                    ? deviceComments[sym.node.operand.trim().toUpperCase()]
+                                    : undefined;
                                 return (
                                   <div className={`gx-contact ${cellLive ? 'is-live' : ''}`}>
                                     <span
@@ -511,6 +530,11 @@ export function LadderRungRow({
                                     <span
                                       className={`gx-lead right ${cellLive ? 'is-live' : ''}`}
                                     />
+                                    {cmt && (
+                                      <span className="gx-dev-comment" title={cmt}>
+                                        {cmt}
+                                      </span>
+                                    )}
                                   </div>
                                 );
                               })()}
@@ -518,11 +542,20 @@ export function LadderRungRow({
                               {sym?.kind === 'OUTPUT' && (() => {
                                 const tokMeta = getGridSymbolTokens(sym);
                                 const liveReadout = getOutputLiveReadout(sym.node, plcMemory);
+                                const outCmt =
+                                  showDeviceComments && sym.node.type === 'COIL_OUT'
+                                    ? deviceComments[sym.node.operand.trim().toUpperCase()]
+                                    : undefined;
                                 return sym.node.type === 'COIL_OUT' ? (
                                   <div className={`gx-coil-single ${cellLive ? 'is-live' : ''}`}>
                                     <span className={`gx-lead left ${leftJLive ? 'is-live' : ''}`} />
                                     <span className="gx-coil-oval">({sym.node.operand})</span>
                                     <span className={`gx-lead right ${cellLive ? 'is-live' : ''}`} />
+                                    {outCmt && (
+                                      <span className="gx-dev-comment" title={outCmt}>
+                                        {outCmt}
+                                      </span>
+                                    )}
                                   </div>
                                 ) : (
                                   <div className={`gx-output ${cellLive ? 'is-live' : ''}`}>

@@ -52,7 +52,12 @@ interface LadderEditorProps {
   isRunning: boolean;
   dslText: string;
   compileError: string | null;
-  /** 唯讀電力流監控模式（關卡 3 RUN 運轉中為 true，按下 STOP 後即為 false 解鎖直接編輯） */
+  /** 軟元件中文註解對照表（來自 buildDeviceCommentMap(ioMapping, hmiConfig)） */
+  deviceComments?: Record<string, string>;
+  /** 是否顯示「傳統型」示範程式選項（第 1 題有雙示範；第 2 題為 STL+CMP） */
+  hasTraditionalDemo?: boolean;
+  demoSectionTitle?: string;
+  /** 唯讀電力流監控模式（RUN 運轉中為 true，按下 STOP 後即為 false 解鎖直接編輯） */
   readOnly?: boolean;
   /** 是否因模擬運轉中（RUN）而暫時鎖定編輯（顯示一鍵 STOP 編輯引導） */
   lockedByRunMode?: boolean;
@@ -65,6 +70,9 @@ export function LadderEditor({
   isRunning,
   dslText,
   compileError,
+  deviceComments,
+  hasTraditionalDemo = true,
+  demoSectionTitle,
   readOnly = false,
   lockedByRunMode = false,
   onStopSimulation,
@@ -96,6 +104,7 @@ export function LadderEditor({
   const [stampTool, setStampTool] = useState<StampTool>('NONE');
   const [cmdBar, setCmdBar] = useState<CommandBarState | null>(null);
   const [showDslDrawer, setShowDslDrawer] = useState(false);
+  const [showDeviceComments, setShowDeviceComments] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [convertNotice, setConvertNotice] = useState<string | null>(null);
   const [wireFeedback, setWireFeedback] = useState<string | null>(null);
@@ -1132,6 +1141,9 @@ export function LadderEditor({
   const plcPoweredLive =
     isRunning && plcMemory?.powered !== false && plcMemory?.M[8000] !== false;
 
+  const resolvedComments = deviceComments ?? {};
+  const hasDeviceComments = Object.keys(resolvedComments).length > 0;
+
   return (
     <div className={`ladder-editor ${readOnly ? 'is-readonly' : ''}`} ref={editorRef} tabIndex={readOnly ? -1 : 0}>
       <LadderToolbar
@@ -1146,6 +1158,10 @@ export function LadderEditor({
         currentRungCols={curRungForToolbar?.cols ?? DEFAULT_GRID_COLS}
         searchOpen={searchOpen}
         showDslDrawer={showDslDrawer}
+        showDeviceComments={showDeviceComments && hasDeviceComments}
+        hasDeviceComments={hasDeviceComments}
+        hasTraditionalDemo={hasTraditionalDemo}
+        demoSectionTitle={demoSectionTitle}
         hasProgramContent={hasProgramContent}
         onTriggerF4={triggerF4Convert}
         onSelectToolMode={selectToolMode}
@@ -1186,6 +1202,7 @@ export function LadderEditor({
         }}
         onOpenSearch={openSearchBar}
         onToggleDsl={() => setShowDslDrawer(!showDslDrawer)}
+        onToggleDeviceComments={() => setShowDeviceComments((v) => !v)}
       />
 
       {/* 狀態提示列 */}
@@ -1225,7 +1242,7 @@ export function LadderEditor({
         )}
 
         <div className={`ladder-rungs mode-${readOnly ? 'select' : toolMode.toLowerCase()}`}>
-          <div className="gx-sheet">
+          <div className={`gx-sheet ${showDeviceComments && hasDeviceComments ? 'show-comments' : ''}`}>
             {/* GX Works2 頂部 1-based 欄號表頭（1 .. 12） */}
             <div className="gx-col-header-row" aria-hidden="true">
               <div className="gx-col-header-gutter">行</div>
@@ -1256,6 +1273,8 @@ export function LadderEditor({
                 isDirty={dirtySet.has(rungIdx)}
                 rungHasError={gridErrors.some((e) => e.rungIndex === rungIdx)}
                 rungFlow={powerFlow?.rungs[rungIdx] ?? null}
+                showDeviceComments={showDeviceComments && hasDeviceComments}
+                deviceComments={resolvedComments}
                 cursor={cursor}
                 dragState={dragState}
                 errorByCellKey={errorByCellKey}

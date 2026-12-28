@@ -2554,3 +2554,95 @@
 .io-ref-table td {
   border-bottom: 1px solid var(--border-subtle);
 }
+
+/* =========================================================================
+ * Phase 4.2：Q2 常駐 HMI DC 24V 電源座與直式 1P 斷路器符號
+ * ========================================================================= */
+.hmi-power-unit-box {
+  width: 146px;
+  border-radius: 7px;
+  border: 2px solid #0284c7;
+  background: linear-gradient(180deg, #102033 0%, #091322 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.hmi-power-unit-box.is-powered {
+  border-color: #22d3ee;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
+}
+.hmi-power-unit-box.is-reversed {
+  border-color: #ef4444;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
+}
+.hmi-pwr-top-pins {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid #334155;
+  background: #0f172a;
+  border-radius: 5px 5px 0 0;
+}
+.hmi-pwr-pin-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px 4px;
+  border-right: 1px solid #1e293b;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+.hmi-pwr-pin-col:last-child {
+  border-right: none;
+}
+.hmi-pwr-pin-col.is-short {
+  background: rgba(239, 68, 68, 0.22);
+}
+.hmi-pwr-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 8px;
+}
+.hmi-pwr-body strong {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  letter-spacing: 0.8px;
+  color: #f8fafc;
+}
+.hmi-pwr-sub {
+  font-size: 10px;
+  color: #94a3b8;
+}
+.hmi-pwr-led {
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+.hmi-pwr-led.is-on {
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid #10b981;
+  color: #6ee7b7;
+}
+.hmi-pwr-led.is-off {
+  background: rgba(100, 116, 139, 0.2);
+  border: 1px solid #475569;
+  color: #94a3b8;
+}
+.hmi-pwr-led.is-bad {
+  background: rgba(239, 68, 68, 0.24);
+  border: 1px solid #ef4444;
+  color: #fca5a5;
+}
+.elec-svg-vbreaker {
+  width: 46px;
+  height: 68px;
+}
