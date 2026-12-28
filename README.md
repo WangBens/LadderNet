@@ -1,14 +1,10 @@
 <div align="center">
 
-<!-- Pixel-Art Animated Hero Banner (請確認已建立 docs/assets/laddernet-pixel-banner.svg) -->
 <img src="./docs/assets/laddernet-pixel-banner.svg" alt="LadderNet Pixel Banner" width="100%" />
 
 <br />
 
-<!-- Dynamic Pixel/Mono Typing Tagline -->
 <a href="https://wangbens.github.io/LadderNet/">
-  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=700&size=18&duration=3200&pause=1200&color=38BDF8¢er=true&vCenter=true&width=760&lines=%E5%8F%B0%E7%81%A3+01300+%E5%B7%A5%E6%A5%AD%E9%85%8D%E7%B7%9A%E4%B9%99%E7%B4%9A+%E5%85%A8%E5%89%8D%E7%AB%AF%E9%96%89%E8%BF%B4%E8%B7%AF+PLC+%E6%A8%A1%E6%93%AC%E8%88%87%E6%89%B9%E6%94%B9%E5%B9%B3%E5%8F%B0;Dual+AC+220V+%2F+DC+24V+Wiring+Solver+%2B+FX3G%2F3U+PLC+VM;GX+Works2+12-Col+Grid+%2B+STL%2FRET+%2B+Retentive+Timers+T250-T255;20ms+Deterministic+Grader+%2B+Cross-Layer+Reverse+Slicer+%2B+BYOK+AI" alt="Typing SVG" />
-</a>
 
 <br />
 
@@ -18,6 +14,7 @@
 [![Tests](https://img.shields.io/badge/Vitest-122%20Passed%20(24%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20%7C%20Zero%20any-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](#架構設計與核心原則)
 [![Zero Backend](https://img.shields.io/badge/Architecture-100%25%20Client--Side-facc15?style=for-the-badge&logo=vite&logoColor=black)](#系統架構)
+[![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
 
 <br />
 
@@ -52,13 +49,13 @@
 | **關卡 3** | **🏭 1:1 考場模擬、自動批改與 AI 除錯** | 滿幅三段輸送帶動態動畫 ＋ **01300 官方 60mm / 100mm 1:1 控制箱門板（`VM`/`VS`/`PL1–5`/`BZ`/`COS`/`PB1`/`PB2`/`PB6`）** ＋ **盤內 DIN 鋁軌（`NFB`/`CB1`/`CB2`/`SR`/`MC1–3`/`TH1–3`）**；支援停機直編同步、動態 `<DeviceWatchBar />`、`~260ms` 跑完 256.5 秒虛擬時間的 **11 大項黑箱自動批改**（考生語言結論卡 ＋ 優先修復 Top-2），並串接 **BYOK 跨層 AI 除錯助教**。 |
 
 > 💡 **截圖展示區（建議將實機截圖放入 `docs/assets/` 後取消下方註解即可顯示）**
-> <!--
+> 
 > | 關卡 0：動作導覽與評分對照 | 關卡 1：課本級正交接線與 MST 共用母線 |
 > | :---: | :---: |
 > | ![Stage 0](./docs/assets/stage0-guide.png) | ![Stage 1](./docs/assets/stage1-wiring.png) |
 > | 關卡 2：GX Works2 12 欄多色 STL 編輯器 | 關卡 3：1:1 操作箱模擬與考生語言批改 |
 > | ![Stage 2](./docs/assets/stage2-ladder.png) | ![Stage 3](./docs/assets/stage3-sim.png) |
-> -->
+> 
 
 ---
 
@@ -349,4 +346,4 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 - 發現 Bug 或對 01300 題目動作規範有疑義，歡迎直接開立 [GitHub Issue](https://github.com/WangBens/LadderNet/issues)。
 - 欲提交新題目或 PR，請先閱讀 [`docs/AGENT_RULES.md`](./docs/AGENT_RULES.md) 與 [`docs/ISA_AND_CONTRACTS.md`](./docs/ISA_AND_CONTRACTS.md)，並確保 `pnpm typecheck` 與 `pnpm test` 全數通過。
 
-> 📄 **授權條款**：本專案歡迎開源交流與教學使用（建議於儲存庫根目錄補充 `LICENSE` 檔案以明確宣告 MIT / Apache-2.0 授權）。
+> 📄 **授權條款**：本專案採用 [MIT License](./LICENSE) 開源授權，歡迎自由使用、修改與教學推廣。
