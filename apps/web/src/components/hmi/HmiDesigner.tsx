@@ -21,6 +21,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { getQuestionUi } from '../../questions/registry.js';
 import {
   getDefaultElementSize,
   HMI_CANVAS_H,
@@ -70,27 +71,19 @@ function describeHmiElement(el: HmiElement): string {
   }
 }
 
-/** 官方課本 2-9 描圖參考虛線框（僅視覺參考，pointer-events: none） */
-const PAGE_2_9_GUIDE_ZONES: ReadonlyArray<{
-  label: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  circle?: boolean;
-}> = [
-  { label: '蓄水池 PL5', x: 70, y: 80, w: 84, h: 84, circle: true },
-  { label: '水塔 PL6', x: 220, y: 80, w: 84, h: 84, circle: true },
-  { label: 'EMS', x: 370, y: 80, w: 84, h: 84, circle: true },
-  { label: 'PL1 (#1運轉)', x: 140, y: 210, w: 84, h: 84, circle: true },
-  { label: 'PL2 (#2運轉)', x: 290, y: 210, w: 84, h: 84, circle: true },
-  { label: 'PL3 (#1過載)', x: 140, y: 340, w: 84, h: 84, circle: true },
-  { label: 'PL4 (#2過載)', x: 290, y: 340, w: 84, h: 84, circle: true },
-  { label: '標題 ＋ 應檢人姓名／崗位', x: 500, y: 50, w: 270, h: 90 },
-  { label: 'COS1 三段切換', x: 560, y: 210, w: 120, h: 120, circle: true },
-  { label: 'PB1 警報OFF', x: 510, y: 380, w: 110, h: 58 },
-  { label: 'PB2 手動操作', x: 650, y: 380, w: 110, h: 58 },
-];
+/** 依黃金示範 HMI 元件自動產生描圖參考標籤（確保 1:1 0px 誤差對齊） */
+function getGuideZoneLabel(el: HmiElement): string {
+  switch (el.kind) {
+    case 'BIT_LAMP':
+      return el.label || el.targetId;
+    case 'BIT_SWITCH':
+      return el.label || el.targetId;
+    case 'SELECTOR_3POS':
+      return el.label || el.targetId;
+    case 'TEXT':
+      return el.text;
+  }
+}
 
 export function HmiDesigner({
   questionId,
@@ -123,6 +116,12 @@ export function HmiDesigner({
   const selectedElement = useMemo(
     () => hmiConfig.elements.find((e) => e.id === selectedElementId) ?? null,
     [hmiConfig.elements, selectedElementId],
+  );
+
+  // 直接讀取該題黃金示範 HMI 元素座標與尺寸，1:1 動態渲染描圖參考框（0px 誤差）
+  const goldenGuideElements = useMemo(
+    () => getQuestionUi(questionId).goldenHmi?.elements ?? [],
+    [questionId],
   );
 
   // 監測中央畫布容器尺寸，等比縮放 800×480 觸控設計畫布不裁切
@@ -436,23 +435,45 @@ export function HmiDesigner({
                   transform: `scale(${canvasScale})`,
                 }}
               >
-                {/* 半透明官方課本 2-9 配置描圖參考線 */}
-                {showReferenceOverlay && (
+                {/* 動態 1:1 黃金示範 HMI 描圖參考線（精準對齊每個元件座標、寬高與圓／矩形狀，0px 誤差） */}
+                {showReferenceOverlay && goldenGuideElements.length > 0 && (
                   <div className="hmi-ref-overlay" aria-hidden="true">
-                    {PAGE_2_9_GUIDE_ZONES.map((z) => (
-                      <div
-                        key={z.label}
-                        className={`hmi-ref-zone ${z.circle ? 'is-circle' : ''}`}
-                        style={{
-                          left: z.x,
-                          top: z.y,
-                          width: z.w,
-                          height: z.h,
-                        }}
-                      >
-                        <span>{z.label}</span>
-                      </div>
-                    ))}
+                    {goldenGuideElements.map((gEl) => {
+                      const gSize = getDefaultElementSize(gEl);
+                      const isCircle =
+                        (gEl.kind === 'BIT_LAMP' && (gEl.shape ?? 'CIRCLE') === 'CIRCLE') ||
+                        gEl.kind === 'SELECTOR_3POS';
+                      const isText = gEl.kind === 'TEXT';
+                      const hasOverlappingText =
+                        isText &&
+                        hmiConfig.elements.some(
+                          (actual) =>
+                            actual.kind === 'TEXT' &&
+                            Math.abs(actual.x - gEl.x) <= 24 &&
+                            Math.abs(actual.y - gEl.y) <= 18,
+                        );
+                      return (
+                        <div
+                          key={gEl.id}
+                          data-guide-target={gEl.id}
+                          className={[
+                            'hmi-ref-zone',
+                            isCircle ? 'is-circle' : '',
+                            isText ? 'is-text-zone' : 'is-control-zone',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                          style={{
+                            left: gEl.x,
+                            top: gEl.y,
+                            width: gSize.width,
+                            height: gSize.height,
+                          }}
+                        >
+                          {!hasOverlappingText && <span>{getGuideZoneLabel(gEl)}</span>}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -469,6 +490,7 @@ export function HmiDesigner({
                   return (
                     <div
                       key={el.id}
+                      data-element-id={el.id}
                       className={`hmi-design-item ${isSelected ? 'is-selected' : ''} ${preview ? 'is-dragging' : ''}`}
                       style={{ left: x, top: y, width, height }}
                       onPointerDown={(e) => startElementDrag(e, el, 'MOVE')}

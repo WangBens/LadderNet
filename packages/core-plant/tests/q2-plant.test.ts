@@ -28,18 +28,18 @@ describe('Q2PlantModel (01300 Question 2 Dual-Pump Water Tower)', () => {
     expect(plant.getPhysicalInputs().LS1D).toBe(true);
     expect(plant.getPhysicalInputs().LS1U).toBe(true);
 
-    // 單機運轉 10 秒：水位上升 20%（10% -> 30%，脫離低水位但仍未滿水）
+    // 單機運轉 10 秒：水位上升 40%（10% -> 50%，脫離低水位但仍未滿水）
     for (let i = 0; i < 500; i += 1) {
       plant.stepPhysics({ MC1: true, MC2: false, BZ: false }, 20);
     }
     snap = plant.getSnapshot();
-    expect(snap.waterLevelPct).toBeCloseTo(30, 1);
+    expect(snap.waterLevelPct).toBeCloseTo(50, 1);
     expect(snap.ls1dLow).toBe(false);
     expect(snap.ls1uNotFull).toBe(true);
     expect(snap.currentReadoutA).toBe(7.8);
 
-    // 雙機運轉 15 秒：再上升 60%（30% -> 90%，達滿水 LS1U=false）
-    for (let i = 0; i < 750; i += 1) {
+    // 雙機運轉 5 秒：再上升 40%（50% -> 90%，達滿水 LS1U=false）
+    for (let i = 0; i < 250; i += 1) {
       plant.stepPhysics({ MC1: true, MC2: true, BZ: false }, 20);
     }
     snap = plant.getSnapshot();
@@ -103,10 +103,10 @@ describe('Q2PlantModel (01300 Question 2 Dual-Pump Water Tower)', () => {
     expect(plant.getSnapshot().waterLevelPct).toBeCloseTo(55, 1);
     expect(plant.getSnapshot().ls1uNotFull).toBe(true);
 
-    // 單泵運轉 5 秒應淨升（+2.0 - 0.4 = +1.6%/s → +8%）
+    // 單泵運轉 5 秒應淨升（+4.0 - 0.8 = +3.2%/s → +16%，55% -> 71%）
     for (let i = 0; i < 250; i += 1) {
       plant.stepPhysics({ MC1: true, MC2: false, BZ: false }, 20);
     }
-    expect(plant.getSnapshot().waterLevelPct).toBeCloseTo(63, 1);
+    expect(plant.getSnapshot().waterLevelPct).toBeCloseTo(71, 1);
   });
 });

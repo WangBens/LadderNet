@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 interface ContactorThermalStackProps {
   mcCode: string;
@@ -26,11 +26,11 @@ interface ContactorThermalStackProps {
 }
 
 /**
- * 全站共用擬真「士林 S-P16 電磁接觸器 ＋ 三銅腳直掛積熱電驛 TH」一體組合（對齊圖 5、圖 6）：
- * - 上方 MC：黑殼溝槽、淺灰面板標示 1L1/3L2/5L3、2T1/4T2/6T3、13NO/21NC/22NC/14NO、
- *   中央機械吸合視窗（吸合明顯內凹切換）＋ 面板高對比啟動指示小燈。
- * - 下方 TH：以三支垂直銅腳直掛 MC 正下方，本體整合可點擊之「藍色凸起 RESET 鈕」、
- *   「白色可微調 RC.A 電流刻度盤」、「TRIP 測試撥片槽」與跳脫旗標（熱區 ≥ 22×20px）。
+ * 全站共用放大直立版「士林 S-P16 電磁接觸器 ＋ 三銅腳直掛積熱電驛 TH」（Phase 4.3.1 精修）：
+ * - 上方 MC：紮實直立比例、放大中央機械吸合視窗與高亮度運轉指示燈；
+ * - 連接橋：三支垂直銅腳直掛 MC 正下方；
+ * - 下方 TH：精簡只保留「TRIP（紅底醒目跳脫測試鈕）」與「RST（藍底立體復歸鈕）」兩顆大按鈕，
+ *   搭配該題額定標示（15A / 9A）與跳脫紅燈／正常綠燈。
  */
 export function ContactorThermalStack({
   mcCode,
@@ -51,15 +51,6 @@ export function ContactorThermalStack({
   forceCallout,
   compact = false,
 }: ContactorThermalStackProps) {
-  // 白色 RC.A 電流刻度轉盤可點擊微調（以題目額定為預設，提供 3 段擬真刻度互動）
-  const dialStops = [
-    { amps: ratedAmps, angle: 0 },
-    { amps: Number((ratedAmps * 1.1).toFixed(1)), angle: 42 },
-    { amps: Number((ratedAmps * 0.9).toFixed(1)), angle: -42 },
-  ] as const;
-  const [dialIdx, setDialIdx] = useState(0);
-  const activeDial = dialStops[dialIdx] ?? dialStops[0];
-
   const visualEngaged = energized || forceClosed === true;
 
   return (
@@ -73,8 +64,11 @@ export function ContactorThermalStack({
         .filter(Boolean)
         .join(' ')}
     >
-      {/* === 上部：士林 S-P16 電磁接觸器本體（圖 5） === */}
-      <div className="hw-mc-chassis" title={`${mcCode}（${motorTag}）電磁接觸器：${visualEngaged ? '吸合 ON' : '釋放 OFF'}`}>
+      {/* === 上部：士林 S-P16 電磁接觸器本體（紮實直立比例） === */}
+      <div
+        className="hw-mc-chassis"
+        title={`${mcCode}（${motorTag}）電磁接觸器：${visualEngaged ? '吸合 ON' : '釋放 OFF'}`}
+      >
         {/* 上排 3 主極 ＋ 輔點黃銅十字螺絲 */}
         <div className="mc-screw-strip top" aria-hidden="true">
           <span className="brass-screw" />
@@ -83,7 +77,7 @@ export function ContactorThermalStack({
           <span className="brass-screw is-aux" />
         </div>
 
-        {/* 淺灰 S-P16 面板 */}
+        {/* 淺灰 S-P16 放大直立面板 */}
         <div className="mc-front-faceplate">
           <div className="mc-term-row top">
             <span>1L1</span>
@@ -96,7 +90,8 @@ export function ContactorThermalStack({
             <div className="mc-left-brand">
               <span className="mc-dev-id">{mcCode}</span>
               <span className="mc-model-badge">S-P16</span>
-              {/* 面板整合高對比啟動指示小燈 */}
+              <span className="mc-motor-sub">{motorTag}</span>
+              {/* 面板整合高亮度啟動指示燈 */}
               <span
                 className={`mc-pilot-led ${visualEngaged ? 'is-on' : 'is-off'}`}
                 title={`${mcCode} 啟動指示燈：${visualEngaged ? '運轉吸合' : '停止熄滅'}`}
@@ -106,7 +101,7 @@ export function ContactorThermalStack({
               </span>
             </div>
 
-            {/* 中央黑色機械銜鐵視窗（吸合時明顯內凹變色） */}
+            {/* 放大版中央黑色機械銜鐵視窗（吸合明顯內凹亮青藍） */}
             <div className={`mc-plunger-well ${visualEngaged ? 'is-pulled' : ''}`}>
               <span className="mc-plunger-block" />
               <span className="mc-plunger-tag">{visualEngaged ? '吸合' : '釋放'}</span>
@@ -127,9 +122,11 @@ export function ContactorThermalStack({
           </div>
         </div>
 
-        {/* Q2 選配：本體整合式 §7.4(1) 強制吸合機械撥片（不佔額外大卡空間） */}
+        {/* Q2 選配：本體整合式 §7.4(1) 強制吸合機械撥片 */}
         {onToggleForceClosed !== undefined && (
-          <div className={`mc-force-bar ${forceHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}>
+          <div
+            className={`mc-force-bar ${forceHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
+          >
             {forceCallout}
             <button
               type="button"
@@ -143,78 +140,57 @@ export function ContactorThermalStack({
         )}
       </div>
 
-      {/* === 連接橋：三支垂直銅腳直插 MC 正下方（圖 6 頂部三銅腳） === */}
+      {/* === 連接橋：三支垂直銅腳直插 MC 正下方 === */}
       <div className="hw-th-copper-legs" aria-hidden="true">
         <span className="copper-leg" />
         <span className="copper-leg" />
         <span className="copper-leg" />
       </div>
 
-      {/* === 下部：直掛積熱電驛 TH 本體（圖 6：H/A 跳脫旗標 ＋ 藍 RESET ＋ 白 RC.A 轉盤 ＋ TRIP 撥片） === */}
+      {/* === 下部：精簡放大直掛積熱電驛 TH 本體（僅保留 TRIP 與 RST 兩顆大按鈕） === */}
       <div className="hw-th-chassis">
         <div className="th-head-strip">
-          <span className="th-code-label">{thCode}</span>
-          <span className="th-rating-chip">{activeDial.amps}A</span>
+          <div className="th-id-group">
+            <span className="th-code-label">{thCode}</span>
+            <span className="th-rating-chip">{ratedAmps}A</span>
+          </div>
           <span className={`th-status-flag ${tripped ? 'is-tripped' : ''}`}>
-            {tripped ? 'TRIP' : 'OK'}
+            <i className="th-status-dot" aria-hidden="true" />
+            {tripped ? 'TRIP 跳脫' : 'OK 正常'}
           </span>
         </div>
 
-        {/* 本體可互動控制排（4 大實物特徵，熱區皆 >= 22×20px） */}
-        <div className="th-body-controls">
-          {/* 1. 左側 H/A 跳脫機械指示窗 */}
+        {/* 精簡雙大鈕操作排：左紅 TRIP 測試跳脫 ＋ 右藍立體 RST 復歸 */}
+        <div className="th-body-controls is-two-btn">
           <div
-            className={`th-ha-window ${tripped ? 'is-tripped' : ''}`}
-            title={`${thCode} 機械跳脫狀態：${tripped ? '已跳脫 (TRIP)' : '正常閉合'}`}
+            className={`th-ctrl-slot ${testHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
           >
-            <span className="th-ha-pin" />
-            <span className="th-micro-lbl">{tripped ? '跳' : 'H/A'}</span>
-          </div>
-
-          {/* 2. 中左：藍色凸起 RESET 復歸鈕 */}
-          <div className={`th-ctrl-slot ${resetHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}>
-            {resetCallout}
-            <button
-              type="button"
-              className={`th-blue-reset-btn ${tripped ? 'is-actionable' : ''}`}
-              onClick={onResetTh}
-              title={`按下 ${thCode} 藍色凸起 RESET 鈕復歸`}
-              aria-label={`${thCode} RESET 復歸`}
-            >
-              <span className="th-reset-cap" />
-              <span className="th-micro-lbl">RST</span>
-            </button>
-          </div>
-
-          {/* 3. 中右：白色 RC.A 電流刻度轉盤 */}
-          <button
-            type="button"
-            className="th-rca-dial-btn"
-            onClick={() => setDialIdx((i) => (i + 1) % dialStops.length)}
-            title={`${thCode} 白色 RC.A 電流刻度轉盤（設定：${activeDial.amps}A，點擊微調刻度）`}
-            aria-label={`${thCode} RC.A 刻度 ${activeDial.amps}A`}
-          >
-            <span className="th-rca-face">
-              <span
-                className="th-rca-arrow"
-                style={{ transform: `rotate(${activeDial.angle}deg)` }}
-              />
-            </span>
-            <span className="th-micro-lbl">RC.A</span>
-          </button>
-
-          {/* 4. 右側：TRIP 測試撥片槽 */}
-          <div className={`th-ctrl-slot ${testHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}>
             {testCallout}
             <button
               type="button"
-              className={`th-trip-slot-btn ${tripped ? 'is-tripped' : ''}`}
+              className={`th-trip-big-btn ${tripped ? 'is-tripped' : ''}`}
               onClick={onTripTh}
-              title={`撥動 ${thCode} TRIP 測試槽模擬過載跳脫`}
+              title={`按下 ${thCode} TRIP 鈕模擬過載跳脫`}
               aria-label={`${thCode} TRIP 測試跳脫`}
             >
-              <span className="th-trip-slider" />
-              <span className="th-micro-lbl">TRIP</span>
+              <span className="th-btn-title">TRIP</span>
+              <span className="th-btn-sub">{tripped ? '已跳脫' : '過載測試'}</span>
+            </button>
+          </div>
+
+          <div
+            className={`th-ctrl-slot ${resetHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
+          >
+            {resetCallout}
+            <button
+              type="button"
+              className={`th-reset-big-btn ${tripped ? 'is-actionable' : ''}`}
+              onClick={onResetTh}
+              title={`按下 ${thCode} 藍色立體 RST 鈕復歸`}
+              aria-label={`${thCode} RESET 復歸`}
+            >
+              <span className="th-btn-title">RST</span>
+              <span className="th-btn-sub">藍色復歸</span>
             </button>
           </div>
         </div>

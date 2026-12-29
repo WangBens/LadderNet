@@ -1,20 +1,31 @@
 /* =========================================================================
- * Phase 4.3：第 2 題「兩部抽水機控制」滿幅水塔 ＋ 1:1 官方配置門板 ＋ DIN 鋁軌
+ * Phase 4.3.1：第 2 題「兩部抽水機控制」滿幅放大水塔 ＋ 大尺寸 1:1 門板與 HMI ＋ DIN 鋁軌
+ * （解除過度壓縮硬限制，自然垂直捲動，確保每個器具大器清晰好點）
  * ========================================================================= */
+
+.plant-panel.is-q2-panel,
+.stage-0-guide-layout .plant-panel.is-q2-panel {
+  gap: 12px;
+  padding: 10px 12px 16px;
+}
 
 .water-tank-stage {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 7px;
+  padding: 8px 10px;
   border-radius: 10px;
   background: #0c1424;
   border: 1px solid #24334b;
 }
 
+/* 920:208 滿幅撐寬，徹底消除左右大片黑邊 */
 .water-tank-svg {
   width: 100%;
-  height: clamp(96px, 12.2vh, 136px);
+  height: auto;
+  aspect-ratio: 920 / 208;
+  min-height: 196px;
+  max-height: 245px;
   display: block;
 }
 
@@ -31,9 +42,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 4px 8px;
+  padding: 6px 10px;
   border-radius: 7px;
   background: #0a101d;
   border: 1px solid #1e293b;
@@ -42,14 +53,14 @@
 .water-presets {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .water-bar-lbl {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: #94a3b8;
+  color: #cbd5e1;
 }
 
 .water-preset-slot {
@@ -58,12 +69,12 @@
 }
 
 .water-preset-btn {
-  padding: 3px 9px;
+  padding: 4px 11px;
   border-radius: 5px;
   border: 1px solid #334155;
   background: #141e33;
   color: #cbd5e1;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 .water-preset-btn:hover {
@@ -89,16 +100,16 @@
 .water-slider-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: #94a3b8;
+  gap: 7px;
+  font-size: 12px;
+  color: #cbd5e1;
 }
 .water-slider-wrap input[type="range"] {
-  width: 100px;
+  width: 112px;
   accent-color: #38bdf8;
 }
 .water-pct-num {
-  min-width: 34px;
+  min-width: 38px;
   font-family: var(--font-mono);
   font-weight: 800;
   color: #7dd3fc;
@@ -107,13 +118,13 @@
 .water-drain-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 5px;
   border: 1px solid #334155;
   background: #141e33;
   color: #cbd5e1;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 .water-drain-btn.is-active {
@@ -122,30 +133,32 @@
   color: #7dd3fc;
 }
 
-/* 第 2 題雙欄盤面（左 1:1 門板，右 盤內 DIN 鋁軌；1440×900 完整單屏不裁切） */
-.plant-hardware-bay.is-q2-bay {
+/* 第 2 題大器雙欄盤面（左 1:1 門板，右 盤內 DIN 鋁軌；允許自然垂直捲動不壓扁） */
+.plant-hardware-bay.is-q2-bay,
+.stage-0-guide-layout .plant-hardware-bay.is-q2-bay {
   display: grid;
-  grid-template-columns: minmax(0, 1.24fr) minmax(300px, 0.96fr);
-  gap: 10px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1.24fr) minmax(350px, 1fr);
+  gap: 12px;
+  align-items: start;
 }
 
-.control-door-panel.is-q2-door {
+.control-door-panel.is-q2-door,
+.stage-0-guide-layout .control-door-panel.is-q2-door {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 6px 9px;
+  gap: 11px;
+  padding: 12px 14px 14px;
 }
 
-/* 圖 2 上區 3 欄：VM+VS ｜ AM+AS（中軸對齊）｜ 可手撥雙球浮球組 */
+/* 圖 2 上區 3 欄：VM+VS ｜ AM+AS（中軸對齊）｜ 放大可手撥雙球浮球組 */
 .q2-door-top-grid {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
-  gap: 6px;
+  gap: 10px;
   align-items: start;
-  padding: 3px 5px 4px;
-  border-radius: 7px;
-  background: rgba(15, 23, 42, 0.56);
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.58);
   border: 1px solid #2b3a50;
 }
 
@@ -153,32 +166,32 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 7px;
 }
 
 .q2-square-meter {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 2px 4px;
-  border-radius: 5px;
+  gap: 3px;
+  padding: 4px 6px;
+  border-radius: 6px;
   background: #0f172a;
   border: 1px solid #334155;
 }
 
 .q2-meter-svg {
-  width: 68px;
-  height: 38px;
+  width: 90px;
+  height: 54px;
   display: block;
 }
 
 .q2-meter-digital {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   color: #38bdf8;
-  line-height: 1;
+  line-height: 1.05;
 }
 
 .q2-float-col {
@@ -187,71 +200,52 @@
   justify-content: center;
 }
 
-/* 中央 7 吋全彩 HMI（嚴格居中對齊 AM / AS / COS2 中軸） */
+/* 放大中央 7 吋全彩 HMI（嚴格居中對齊 AM / AS / COS2 中軸） */
 .q2-hmi-bay {
   width: 100%;
-  max-width: 312px;
+  max-width: 470px;
   margin: 0 auto;
 }
 
-/* 底排 3 欄等距對稱（150mm）：左 BZ ｜ 中 蓄水池 COS2 ｜ 右 EMS */
+/* 放大底排 3 欄等距對稱（150mm）：左 BZ ｜ 中 蓄水池 COS2 ｜ 右 EMS */
 .q2-door-bottom-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
   align-items: start;
   justify-items: center;
-  padding-top: 2px;
+  padding: 6px 4px 4px;
 }
 
-/* 右側盤內 DIN 鋁軌（上軌 NFB+CB1+CB2，下軌 2 組 MC+TH 並排） */
-.din-apparatus-panel.is-q2-din {
+/* 右側盤內 DIN 鋁軌（上軌立體 NFB+CB1+CB2，下軌 2 組放大直立 MC+TH 並排） */
+.din-apparatus-panel.is-q2-din,
+.stage-0-guide-layout .din-apparatus-panel.is-q2-din {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+  padding: 12px 12px 14px;
+  overflow: visible;
 }
 .din-plate-sub {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #94a3b8;
 }
 .din-rail-row.is-q2-top-rail {
   display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: 1.32fr 1fr 1fr;
+  gap: 10px;
   align-items: stretch;
 }
 .din-rail-row.is-mcth-2col {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
   align-items: start;
 }
 .din-rail-row.is-mcth-3col {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
   align-items: start;
-}
-
-/* 緊湊 Q1 3 欄 MC+TH 微調確保 1440×900 單屏零右緣裁切 */
-.hw-mcth-unit.is-compact .mc-front-faceplate {
-  padding: 2.5px 3px;
-}
-.hw-mcth-unit.is-compact .mc-face-center {
-  grid-template-columns: 1fr 28px 0.85fr;
-  gap: 2px;
-}
-.hw-mcth-unit.is-compact .mc-plunger-well {
-  height: 32px;
-}
-.hw-mcth-unit.is-compact .th-body-controls {
-  gap: 2px;
-  padding: 3px 3px;
-}
-.hw-mcth-unit.is-compact .th-blue-reset-btn,
-.hw-mcth-unit.is-compact .th-trip-slot-btn,
-.hw-mcth-unit.is-compact .th-rca-dial-btn {
-  min-width: 22px;
-  min-height: 28px;
 }

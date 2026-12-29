@@ -499,6 +499,7 @@ export function PlantPanel({
               onToggle={() => onAction('SET_SWITCH', 'NFB', !controls.nfbOn)}
               highlighted={isTarget('NFB')}
               callout={renderCallout('NFB')}
+              compact
               title="NFB 3P 50AF 50AT 無熔線斷路器（正常應為 ON）"
             />
 

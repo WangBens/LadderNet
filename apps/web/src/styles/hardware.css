@@ -140,195 +140,315 @@
   opacity: 0.85;
 }
 
-/* --- 2. TECO 風格黑色 3P 無熔線斷路器（NFB，圖 4） --- */
+/* --- 2. 立體擬真 TECO 風格黑色 3P 無熔線斷路器（Phase 4.3.1 重製：明顯上下撥桿） --- */
 .hw-mccb {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   width: 100%;
-  min-width: 82px;
+  min-width: 90px;
+  max-width: 152px;
+  margin: 0 auto;
   padding: 0;
-  border-radius: 6px;
-  border: 1.5px solid #334155;
-  background: linear-gradient(180deg, #1b2230 0%, #0d1118 55%, #161c27 100%);
+  border-radius: 7px;
+  border: 2px solid #334155;
+  background: linear-gradient(180deg, #1f2736 0%, #0d1119 52%, #171d29 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 5px 12px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 6px 16px rgba(0, 0, 0, 0.65);
   overflow: visible;
   text-align: left;
-  transition: border-color 140ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 .hw-mccb:hover {
-  border-color: #64748b;
+  border-color: #94a3b8;
 }
 .hw-mccb.is-on {
-  border-color: rgba(16, 185, 129, 0.55);
+  border-color: rgba(16, 185, 129, 0.65);
 }
 .hw-mccb.is-off {
-  border-color: rgba(239, 68, 68, 0.65);
+  border-color: rgba(239, 68, 68, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 12px rgba(239, 68, 68, 0.35);
 }
 
 .mccb-pole-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  padding: 3px 4px;
-  background: #070a10;
+  gap: 3px;
+  padding: 4px 5px;
+  background: #06090f;
 }
 .mccb-pole-row.top {
   border-radius: 5px 5px 0 0;
-  border-bottom: 1px solid #1e293b;
+  border-bottom: 1px solid #243044;
 }
 .mccb-pole-row.bottom {
   border-radius: 0 0 5px 5px;
-  border-top: 1px solid #1e293b;
+  border-top: 1px solid #243044;
 }
 .mccb-pole-cavity {
-  height: 11px;
+  height: 14px;
   border-radius: 2px;
-  background: #141b27;
-  border-left: 1px solid #2c384e;
-  border-right: 1px solid #2c384e;
+  background: linear-gradient(180deg, #0b1019 0%, #1b2434 100%);
+  border-left: 1.5px solid #2f3d55;
+  border-right: 1.5px solid #2f3d55;
   display: grid;
   place-items: center;
 }
 .mccb-screw {
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #e2e8f0, #64748b 70%, #1e293b);
+  background: radial-gradient(circle at 35% 32%, #f1f5f9, #64748b 68%, #1e293b);
+  border: 1px solid #0f172a;
   display: block;
 }
 
 .mccb-body {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 5px 6px 6px;
+  gap: 6px;
+  padding: 6px 7px 7px;
 }
 
 .mccb-nameplate {
   display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 5px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #f1f5f9 0%, #cbd5e1 100%);
+  border-left: 3.5px solid #0284c7;
+  box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.16);
+}
+.mccb-nameplate-top {
+  display: flex;
   align-items: baseline;
   justify-content: space-between;
-  flex-wrap: wrap;
-  column-gap: 4px;
-  row-gap: 1px;
-  padding: 2px 4px;
-  border-radius: 3px;
-  background: #e2e8f0;
-  border-left: 3px solid #0284c7;
+  gap: 4px;
 }
 .mccb-code {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 900;
   color: #0f172a;
+  line-height: 1.05;
+}
+.mccb-brand {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 900;
+  color: #0369a1;
+  letter-spacing: 0.3px;
 }
 .mccb-rating {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 8.5px;
   font-weight: 800;
   color: #1e3a8a;
   white-space: nowrap;
+  line-height: 1.1;
 }
 
-.mccb-toggle-bay {
+/* 立體 3P 撥桿深凹槽基座 */
+.mccb-lever-well {
+  position: relative;
+  height: 62px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #04070c 0%, #0d1320 50%, #04070c 100%);
+  border: 1.5px solid #334155;
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.92);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  padding: 3px;
+  box-sizing: border-box;
+  overflow: hidden;
 }
-.mccb-state-window {
-  width: 100%;
-  text-align: center;
-  padding: 1px 0;
+.mccb-well-rib {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: rgba(51, 65, 85, 0.55);
+  pointer-events: none;
+  z-index: 1;
+}
+.mccb-well-rib.r1 { left: 33.3%; }
+.mccb-well-rib.r2 { left: 66.6%; }
+
+/* 撥桿上下兩端之高對比狀態窗 */
+.mccb-flag-zone {
+  position: relative;
+  z-index: 2;
+  height: 22px;
   border-radius: 3px;
+  display: grid;
+  place-items: center;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 900;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.6px;
+  opacity: 0.16;
+  transition: opacity 150ms ease, box-shadow 150ms ease;
 }
-.mccb-state-window.is-on {
-  background: rgba(16, 185, 129, 0.24);
-  color: #6ee7b7;
-  border: 1px solid rgba(52, 211, 153, 0.5);
+.mccb-flag-zone.is-on-zone {
+  background: linear-gradient(180deg, #059669 0%, #047857 100%);
+  color: #ecfdf5;
+  border: 1px solid #34d399;
 }
-.mccb-state-window.is-off {
-  background: rgba(239, 68, 68, 0.26);
-  color: #fecaca;
-  border: 1px solid rgba(248, 113, 113, 0.55);
+.mccb-flag-zone.is-on-zone.is-revealed {
+  opacity: 1;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.65);
+}
+.mccb-flag-zone.is-off-zone {
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  color: #fef2f2;
+  border: 1px solid #f87171;
+}
+.mccb-flag-zone.is-off-zone.is-revealed {
+  opacity: 1;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.7);
 }
 
-.mccb-lever-track {
-  position: relative;
-  width: 84%;
-  height: 22px;
-  border-radius: 4px;
-  background: #06090f;
-  border: 1px solid #334155;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
-}
-.mccb-lever-bar {
+/* 3P 黑色立體寬版撥桿（上扳 ON 露下方綠窗／下扳 OFF 露上方紅窗） */
+.mccb-handle-assembly {
   position: absolute;
   left: 4px;
   right: 4px;
-  height: 10px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #4b5563 0%, #1f2937 45%, #090d14 100%);
-  border: 1px solid #94a3b8;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.75);
-  transition: top 140ms ease, border-color 140ms ease;
+  height: 26px;
+  z-index: 4;
+  transition: top 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.hw-mccb.is-on .mccb-lever-bar {
-  top: 2px;
-  border-color: #34d399;
+.hw-mccb.is-on .mccb-handle-assembly {
+  top: 3px;
 }
-.hw-mccb.is-off .mccb-lever-bar {
-  top: 10px;
-  border-color: #f87171;
+.hw-mccb.is-off .mccb-handle-assembly {
+  top: 31px;
 }
 
-/* --- 3. 士林 S-P16 電磁接觸器 ＋ 三銅腳直掛積熱電驛 TH（圖 5、圖 6） --- */
+.mccb-handle-stem {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  height: 10px;
+  background: linear-gradient(180deg, #1e293b 0%, #020617 100%);
+  border-radius: 2px;
+}
+.hw-mccb.is-on .mccb-handle-stem {
+  bottom: -5px;
+}
+.hw-mccb.is-off .mccb-handle-stem {
+  top: -5px;
+}
+
+.mccb-handle-grip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 25px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #525d70 0%, #262e3d 34%, #111621 76%, #06090f 100%);
+  border: 1.5px solid #94a3b8;
+  box-sizing: border-box;
+}
+.hw-mccb.is-on .mccb-handle-grip {
+  border-top-color: #cbd5e1;
+  border-bottom-color: #34d399;
+  box-shadow:
+    0 6px 10px rgba(0, 0, 0, 0.88),
+    inset 0 2px 2px rgba(255, 255, 255, 0.25);
+}
+.hw-mccb.is-off .mccb-handle-grip {
+  border-top-color: #f87171;
+  border-bottom-color: #334155;
+  box-shadow:
+    0 -5px 9px rgba(0, 0, 0, 0.82),
+    0 3px 6px rgba(0, 0, 0, 0.85),
+    inset 0 -2px 2px rgba(255, 255, 255, 0.14);
+}
+.mccb-handle-ridge {
+  width: 68%;
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(226, 232, 240, 0.35);
+  margin-bottom: 2px;
+}
+.mccb-handle-dir {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  color: #f8fafc;
+  letter-spacing: 0.4px;
+  line-height: 1;
+}
+
+.hw-mccb.is-compact .mccb-lever-well {
+  height: 54px;
+}
+.hw-mccb.is-compact .mccb-flag-zone {
+  height: 19px;
+  font-size: 9.5px;
+}
+.hw-mccb.is-compact .mccb-handle-assembly {
+  height: 23px;
+}
+.hw-mccb.is-compact .mccb-handle-grip {
+  height: 22px;
+}
+.hw-mccb.is-compact.is-off .mccb-handle-assembly {
+  top: 27px;
+}
+
+/* --- 3. 放大直立版 士林 S-P16 電磁接觸器 ＋ 精簡雙大鈕積熱電驛 TH（Phase 4.3.1） --- */
 .hw-mcth-unit {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   min-width: 0;
+  width: 100%;
+  max-width: 230px;
+  margin: 0 auto;
   flex: 1;
 }
 
 .hw-mc-chassis {
-  border-radius: 6px;
-  background: linear-gradient(180deg, #1a202c 0%, #0e131c 100%);
-  border: 1.5px solid #334155;
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.55);
+  border-radius: 7px;
+  background: linear-gradient(180deg, #1d2432 0%, #0e131d 100%);
+  border: 1.5px solid #3c4b64;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
   overflow: visible;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 .hw-mcth-unit.is-mc-energized .hw-mc-chassis {
   border-color: #22d3ee;
-  box-shadow: 0 0 14px rgba(34, 211, 238, 0.28), 0 5px 14px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.34), 0 6px 16px rgba(0, 0, 0, 0.6);
 }
 
 .mc-screw-strip {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
-  padding: 3px 5px;
-  background: #090d14;
+  gap: 3px;
+  padding: 5px 6px;
+  background: #080c13;
 }
 .mc-screw-strip.top {
-  border-radius: 5px 5px 0 0;
+  border-radius: 6px 6px 0 0;
   border-bottom: 1px solid #1e293b;
 }
 .mc-screw-strip.bottom {
-  border-radius: 0 0 5px 5px;
+  border-radius: 0 0 6px 6px;
   border-top: 1px solid #1e293b;
 }
 .brass-screw {
-  width: 11px;
-  height: 11px;
+  width: 13px;
+  height: 13px;
   margin: 0 auto;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 32%, #fef08a 0%, #ca8a04 58%, #713f12 100%);
@@ -344,142 +464,148 @@
   background: rgba(41, 20, 4, 0.72);
   transform: translate(-50%, -50%);
 }
-.brass-screw::before { width: 6px; height: 1.3px; }
-.brass-screw::after { width: 1.3px; height: 6px; }
+.brass-screw::before { width: 7px; height: 1.5px; }
+.brass-screw::after { width: 1.5px; height: 7px; }
 .brass-screw.is-small {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
 }
 
 .mc-front-faceplate {
-  margin: 2px 3px;
-  padding: 3px 5px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #e5e7eb 0%, #d1d5db 100%);
+  margin: 3px 4px;
+  padding: 7px 7px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #eceef1 0%, #d4d8df 100%);
   border: 1px solid #9ca3af;
   color: #111827;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
 }
 .mc-term-row {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr 1.15fr;
   font-family: var(--font-mono);
-  font-size: 7.5px;
+  font-size: 9px;
   font-weight: 800;
   color: #374151;
   text-align: center;
-  line-height: 1.05;
+  line-height: 1.1;
 }
 .mc-term-row.top {
-  border-bottom: 1px solid rgba(107, 114, 128, 0.35);
-  padding-bottom: 1.5px;
+  border-bottom: 1px solid rgba(107, 114, 128, 0.38);
+  padding-bottom: 3px;
 }
 .mc-term-row.bottom {
-  border-top: 1px solid rgba(107, 114, 128, 0.35);
-  padding-top: 1.5px;
+  border-top: 1px solid rgba(107, 114, 128, 0.38);
+  padding-top: 3px;
 }
 
 .mc-face-center {
   display: grid;
-  grid-template-columns: 1fr 34px 0.95fr;
+  grid-template-columns: 1fr 48px 0.9fr;
   align-items: center;
-  gap: 3px;
-  padding: 1px 0;
+  gap: 5px;
+  padding: 4px 0;
 }
 
 .mc-left-brand {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 3px;
 }
 .mc-dev-id {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12.5px;
   font-weight: 900;
   color: #0f172a;
   line-height: 1;
 }
 .mc-model-badge {
-  padding: 0 3px;
+  padding: 1px 4px;
   border-radius: 2px;
   background: #8b7b63;
   color: #ffffff;
   font-family: var(--font-mono);
-  font-size: 7.5px;
+  font-size: 8.5px;
   font-weight: 800;
   line-height: 1.25;
 }
+.mc-motor-sub {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #475569;
+  line-height: 1;
+}
 
-/* 接觸器面板高對比啟動指示小燈 */
+/* 放大高亮度接觸器運轉指示小燈 */
 .mc-pilot-led {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 4px;
+  gap: 4px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: #1f2937;
   color: #9ca3af;
   font-family: var(--font-mono);
-  font-size: 7.5px;
+  font-size: 9px;
   font-weight: 900;
   line-height: 1.1;
 }
 .mc-pilot-led.is-on {
-  background: #064e3b;
-  color: #a7f3d0;
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+  background: #065f46;
+  color: #d1fae5;
+  box-shadow: 0 0 11px rgba(16, 185, 129, 0.85);
 }
 .mc-pilot-dot {
-  width: 6.5px;
-  height: 6.5px;
+  width: 8.5px;
+  height: 8.5px;
   border-radius: 50%;
   background: #4b5563;
   display: inline-block;
 }
 .mc-pilot-led.is-on .mc-pilot-dot {
-  background: #22d3ee;
-  box-shadow: 0 0 7px #22d3ee;
+  background: #34d399;
+  box-shadow: 0 0 9px #34d399, 0 0 3px #ffffff;
 }
 
-/* 中央黑色機械吸合視窗 */
+/* 放大版中央黑色機械吸合視窗 */
 .mc-plunger-well {
-  height: 36px;
-  border-radius: 3px;
-  background: #111827;
-  border: 1.5px solid #374151;
+  height: 58px;
+  border-radius: 4px;
+  background: #0f1623;
+  border: 2px solid #374151;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 2px 2px;
+  padding: 5px 3px 4px;
   box-sizing: border-box;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.9);
   transition: border-color 140ms ease, background 140ms ease;
 }
 .mc-plunger-well.is-pulled {
-  border-color: #0ea5e9;
+  border-color: #22d3ee;
   background: #082f49;
 }
 .mc-plunger-block {
-  width: 18px;
-  height: 13px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #4b5563 0%, #1f2937 100%);
-  border: 1px solid #9ca3af;
-  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.75);
-  transition: transform 130ms ease, background 130ms ease, box-shadow 130ms ease;
+  width: 28px;
+  height: 24px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #525d70 0%, #1f2937 100%);
+  border: 1.5px solid #9ca3af;
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.82);
+  transition: transform 140ms ease, background 140ms ease, box-shadow 140ms ease;
 }
 .mc-plunger-well.is-pulled .mc-plunger-block {
-  transform: translateY(3px) scale(0.9);
-  background: linear-gradient(180deg, #06b6d4 0%, #0369a1 100%);
-  border-color: #a5f3fc;
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.65);
+  transform: translateY(4px) scale(0.9);
+  background: linear-gradient(180deg, #22d3ee 0%, #0284c7 100%);
+  border-color: #cffafe;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.6);
 }
 .mc-plunger-tag {
-  font-size: 7.5px;
+  font-size: 9px;
   font-weight: 900;
   color: #9ca3af;
   line-height: 1;
@@ -492,35 +618,35 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 3px;
   font-family: var(--font-mono);
-  font-size: 7px;
+  font-size: 8.5px;
   font-weight: 800;
   color: #374151;
   line-height: 1.1;
 }
 .mc-shihlin-mark {
   font-family: var(--font-sans);
-  font-size: 7.5px;
+  font-size: 9px;
   font-weight: 900;
   color: #78350f;
 }
 
 .mc-force-bar {
   position: relative;
-  padding: 2px 4px 3px;
+  padding: 4px 5px 5px;
   background: #0d131f;
   border-top: 1px solid #1e293b;
-  border-radius: 0 0 5px 5px;
+  border-radius: 0 0 6px 6px;
 }
 .mc-force-tab {
   width: 100%;
-  padding: 2.5px 5px;
+  padding: 4px 6px;
   border-radius: 4px;
   border: 1px dashed #64748b;
-  background: rgba(30, 41, 59, 0.7);
+  background: rgba(30, 41, 59, 0.78);
   color: #cbd5e1;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
 }
 .mc-force-tab:hover {
@@ -530,233 +656,260 @@
 .mc-force-tab.is-forced {
   border-style: solid;
   border-color: #f97316;
-  background: rgba(249, 115, 22, 0.28);
+  background: rgba(249, 115, 22, 0.3);
   color: #fed7aa;
 }
 
-/* 三支垂直銅腳直掛連接（圖 6） */
+/* 三支垂直銅腳直掛連接 */
 .hw-th-copper-legs {
   display: flex;
   justify-content: space-evenly;
   padding: 0 18%;
-  height: 8px;
+  height: 10px;
 }
 .copper-leg {
-  width: 4px;
+  width: 5px;
   height: 100%;
   background: linear-gradient(90deg, #b45309 0%, #fbbf24 45%, #92400e 100%);
-  box-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.65);
 }
 
-/* 下部直掛積熱電驛 TH 本體（圖 6） */
+/* 下部精簡雙大鈕直掛積熱電驛 TH 本體 */
 .hw-th-chassis {
-  border-radius: 6px;
-  background: linear-gradient(180deg, #1b2230 0%, #0f141e 100%);
-  border: 1.5px solid #334155;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  border-radius: 7px;
+  background: linear-gradient(180deg, #1d2433 0%, #0f141e 100%);
+  border: 1.5px solid #3c4b64;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.58);
   overflow: visible;
 }
 .hw-mcth-unit.is-th-tripped .hw-th-chassis {
   border-color: #ef4444;
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.35);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.4);
 }
 
 .th-head-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 3px;
-  padding: 3px 6px 2px;
-  border-bottom: 1px solid #1e293b;
+  gap: 4px;
+  padding: 5px 7px 4px;
+  border-bottom: 1px solid #243044;
+}
+.th-id-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .th-code-label {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 900;
   color: #f8fafc;
 }
 .th-rating-chip {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 800;
   color: #bae6fd;
-  background: rgba(14, 165, 233, 0.16);
-  padding: 0 4px;
-  border-radius: 3px;
+  background: rgba(14, 165, 233, 0.18);
+  padding: 1px 5px;
+  border-radius: 4px;
 }
 .th-status-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 900;
-  padding: 0 4px;
-  border-radius: 3px;
+  padding: 1.5px 6px;
+  border-radius: 999px;
   background: rgba(16, 185, 129, 0.18);
   color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.th-status-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: #34d399;
+  display: inline-block;
 }
 .th-status-flag.is-tripped {
-  background: rgba(239, 68, 68, 0.32);
+  background: rgba(239, 68, 68, 0.3);
   color: #fecaca;
+  border-color: #f87171;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.55);
+}
+.th-status-flag.is-tripped .th-status-dot {
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
 }
 
-.th-body-controls {
+.th-body-controls.is-two-btn {
   display: grid;
-  grid-template-columns: 0.78fr 1fr 1.15fr 1fr;
+  grid-template-columns: 1fr 1fr;
   align-items: stretch;
-  gap: 3px;
-  padding: 4px 4px;
+  gap: 7px;
+  padding: 7px 6px;
 }
 
 .th-ctrl-slot {
   position: relative;
   display: flex;
-  border-radius: 4px;
+  border-radius: 5px;
 }
 
-.th-micro-lbl {
-  font-family: var(--font-mono);
-  font-size: 7.5px;
-  font-weight: 800;
-  color: #94a3b8;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* 1. H/A 機械跳脫指示窗 */
-.th-ha-window {
+/* 紅色醒目 TRIP 跳脫測試大按鈕 */
+.th-trip-big-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 4px;
+  border-radius: 5px;
+  border: 1.5px solid #dc2626;
+  background: linear-gradient(180deg, rgba(220, 38, 38, 0.32) 0%, rgba(127, 29, 29, 0.6) 100%);
+  color: #fecaca;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 2px;
-  border-radius: 4px;
-  background: #0a0f18;
-  border: 1px solid #263244;
-}
-.th-ha-pin {
-  width: 7px;
-  height: 14px;
-  border-radius: 2px;
-  background: #cbd5e1;
-  border: 1px solid #475569;
-  transition: transform 130ms ease, background 130ms ease;
-}
-.th-ha-window.is-tripped {
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.18);
-}
-.th-ha-window.is-tripped .th-ha-pin {
-  background: #ef4444;
-  border-color: #fecaca;
-  transform: translateY(-2px);
-  box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
-}
-
-/* 2. 藍色凸起 RESET 復歸鈕（熱區 >= 22×28px） */
-.th-blue-reset-btn {
-  width: 100%;
-  min-width: 24px;
-  min-height: 30px;
-  padding: 3px 2px 2px;
-  border-radius: 4px;
-  border: 1px solid #1e3a8a;
-  background: #0f172a;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
   gap: 2px;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 202, 202, 0.25),
+    0 3px 6px rgba(0, 0, 0, 0.55);
+  transition: transform 110ms ease, filter 130ms ease, box-shadow 130ms ease;
 }
-.th-blue-reset-btn:hover {
-  border-color: #38bdf8;
-  background: rgba(14, 165, 233, 0.14);
+.th-trip-big-btn:hover {
+  filter: brightness(1.16);
+  border-color: #f87171;
 }
-.th-blue-reset-btn.is-actionable {
-  border-color: #38bdf8;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
-}
-.th-reset-cap {
-  width: 14px;
-  height: 15px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 55%, #1d4ed8 100%);
-  border: 1px solid #93c5fd;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
-}
-.th-blue-reset-btn:active .th-reset-cap {
+.th-trip-big-btn:active {
   transform: translateY(1px);
 }
+.th-trip-big-btn.is-tripped {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  border-color: #fecaca;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.7);
+}
 
-/* 3. 白色 RC.A 電流刻度轉盤（熱區 >= 26×30px） */
-.th-rca-dial-btn {
+/* 藍色立體 RST 復歸大按鈕 */
+.th-reset-big-btn {
   width: 100%;
-  min-width: 26px;
-  min-height: 30px;
-  padding: 2px 2px;
-  border-radius: 4px;
-  border: 1px solid #334155;
-  background: #0b111d;
+  min-height: 44px;
+  padding: 5px 4px;
+  border-radius: 5px;
+  border: 1.5px solid #3b82f6;
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 65%, #1e40af 100%);
+  color: #eff6ff;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 2px;
+  box-shadow:
+    inset 0 2px 1px rgba(219, 234, 254, 0.35),
+    0 3px 0 #1e3a8a,
+    0 5px 8px rgba(0, 0, 0, 0.6);
+  transition: transform 110ms ease, filter 130ms ease, box-shadow 130ms ease;
 }
-.th-rca-dial-btn:hover {
-  border-color: #cbd5e1;
+.th-reset-big-btn:hover {
+  filter: brightness(1.12);
+  border-color: #93c5fd;
 }
-.th-rca-face {
-  width: 18px;
+.th-reset-big-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 1px rgba(219, 234, 254, 0.25),
+    0 1px 0 #1e3a8a,
+    0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.th-reset-big-btn.is-actionable {
+  border-color: #7dd3fc;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.4),
+    0 3px 0 #0369a1,
+    0 0 14px rgba(56, 189, 248, 0.85);
+}
+
+.th-btn-title {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  line-height: 1.05;
+}
+.th-btn-sub {
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.9;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Q1 三組並排緊湊微調（仍保持直立放大比例與好按雙大鈕） */
+.hw-mcth-unit.is-compact {
+  max-width: none;
+}
+.hw-mcth-unit.is-compact .mc-front-faceplate {
+  padding: 5px 4px;
+  gap: 4px;
+}
+.hw-mcth-unit.is-compact .mc-term-row {
+  font-size: 8px;
+}
+.hw-mcth-unit.is-compact .mc-face-center {
+  grid-template-columns: 1fr 38px 0.82fr;
+  gap: 3px;
+  padding: 2px 0;
+}
+.hw-mcth-unit.is-compact .mc-dev-id {
+  font-size: 11px;
+}
+.hw-mcth-unit.is-compact .mc-plunger-well {
+  height: 48px;
+}
+.hw-mcth-unit.is-compact .mc-plunger-block {
+  width: 22px;
   height: 18px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 38% 34%, #ffffff 0%, #e2e8f0 65%, #94a3b8 100%);
-  border: 1.5px solid #475569;
-  display: grid;
-  place-items: center;
-  position: relative;
 }
-.th-rca-arrow {
-  width: 2.5px;
-  height: 11px;
-  border-radius: 1px;
-  background: linear-gradient(180deg, #0f172a 0%, #0f172a 55%, #94a3b8 55%);
-  transition: transform 150ms ease;
-}
-
-/* 4. TRIP 測試撥片槽（熱區 >= 24×30px） */
-.th-trip-slot-btn {
-  width: 100%;
-  min-width: 24px;
-  min-height: 30px;
-  padding: 3px 2px 2px;
-  border-radius: 4px;
-  border: 1px solid #7f1d1d;
-  background: #140c10;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
+.hw-mcth-unit.is-compact .mc-right-aux {
+  font-size: 7px;
   gap: 2px;
 }
-.th-trip-slot-btn:hover {
-  border-color: #f87171;
-  background: rgba(239, 68, 68, 0.22);
+.hw-mcth-unit.is-compact .mc-shihlin-mark {
+  font-size: 7.5px;
 }
-.th-trip-slot-btn.is-tripped {
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.3);
+.hw-mcth-unit.is-compact .th-head-strip {
+  padding: 4px 5px 3px;
 }
-.th-trip-slider {
-  width: 15px;
-  height: 11px;
-  margin-top: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #0f172a 0%, #0f172a 52%, #ef4444 52%, #dc2626 100%);
-  border: 1px solid #fca5a5;
-  transition: background 120ms ease;
+.hw-mcth-unit.is-compact .th-code-label {
+  font-size: 10.5px;
 }
-.th-trip-slot-btn.is-tripped .th-trip-slider {
-  background: linear-gradient(90deg, #ef4444 0%, #dc2626 48%, #0f172a 48%, #0f172a 100%);
+.hw-mcth-unit.is-compact .th-rating-chip {
+  font-size: 9.5px;
+  padding: 1px 4px;
+}
+.hw-mcth-unit.is-compact .th-status-flag {
+  font-size: 8.5px;
+  padding: 1px 4px;
+}
+.hw-mcth-unit.is-compact .th-body-controls.is-two-btn {
+  gap: 4px;
+  padding: 5px 4px;
+}
+.hw-mcth-unit.is-compact .th-trip-big-btn,
+.hw-mcth-unit.is-compact .th-reset-big-btn {
+  min-height: 38px;
+  padding: 4px 2px;
+}
+.hw-mcth-unit.is-compact .th-btn-title {
+  font-size: 11px;
+}
+.hw-mcth-unit.is-compact .th-btn-sub {
+  font-size: 8.5px;
 }
 
 /* --- 4. 雙球連桿液位開關（手撥 LS1U / LS1D，圖 1、圖 2） --- */
@@ -781,16 +934,16 @@
   gap: 4px;
 }
 .hw-float-title {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   color: #cbd5e1;
   white-space: nowrap;
 }
 .hw-float-badge {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
-  padding: 1px 5px;
+  padding: 1.5px 6px;
   border-radius: 999px;
   white-space: nowrap;
 }
@@ -808,8 +961,8 @@
 }
 
 .hw-float-svg {
-  width: 106px;
-  height: 104px;
+  width: 124px;
+  height: 124px;
   display: block;
 }
 .hw-float-ball-hit {

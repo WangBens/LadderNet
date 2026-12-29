@@ -205,7 +205,6 @@ export function Q2PlantPanel({
                 onChange={(next) => onAction('SET_SWITCH', 'VS', next)}
                 highlighted={isTarget('VS')}
                 callout={renderCallout('VS')}
-                compact
               />
             </div>
 
@@ -233,7 +232,6 @@ export function Q2PlantPanel({
                 onChange={(next) => onAction('SET_SWITCH', 'AS', next)}
                 highlighted={isTarget('AS')}
                 callout={renderCallout('AS')}
-                compact
               />
             </div>
 

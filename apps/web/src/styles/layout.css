@@ -490,7 +490,7 @@
 .stage3-view-body {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -667,7 +667,7 @@
 }
 
 
-/* Phase 3.5: Stage 3 plant + dynamic DeviceWatchBar flex stack */
+/* Phase 3.5 / 4.3.1: Stage 3/4 plant natural vertical scroll + pinned unclipped DeviceWatchBar */
 .stage3-plant-stack {
   display: flex;
   flex-direction: column;
@@ -678,7 +678,14 @@
 .stage3-plant-scroll {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 10px;
+}
+.device-watch-bar {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 6px 12px;
 }
 .device-watch-bar.is-unpowered {
   opacity: 0.62;

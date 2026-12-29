@@ -294,10 +294,12 @@
 .guide-timer-strip {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: nowrap;
+  flex-shrink: 0;
+  min-height: 36px;
   overflow-x: auto;
-  padding: 5px 10px;
+  padding: 6px 12px;
   background: #0d1527;
   border-top: 1px solid var(--border);
 }
@@ -811,9 +813,9 @@
 .plant-hardware-bay,
 .stage-0-guide-layout .plant-hardware-bay {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-  gap: 8px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
 }
 .control-door-panel,
 .stage-0-guide-layout .control-door-panel {
@@ -824,9 +826,9 @@
 .din-apparatus-panel,
 .stage-0-guide-layout .din-apparatus-panel {
   min-width: 0;
-  overflow: hidden;
-  padding: 8px 8px 10px;
-  gap: 6px;
+  overflow: visible;
+  padding: 9px 9px 11px;
+  gap: 8px;
 }
 .door-plate-title {
   font-size: 14.5px;

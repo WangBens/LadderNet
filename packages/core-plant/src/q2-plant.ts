@@ -12,11 +12,11 @@ import type {
 
 const WATER_LEVEL_HIGH_THRESHOLD = 90;
 const WATER_LEVEL_LOW_THRESHOLD = 20;
-/** 單部抽水機注水速率（%/秒）；兼顧即時動畫觀賞性與 10~15 秒測試視窗不提前觸頂 */
-const PUMP_FILL_RATE_PCT_PER_SEC = 2.0;
-/** 自動用水消耗速率（停泵時 4.5%/s 快速觀察交替啟動；抽水時扣減 0.4%/s 使單泵淨增 +1.6%/s） */
+/** 單部抽水機注水速率（%/秒，Phase 4.3.1 加倍至 4.0%/s，雙泵達 8.0%/s；兼顧流暢動畫與 10~15 秒測試視窗不提前觸頂） */
+const PUMP_FILL_RATE_PCT_PER_SEC = 4.0;
+/** 自動用水消耗速率（停泵時 4.5%/s 快速觀察交替啟動；抽水時扣減 0.8%/s 使單泵淨增 +3.2%/s、雙泵 +7.2%/s） */
 const AUTO_DRAIN_IDLE_PCT_PER_SEC = 4.5;
-const AUTO_DRAIN_PUMPING_PCT_PER_SEC = 0.4;
+const AUTO_DRAIN_PUMPING_PCT_PER_SEC = 0.8;
 const AUTO_DRAIN_FLOOR_PCT = 5;
 const SINGLE_PUMP_CURRENT_A = 7.8;
 
