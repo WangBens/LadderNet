@@ -1,12 +1,27 @@
-import { parseDeviceAddress } from './devices.js';
+import { parseDeviceAddress, toInt16 } from './devices.js';
 import type { PlcMemory } from './types.js';
 import type { PlcVM } from './vm.js';
 
 export type HmiColor = 'GREEN' | 'RED' | 'AMBER' | 'BLUE' | 'GRAY';
 
+export interface HmiPageSpec {
+  id: string;
+  title: string;
+}
+
+export interface HmiAlarmSpec {
+  id: string;
+  /** 監控位元（例如 M350 左極限、M351 右極限、M354 緊急停機） */
+  bit: string;
+  message: string;
+  severity: 'ALARM' | 'WARNING';
+}
+
 export interface HmiTextElement {
   id: string;
   kind: 'TEXT';
+  /** 多頁 HMI 所屬頁 ID；省略則顯示於所有頁（或單頁預設） */
+  pageId?: string;
   text: string;
   x: number;
   y: number;
@@ -20,6 +35,7 @@ export interface HmiTextElement {
 export interface HmiBitLampElement {
   id: string;
   kind: 'BIT_LAMP';
+  pageId?: string;
   /** 黑箱評分與畫面識別代號（例如 PL1..PL6, EMS） */
   targetId: string;
   label: string;
@@ -41,7 +57,8 @@ export interface HmiBitLampElement {
 export interface HmiBitSwitchElement {
   id: string;
   kind: 'BIT_SWITCH';
-  /** 黑箱評分與畫面識別代號（例如 PB1, PB2） */
+  pageId?: string;
+  /** 黑箱評分與畫面識別代號（例如 PB1, PB2, START, STOP, HOME, SAVE, JOG+, JOG-, MOVE_STEP） */
   targetId: string;
   label: string;
   /** 寫入目標軟元件（嚴格僅限內部輔助繼電器 M0–M499，禁止綁定實體 X） */
@@ -58,20 +75,22 @@ export interface HmiBitSwitchElement {
 
 export type HmiSelector3PosBinding =
   | {
-      /** 3-Bit 直綁模式：直接互斥寫入 3 顆 M 繼電器（例如 M101 / M100 / M102） */
-      mode: 'THREE_BIT_DIRECT';
-      devices: Record<string, string>;
+      mode: 'PULSE_COUNTER';
+      /** 寫入脈波之內部輔助繼電器（例如 M3 -> OUT C0 K3） */
+      pulseDevice: string;
+      /** 脈衝循環順序（預設 ['1', '0', '2']） */
+      cycleOrder: [string, string, string];
     }
   | {
-      /** 課本單觸發脈衝模式：每次切換輸出單掃描脈波至 pulseDevice（例如 M3 -> C0 -> CMP K1 C0 M10） */
-      mode: 'PULSE_COUNTER';
-      pulseDevice: string;
-      cycleOrder: [string, string, string];
+      mode: 'THREE_BIT_DIRECT';
+      /** 三個段位各自綁定之內部輔助繼電器（例如 { '1': 'M101', '0': 'M100', '2': 'M102' }） */
+      devices: Record<string, string>;
     };
 
 export interface HmiSelector3PosElement {
   id: string;
   kind: 'SELECTOR_3POS';
+  pageId?: string;
   /** 黑箱評分與畫面識別代號（例如 COS1） */
   targetId: string;
   label: string;
@@ -84,11 +103,72 @@ export interface HmiSelector3PosElement {
   height?: number;
 }
 
+/** Phase 5.1：數值顯示元件（16/32 位元 D 暫存器、小數位數、單位、狀態文字對照與閃爍位元） */
+export interface HmiNumericDisplayElement {
+  id: string;
+  kind: 'NUMERIC_DISPLAY';
+  pageId?: string;
+  targetId: string;
+  label: string;
+  register: string;
+  is32Bit?: boolean;
+  /** 小數位數（例如 0.1 mm → 1；0.1 s → 1；Hz 顯示為 kHz → 3） */
+  decimals?: number;
+  unit?: string;
+  /** 離散數值轉文字對照（例如 D109：0=單步運轉、1=連續運轉、2=定點設定） */
+  displayMap?: Record<number, string>;
+  /** 閃爍監控位元（例如 M190–M193 控制 A/B/C/D 數值 1Hz 閃爍） */
+  blinkBit?: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
+/** Phase 5.1：數值輸入元件（僅允許寫入一般暫存器 D0–D599） */
+export interface HmiNumericInputElement {
+  id: string;
+  kind: 'NUMERIC_INPUT';
+  pageId?: string;
+  targetId: string;
+  label: string;
+  register: string;
+  is32Bit?: boolean;
+  decimals?: number;
+  unit?: string;
+  min?: number;
+  max?: number;
+  /** 預設初始值（選填） */
+  defaultValue?: number;
+  blinkBit?: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
+/** Phase 5.1：跨頁切換按鈕元件（由 HMI 自由手動切換頁面，不綁死 COS1） */
+export interface HmiPageSwitchElement {
+  id: string;
+  kind: 'PAGE_SWITCH';
+  pageId?: string;
+  targetId: string;
+  label: string;
+  targetPageId: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
 export type HmiElement =
   | HmiTextElement
   | HmiBitLampElement
   | HmiBitSwitchElement
-  | HmiSelector3PosElement;
+  | HmiSelector3PosElement
+  | HmiNumericDisplayElement
+  | HmiNumericInputElement
+  | HmiPageSwitchElement;
 
 export interface HmiScreenConfig {
   version: 1;
@@ -98,7 +178,27 @@ export interface HmiScreenConfig {
   backgroundColor?: string;
   candidateName: string;
   stationNo: string;
+  /** Phase 5.1：多頁 HMI 頁面清單（選填，省略即單頁模式） */
+  pages?: HmiPageSpec[];
+  /** Phase 5.1：跨頁即時警報彈窗定義（例如 M350 左極限、M351 右極限、M354 緊急停機） */
+  alarms?: HmiAlarmSpec[];
   elements: HmiElement[];
+}
+
+export interface HmiNumericRuntimeState {
+  targetId: string;
+  register: string;
+  rawValue: number;
+  formattedText: string;
+  blinking: boolean;
+}
+
+export interface HmiAlarmRuntimeState {
+  id: string;
+  bit: string;
+  message: string;
+  severity: 'ALARM' | 'WARNING';
+  active: boolean;
 }
 
 export interface HmiLampRuntimeState {
@@ -113,9 +213,12 @@ export interface HmiLampRuntimeState {
 
 export interface HmiRuntimeSnapshot {
   powered: boolean;
+  activePageId?: string;
   lamps: Record<string, HmiLampRuntimeState>;
   switches: Record<string, boolean>;
   selectors: Record<string, string>;
+  numerics?: Record<string, HmiNumericRuntimeState>;
+  alarms?: HmiAlarmRuntimeState[];
 }
 
 export interface HmiValidationCheckItem {
@@ -150,8 +253,38 @@ function readMonitorBit(memory: PlcMemory, rawAddr: string): boolean {
     case 'C':
       return memory.C[parsed.value]?.done ?? false;
     case 'D':
+    case 'Z':
       return false;
   }
+}
+
+function readMonitorRegister(
+  memory: PlcMemory,
+  rawAddr: string,
+  is32Bit: boolean,
+): number {
+  const parsed = parseDeviceAddress(rawAddr.trim().toUpperCase());
+  if (parsed === null || parsed.family !== 'D') return 0;
+  if (is32Bit) {
+    const low = (memory.D[parsed.value] ?? 0) & 0xffff;
+    const high = (memory.D[parsed.value + 1] ?? 0) & 0xffff;
+    return (low | (high << 16)) | 0;
+  }
+  return toInt16(memory.D[parsed.value] ?? 0);
+}
+
+function formatNumericValue(
+  rawValue: number,
+  decimals?: number,
+  unit?: string,
+  displayMap?: Record<number, string>,
+): string {
+  if (displayMap !== undefined && displayMap[rawValue] !== undefined) {
+    return displayMap[rawValue]!;
+  }
+  const dec = decimals ?? 0;
+  const numStr = dec > 0 ? (rawValue / 10 ** dec).toFixed(dec) : String(rawValue);
+  return unit !== undefined && unit !== '' ? `${numStr} ${unit}` : numStr;
 }
 
 function isWritableM(rawAddr: string): string | null {
@@ -196,21 +329,35 @@ interface PulseSelectorRuntime {
 export class HmiRuntimeBridge {
   private readonly config: HmiScreenConfig;
   private readonly lamps: HmiBitLampElement[];
+  private readonly numerics: Array<HmiNumericDisplayElement | HmiNumericInputElement>;
   private readonly switchesByTarget: Map<string, HmiBitSwitchElement>;
   private readonly selectorsByTarget: Map<string, HmiSelector3PosElement>;
+  private readonly numericInputsByTarget: Map<string, HmiNumericInputElement>;
+  private readonly pageSwitchesByTarget: Map<string, HmiPageSwitchElement>;
   private readonly switchStates: Map<string, boolean>;
   private readonly selectorPositions: Map<string, string>;
   private readonly pulseSelectors: Map<string, PulseSelectorRuntime>;
+  private readonly pendingRegisterWrites: Array<{
+    register: string;
+    value: number;
+    is32Bit: boolean;
+  }>;
+  private activePageId: string | undefined;
   private powered = true;
 
   constructor(config: HmiScreenConfig) {
     this.config = config;
     this.lamps = [];
+    this.numerics = [];
     this.switchesByTarget = new Map();
     this.selectorsByTarget = new Map();
+    this.numericInputsByTarget = new Map();
+    this.pageSwitchesByTarget = new Map();
     this.switchStates = new Map();
     this.selectorPositions = new Map();
     this.pulseSelectors = new Map();
+    this.pendingRegisterWrites = [];
+    this.activePageId = config.pages?.[0]?.id;
 
     for (const el of config.elements) {
       if (el.kind === 'BIT_LAMP') {
@@ -233,12 +380,40 @@ export class HmiRuntimeBridge {
             pulseHighPhase: false,
           });
         }
+      } else if (el.kind === 'NUMERIC_DISPLAY') {
+        this.numerics.push(el);
+      } else if (el.kind === 'NUMERIC_INPUT') {
+        this.numerics.push(el);
+        this.numericInputsByTarget.set(el.targetId, el);
+        this.numericInputsByTarget.set(el.register.toUpperCase(), el);
+      } else if (el.kind === 'PAGE_SWITCH') {
+        this.pageSwitchesByTarget.set(el.targetId, el);
       }
     }
   }
 
   public getConfig(): HmiScreenConfig {
     return this.config;
+  }
+
+  public getActivePageId(): string | undefined {
+    return this.activePageId;
+  }
+
+  public setActivePageId(pageId: string): void {
+    if (!this.powered) return;
+    if (this.config.pages?.some((p) => p.id === pageId)) {
+      this.activePageId = pageId;
+    }
+  }
+
+  public queueRegisterWrite(register: string, value: number, is32Bit = false): void {
+    if (!this.powered) return;
+    this.pendingRegisterWrites.push({
+      register: register.trim().toUpperCase(),
+      value: Math.trunc(value),
+      is32Bit,
+    });
   }
 
   public setPowered(powered: boolean): void {
@@ -259,6 +434,8 @@ export class HmiRuntimeBridge {
 
   public reset(): void {
     this.powered = true;
+    this.activePageId = this.config.pages?.[0]?.id;
+    this.pendingRegisterWrites.length = 0;
     for (const targetId of this.switchesByTarget.keys()) {
       this.switchStates.set(targetId, false);
     }
@@ -292,10 +469,55 @@ export class HmiRuntimeBridge {
    * 處理操作者或 Testbench 對 HMI 元件之操作；若目標不屬於本 HMI 則回傳 false。
    */
   public applyAction(
-    action: 'PRESS' | 'RELEASE' | 'SET_SWITCH' | 'TRIP' | 'RESET',
+    action:
+      | 'PRESS'
+      | 'RELEASE'
+      | 'SET_SWITCH'
+      | 'TRIP'
+      | 'RESET'
+      | 'SET_REGISTER'
+      | 'MPG_TURN'
+      | 'SET_SLIDE_POS',
     target: string,
-    value?: string | boolean,
+    value?: string | boolean | number,
   ): boolean {
+    if (action === 'SET_REGISTER' && value !== undefined) {
+      if (!this.powered) return true;
+      const numVal = typeof value === 'number' ? value : Number(value);
+      if (!Number.isFinite(numVal)) return true;
+      const inputEl =
+        this.numericInputsByTarget.get(target) ??
+        this.numericInputsByTarget.get(target.toUpperCase());
+      if (inputEl !== undefined) {
+        const clamped =
+          inputEl.min !== undefined || inputEl.max !== undefined
+            ? Math.min(
+                inputEl.max ?? Infinity,
+                Math.max(inputEl.min ?? -Infinity, Math.trunc(numVal)),
+              )
+            : Math.trunc(numVal);
+        this.queueRegisterWrite(inputEl.register, clamped, inputEl.is32Bit === true);
+        return true;
+      }
+      if (/^D[0-9]+$/i.test(target.trim())) {
+        this.queueRegisterWrite(target.trim().toUpperCase(), Math.trunc(numVal), false);
+        return true;
+      }
+      return false;
+    }
+
+    const pageSw = this.pageSwitchesByTarget.get(target);
+    if (pageSw !== undefined) {
+      if (this.powered && (action === 'PRESS' || action === 'SET_SWITCH')) {
+        this.setActivePageId(pageSw.targetPageId);
+      }
+      return true;
+    }
+    if (target === 'HMI_PAGE' && action === 'SET_SWITCH' && typeof value === 'string') {
+      this.setActivePageId(value);
+      return true;
+    }
+
     const sw = this.switchesByTarget.get(target);
     if (sw !== undefined) {
       if (!this.powered) return true; // HMI 離線時吸收操作但不產生效果
@@ -345,6 +567,13 @@ export class HmiRuntimeBridge {
    */
   public injectToVm(vm: PlcVM): void {
     if (!this.powered) return;
+
+    while (this.pendingRegisterWrites.length > 0) {
+      const req = this.pendingRegisterWrites.shift();
+      if (req !== undefined) {
+        vm.writeHmiRegister(req.register, req.value, req.is32Bit);
+      }
+    }
 
     for (const [targetId, sw] of this.switchesByTarget.entries()) {
       const mAddr = isWritableM(sw.device);
@@ -423,12 +652,58 @@ export class HmiRuntimeBridge {
       selectors[k] = v;
     }
 
-    return {
+    const snap: HmiRuntimeSnapshot = {
       powered: this.powered,
       lamps,
       switches,
       selectors,
     };
+
+    if (this.activePageId !== undefined) {
+      snap.activePageId = this.activePageId;
+    }
+
+    if (this.numerics.length > 0) {
+      const numerics: Record<string, HmiNumericRuntimeState> = {};
+      for (const el of this.numerics) {
+        const isOnline = this.powered && memory !== null && memory.powered !== false;
+        const rawValue = isOnline
+          ? readMonitorRegister(memory, el.register, el.is32Bit === true)
+          : 0;
+        const blinking =
+          isOnline && el.blinkBit !== undefined
+            ? readMonitorBit(memory, el.blinkBit)
+            : false;
+        numerics[el.targetId] = {
+          targetId: el.targetId,
+          register: el.register,
+          rawValue,
+          formattedText: isOnline
+            ? formatNumericValue(
+                rawValue,
+                el.decimals,
+                el.unit,
+                el.kind === 'NUMERIC_DISPLAY' ? el.displayMap : undefined,
+              )
+            : '---',
+          blinking,
+        };
+      }
+      snap.numerics = numerics;
+    }
+
+    if (this.config.alarms !== undefined && this.config.alarms.length > 0) {
+      const isOnline = this.powered && memory !== null && memory.powered !== false;
+      snap.alarms = this.config.alarms.map((a) => ({
+        id: a.id,
+        bit: a.bit,
+        message: a.message,
+        severity: a.severity,
+        active: isOnline ? readMonitorBit(memory, a.bit) : false,
+      }));
+    }
+
+    return snap;
   }
 
   /**

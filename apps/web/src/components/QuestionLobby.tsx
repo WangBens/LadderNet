@@ -47,10 +47,11 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     id: 'q3',
     stationLabel: '01300 乙級第一站 · 第三題',
     title: '多段行程教導運轉定位與顯示控制',
-    summary: '多段定位教導與自動循環運轉、位置計數顯示與急停保護迴路。',
-    tags: ['教導運轉', '多段定位', '數位顯示'],
-    availability: 'PLANNED',
-    statusNote: '規劃中',
+    summary:
+      '三菱 FX3U-32MT 搭配士林 SDE-010A2 伺服驅動器、DDRVA / DZRN 定位控制、C253 手搖輪寸動、教導記憶（A/B/C/D）與官方 9 大項 107 點黑箱批改。',
+    tags: ['FX3U-32MT 定位', 'DDRVA / DZRN', 'C253 手搖輪', '9 大項 107 點批改'],
+    availability: 'ENGINE_READY',
+    statusNote: '核心定位引擎與批改已就緒 · Phase 5.2 開放接線盤與滑台模擬',
   },
   {
     id: 'q4',
@@ -83,11 +84,13 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
 
 interface QuestionLobbyProps {
   refreshKey: number;
+  loadingQuestionId?: string | null;
   onSelectQuestion: (questionId: string) => void;
 }
 
 export function QuestionLobby({
   refreshKey,
+  loadingQuestionId = null,
   onSelectQuestion,
 }: QuestionLobbyProps) {
   const progressByQuestion = useMemo(() => {
@@ -201,9 +204,14 @@ export function QuestionLobby({
                       <button
                         type="button"
                         className="lobby-enter-btn"
+                        disabled={loadingQuestionId !== null}
                         onClick={() => onSelectQuestion(q.id)}
                       >
-                        {progress?.hasSavedData ? '繼續練習' : '進入練習'}
+                        {loadingQuestionId === q.id
+                          ? '載入題目中…'
+                          : progress?.hasSavedData
+                            ? '繼續練習'
+                            : '進入練習'}
                         <IconArrowRight size={15} />
                       </button>
                     </>

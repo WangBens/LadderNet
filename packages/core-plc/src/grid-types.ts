@@ -1,6 +1,6 @@
-import type { LadderProgram, OutputNode } from './types.js';
+import type { CmpOperator, LadderProgram, OutputNode } from './types.js';
 
-/** GX Works2 預設 12 欄（col 0..10 接點／橫線，col 11 輸出錨點；多詞元指令向右對齊跨佔 2~3 欄） */
+/** GX Works2 預設 12 欄（col 0..10 接點／橫線，col 11 輸出錨點；多詞元指令向右對齊跨佔 2~5 欄） */
 export const DEFAULT_GRID_COLS = 12;
 
 export type ContactCellNode =
@@ -8,6 +8,13 @@ export type ContactCellNode =
   | { type: 'CONTACT_NC'; operand: string }
   | { type: 'CONTACT_PULSE_UP'; operand: string }
   | { type: 'CONTACT_PULSE_DOWN'; operand: string }
+  | {
+      type: 'CONTACT_CMP';
+      op: CmpOperator;
+      is32Bit?: boolean;
+      s1: string;
+      s2: string;
+    }
   | { type: 'INV' };
 
 export type GridCellSymbol =
@@ -19,11 +26,11 @@ export type GridCellSymbol =
 export interface GridSymbolSpanMeta {
   /** 以空白分隔之詞元清單，每詞元於 GX Works2 畫布各佔 1 欄 */
   tokens: string[];
-  /** 總佔用欄數（1、2 或 3） */
+  /** 總佔用欄數（1~5） */
   span: number;
-  /** 左對齊（STL/RET/接點）或靠右對齊輸出欄（OUTPUT） */
+  /** 左對齊（STL/RET/接點/比較接點）或靠右對齊輸出欄（OUTPUT） */
   align: 'LEFT' | 'RIGHT';
-  /** 是否為 GX Works2 漸層方塊指令（SET/RST/OUT T/OUT C/PLS/PLF/ALTP/ZRST/STL/RET） */
+  /** 是否為 GX Works2 漸層方塊指令 */
   isInstructionBox: boolean;
 }
 
@@ -44,7 +51,15 @@ export interface GridSpanOwner {
 }
 
 /**
- * 取得輸出指令於 2D 柵格所佔用之欄數（1 = 一般線圈，2 = SET/RST/PLS/PLF/ALTP，3 = TMR/CNT/ZRST）。
+ * 取得接點元件於 2D 柵格所佔用之欄數（一般接點 1 欄；16/32 位元比較接點 3 欄）。
+ */
+export function getContactSpan(node: ContactCellNode): number {
+  return node.type === 'CONTACT_CMP' ? 3 : 1;
+}
+
+/**
+ * 取得輸出指令於 2D 柵格所佔用之欄數：
+ * 1 = 一般線圈；2 = SET/RST/PLS/PLF/ALTP/INC/DEC；3 = TMR/CNT/ZRST/MOV；4 = CMP/ADD/SUB/MUL/DIV；5 = DDRVI/DDRVA/DZRN。
  */
 export function getOutputSpan(node: OutputNode): number {
   switch (node.type) {
@@ -55,13 +70,18 @@ export function getOutputSpan(node: OutputNode): number {
     case 'COIL_PLS':
     case 'COIL_PLF':
     case 'COIL_ALTP':
+    case 'COIL_INC':
       return 2;
     case 'COIL_TMR':
     case 'COIL_CNT':
     case 'COIL_ZRST':
+    case 'COIL_MOV':
       return 3;
     case 'COIL_CMP':
+    case 'COIL_MATH':
       return 4;
+    case 'COIL_POS':
+      return 5;
   }
 }
 
@@ -86,6 +106,15 @@ export function getGridSymbolTokens(sym: GridCellSymbol): GridSymbolSpanMeta {
     };
   }
   if (sym.kind === 'CONTACT') {
+    if (sym.node.type === 'CONTACT_CMP') {
+      const opToken = `${sym.node.is32Bit === true ? 'D' : ''}${sym.node.op}`;
+      return {
+        tokens: [opToken, sym.node.s1, sym.node.s2],
+        span: 3,
+        align: 'LEFT',
+        isInstructionBox: true,
+      };
+    }
     return {
       tokens: [sym.node.type === 'INV' ? 'INV' : sym.node.operand],
       span: 1,
@@ -140,7 +169,7 @@ export function getGridSymbolTokens(sym: GridCellSymbol): GridSymbolSpanMeta {
       };
     case 'COIL_TMR':
       return {
-        tokens: ['OUT', out.operand, `K${out.preset}`],
+        tokens: ['OUT', out.operand, out.presetOperand ?? `K${out.preset}`],
         span: 3,
         align: 'RIGHT',
         isInstructionBox: true,
@@ -166,11 +195,57 @@ export function getGridSymbolTokens(sym: GridCellSymbol): GridSymbolSpanMeta {
         align: 'RIGHT',
         isInstructionBox: true,
       };
+    case 'COIL_MOV': {
+      const op = `${out.is32Bit === true ? 'D' : ''}MOV${out.pulse === true ? 'P' : ''}`;
+      return {
+        tokens: [op, out.s, out.d],
+        span: 3,
+        align: 'RIGHT',
+        isInstructionBox: true,
+      };
+    }
+    case 'COIL_MATH': {
+      const op = `${out.is32Bit === true ? 'D' : ''}${out.op}${out.pulse === true ? 'P' : ''}`;
+      return {
+        tokens: [op, out.s1, out.s2, out.d],
+        span: 4,
+        align: 'RIGHT',
+        isInstructionBox: true,
+      };
+    }
+    case 'COIL_INC': {
+      const op = `${out.is32Bit === true ? 'D' : ''}${out.op}${out.pulse === true ? 'P' : ''}`;
+      return {
+        tokens: [op, out.operand],
+        span: 2,
+        align: 'RIGHT',
+        isInstructionBox: true,
+      };
+    }
+    case 'COIL_POS': {
+      if (out.mode === 'DZRN') {
+        return {
+          tokens: ['DZRN', out.s1, out.s2, out.dogIn, out.pulseOut],
+          span: 5,
+          align: 'RIGHT',
+          isInstructionBox: true,
+        };
+      }
+      return {
+        tokens: [out.mode, out.s1, out.s2, out.pulseOut, out.dirOut],
+        span: 5,
+        align: 'RIGHT',
+        isInstructionBox: true,
+      };
+    }
   }
 }
 
 /**
- * 查詢儲存格 (row, col) 是否歸屬於多欄指令（[STL][Sx] 佔 col 0..1，或右側多欄輸出佔 [cols-span .. cols-1]）。
+ * 查詢儲存格 (row, col) 是否歸屬於多欄指令：
+ * - 左側 [STL][Sx]（col 0..1）
+ * - 左對齊 3 格比較接點 [=/D<>][S1][S2]（col c..c+2）
+ * - 右側多欄輸出指令 [cols-span .. cols-1]（2~5 欄）
  */
 export function getCellSpanOwner(
   rung: RungGrid,
@@ -193,8 +268,29 @@ export function getCellSpanOwner(
     };
   }
 
-  // 右側多欄輸出指令（錨點於 outCol = cols - 1，向左跨佔 span 欄）
+  // 左對齊 3 格比較接點（最多回溯 2 格尋找 CONTACT_CMP 錨點）
   const outCol = rung.cols - 1;
+  const rowCells = rung.cells[row];
+  if (rowCells !== undefined && col < outCol) {
+    for (let anchor = Math.max(0, col - 2); anchor <= col; anchor += 1) {
+      const sym = rowCells[anchor];
+      if (sym?.kind === 'CONTACT' && sym.node.type === 'CONTACT_CMP') {
+        const span = getContactSpan(sym.node);
+        const endCol = Math.min(outCol - 1, anchor + span - 1);
+        if (col >= anchor && col <= endCol) {
+          return {
+            anchorCol: anchor,
+            startCol: anchor,
+            endCol,
+            span,
+            symbol: sym,
+          };
+        }
+      }
+    }
+  }
+
+  // 右側多欄輸出指令（錨點於 outCol = cols - 1，向左跨佔 span 欄）
   const outSym = rung.cells[row]?.[outCol] ?? null;
   if (outSym?.kind === 'OUTPUT') {
     const span = getOutputSpan(outSym.node);
@@ -214,9 +310,7 @@ export function getCellSpanOwner(
 }
 
 /**
- * 判斷儲存格 (row, col) 是否為多欄指令的「非錨點延伸格」（禁止放置接點或手動覆寫水平導線）：
- * - [STL][Sx] 的 col 1；
- * - 2~3 欄輸出指令的 [cols - span .. cols - 2]。
+ * 判斷儲存格 (row, col) 是否為多欄指令的「非錨點延伸格」（禁止放置接點或手動覆寫水平導線）。
  */
 export function isReservedByMultiCellSpan(
   rung: RungGrid,

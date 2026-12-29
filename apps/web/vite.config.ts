@@ -14,4 +14,30 @@ export default defineConfig({
       '@laddernet/questions': resolve(__dirname, '../../data/questions/src/index.ts'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(rawId) {
+          const id = rawId.replace(/\\/g, '/');
+          if (!id.includes('node_modules')) {
+            return undefined;
+          }
+          if (
+            id.includes('/react/') ||
+            id.includes('/react-dom/') ||
+            id.includes('/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (id.includes('@xyflow')) {
+            return 'vendor-reactflow';
+          }
+          if (id.includes('@tabler/icons-react')) {
+            return 'vendor-icons';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

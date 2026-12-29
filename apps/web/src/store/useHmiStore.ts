@@ -50,6 +50,12 @@ export function getDefaultElementSize(el: HmiElement): { width: number; height: 
       return { width: el.width ?? 100, height: el.height ?? 58 };
     case 'SELECTOR_3POS':
       return { width: el.width ?? 110, height: el.height ?? 110 };
+    case 'NUMERIC_DISPLAY':
+      return { width: el.width ?? 130, height: el.height ?? 42 };
+    case 'NUMERIC_INPUT':
+      return { width: el.width ?? 130, height: el.height ?? 42 };
+    case 'PAGE_SWITCH':
+      return { width: el.width ?? 120, height: el.height ?? 44 };
   }
 }
 

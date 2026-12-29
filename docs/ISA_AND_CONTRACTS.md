@@ -677,3 +677,12 @@ Antigravity 完成 Phase 1 後，以下測試案例必須全數實作並通過�
 10. **三層解耦跨層整合測試（核心驗收）**：撰寫一份只操作實體名稱（`PB_START`, `PB_STOP`, `MC1`）的測試函式，驗證：
     - 情境 A：`PB_START(NO) -> X0`, `PB_STOP(NO) -> X1`, `Y0 -> MC1`（程式用 `ANI X1`）通過。
     - 情境 B：**改接線**為 `PB_START(NO) -> X5`, `PB_STOP(NC) -> X10`, `Y3 -> MC1`（程式改用 `AND X10`）後，**不修改實體測試函式**依然完全通過。
+
+---
+
+## 7. Phase 5.1 擴充契約（第 3 題定位 ISA、伺服 CN1 四迴路與多頁 HMI）
+
+- **軟元件擴充（`packages/core-plc`）**：`D0–D599`（16/32 位元有號二補數）、`Z0–Z7`、`C253`（32 位元兩相高速計數器 `X3/X4`、`X5` 保留）、定位特殊旗標 `M8029` 與軸一／軸二（`M8340/3/4/9`, `D8340/D8341`；`M8350/3/4/9`, `D8350/D8351`）、動態計時器設定值 `OUT T<n> D<m>`。
+- **指令擴充**：16/32 位元接點比較（3 格 `CONTACT_CMP`：`LD=`..`ORD<=`）、資料搬移（`MOV/MOVP/DMOV/DMOVP`）、四則運算（`ADD/SUB/MUL/DIV` 含 32 位元與脈衝；嚴守 `MUL` 16×16→32 位元、`DDIV` 商存 `D,D+1` / 餘數存 `D+2,D+3`）、遞增減（`INC/INCP/DEC/DECP`）、`ZRST D/Z`、雙軸 5 格定位指令（`DDRVI / DDRVA / DZRN`）。
+- **外部硬體節點（`packages/core-wiring`）**：`SERVO_OPC/SG/PP/NP/SON/RDY`（自動識別軸一 `Y0/Y4` 或軸二 `Y1/Y5`，`OPC` 斷線滑台不動、`SG` 斷線 `SON/RDY` 失效）、四端子槽型光電 `SENSOR_VPOS/VNEG/L/OUT`（`L` 懸空 Dark-ON NO / `L→V+` Light-ON NC 安全失效）、`MPG_VPOS/VNEG/A/B`（含 `MPG_X5_CONFLICT` 檢查）。
+- **多頁零 DOM HMI 與黑箱批改擴充**：支援 `pages`、`NUMERIC_DISPLAY`、`NUMERIC_INPUT`（僅限寫入 `D0–D599`）、`PAGE_SWITCH`、`alarms`（`M350/351/354`）；`TestStepExpect` 新增 `registers`、`slide`、`hmiBits`、`hmiFlashing`；`ComplianceCheckConfig.clauseLabel` 參數化各題章節名（Q1 `§4 其它規定`、Q2 `§7 其他規定`、Q3 `§9 其他規定`）。

@@ -24,7 +24,24 @@ export type WiringNodeType =
   | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM0, COM1~COM4）
   | 'PLC_OUT'     // PLC 輸出點 Y0~Y37（八進位，綁定所屬 comGroup）
   | 'CONTACT_PIN' // 外部實體開關接點接腳（2 腳 A/B 或 3 腳 SPDT 共用腳 COM 配 NO/NC 之 B 腳）
-  | 'LOAD_PIN';   // 外部實體負載線圈接腳（MC, PL, BZ, SV，每個負載有 A/B 兩腳）
+  | 'LOAD_PIN'    // 外部實體負載線圈接腳（MC, PL, BZ, SV，每個負載有 A/B 兩腳）
+  // Phase 5.1：士林 SDE-010A2 伺服驅動器 CN1 四迴路端子
+  | 'SERVO_OPC'   // CN1-7：脈波開集極 24V 上拉電源（須接 DC 24V+；斷線時 PLC 發脈波但滑台不動）
+  | 'SERVO_SG'    // CN1-24：伺服控制訊號 0V 共用端（須接 DC 0V；斷線時 SON 無法激磁且 RDY 恆 OFF）
+  | 'SERVO_PP'    // CN1-8：脈波輸入（接軸一 Y0 或軸二 Y1）
+  | 'SERVO_NP'    // CN1-6：方向／逆轉脈波輸入（接軸一 Y4 或軸二 Y5）
+  | 'SERVO_SON'   // CN1-14：伺服激磁 ON（接 PLC Y 汲極輸出，例如 Y10）
+  | 'SERVO_RDY'   // CN1-45：伺服準備完成開集極輸出（導通至 SG 0V，接 PLC X 例如 X10）
+  // Phase 5.1：四端子槽型光電感測器（V+ / L / OUT / V-；L 懸空=Dark-ON NO，L 接 V+=Light-ON NC）
+  | 'SENSOR_VPOS' // 感測器電源 V+（接 DC 24V+）
+  | 'SENSOR_VNEG' // 感測器電源 V-（接 DC 0V）
+  | 'SENSOR_L'    // 感測器模式選擇腳 L（懸空=Dark-ON NO 供 DOG；接 V+=Light-ON NC 供 LSL/LSR）
+  | 'SENSOR_OUT'  // 感測器 NPN 開集極輸出 OUT（動作時導通至 V- 0V，接 PLC X）
+  // Phase 5.1：電子手搖輪 MPG（V+ / 0V / A / B）
+  | 'MPG_VPOS'    // 手搖輪電源 V+（接 DC 24V+）
+  | 'MPG_VNEG'    // 手搖輪電源 0V（接 DC 0V）
+  | 'MPG_A'       // 手搖輪 A 相輸出（固定接 X3 供 C253）
+  | 'MPG_B';      // 手搖輪 B 相輸出（固定接 X4 供 C253）
 
 export interface WiringNode {
   id: string;
@@ -61,7 +78,24 @@ export type WiringDiagnosticCode =
   | 'MISSING_SS_POWER'
   | 'POLARITY_MISMATCH'
   | 'WIRE_COLOR_MISMATCH'
+  | 'MPG_X5_CONFLICT'
   | 'INVALID_ADDRESS';
+
+export type PhotoSensorMode = 'LIGHT_ON_NC' | 'DARK_ON_NO' | 'UNPOWERED';
+
+/** Phase 5.1：第 3 題伺服驅動器 CN1 四迴路、槽型光電與手搖輪即時接線狀態 */
+export interface ServoWiringStatus {
+  opcPowered: boolean;
+  sgGrounded: boolean;
+  sonEnergized: boolean;
+  pulseAxis: 1 | 2 | null;
+  pulseWired: boolean;
+  dirWired: boolean;
+  rdyInputAddress: string | null;
+  mpgPowered: boolean;
+  mpgX5Occupied: boolean;
+  sensorModes: Record<string, PhotoSensorMode>;
+}
 
 export interface WiringDiagnostic {
   code: WiringDiagnosticCode;
@@ -76,4 +110,6 @@ export interface WiringSolveResult {
   diagnostics: WiringDiagnostic[];
   plcInputs: Record<string, boolean>;  // 輸出給 VM 的 X 狀態，例如 { X0: true, X1: false }
   plantLoads: Record<string, boolean>; // 輸出給實體面板的負載狀態，例如 { MC1: true, PL1: true }
+  /** 僅於 Netlist 包含伺服／光電／MPG 端子時填充，對第 1、2 題維持 undefined */
+  servoChannel?: ServoWiringStatus;
 }

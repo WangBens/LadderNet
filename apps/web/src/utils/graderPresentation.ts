@@ -70,6 +70,16 @@ const COMPONENT_LABELS: Record<string, string> = {
   HMI: 'HMI（7 吋人機介面組態）',
   FORCE_MC1: 'MC1 強制吸合異常（輸出確認）',
   FORCE_MC2: 'MC2 強制吸合異常（輸出確認）',
+  SERVO: 'SDE-010A2 伺服驅動器',
+  SLIDE: '滾珠螺桿滑台定位機構',
+  DOG: 'DOG（原點近點感測器）',
+  LSL: 'LSL（左極限安全感測器）',
+  LSR: 'LSR（右極限安全感測器）',
+  MPG: 'MPG（手搖輪脈波產生器）',
+  START: 'START（運轉啟動按鈕）',
+  STOP: 'STOP（循環停止按鈕）',
+  HOME: 'HOME（原點復歸按鈕）',
+  SAVE: 'SAVE（位置教導儲存按鈕）',
   PLC: 'PLC 主機',
   SYSTEM: '系統整體狀態',
 };
@@ -94,6 +104,10 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_PL_DIRECT_PLC_DRIVE: '運轉燈未串接 MC 輔助接點',
   ERR_EMO_DIRECT_TO_PLC: '緊急停止未經安全電驛切斷',
   ERR_TH_NOT_FAILSAFE_NC: '保護開關未採常閉 (NC) 接法',
+  ERR_SERVO_OPC_OPEN: '伺服脈波光耦共陽極 OPC 未接 24V',
+  ERR_SERVO_SG_OPEN: '伺服訊號地 SG 未接回直流 0V',
+  ERR_LIMIT_NOT_FAILSAFE_NC: '左右極限 LSL/LSR 未採 Light-ON 常閉 (NC) 安全接法',
+  MPG_X5_CONFLICT: '手搖輪 C253 佔用 X4/X5，嚴禁重複接線至 X5',
 
   // HMI 合規
   ERR_HMI_LAMPS: 'HMI 指示燈配置不符',
@@ -204,6 +218,7 @@ export function translateFailCode(failCode: string): string {
   if (failCode.startsWith('ERR_HMI_')) return 'HMI 畫面合規檢核未過';
   if (failCode.startsWith('ERR_Q1_')) return '第 1 題時序動作檢核未過';
   if (failCode.startsWith('ERR_Q2_')) return '第 2 題控制動作檢核未過';
+  if (failCode.startsWith('ERR_Q3_')) return '第 3 題定位控制動作檢核未過';
   if (failCode.startsWith('MISSING_')) return '外部供電或必要接線尚未接妥';
   return '檢核項目未通過';
 }

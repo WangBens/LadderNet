@@ -18,6 +18,13 @@ function collectSymbolSearchTerms(sym: GridCellSymbol): { terms: string[]; label
     if (node.type === 'INV') {
       return { terms: ['INV'], label: 'INV' };
     }
+    if (node.type === 'CONTACT_CMP') {
+      const op = `${node.is32Bit === true ? 'D' : ''}${node.op}`;
+      return {
+        terms: [op, node.s1, node.s2, `${op} ${node.s1} ${node.s2}`],
+        label: `${op} ${node.s1} ${node.s2}`,
+      };
+    }
     const prefix =
       node.type === 'CONTACT_NO'
         ? 'NO'
@@ -65,7 +72,7 @@ function collectSymbolSearchTerms(sym: GridCellSymbol): { terms: string[]; label
         label: `ALTP ${out.operand}`,
       };
     case 'COIL_TMR': {
-      const k = `K${out.preset}`;
+      const k = out.presetOperand ?? `K${out.preset}`;
       return {
         terms: ['OUT', 'TMR', out.operand, k, `OUT ${out.operand} ${k}`, `TMR ${out.operand} ${k}`],
         label: `OUT ${out.operand} ${k}`,
@@ -88,6 +95,53 @@ function collectSymbolSearchTerms(sym: GridCellSymbol): { terms: string[]; label
         terms: ['CMP', out.s1, out.s2, out.dest, `CMP ${out.s1} ${out.s2} ${out.dest}`],
         label: `CMP ${out.s1} ${out.s2} ${out.dest}`,
       };
+    case 'COIL_MOV': {
+      const op = `${out.is32Bit === true ? 'D' : ''}MOV${out.pulse === true ? 'P' : ''}`;
+      return {
+        terms: [op, out.s, out.d, `${op} ${out.s} ${out.d}`],
+        label: `${op} ${out.s} ${out.d}`,
+      };
+    }
+    case 'COIL_MATH': {
+      const op = `${out.is32Bit === true ? 'D' : ''}${out.op}${out.pulse === true ? 'P' : ''}`;
+      return {
+        terms: [op, out.s1, out.s2, out.d, `${op} ${out.s1} ${out.s2} ${out.d}`],
+        label: `${op} ${out.s1} ${out.s2} ${out.d}`,
+      };
+    }
+    case 'COIL_INC': {
+      const op = `${out.is32Bit === true ? 'D' : ''}${out.op}${out.pulse === true ? 'P' : ''}`;
+      return {
+        terms: [op, out.operand, `${op} ${out.operand}`],
+        label: `${op} ${out.operand}`,
+      };
+    }
+    case 'COIL_POS': {
+      if (out.mode === 'DZRN') {
+        return {
+          terms: [
+            'DZRN',
+            out.s1,
+            out.s2,
+            out.dogIn,
+            out.pulseOut,
+            `DZRN ${out.s1} ${out.s2} ${out.dogIn} ${out.pulseOut}`,
+          ],
+          label: `DZRN ${out.s1} ${out.s2} ${out.dogIn} ${out.pulseOut}`,
+        };
+      }
+      return {
+        terms: [
+          out.mode,
+          out.s1,
+          out.s2,
+          out.pulseOut,
+          out.dirOut,
+          `${out.mode} ${out.s1} ${out.s2} ${out.pulseOut} ${out.dirOut}`,
+        ],
+        label: `${out.mode} ${out.s1} ${out.s2} ${out.pulseOut} ${out.dirOut}`,
+      };
+    }
   }
 }
 

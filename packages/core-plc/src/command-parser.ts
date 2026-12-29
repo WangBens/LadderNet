@@ -1,14 +1,22 @@
 import {
   assertCmpSourceOperand,
+  assertTimerPresetOperand,
+  assertWordDestOperand,
+  assertWordSourceOperand,
   expandCmpDestinations,
   getTimerSpec,
+  HSC_COUNTERS,
   isValidOctalAddress,
+  MAX_D_GENERAL,
+  MAX_Z_GENERAL,
   parseDeviceAddress,
+  resolvePositioningAxis,
+  WRITABLE_SPECIAL_RELAYS,
   type DeviceFamily,
   type ParsedDevice,
 } from './devices.js';
 import type { ContactCellNode, GridCellSymbol } from './grid-types.js';
-import type { OutputNode } from './types.js';
+import type { CmpOperator, MathOperator, OutputNode } from './types.js';
 
 export type LadderCommandCategory =
   | 'CONTACT_SERIAL'
@@ -35,9 +43,11 @@ export type SerialContactMnemonic =
   | 'LDF'
   | 'ANDP'
   | 'ANDF'
-  | 'INV';
+  | 'INV'
+  | 'LD_CMP'
+  | 'AND_CMP';
 
-export type ParallelContactMnemonic = 'OR' | 'ORI' | 'ORP' | 'ORF';
+export type ParallelContactMnemonic = 'OR' | 'ORI' | 'ORP' | 'ORF' | 'OR_CMP';
 
 export type OutputCommandMnemonic =
   | 'OUT'
@@ -49,7 +59,11 @@ export type OutputCommandMnemonic =
   | 'PLF'
   | 'ALTP'
   | 'ZRST'
-  | 'CMP';
+  | 'CMP'
+  | 'MOV'
+  | 'MATH'
+  | 'INC'
+  | 'POS';
 
 export type ParsedCommandPlacement =
   | {
@@ -364,6 +378,106 @@ export const LADDER_COMMAND_CATALOG: ReadonlyArray<LadderCommandCatalogEntry> = 
     example: 'RET',
     description: '步進階梯圖結束（返回主母線）',
   },
+  // Phase 5.1：16/32 位元接點比較、搬移、四則運算與雙軸定位指令
+  {
+    keyword: 'LD=',
+    insertText: 'LD= ',
+    category: 'CONTACT_SERIAL',
+    symbol: '[ = ]',
+    syntax: 'LD= <S1> <S2>',
+    example: 'LD= Z0 K0',
+    description: '16 位元相等比較接點（亦支援 LD<>/LD>/LD>=/LD</LD<= 及 32 位元 LDD*）',
+  },
+  {
+    keyword: 'LDD<>',
+    insertText: 'LDD<> ',
+    category: 'CONTACT_SERIAL',
+    symbol: '[ D<> ]',
+    syntax: 'LDD<> <S1> <S2>',
+    example: 'LDD<> D510 D520',
+    description: '32 位元不等比較接點',
+  },
+  {
+    keyword: 'MOV',
+    insertText: 'MOV ',
+    category: 'APP',
+    symbol: '[MOV]',
+    syntax: 'MOV <S> <D>',
+    example: 'MOV K0 Z0',
+    description: '16 位元資料搬移（亦支援 MOVP / DMOV / DMOVP）',
+  },
+  {
+    keyword: 'DMOV',
+    insertText: 'DMOV ',
+    category: 'APP',
+    symbol: '[DMOV]',
+    syntax: 'DMOV <S> <D>',
+    example: 'DMOV D510 D520',
+    description: '32 位元資料搬移（成對 D/D+1）',
+  },
+  {
+    keyword: 'MUL',
+    insertText: 'MUL ',
+    category: 'APP',
+    symbol: '[MUL]',
+    syntax: 'MUL <S1> <S2> <D>',
+    example: 'MUL D121 K20 D12',
+    description: '16×16→32 位元乘法（結果存入 D, D+1；亦支援 DMUL）',
+  },
+  {
+    keyword: 'DDIV',
+    insertText: 'DDIV ',
+    category: 'APP',
+    symbol: '[DDIV]',
+    syntax: 'DDIV <S1> <S2> <D>',
+    example: 'DDIV D8350 K20 D124',
+    description: '32 位元除法（商存 D,D+1；餘數存 D+2,D+3）',
+  },
+  {
+    keyword: 'DSUB',
+    insertText: 'DSUB ',
+    category: 'APP',
+    symbol: '[DSUB]',
+    syntax: 'DSUB <S1> <S2> <D>',
+    example: 'DSUB D510 D520 D530',
+    description: '32 位元減法（亦支援 ADD / SUB / DADD）',
+  },
+  {
+    keyword: 'INCP',
+    insertText: 'INCP ',
+    category: 'APP',
+    symbol: '[INCP]',
+    syntax: 'INCP <D/Z>',
+    example: 'INCP Z0',
+    description: '上升沿遞增 +1（亦支援 INC / DEC / DECP）',
+  },
+  {
+    keyword: 'DDRVA',
+    insertText: 'DDRVA ',
+    category: 'APP',
+    symbol: '[DDRVA]',
+    syntax: 'DDRVA <目標脈波> <頻率Hz> <Y0/Y1> <Y4/Y5>',
+    example: 'DDRVA D12 D10 Y1 Y5',
+    description: '32 位元絕對定位脈波輸出（FNC 159）',
+  },
+  {
+    keyword: 'DDRVI',
+    insertText: 'DDRVI ',
+    category: 'APP',
+    symbol: '[DDRVI]',
+    syntax: 'DDRVI <相對脈波> <頻率Hz> <Y0/Y1> <Y4/Y5>',
+    example: 'DDRVI D540 K50000 Y1 Y5',
+    description: '32 位元相對定位脈波輸出（FNC 158）',
+  },
+  {
+    keyword: 'DZRN',
+    insertText: 'DZRN ',
+    category: 'APP',
+    symbol: '[DZRN]',
+    syntax: 'DZRN <復歸Hz> <爬行Hz> <DOG> <Y0/Y1>',
+    example: 'DZRN K5000 K333 X2 Y1',
+    description: '32 位元兩段式原點復歸（FNC 156）',
+  },
 ];
 
 const F8_APP_KEYWORDS: ReadonlyArray<string> = [
@@ -376,6 +490,14 @@ const F8_APP_KEYWORDS: ReadonlyArray<string> = [
   'ALTP',
   'ZRST',
   'CMP',
+  'MOV',
+  'DMOV',
+  'MUL',
+  'DDIV',
+  'INCP',
+  'DDRVA',
+  'DDRVI',
+  'DZRN',
 ];
 
 /**
@@ -491,7 +613,7 @@ function validateOperandToken(rawToken: string): AddressValidation {
       ok: false,
       error: {
         code: 'INVALID_ADDRESS',
-        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M499、M8000–M8014、T0–T255、C0–C63、S0–S599、D0–D255）`,
+        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M499、T0–T255、C0–C63/C253、S0–S599、D0–D${MAX_D_GENERAL}、Z0–Z${MAX_Z_GENERAL}）`,
         badToken: rawToken,
       },
     };
@@ -514,11 +636,17 @@ function validateWritableDevice(
     };
   }
   if (device.isSpecial) {
-    return {
-      code: 'READONLY_OR_UNSUPPORTED_TARGET',
-      message: `系統特殊繼電器 ${device.normalized} 為唯讀元件，不可作為 ${opName} 寫入目標`,
-      badToken: rawToken,
-    };
+    const allowedSpecialM =
+      device.family === 'M' &&
+      WRITABLE_SPECIAL_RELAYS.has(device.value) &&
+      (opName === 'OUT' || opName === 'SET' || opName === 'RST');
+    if (!allowedSpecialM) {
+      return {
+        code: 'READONLY_OR_UNSUPPORTED_TARGET',
+        message: `系統特殊繼電器 ${device.normalized} 為唯讀元件，不可作為 ${opName} 寫入目標`,
+        badToken: rawToken,
+      };
+    }
   }
   if (!allowedFamilies.includes(device.family)) {
     return {
@@ -534,26 +662,34 @@ type PresetValidation =
   | { ok: true; preset: number }
   | { ok: false; error: LadderCommandError };
 
-function parsePresetToken(rawToken: string, opName: 'TMR' | 'CNT'): PresetValidation {
+function parsePresetToken(
+  rawToken: string,
+  opName: 'TMR' | 'CNT',
+  counterIndex?: number,
+): PresetValidation {
   const upper = rawToken.toUpperCase();
+  const maxVal =
+    opName === 'CNT' && counterIndex !== undefined && HSC_COUNTERS.has(counterIndex)
+      ? 2147483647
+      : MAX_PRESET_K;
   const match = /^K?(-?[0-9]+)$/.exec(upper);
   if (!match || match[1] === undefined) {
     return {
       ok: false,
       error: {
         code: 'INVALID_PRESET',
-        message: `指令 ${opName} 的設定值 ${upper} 格式無效（請輸入如 K50 或 50，範圍 0–${MAX_PRESET_K}）`,
+        message: `指令 ${opName} 的設定值 ${upper} 格式無效（請輸入如 K50 或 50，範圍 0–${maxVal}）`,
         badToken: rawToken,
       },
     };
   }
   const value = Number.parseInt(match[1], 10);
-  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_PRESET_K) {
+  if (!Number.isSafeInteger(value) || value < 0 || value > maxVal) {
     return {
       ok: false,
       error: {
         code: 'INVALID_PRESET',
-        message: `指令 ${opName} 的常數設定值 ${upper} 超出範圍（必須為 K0–K${MAX_PRESET_K} 之整數）`,
+        message: `指令 ${opName} 的常數設定值 ${upper} 超出範圍（必須為 K0–K${maxVal} 之整數）`,
         badToken: rawToken,
       },
     };
@@ -562,7 +698,7 @@ function parsePresetToken(rawToken: string, opName: 'TMR' | 'CNT'): PresetValida
 }
 
 const SERIAL_CONTACT_TYPE_MAP: Record<
-  Exclude<SerialContactMnemonic, 'INV'>,
+  Exclude<SerialContactMnemonic, 'INV' | 'LD_CMP' | 'AND_CMP'>,
   'CONTACT_NO' | 'CONTACT_NC' | 'CONTACT_PULSE_UP' | 'CONTACT_PULSE_DOWN'
 > = {
   LD: 'CONTACT_NO',
@@ -576,7 +712,7 @@ const SERIAL_CONTACT_TYPE_MAP: Record<
 };
 
 const PARALLEL_CONTACT_TYPE_MAP: Record<
-  ParallelContactMnemonic,
+  Exclude<ParallelContactMnemonic, 'OR_CMP'>,
   'CONTACT_NO' | 'CONTACT_NC' | 'CONTACT_PULSE_UP' | 'CONTACT_PULSE_DOWN'
 > = {
   OR: 'CONTACT_NO',
@@ -584,6 +720,11 @@ const PARALLEL_CONTACT_TYPE_MAP: Record<
   ORP: 'CONTACT_PULSE_UP',
   ORF: 'CONTACT_PULSE_DOWN',
 };
+
+const CONTACT_CMP_CMD_RE = /^(LD|AND|OR)?(D)?(=|<>|>=|<=|>|<)$/;
+const MOV_CMD_RE = /^(D)?MOV(P)?$/;
+const MATH_CMD_RE = /^(D)?(ADD|SUB|MUL|DIV)(P)?$/;
+const INC_CMD_RE = /^(D)?(INC|DEC)(P)?$/;
 
 /**
  * 解析三菱 GX Works2 鍵盤直打指令文字（大小寫不拘、容忍多餘空白與全形空白）。
@@ -686,9 +827,69 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     };
   }
 
+  // 1c. Phase 5.1：16/32 位元接點比較（LD=/LD<>/LDD<>/AND=/OR=/= Z0 K0 等）
+  const cmpContactMatch = CONTACT_CMP_CMD_RE.exec(cmd);
+  if (cmpContactMatch !== null) {
+    const modePrefix = (cmpContactMatch[1] ?? 'LD') as 'LD' | 'AND' | 'OR';
+    const is32Bit = cmpContactMatch[2] === 'D';
+    const cmpOp = cmpContactMatch[3] as CmpOperator;
+    if (rawTokens.length < 3) {
+      return {
+        ok: false,
+        error: {
+          code: 'MISSING_OPERAND',
+          message: `比較接點 ${cmd} 需要 2 個來源操作數（例：${cmd} Z0 K0）`,
+        },
+      };
+    }
+    if (rawTokens.length > 3) {
+      return {
+        ok: false,
+        error: {
+          code: 'TOO_MANY_OPERANDS',
+          message: `比較接點 ${cmd} 僅接受 2 個來源操作數`,
+          badToken: rawTokens[3]!,
+        },
+      };
+    }
+    try {
+      const s1 = assertWordSourceOperand(rawTokens[1]!, is32Bit, cmd);
+      const s2 = assertWordSourceOperand(rawTokens[2]!, is32Bit, cmd);
+      const node: ContactCellNode = {
+        type: 'CONTACT_CMP',
+        op: cmpOp,
+        s1: s1.normalized,
+        s2: s2.normalized,
+        ...(is32Bit ? { is32Bit: true } : {}),
+      };
+      const normalizedOp = `${modePrefix}${is32Bit ? 'D' : ''}${cmpOp}`;
+      return {
+        ok: true,
+        command:
+          modePrefix === 'OR'
+            ? { kind: 'CONTACT_PARALLEL', mnemonic: 'OR_CMP', node }
+            : {
+                kind: 'CONTACT_SERIAL',
+                mnemonic: modePrefix === 'AND' ? 'AND_CMP' : 'LD_CMP',
+                node,
+              },
+        normalizedText: `${normalizedOp} ${s1.normalized} ${s2.normalized}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_ADDRESS',
+          message: err instanceof Error ? err.message : String(err),
+          badToken: rawTokens[1]!,
+        },
+      };
+    }
+  }
+
   // 2. 串聯／載入接點（LD/LDI/AND/ANI/LDP/LDF/ANDP/ANDF）
   if (cmd in SERIAL_CONTACT_TYPE_MAP) {
-    const mnemonic = cmd as Exclude<SerialContactMnemonic, 'INV'>;
+    const mnemonic = cmd as Exclude<SerialContactMnemonic, 'INV' | 'LD_CMP' | 'AND_CMP'>;
     if (rawTokens.length < 2) {
       return {
         ok: false,
@@ -737,7 +938,7 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
 
   // 3. 並聯接點（OR/ORI/ORP/ORF）
   if (cmd in PARALLEL_CONTACT_TYPE_MAP) {
-    const mnemonic = cmd as ParallelContactMnemonic;
+    const mnemonic = cmd as Exclude<ParallelContactMnemonic, 'OR_CMP'>;
     if (rawTokens.length < 2) {
       return {
         ok: false,
@@ -819,6 +1020,34 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
           },
         };
       }
+      if (/^[DZ][0-9]+$/i.test(rawTokens[2]!)) {
+        try {
+          const reg = assertTimerPresetOperand(rawTokens[2]!);
+          return {
+            ok: true,
+            command: {
+              kind: 'OUTPUT',
+              mnemonic: 'TMR',
+              node: {
+                type: 'COIL_TMR',
+                operand: addr.device.normalized,
+                preset: 0,
+                presetOperand: reg.normalized,
+              },
+            },
+            normalizedText: `OUT ${addr.device.normalized} ${reg.normalized}`,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            error: {
+              code: 'INVALID_ADDRESS',
+              message: err instanceof Error ? err.message : String(err),
+              badToken: rawTokens[2]!,
+            },
+          };
+        }
+      }
       const preset = parsePresetToken(rawTokens[2]!, 'TMR');
       if (!preset.ok) return preset;
       return {
@@ -856,7 +1085,7 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
           },
         };
       }
-      const preset = parsePresetToken(rawTokens[2]!, 'CNT');
+      const preset = parsePresetToken(rawTokens[2]!, 'CNT', addr.device.value);
       if (!preset.ok) return preset;
       return {
         ok: true,
@@ -936,7 +1165,39 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
         },
       };
     }
-    const preset = parsePresetToken(rawTokens[2]!, cmd);
+    if (isTmr && /^[DZ][0-9]+$/i.test(rawTokens[2]!)) {
+      try {
+        const reg = assertTimerPresetOperand(rawTokens[2]!);
+        return {
+          ok: true,
+          command: {
+            kind: 'OUTPUT',
+            mnemonic: 'TMR',
+            node: {
+              type: 'COIL_TMR',
+              operand: addr.device.normalized,
+              preset: 0,
+              presetOperand: reg.normalized,
+            },
+          },
+          normalizedText: `TMR ${addr.device.normalized} ${reg.normalized}`,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_ADDRESS',
+            message: err instanceof Error ? err.message : String(err),
+            badToken: rawTokens[2]!,
+          },
+        };
+      }
+    }
+    const preset = parsePresetToken(
+      rawTokens[2]!,
+      cmd,
+      isTmr ? undefined : addr.device.value,
+    );
     if (!preset.ok) return preset;
 
     return {
@@ -985,7 +1246,7 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
 
     const allowed: ReadonlyArray<DeviceFamily> =
       cmd === 'RST'
-        ? ['Y', 'M', 'S', 'T', 'C', 'D']
+        ? ['Y', 'M', 'S', 'T', 'C', 'D', 'Z']
         : cmd === 'PLS' || cmd === 'PLF'
           ? ['Y', 'M']
           : ['Y', 'M', 'S'];
@@ -1043,7 +1304,7 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     const endAddr = validateOperandToken(rawEnd);
     if (!endAddr.ok) return endAddr;
 
-    const allowedZrst: ReadonlyArray<DeviceFamily> = ['Y', 'M', 'S', 'T', 'C', 'D'];
+    const allowedZrst: ReadonlyArray<DeviceFamily> = ['Y', 'M', 'S', 'T', 'C', 'D', 'Z'];
     const startErr = validateWritableDevice(startAddr.device, rawStart, allowedZrst, 'ZRST');
     if (startErr !== null) return { ok: false, error: startErr };
     const endErr = validateWritableDevice(endAddr.device, rawEnd, allowedZrst, 'ZRST');
@@ -1137,7 +1398,216 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     }
   }
 
-  // 8. Phase 2.8.5：省略指令名之軟元件簡寫（x0/t0/c0/m0/m8013/s0 -> 常開接點；y0 -> 輸出線圈；t0 k50 / c0 k3 -> 計時／計數線圈）
+  // 7c. Phase 5.1：MOV / MOVP / DMOV / DMOVP
+  const movMatch = MOV_CMD_RE.exec(cmd);
+  if (movMatch !== null) {
+    const is32Bit = movMatch[1] === 'D';
+    const pulse = movMatch[2] === 'P';
+    if (rawTokens.length !== 3) {
+      return {
+        ok: false,
+        error: {
+          code: rawTokens.length < 3 ? 'MISSING_OPERAND' : 'TOO_MANY_OPERANDS',
+          message: `指令 ${cmd} 需要 2 個操作數：來源與目標（例：${cmd} K0 Z0）`,
+        },
+      };
+    }
+    try {
+      const s = assertWordSourceOperand(rawTokens[1]!, is32Bit, cmd);
+      const d = assertWordDestOperand(rawTokens[2]!, is32Bit ? 2 : 1, cmd);
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'MOV',
+          node: {
+            type: 'COIL_MOV',
+            ...(is32Bit ? { is32Bit: true } : {}),
+            ...(pulse ? { pulse: true } : {}),
+            s: s.normalized,
+            d: d.normalized,
+          },
+        },
+        normalizedText: `${cmd} ${s.normalized} ${d.normalized}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_ADDRESS',
+          message: err instanceof Error ? err.message : String(err),
+          badToken: rawTokens[2]!,
+        },
+      };
+    }
+  }
+
+  // 7d. Phase 5.1：ADD / SUB / MUL / DIV（含 32-bit D 與脈衝 P）
+  const mathMatch = MATH_CMD_RE.exec(cmd);
+  if (mathMatch !== null) {
+    const is32Bit = mathMatch[1] === 'D';
+    const mathOp = mathMatch[2] as MathOperator;
+    const pulse = mathMatch[3] === 'P';
+    if (rawTokens.length !== 4) {
+      return {
+        ok: false,
+        error: {
+          code: rawTokens.length < 4 ? 'MISSING_OPERAND' : 'TOO_MANY_OPERANDS',
+          message: `指令 ${cmd} 需要 3 個操作數：來源 1、來源 2 與目標（例：${cmd} D121 K20 D12）`,
+        },
+      };
+    }
+    try {
+      const s1 = assertWordSourceOperand(rawTokens[1]!, is32Bit, cmd);
+      const s2 = assertWordSourceOperand(rawTokens[2]!, is32Bit, cmd);
+      const wordsNeeded: 1 | 2 | 4 =
+        mathOp === 'MUL' || mathOp === 'DIV' ? (is32Bit ? 4 : 2) : is32Bit ? 2 : 1;
+      const d = assertWordDestOperand(rawTokens[3]!, wordsNeeded, cmd);
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'MATH',
+          node: {
+            type: 'COIL_MATH',
+            op: mathOp,
+            ...(is32Bit ? { is32Bit: true } : {}),
+            ...(pulse ? { pulse: true } : {}),
+            s1: s1.normalized,
+            s2: s2.normalized,
+            d: d.normalized,
+          },
+        },
+        normalizedText: `${cmd} ${s1.normalized} ${s2.normalized} ${d.normalized}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_ADDRESS',
+          message: err instanceof Error ? err.message : String(err),
+          badToken: rawTokens[3]!,
+        },
+      };
+    }
+  }
+
+  // 7e. Phase 5.1：INC / INCP / DEC / DECP
+  const incMatch = INC_CMD_RE.exec(cmd);
+  if (incMatch !== null) {
+    const is32Bit = incMatch[1] === 'D';
+    const incOp = incMatch[2] as 'INC' | 'DEC';
+    const pulse = incMatch[3] === 'P';
+    if (rawTokens.length !== 2) {
+      return {
+        ok: false,
+        error: {
+          code: rawTokens.length < 2 ? 'MISSING_OPERAND' : 'TOO_MANY_OPERANDS',
+          message: `指令 ${cmd} 需要 1 個目標暫存器（例：${cmd} Z0）`,
+        },
+      };
+    }
+    try {
+      const d = assertWordDestOperand(rawTokens[1]!, is32Bit ? 2 : 1, cmd);
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'INC',
+          node: {
+            type: 'COIL_INC',
+            op: incOp,
+            ...(is32Bit ? { is32Bit: true } : {}),
+            ...(pulse ? { pulse: true } : {}),
+            operand: d.normalized,
+          },
+        },
+        normalizedText: `${cmd} ${d.normalized}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_ADDRESS',
+          message: err instanceof Error ? err.message : String(err),
+          badToken: rawTokens[1]!,
+        },
+      };
+    }
+  }
+
+  // 7f. Phase 5.1：定位指令 DDRVI / DDRVA / DZRN（5 詞元）
+  if (cmd === 'DDRVI' || cmd === 'DDRVA' || cmd === 'DZRN') {
+    if (rawTokens.length !== 5) {
+      return {
+        ok: false,
+        error: {
+          code: rawTokens.length < 5 ? 'MISSING_OPERAND' : 'TOO_MANY_OPERANDS',
+          message:
+            cmd === 'DZRN'
+              ? '指令 DZRN 需要 4 個操作數：復歸頻率、爬行頻率、原點 DOG 與脈波輸出（例：DZRN K5000 K333 X2 Y1）'
+              : `指令 ${cmd} 需要 4 個操作數：脈波數、頻率、脈波輸出與方向輸出（例：${cmd} D12 D10 Y1 Y5）`,
+        },
+      };
+    }
+    try {
+      const s1 = assertWordSourceOperand(rawTokens[1]!, true, cmd);
+      const s2 = assertWordSourceOperand(rawTokens[2]!, true, cmd);
+      if (cmd === 'DZRN') {
+        const dogAddr = validateOperandToken(rawTokens[3]!);
+        if (!dogAddr.ok) return dogAddr;
+        const { device: pulseDev } = resolvePositioningAxis(rawTokens[4]!, 'DZRN');
+        return {
+          ok: true,
+          command: {
+            kind: 'OUTPUT',
+            mnemonic: 'POS',
+            node: {
+              type: 'COIL_POS',
+              mode: 'DZRN',
+              s1: s1.normalized,
+              s2: s2.normalized,
+              dogIn: dogAddr.device.normalized,
+              pulseOut: pulseDev.normalized,
+            },
+          },
+          normalizedText: `DZRN ${s1.normalized} ${s2.normalized} ${dogAddr.device.normalized} ${pulseDev.normalized}`,
+        };
+      }
+      const { device: pulseDev } = resolvePositioningAxis(rawTokens[3]!, cmd);
+      const dirAddr = validateOperandToken(rawTokens[4]!);
+      if (!dirAddr.ok) return dirAddr;
+      const dirErr = validateWritableDevice(dirAddr.device, rawTokens[4]!, ['Y'], cmd);
+      if (dirErr !== null) return { ok: false, error: dirErr };
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'POS',
+          node: {
+            type: 'COIL_POS',
+            mode: cmd,
+            s1: s1.normalized,
+            s2: s2.normalized,
+            pulseOut: pulseDev.normalized,
+            dirOut: dirAddr.device.normalized,
+          },
+        },
+        normalizedText: `${cmd} ${s1.normalized} ${s2.normalized} ${pulseDev.normalized} ${dirAddr.device.normalized}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_ADDRESS',
+          message: err instanceof Error ? err.message : String(err),
+          badToken: rawTokens[3]!,
+        },
+      };
+    }
+  }
+
+  // 8. Phase 2.8.5：省略指令名之軟元件簡寫（x0/t0/c0/m0/m8013/s0 -> 常開接點；y0 -> 輸出線圈；t0 k50 / t11 d136 / c0 k3 -> 計時／計數線圈）
   if (SHORTHAND_DEVICE_TOKEN_RE.test(cmd)) {
     const addr = validateOperandToken(rawCmd);
     if (!addr.ok) return addr;
@@ -1155,6 +1625,34 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
 
     if (rawTokens.length === 2) {
       if (addr.device.family === 'T') {
+        if (/^[DZ][0-9]+$/i.test(rawTokens[1]!)) {
+          try {
+            const reg = assertTimerPresetOperand(rawTokens[1]!);
+            return {
+              ok: true,
+              command: {
+                kind: 'OUTPUT',
+                mnemonic: 'TMR',
+                node: {
+                  type: 'COIL_TMR',
+                  operand: addr.device.normalized,
+                  preset: 0,
+                  presetOperand: reg.normalized,
+                },
+              },
+              normalizedText: `OUT ${addr.device.normalized} ${reg.normalized}`,
+            };
+          } catch (err) {
+            return {
+              ok: false,
+              error: {
+                code: 'INVALID_ADDRESS',
+                message: err instanceof Error ? err.message : String(err),
+                badToken: rawTokens[1]!,
+              },
+            };
+          }
+        }
         const preset = parsePresetToken(rawTokens[1]!, 'TMR');
         if (!preset.ok) return preset;
         return {
@@ -1172,7 +1670,7 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
         };
       }
       if (addr.device.family === 'C') {
-        const preset = parsePresetToken(rawTokens[1]!, 'CNT');
+        const preset = parsePresetToken(rawTokens[1]!, 'CNT', addr.device.value);
         if (!preset.ok) return preset;
         return {
           ok: true,
@@ -1312,6 +1810,14 @@ export function describeCommandPreview(rawInput: string): CommandPreviewHint | n
     if (node.type === 'INV') {
       return { kind: 'READY', badge: '邏輯反相', text: 'Enter → 運算反相 ─╱─ (INV)' };
     }
+    if (node.type === 'CONTACT_CMP') {
+      const op = `${node.is32Bit === true ? 'D' : ''}${node.op}`;
+      return {
+        kind: 'READY',
+        badge: '比較接點',
+        text: `Enter → 比較接點 [${op} ${node.s1} ${node.s2}]`,
+      };
+    }
     if (node.type === 'CONTACT_NO') {
       if (isShorthand && node.operand.startsWith('T')) {
         return {
@@ -1352,6 +1858,14 @@ export function describeCommandPreview(rawInput: string): CommandPreviewHint | n
     if (node.type === 'CONTACT_PULSE_DOWN') {
       return { kind: 'READY', badge: '並聯下降沿', text: `Enter → 並聯下降沿接點 ↓${node.operand}` };
     }
+    if (node.type === 'CONTACT_CMP') {
+      const op = `${node.is32Bit === true ? 'D' : ''}${node.op}`;
+      return {
+        kind: 'READY',
+        badge: '並聯比較',
+        text: `Enter → 並聯比較接點 [${op} ${node.s1} ${node.s2}]`,
+      };
+    }
     return null;
   }
 
@@ -1367,6 +1881,13 @@ export function describeCommandPreview(rawInput: string): CommandPreviewHint | n
             : `Enter → 輸出線圈 (${out.operand})`,
       };
     case 'COIL_TMR': {
+      if (out.presetOperand !== undefined) {
+        return {
+          kind: 'READY',
+          badge: '動態計時器',
+          text: `Enter → 動態計時器 [OUT ${out.operand} ${out.presetOperand}]（設定值讀自 ${out.presetOperand}）`,
+        };
+      }
       const idx = Number.parseInt(out.operand.slice(1), 10);
       const spec = getTimerSpec(Number.isNaN(idx) ? 0 : idx);
       const sec = (out.preset * spec.unitMs) / 1000;
@@ -1413,6 +1934,36 @@ export function describeCommandPreview(rawInput: string): CommandPreviewHint | n
         text: `Enter → 比較指令 [CMP ${out.s1} ${out.s2} ${out.dest}]${detail}`,
       };
     }
+    case 'COIL_MOV': {
+      const op = `${out.is32Bit === true ? 'D' : ''}MOV${out.pulse === true ? 'P' : ''}`;
+      return { kind: 'READY', badge: '資料搬移', text: `Enter → [${op} ${out.s} ${out.d}]` };
+    }
+    case 'COIL_MATH': {
+      const op = `${out.is32Bit === true ? 'D' : ''}${out.op}${out.pulse === true ? 'P' : ''}`;
+      return {
+        kind: 'READY',
+        badge: '數值運算',
+        text: `Enter → [${op} ${out.s1} ${out.s2} ${out.d}]`,
+      };
+    }
+    case 'COIL_INC': {
+      const op = `${out.is32Bit === true ? 'D' : ''}${out.op}${out.pulse === true ? 'P' : ''}`;
+      return { kind: 'READY', badge: '遞增／遞減', text: `Enter → [${op} ${out.operand}]` };
+    }
+    case 'COIL_POS': {
+      if (out.mode === 'DZRN') {
+        return {
+          kind: 'READY',
+          badge: '原點復歸',
+          text: `Enter → [DZRN ${out.s1} ${out.s2} ${out.dogIn} ${out.pulseOut}]`,
+        };
+      }
+      return {
+        kind: 'READY',
+        badge: out.mode === 'DDRVA' ? '絕對定位' : '相對定位',
+        text: `Enter → [${out.mode} ${out.s1} ${out.s2} ${out.pulseOut} ${out.dirOut}]`,
+      };
+    }
   }
 }
 
@@ -1437,6 +1988,8 @@ export function formatCellSymbolToCommand(sym: GridCellSymbol, col: number): str
         return `${isFirst ? 'LDP' : 'ANDP'} ${sym.node.operand}`;
       case 'CONTACT_PULSE_DOWN':
         return `${isFirst ? 'LDF' : 'ANDF'} ${sym.node.operand}`;
+      case 'CONTACT_CMP':
+        return `${isFirst ? 'LD' : 'AND'}${sym.node.is32Bit === true ? 'D' : ''}${sym.node.op} ${sym.node.s1} ${sym.node.s2}`;
       case 'INV':
         return 'INV';
     }
@@ -1447,7 +2000,7 @@ export function formatCellSymbolToCommand(sym: GridCellSymbol, col: number): str
     case 'COIL_OUT':
       return `OUT ${out.operand}`;
     case 'COIL_TMR':
-      return `OUT ${out.operand} K${out.preset}`;
+      return `OUT ${out.operand} ${out.presetOperand ?? `K${out.preset}`}`;
     case 'COIL_CNT':
       return `OUT ${out.operand} K${out.preset}`;
     case 'COIL_SET':
@@ -1464,5 +2017,15 @@ export function formatCellSymbolToCommand(sym: GridCellSymbol, col: number): str
       return `ZRST ${out.start} ${out.end}`;
     case 'COIL_CMP':
       return `CMP ${out.s1} ${out.s2} ${out.dest}`;
+    case 'COIL_MOV':
+      return `${out.is32Bit === true ? 'D' : ''}MOV${out.pulse === true ? 'P' : ''} ${out.s} ${out.d}`;
+    case 'COIL_MATH':
+      return `${out.is32Bit === true ? 'D' : ''}${out.op}${out.pulse === true ? 'P' : ''} ${out.s1} ${out.s2} ${out.d}`;
+    case 'COIL_INC':
+      return `${out.is32Bit === true ? 'D' : ''}${out.op}${out.pulse === true ? 'P' : ''} ${out.operand}`;
+    case 'COIL_POS':
+      return out.mode === 'DZRN'
+        ? `DZRN ${out.s1} ${out.s2} ${out.dogIn} ${out.pulseOut}`
+        : `${out.mode} ${out.s1} ${out.s2} ${out.pulseOut} ${out.dirOut}`;
   }
 }

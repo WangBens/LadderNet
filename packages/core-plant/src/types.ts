@@ -9,7 +9,57 @@ export type PhysicalActionType =
   | 'RELEASE'
   | 'SET_SWITCH'
   | 'TRIP'
-  | 'RESET';
+  | 'RESET'
+  | 'SET_REGISTER'
+  | 'MPG_TURN'
+  | 'SET_SLIDE_POS';
+
+export type Q3Cos1Position = '0' | '1' | '2';
+export type Q3Cos2Position = '1' | '0' | '2';
+export type SlideDirection = 'RIGHT' | 'LEFT' | 'STOP';
+
+export interface Q3ControlInputs {
+  nfbOn: boolean;
+  vsPosition: VoltmeterSelector;
+  /** 緊急停止按鈕（1b NC 自鎖）：true = 壓下急停、false = 正常釋放 */
+  emsLatched: boolean;
+  /** 模式切換 3 段開關：'0'=單步運轉、'1'=連續運轉、'2'=定點設定（預設） */
+  cos1Position: Q3Cos1Position;
+  /** 手搖輪倍率 3 段開關：'1'=×1、'0'=×10（預設）、'2'=×100 */
+  cos2Position: Q3Cos2Position;
+}
+
+export interface Q3LoadsState {
+  MC1: boolean;
+}
+
+export interface Q3SlideTelemetry {
+  /** 滑台實體位置（mm），範圍 [-25.0, +330.0] */
+  positionMm: number;
+  /** 當前實測伺服轉速（rpm）；停止時為 0 */
+  rpm: number;
+  /** 當前行進方向 */
+  direction: SlideDirection;
+  /** 滾珠螺桿轉角（度），供前端動畫使用 */
+  screwAngleDeg: number;
+  /** 感測器遮光狀態：DOG (0..+4mm)、LSL (<= -20mm)、LSR (>= 320mm) */
+  dogActive: boolean;
+  lslActive: boolean;
+  lsrActive: boolean;
+  /** 伺服激磁備妥（NFB + MC1 + SG + SON） */
+  servoReady: boolean;
+  /** 伺服主電源（NFB + MC1） */
+  servoMainPower: boolean;
+  /** OPC 脈波上拉電源是否正常 */
+  opcPowered: boolean;
+}
+
+export interface Q3PlantSnapshot {
+  controls: Q3ControlInputs;
+  loads: Q3LoadsState;
+  slide: Q3SlideTelemetry;
+  voltageReadoutV: number;
+}
 
 export interface SafetyRelayState {
   nfbOn: boolean;
@@ -125,7 +175,7 @@ export interface PlantModel<TSnapshot = unknown> {
   applyAction(
     action: PhysicalActionType,
     target: string,
-    value?: string | boolean,
+    value?: string | boolean | number,
   ): void;
   getPhysicalInputs(): Record<string, boolean>;
   /** 同步電磁接觸器輔助接點狀態，回傳本週期是否有任一接觸器狀態改變 */

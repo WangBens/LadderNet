@@ -1,4 +1,5 @@
 import {
+  getContactSpan,
   getGridSymbolTokens,
   type GridCellSymbol,
   type GridCompileError,
@@ -403,6 +404,114 @@ export function LadderRungRow({
                           }
 
                           const sym = rung.cells[r]?.[c] ?? null;
+
+                          // Phase 5.1：3 欄行內比較接點（[= D124 K0] / [D<> D10 D20]）跨欄方塊渲染
+                          if (
+                            sym?.kind === 'CONTACT' &&
+                            sym.node.type === 'CONTACT_CMP'
+                          ) {
+                            const cmpSpan = getContactSpan(sym.node);
+                            const cmpTokens = getGridSymbolTokens(sym);
+                            const canMergeCmp =
+                              cmpSpan > 1 &&
+                              c + cmpSpan <= outCol &&
+                              Array.from(
+                                { length: cmpSpan - 1 },
+                                (_, k) => rung.cells[r]?.[c + 1 + k] === null,
+                              ).every(Boolean);
+                            if (canMergeCmp) {
+                              const hasLeftVWire =
+                                c >= 1 &&
+                                r < rung.rows - 1 &&
+                                rung.vWires[r]?.[c] === true;
+                              const leftVLive =
+                                rungFlow?.energizedVWires[r]?.[c] === true;
+                              const isCursorHere =
+                                !readOnly &&
+                                cursor.rungIdx === rungIdx &&
+                                cursor.row === r &&
+                                cursor.col >= c &&
+                                cursor.col < c + cmpSpan;
+                              let spanErr: GridCompileError | undefined;
+                              let isSpanFocusedError = false;
+                              for (let k = c; k < c + cmpSpan; k += 1) {
+                                const key = `${rungIdx}:${r}:${k}`;
+                                if (focusedErrorCellKey === key) isSpanFocusedError = true;
+                                if (!spanErr) spanErr = errorByCellKey.get(key);
+                              }
+                              const cellLive = rungFlow?.energizedCells[r]?.[c] === true;
+                              const isMatch = searchMatchCellKeys.has(`${rungIdx}:${r}:${c}`);
+                              const isCurrentMatch =
+                                activeSearchMatch?.kind === 'SYMBOL' &&
+                                activeSearchMatch.rungIdx === rungIdx &&
+                                activeSearchMatch.row === r &&
+                                activeSearchMatch.col === c;
+                              renderedCells.push(
+                                <div
+                                  key={
+                                    isSpanFocusedError
+                                      ? `${r}-${c}-cmpspan-err-${focusedErrorPulseKey}`
+                                      : `${r}-${c}-cmpspan`
+                                  }
+                                  ref={(el) => {
+                                    for (let k = c; k < c + cmpSpan; k += 1) {
+                                      const key = `${rungIdx}:${r}:${k}`;
+                                      if (el) cellRefs.current.set(key, el);
+                                      else cellRefs.current.delete(key);
+                                    }
+                                  }}
+                                  style={{ gridColumn: `span ${cmpSpan}` }}
+                                  className={[
+                                    'gx-cell gx-multi-cell is-cmp-span',
+                                    isCursorHere ? 'is-cursor' : '',
+                                    spanErr ? 'is-error' : '',
+                                    isSpanFocusedError ? 'is-error-focus' : '',
+                                    cellLive ? 'is-energized' : '',
+                                    isMatch ? 'is-search-match' : '',
+                                    isCurrentMatch ? 'is-search-current' : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' ')}
+                                  title={
+                                    spanErr
+                                      ? `${spanErr.code}: ${spanErr.message}`
+                                      : `${cmpTokens.tokens.join(' ')}（比較接點，佔 ${cmpSpan} 欄）· 雙擊編輯`
+                                  }
+                                  onPointerDown={() => {
+                                    if (!readOnly) handleCellPointerDown(rungIdx, r, c, sym, false);
+                                  }}
+                                  onPointerEnter={() => {
+                                    if (!readOnly) handleCellPointerEnter(rungIdx, r, c);
+                                  }}
+                                  onDoubleClick={() => {
+                                    if (!readOnly) handleCellDoubleClick(rungIdx, r, c, sym, false);
+                                  }}
+                                >
+                                  {hasLeftVWire && (
+                                    <span
+                                      className={`gx-vwire ${leftVLive ? 'is-live' : ''}`}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <div
+                                    className={`gx-token-box span-${cmpSpan} is-cmp-contact ${cellLive ? 'is-live' : ''}`}
+                                  >
+                                    {cmpTokens.tokens.map((tok, tokIdx) => (
+                                      <span
+                                        key={tokIdx}
+                                        className={`gx-tok-cell ${tokIdx === 0 ? 'is-mnemonic' : 'is-operand'}`}
+                                      >
+                                        <span className="gx-tok-text">{tok}</span>
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>,
+                              );
+                              c += cmpSpan - 1;
+                              continue;
+                            }
+                          }
+
                           const hasHWire = rung.hWires[r]?.[c] === true;
                           const hasVWire =
                             c >= 1 && r < rung.rows - 1 && rung.vWires[r]?.[c] === true;
@@ -511,7 +620,9 @@ export function LadderRungRow({
                               {sym?.kind === 'CONTACT' && (() => {
                                 const g = contactGraphic(sym.node);
                                 const comment =
-                                  showDeviceComments && sym.node.type !== 'INV'
+                                  showDeviceComments &&
+                                  sym.node.type !== 'INV' &&
+                                  sym.node.type !== 'CONTACT_CMP'
                                     ? deviceComments?.[sym.node.operand]
                                     : undefined;
                                 return (

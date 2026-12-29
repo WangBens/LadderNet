@@ -1,6 +1,7 @@
 import type { Netlist } from '@laddernet/core-wiring';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { q1GoldenNetlist } from '@laddernet/questions';
+import { loadQuestionUi } from '../src/questions/registry.js';
 import { useLadderStore, useWiringStore } from '../src/store/useWorkspaceStore.js';
 
 function cloneJson<T>(v: T): T {
@@ -8,6 +9,10 @@ function cloneJson<T>(v: T): T {
 }
 
 describe('Phase 3.6: strict user-netlist preservation & smart addWire guards', () => {
+  beforeAll(async () => {
+    await loadQuestionUi('q1');
+  });
+
   beforeEach(() => {
     useWiringStore.getState().setActiveQuestion('q1');
     useLadderStore.getState().clearProgram();

@@ -41,7 +41,11 @@ describe('core-plc device addressing & octal validation', () => {
     expect(parseDeviceAddress('T256')).toBeNull();
     expect(parseDeviceAddress('C63')?.normalized).toBe('C63');
     expect(parseDeviceAddress('C64')).toBeNull();
-    expect(parseDeviceAddress('D255')?.normalized).toBe('D255');
-    expect(parseDeviceAddress('D256')).toBeNull();
+    expect(parseDeviceAddress('C253')?.normalized).toBe('C253');
+    expect(parseDeviceAddress('D599')?.normalized).toBe('D599');
+    expect(parseDeviceAddress('D600')).toBeNull();
+    expect(parseDeviceAddress('D8350')?.isSpecial).toBe(true);
+    expect(parseDeviceAddress('Z7')?.normalized).toBe('Z7');
+    expect(parseDeviceAddress('Z8')).toBeNull();
   });
 });

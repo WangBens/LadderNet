@@ -86,6 +86,25 @@ export function Q2PlantPanel({
   const [bzVisualMode, setBzVisualMode] = useState<BuzzerVisualMode>('SILENT');
   const prevBzRef = useRef<boolean>(loads.BZ);
   const edgeTimesRef = useRef<number[]>([]);
+  const waterTankSentinelRef = useRef<HTMLDivElement | null>(null);
+  const [tankOutOfView, setTankOutOfView] = useState(false);
+
+  // Phase 5.1：當上方水塔 SVG 捲出可視區域時，吸頂顯示極細微狀態條，無須來回捲動即可掌握水位與雙泵狀態
+  useEffect(() => {
+    const target = waterTankSentinelRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setTankOutOfView(!entry.isIntersecting);
+        }
+      },
+      { threshold: 0.08 },
+    );
+    obs.observe(target);
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     if (isPaused) return;
@@ -135,15 +154,63 @@ export function Q2PlantPanel({
       ? renderCallout(highlightedTarget)
       : null;
 
+  const pump1Label = loads.MC1
+    ? '運轉'
+    : controls.th1Tripped
+      ? '過載'
+      : '待機';
+  const pump2Label = loads.MC2
+    ? '運轉'
+    : controls.th2Tripped
+      ? '過載'
+      : '待機';
+  const waterTone = !snapshot.ls1uNotFull
+    ? 'is-high'
+    : snapshot.ls1dLow
+      ? 'is-low'
+      : 'is-mid';
+
   return (
     <div className={`plant-panel is-q2-panel ${isPaused ? 'is-sim-paused' : ''}`}>
+      {/* 極細捲動吸頂微狀態條（僅於上方水塔捲出視口時浮現，涵蓋關卡 4 與關卡 0） */}
+      {tankOutOfView && (
+        <div
+          className="q2-sticky-mini-bar"
+          role="status"
+          aria-label="水塔與雙泵即時微狀態條"
+        >
+          <span className={`q2-mini-chip ${waterTone}`}>
+            水塔 {Math.round(snapshot.waterLevelPct)}%
+          </span>
+          <span className="q2-mini-sep" aria-hidden="true">·</span>
+          <span
+            className={`q2-mini-chip ${loads.MC1 ? 'is-run' : controls.th1Tripped ? 'is-fault' : ''}`}
+          >
+            #1 {pump1Label}
+          </span>
+          <span className="q2-mini-sep" aria-hidden="true">/</span>
+          <span
+            className={`q2-mini-chip ${loads.MC2 ? 'is-run' : controls.th2Tripped ? 'is-fault' : ''}`}
+          >
+            #2 {pump2Label}
+          </span>
+          <span className="q2-mini-sep" aria-hidden="true">·</span>
+          <span className="q2-mini-float">
+            LS1U {snapshot.ls1uNotFull ? '未滿' : '滿水'} / LS1D{' '}
+            {snapshot.ls1dLow ? '缺水' : '有水'}
+          </span>
+        </div>
+      )}
+
       {/* 上方滿幅蓄水池／雙泵／水塔 SVG 動態動畫 */}
-      <WaterTankSvg
-        snapshot={snapshot}
-        highlightedTarget={highlightedTarget}
-        highlightHint={highlightHint}
-        onAction={onAction}
-      />
+      <div ref={waterTankSentinelRef} className="q2-water-sentinel">
+        <WaterTankSvg
+          snapshot={snapshot}
+          highlightedTarget={highlightedTarget}
+          highlightHint={highlightHint}
+          onAction={onAction}
+        />
+      </div>
 
       {/* 下方雙欄 1:1 實體盤面：左控制箱門板、右盤內 DIN 鋁軌 */}
       <div className="plant-hardware-bay is-q2-bay">

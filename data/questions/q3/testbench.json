@@ -1,0 +1,755 @@
+{
+  "questionId": "q3",
+  "title": "01300 第一站第三題：多段行程教導運轉定位與顯示控制（108 官方 9 大項 / 監評第 2 組參數）",
+  "secondaryMaxAllowed": 22,
+  "complianceChecks": {
+    "clauseLabel": "§9 其他規定",
+    "failSafeNcComponents": ["EMS"],
+    "lightOnNcSensors": ["LSL", "LSR"],
+    "darkOnNoSensors": ["DOG"],
+    "requireServoOpc": true,
+    "requireServoSg": true,
+    "requireMpgX5Free": true
+  },
+  "cases": [
+    {
+      "questionId": "q3",
+      "caseId": "壹",
+      "caseName": "壹、送電初始與 5 秒延遲激磁",
+      "steps": [
+        {
+          "waitMs": 2000,
+          "primaryExpect": {
+            "loads": { "MC1": false },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "registers": { "D109": { "value": 2 } },
+            "hmiBits": { "M350": false, "M351": false, "M354": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_POWER_ON_DELAY_EARLY",
+          "errorMsg": "送電未滿 5 秒前 MC1 不可提前吸合，且預設模式須為定點設定(2)"
+        },
+        {
+          "waitMs": 3200,
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "registers": { "D109": { "value": 2 }, "D110": { "value": 5 } },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_POWER_ON_READY",
+          "errorMsg": "送電滿 5 秒後 MC1 須吸合並準備完成"
+        }
+      ]
+    },
+    {
+      "questionId": "q3",
+      "caseId": "貳",
+      "caseName": "貳、寸動設定畫面參數輸入與頻率換算（監評第 2 組：75/120 rpm、TC=4.0s）",
+      "steps": [
+        { "waitMs": 5200 },
+        { "action": "SET_REGISTER", "target": "D100", "value": 75 },
+        { "action": "SET_REGISTER", "target": "D102", "value": 120 },
+        { "action": "SET_REGISTER", "target": "D108", "value": 40 },
+        {
+          "waitMs": 100,
+          "secondaryExpect": {
+            "registers": {
+              "D104": { "value": 2500, "is32Bit": true },
+              "D106": { "value": 4000, "is32Bit": true },
+              "D108": { "value": 40 },
+              "D109": { "value": 2 },
+              "D110": { "value": 5 }
+            },
+            "windowMs": 200
+          },
+          "secondaryWeight": 6,
+          "failCode": "ERR_Q3_JOG_FREQ_CALC",
+          "errorMsg": "寸動 75rpm→2500Hz(2.500kHz)、連續 120rpm→4000Hz(4.000kHz) 與 TC=40(4.0s) 換算不符"
+        },
+        { "action": "PRESS", "target": "MOVE_STEP", "durationMs": 80 },
+        {
+          "secondaryExpect": {
+            "registers": { "D110": { "value": 10 } },
+            "windowMs": 160
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_MOVE_STEP_10",
+          "errorMsg": "按移動量鍵第 1 次應切換為 10 mm"
+        },
+        { "action": "PRESS", "target": "MOVE_STEP", "durationMs": 80 },
+        {
+          "secondaryExpect": {
+            "registers": { "D110": { "value": 20 } },
+            "windowMs": 160
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_MOVE_STEP_20",
+          "errorMsg": "按移動量鍵第 2 次應切換為 20 mm"
+        },
+        { "action": "PRESS", "target": "MOVE_STEP", "durationMs": 80 },
+        {
+          "secondaryExpect": {
+            "registers": { "D110": { "value": 5 } },
+            "windowMs": 160
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_MOVE_STEP_WRAP",
+          "errorMsg": "按移動量鍵第 3 次應循環回 5 mm"
+        }
+      ]
+    },
+    {
+      "questionId": "q3",
+      "caseId": "參",
+      "caseName": "參、寸動單步進給與按住 TC(4.0s) 轉連續進給（JOG+ / JOG-）",
+      "steps": [
+        { "waitMs": 5200 },
+        { "action": "SET_REGISTER", "target": "D100", "value": 75 },
+        { "action": "SET_REGISTER", "target": "D102", "value": 120 },
+        { "action": "SET_REGISTER", "target": "D108", "value": 40 },
+        { "action": "PRESS", "target": "JOG+", "durationMs": 100 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "RIGHT", "rpm": 75, "rpmTolerance": 12, "targetPosMm": 55.0, "toleranceMm": 0.6 },
+            "windowMs": 600
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 50, "tolerance": 3 } },
+            "windowMs": 600
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_JOG_PLUS_STEP",
+          "errorMsg": "短按 JOG+ 未以 75rpm 精準進給 +5.0 mm"
+        },
+        { "action": "PRESS", "target": "JOG+" },
+        { "waitMs": 4200 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "RIGHT", "rpm": 120, "rpmTolerance": 12, "expectMoved": true },
+            "windowMs": 800
+          },
+          "secondaryExpect": {
+            "slide": { "minPosMm": 72.0 },
+            "windowMs": 800
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_JOG_PLUS_CONT",
+          "errorMsg": "長按 JOG+ 超過 TC(4.0s) 後未切換為 120rpm 連續右行"
+        },
+        { "action": "RELEASE", "target": "JOG+" },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP" },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M351": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_JOG_PLUS_STOP",
+          "errorMsg": "放開 JOG+ 後滑台未立即停止"
+        },
+        { "action": "PRESS", "target": "JOG-" },
+        { "waitMs": 4200 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "LEFT", "rpm": 120, "rpmTolerance": 12, "expectMoved": true },
+            "windowMs": 800
+          },
+          "secondaryExpect": {
+            "slide": { "maxPosMm": 70.0 },
+            "windowMs": 800
+          },
+          "secondaryWeight": 4,
+          "failCode": "ERR_Q3_JOG_MINUS_CONT",
+          "errorMsg": "長按 JOG- 超過 TC(4.0s) 後未切換為 120rpm 連續左行"
+        },
+        { "action": "RELEASE", "target": "JOG-" }
+      ]
+    },
+    {
+      "questionId": "q3",
+      "caseId": "肆",
+      "caseName": "肆、原點復歸（HOME）二段減速（150→10 rpm）與 A 點閃爍",
+      "steps": [
+        { "action": "SET_SLIDE_POS", "target": "SLIDE", "value": 80 },
+        { "waitMs": 5200 },
+        { "action": "PRESS", "target": "HOME", "durationMs": 80 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "LEFT", "rpm": 150, "rpmTolerance": 12, "expectMoved": true },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "hmiFlashing": { "M190": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 4,
+          "failCode": "ERR_Q3_HOME_HIGH_SPEED",
+          "errorMsg": "按 HOME 後滑台須以 150rpm 往左復歸且 A 位置數值(M190) 1Hz 閃爍"
+        },
+        { "waitMs": 1200 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "LEFT", "rpm": 10, "rpmTolerance": 4 },
+            "windowMs": 1600
+          },
+          "secondaryExpect": {
+            "hmiFlashing": { "M190": { "hz": 1 } },
+            "windowMs": 1600
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_HOME_CREEP_DOG",
+          "errorMsg": "觸及原點 DOG 上緣後須減速為 10rpm 爬行且 A 繼續閃爍"
+        },
+        { "waitMs": 1600 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "STOP", "targetPosMm": 0.0, "toleranceMm": 0.5 },
+            "windowMs": 300
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 0, "tolerance": 1 } },
+            "hmiBits": { "M190": false },
+            "windowMs": 300
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_HOME_DONE",
+          "errorMsg": "離開 DOG 下緣後須停於 0.0mm、D124=0 且 A 停止閃爍"
+        }
+      ]
+    },
+    {
+      "questionId": "q3",
+      "caseId": "伍",
+      "caseName": "伍、手搖輪 MPG（×1/×10/×100）、SAVE 存 B/C/D 閃 3 次與左右極限保護",
+      "steps": [
+        { "action": "SET_SLIDE_POS", "target": "SLIDE", "value": 30 },
+        { "waitMs": 5200 },
+        { "action": "PRESS", "target": "HOME", "durationMs": 80 },
+        { "waitMs": 4500 },
+
+        { "action": "SET_SWITCH", "target": "COS2", "value": "1" },
+        { "action": "MPG_TURN", "target": "MPG", "value": 200 },
+        {
+          "waitMs": 200,
+          "primaryExpect": {
+            "slide": { "targetPosMm": 1.0, "toleranceMm": 0.3 },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 10, "tolerance": 2 } },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_MPG_X1",
+          "errorMsg": "手搖輪 ×1（COS2=1）轉 200 格應向右移動 +1.0 mm"
+        },
+
+        { "action": "SET_SWITCH", "target": "COS2", "value": "0" },
+        { "action": "MPG_TURN", "target": "MPG", "value": 180 },
+        {
+          "waitMs": 200,
+          "primaryExpect": {
+            "slide": { "targetPosMm": 10.0, "toleranceMm": 0.4 },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 100, "tolerance": 3 } },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_MPG_X10",
+          "errorMsg": "手搖輪 ×10（COS2=0）轉 180 格應移動 +9.0 mm 至 10.0 mm"
+        },
+
+        { "action": "SET_SWITCH", "target": "COS2", "value": "2" },
+        { "action": "MPG_TURN", "target": "MPG", "value": 260 },
+        {
+          "waitMs": 700,
+          "primaryExpect": {
+            "slide": { "targetPosMm": 140.0, "toleranceMm": 0.6 },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 1400, "tolerance": 4 } },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_MPG_X100_B",
+          "errorMsg": "手搖輪 ×100（COS2=2）轉 260 格應移動至 B=140.0 mm"
+        },
+
+        { "action": "PRESS", "target": "SAVE", "durationMs": 80 },
+        {
+          "secondaryExpect": {
+            "registers": { "D121": { "value": 1400, "tolerance": 4 } },
+            "hmiFlashing": { "M191": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_SAVE_B",
+          "errorMsg": "按第 1 次 SAVE 須存入 B(D121=140.0) 並使 B(M191) 閃爍 3 秒"
+        },
+        { "waitMs": 1200 },
+
+        { "action": "MPG_TURN", "target": "MPG", "value": -120 },
+        { "waitMs": 400 },
+        { "action": "PRESS", "target": "SAVE", "durationMs": 80 },
+        {
+          "secondaryExpect": {
+            "registers": { "D122": { "value": 800, "tolerance": 4 } },
+            "hmiFlashing": { "M192": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_SAVE_C",
+          "errorMsg": "反轉手搖輪至 C=80.0mm 按第 2 次 SAVE 須存入 C(D122) 並使 C(M192) 閃爍 3 秒"
+        },
+        { "waitMs": 1200 },
+
+        { "action": "MPG_TURN", "target": "MPG", "value": 280 },
+        { "waitMs": 700 },
+        { "action": "PRESS", "target": "SAVE", "durationMs": 80 },
+        {
+          "secondaryExpect": {
+            "registers": { "D123": { "value": 2200, "tolerance": 4 } },
+            "hmiFlashing": { "M193": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_SAVE_D",
+          "errorMsg": "轉手搖輪至 D=220.0mm 按第 3 次 SAVE 須存入 D(D123) 並使 D(M193) 閃爍 3 秒"
+        },
+        { "waitMs": 1200 },
+
+        { "action": "MPG_TURN", "target": "MPG", "value": 240 },
+        {
+          "waitMs": 600,
+          "primaryExpect": {
+            "slide": { "minPosMm": 319.5, "maxPosMm": 325.0, "direction": "STOP" },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M351": true, "M350": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_LSR_PROTECT",
+          "errorMsg": "觸及右極限 LSR 須立即停止右行並顯示右極限警報(M351)"
+        },
+
+        { "action": "MPG_TURN", "target": "MPG", "value": -720 },
+        {
+          "waitMs": 2200,
+          "primaryExpect": {
+            "slide": { "maxPosMm": -19.5, "minPosMm": -25.0, "direction": "STOP" },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M350": true, "M351": false },
+            "registers": { "D124": { "value": -200, "tolerance": 20 } },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_LSL_PROTECT_NEG",
+          "errorMsg": "反向脫離右極限並觸及左極限 LSL 須停止左行、顯示左極限警報(M350)且 D124 正確顯示負位置"
+        }
+      ]
+    },
+    {
+      "questionId": "q3",
+      "caseId": "陸",
+      "caseName": "陸、單步運轉（B=140→C=80 反向→D=220→A）與陸 12–14 切換 COS1=1",
+      "steps": [
+        { "action": "SET_SLIDE_POS", "target": "SLIDE", "value": 30 },
+        { "waitMs": 5200 },
+        { "action": "SET_REGISTER", "target": "D121", "value": 1400 },
+        { "action": "SET_REGISTER", "target": "D122", "value": 800 },
+        { "action": "SET_REGISTER", "target": "D123", "value": 2200 },
+        { "action": "SET_REGISTER", "target": "D141", "value": 60 },
+        { "action": "SET_REGISTER", "target": "D142", "value": 100 },
+        { "action": "SET_REGISTER", "target": "D143", "value": 120 },
+        { "action": "PRESS", "target": "HOME", "durationMs": 80 },
+        { "waitMs": 4500 },
+
+        { "action": "SET_SWITCH", "target": "COS1", "value": "0" },
+        {
+          "secondaryExpect": {
+            "registers": { "D109": { "value": 0 } },
+            "windowMs": 160
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_STEP_MODE_LABEL",
+          "errorMsg": "COS1 切至 0 時模式須顯示單步運轉(0)"
+        },
+
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "RIGHT", "rpm": 60, "rpmTolerance": 10 },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "hmiFlashing": { "M191": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_STEP_TO_B",
+          "errorMsg": "單步按 START 往 B(140mm) 須以 60rpm 右行且 B(M191) 1Hz 閃爍"
+        },
+        { "waitMs": 12500 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 140.0, "toleranceMm": 0.6 },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 1400, "tolerance": 5 } },
+            "hmiBits": { "M191": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_STEP_AT_B",
+          "errorMsg": "抵達 B 點後須停止於 140.0mm 且 B 停閃"
+        },
+
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "LEFT", "rpm": 100, "rpmTolerance": 12 },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "hmiFlashing": { "M192": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_STEP_B_TO_C_REV",
+          "errorMsg": "單步由 B(140) 往 C(80) 須以 100rpm 反向左行且 C(M192) 閃爍"
+        },
+        { "waitMs": 2000 },
+
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "RIGHT", "rpm": 120, "rpmTolerance": 12 },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "hmiFlashing": { "M193": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_STEP_C_TO_D",
+          "errorMsg": "單步由 C(80) 往 D(220) 須以 120rpm 右行且 D(M193) 閃爍"
+        },
+        { "waitMs": 5500 },
+
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "LEFT", "rpm": 150, "rpmTolerance": 12 },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "hmiFlashing": { "M190": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_STEP_D_TO_A",
+          "errorMsg": "單步由 D(220) 回原點 A 須以 150rpm 左行且 A(M190) 閃爍"
+        },
+        { "waitMs": 9800 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 0.0, "toleranceMm": 0.5 },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 0, "tolerance": 1 } },
+            "hmiBits": { "M190": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_STEP_RETURNED_A",
+          "errorMsg": "單步循環回原點 A 後須停於 0.0mm 且 A 停閃"
+        },
+
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        { "waitMs": 2000 },
+        { "action": "SET_SWITCH", "target": "COS1", "value": "1" },
+        {
+          "secondaryExpect": {
+            "registers": { "D109": { "value": 0 } },
+            "hmiFlashing": { "M191": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_STEP_MID_COS1_HOLD",
+          "errorMsg": "陸-12：單步往 B 途中切 COS1=1 無作用，滑台續往 B 且模式尚維持單步(0)"
+        },
+        { "waitMs": 10500 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 140.0, "toleranceMm": 0.6 },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "registers": { "D109": { "value": 1 }, "D124": { "value": 1400, "tolerance": 5 } },
+            "hmiBits": { "M191": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_STEP_ARRIVE_B_MODE_CHANGE",
+          "errorMsg": "陸-13：抵達 B 後須停住且模式改顯示連續運轉(1)"
+        },
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 140.0, "toleranceMm": 0.6 },
+            "windowMs": 600
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M192": false },
+            "windowMs": 600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_NON_ORIGIN_START_IGNORED",
+          "errorMsg": "陸-14：非原點位置（停於 B）按 START 必須無作用，須先 HOME"
+        }
+      ]
+    },
+    {
+      "questionId": "q3",
+      "caseId": "柒",
+      "caseName": "柒、連續運轉自動循環（T1/T2/T3/T0）與途中按 STOP 回原點停機",
+      "steps": [
+        { "action": "SET_SLIDE_POS", "target": "SLIDE", "value": 30 },
+        { "waitMs": 5200 },
+        { "action": "SET_REGISTER", "target": "D121", "value": 600 },
+        { "action": "SET_REGISTER", "target": "D122", "value": 300 },
+        { "action": "SET_REGISTER", "target": "D123", "value": 900 },
+        { "action": "SET_REGISTER", "target": "D135", "value": 20 },
+        { "action": "SET_REGISTER", "target": "D136", "value": 20 },
+        { "action": "SET_REGISTER", "target": "D137", "value": 20 },
+        { "action": "SET_REGISTER", "target": "D138", "value": 20 },
+        { "action": "SET_REGISTER", "target": "D141", "value": 120 },
+        { "action": "SET_REGISTER", "target": "D142", "value": 120 },
+        { "action": "SET_REGISTER", "target": "D143", "value": 120 },
+        { "action": "PRESS", "target": "HOME", "durationMs": 80 },
+        { "waitMs": 4500 },
+
+        { "action": "SET_SWITCH", "target": "COS1", "value": "1" },
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        { "waitMs": 3200 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 60.0, "toleranceMm": 0.6 },
+            "windowMs": 400
+          },
+          "secondaryExpect": {
+            "registers": { "D109": { "value": 1 }, "D124": { "value": 600, "tolerance": 5 } },
+            "windowMs": 400
+          },
+          "secondaryWeight": 4,
+          "failCode": "ERR_Q3_AUTO_DWELL_B",
+          "errorMsg": "連續運轉到達 B 後須停留 T1 時間"
+        },
+        { "waitMs": 18100 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "RIGHT", "rpm": 120, "rpmTolerance": 12, "expectMoved": true },
+            "windowMs": 1600
+          },
+          "secondaryExpect": {
+            "hmiFlashing": { "M191": { "hz": 1 } },
+            "windowMs": 1600
+          },
+          "secondaryWeight": 4,
+          "failCode": "ERR_Q3_AUTO_SECOND_CYCLE",
+          "errorMsg": "連續運轉完成首輪回原點並停留 T0 後，須自動啟動第 2 循環往 B"
+        },
+        { "waitMs": 3300 },
+        { "action": "PRESS", "target": "STOP", "durationMs": 80 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "LEFT", "expectMoved": true },
+            "windowMs": 800
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M354": false },
+            "windowMs": 800
+          },
+          "secondaryWeight": 4,
+          "failCode": "ERR_Q3_AUTO_STOP_NO_IMMEDIATE_HALT",
+          "errorMsg": "柒-13：連續運轉途中按 STOP 不可中途急停，須完成本循環（B→C→D→A）"
+        },
+        { "waitMs": 14000 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 0.0, "toleranceMm": 0.5 },
+            "windowMs": 2600
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 0, "tolerance": 1 } },
+            "hmiBits": { "M190": false, "M191": false },
+            "windowMs": 2600
+          },
+          "secondaryWeight": 4,
+          "failCode": "ERR_Q3_AUTO_STOP_FINISH_AT_A",
+          "errorMsg": "按 STOP 完成本循環回到原點 A (0.0mm) 後須停機且不再進入下一循環"
+        }
+      ]
+    },
+    {
+      "questionId": "q3",
+      "caseId": "捌",
+      "caseName": "捌、連續運轉途中切換 COS1 至 0（完成循環回原點後轉單步）",
+      "steps": [
+        { "action": "SET_SLIDE_POS", "target": "SLIDE", "value": 30 },
+        { "waitMs": 5200 },
+        { "action": "SET_REGISTER", "target": "D121", "value": 600 },
+        { "action": "SET_REGISTER", "target": "D122", "value": 300 },
+        { "action": "SET_REGISTER", "target": "D123", "value": 900 },
+        { "action": "SET_REGISTER", "target": "D135", "value": 20 },
+        { "action": "SET_REGISTER", "target": "D136", "value": 15 },
+        { "action": "SET_REGISTER", "target": "D137", "value": 15 },
+        { "action": "SET_REGISTER", "target": "D138", "value": 15 },
+        { "action": "SET_REGISTER", "target": "D141", "value": 120 },
+        { "action": "SET_REGISTER", "target": "D142", "value": 120 },
+        { "action": "SET_REGISTER", "target": "D143", "value": 120 },
+        { "action": "PRESS", "target": "HOME", "durationMs": 80 },
+        { "waitMs": 4500 },
+
+        { "action": "SET_SWITCH", "target": "COS1", "value": "1" },
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        { "waitMs": 8000 },
+        { "action": "SET_SWITCH", "target": "COS1", "value": "0" },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "RIGHT", "expectMoved": true },
+            "windowMs": 800
+          },
+          "secondaryExpect": {
+            "registers": { "D109": { "value": 1 } },
+            "windowMs": 800
+          },
+          "secondaryWeight": 5,
+          "failCode": "ERR_Q3_AUTO_COS1_SWITCH_HOLD",
+          "errorMsg": "捌-6：連續運轉往 D 途中切 COS1=0 無作用，須續往 D 且模式暫維持連續運轉(1)"
+        },
+        { "waitMs": 9500 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 0.0, "toleranceMm": 0.5 },
+            "windowMs": 2200
+          },
+          "secondaryExpect": {
+            "registers": { "D109": { "value": 0 }, "D124": { "value": 0, "tolerance": 1 } },
+            "hmiBits": { "M190": false },
+            "windowMs": 2200
+          },
+          "secondaryWeight": 5,
+          "failCode": "ERR_Q3_AUTO_COS1_FINISH_SINGLE",
+          "errorMsg": "捌-10：完成循環回到原點 0.0mm 後須停機並將模式改顯示為單步運轉(0)"
+        }
+      ]
+    },
+    {
+      "questionId": "q3",
+      "caseId": "玖",
+      "caseName": "玖、緊急停止（EMS）立即切斷、M354 警報與解除後 5 秒延遲重啟",
+      "steps": [
+        { "action": "SET_SLIDE_POS", "target": "SLIDE", "value": 30 },
+        { "waitMs": 5200 },
+        { "action": "SET_REGISTER", "target": "D121", "value": 1400 },
+        { "action": "SET_REGISTER", "target": "D141", "value": 60 },
+        { "action": "PRESS", "target": "HOME", "durationMs": 80 },
+        { "waitMs": 4500 },
+
+        { "action": "SET_SWITCH", "target": "COS1", "value": "0" },
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        { "waitMs": 2000 },
+        { "action": "PRESS", "target": "EMS" },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": false },
+            "slide": { "direction": "STOP" },
+            "windowMs": 300
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M354": true, "M191": false },
+            "windowMs": 300
+          },
+          "secondaryWeight": 3,
+          "failCode": "ERR_Q3_EMS_HALT",
+          "errorMsg": "玖-4：壓下 EMS 須立即切斷 MC1、停止滑台、停閃並顯示緊急停機(M354)"
+        },
+        { "action": "PRESS", "target": "START", "durationMs": 80 },
+        { "action": "RELEASE", "target": "EMS" },
+        {
+          "waitMs": 2000,
+          "primaryExpect": {
+            "loads": { "MC1": false },
+            "slide": { "direction": "STOP" },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M354": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_EMS_5S_DELAY_EARLY",
+          "errorMsg": "玖-6：解除 EMS 未滿 5 秒前 MC1 不可提前吸合"
+        },
+        { "waitMs": 3200 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M354": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_EMS_5S_RECOVER",
+          "errorMsg": "玖-6：解除 EMS 滿 5 秒後 MC1 須重新吸合"
+        },
+        { "action": "PRESS", "target": "HOME", "durationMs": 80 },
+        { "waitMs": 4500 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "STOP", "targetPosMm": 0.0, "toleranceMm": 0.5 },
+            "windowMs": 300
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 0, "tolerance": 1 } },
+            "hmiBits": { "M190": false },
+            "windowMs": 300
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_EMS_HOME_RECOVER",
+          "errorMsg": "玖-7～9：急停復歸滿 5 秒後按 HOME 須正常二段回原點至 0.0mm"
+        }
+      ]
+    }
+  ]
+}

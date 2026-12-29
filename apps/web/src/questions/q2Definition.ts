@@ -30,6 +30,8 @@ export const Q2_UI_DEFINITION: QuestionUiDefinition = {
   hasSafetyRelay: false,
   hasHmi: true,
   stageWiringCheckCount: 9,
+  complianceClauseLabel: '§7 其他規定',
+  functionalCaseCountLabel: '9 大項',
   hasTraditionalDemo: true,
   goldenNetlist: q2GoldenNetlist,
   goldenHmi: q2GoldenHmi,

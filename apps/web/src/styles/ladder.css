@@ -1246,6 +1246,16 @@
 .gx-token-box.span-4 {
   grid-template-columns: repeat(4, 1fr);
 }
+.gx-token-box.span-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+.gx-token-box.is-cmp-contact {
+  border-color: #38bdf8;
+}
+.gx-token-box.is-cmp-contact .gx-tok-cell.is-mnemonic {
+  background: linear-gradient(180deg, #bae6fd 0%, #38bdf8 48%, #0284c7 100%);
+  color: #082f49;
+}
 
 /* 第 1 格：GX Works2 標誌性深灰漸層指令方塊 */
 .gx-tok-cell {

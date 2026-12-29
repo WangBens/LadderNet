@@ -214,6 +214,16 @@ export function DualFloatRodSwitch({
             strokeWidth="1.4"
           />
           <line x1="33" y1={upperY} x2="57" y2={upperY} stroke="#0f172a" strokeWidth="1.2" opacity="0.65" />
+          <rect
+            x="59"
+            y={upperY - 10.5}
+            width="50"
+            height="22"
+            rx="4"
+            fill="rgba(9, 17, 31, 0.92)"
+            stroke="rgba(148, 163, 184, 0.38)"
+            strokeWidth="0.8"
+          />
           <text x="63" y={upperY - 1} fill="#e2e8f0" fontSize="9.5" fontWeight="800" fontFamily="monospace">
             LS1U
           </text>
@@ -247,6 +257,16 @@ export function DualFloatRodSwitch({
             strokeWidth="1.4"
           />
           <line x1="33" y1={lowerY} x2="57" y2={lowerY} stroke="#0f172a" strokeWidth="1.2" opacity="0.65" />
+          <rect
+            x="59"
+            y={lowerY - 10.5}
+            width="50"
+            height="22"
+            rx="4"
+            fill="rgba(9, 17, 31, 0.92)"
+            stroke="rgba(148, 163, 184, 0.38)"
+            strokeWidth="0.8"
+          />
           <text x="63" y={lowerY - 1} fill="#e2e8f0" fontSize="9.5" fontWeight="800" fontFamily="monospace">
             LS1D
           </text>

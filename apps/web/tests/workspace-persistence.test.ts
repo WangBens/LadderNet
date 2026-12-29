@@ -1,6 +1,7 @@
 import { createBlankGridProgram, DEFAULT_GRID_COLS } from '@laddernet/core-plc';
 import { q2GoldenHmi } from '@laddernet/questions';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadQuestionUi } from '../src/questions/registry.js';
 import { useWiringStore } from '../src/store/useWorkspaceStore.js';
 import {
   clearWorkspaceSnapshot,
@@ -57,6 +58,11 @@ function makeSnapshot(
 }
 
 describe('Phase 4.1: Per-Question localStorage Workspace Persistence', () => {
+  beforeAll(async () => {
+    await loadQuestionUi('q1');
+    await loadQuestionUi('q2');
+  });
+
   it('saves, loads, and preserves exact user custom netlist & component positions by questionId', () => {
     const storage = createMemoryStorage();
     const q1Snap = makeSnapshot({ questionId: 'q1' });

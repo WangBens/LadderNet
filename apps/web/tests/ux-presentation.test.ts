@@ -5,7 +5,8 @@ import {
   q1GoldenNetlist,
   q1TestbenchSuite,
 } from '@laddernet/questions';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadQuestionUi } from '../src/questions/registry.js';
 import { createEmptyExamNetlist } from '../src/store/useWorkspaceStore.js';
 import { classifyWiringAuditResult } from '../src/utils/auditPresentation.js';
 import {
@@ -19,6 +20,10 @@ function cloneJson<T>(v: T): T {
 }
 
 describe('Phase 3.6: 3-state wiring audit semantics (structured-data-first)', () => {
+  beforeAll(async () => {
+    await loadQuestionUi('q1');
+  });
+
   it('classifies empty exam netlist as calm pending (0 errors, no wall of red alerts)', () => {
     const emptyNet = createEmptyExamNetlist('q1');
     const audit = validateWiringStage(emptyNet, 'q1');

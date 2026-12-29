@@ -67,6 +67,11 @@ export function contactGraphic(node: ContactCellNode): { top: string; sym: strin
       return { top: node.operand, sym: '┤↓├' };
     case 'INV':
       return { top: 'INV', sym: '╱' };
+    case 'CONTACT_CMP':
+      return {
+        top: `${node.is32Bit ? 'D' : ''}${node.op}`,
+        sym: `${node.s1},${node.s2}`,
+      };
   }
 }
 
@@ -80,7 +85,14 @@ export function getOutputLiveReadout(
     const t = mem.T[idx];
     const spec = getTimerSpec(idx);
     const curTicks = Math.floor((t?.accMs ?? 0) / spec.unitMs);
-    return `${curTicks}/${output.preset}`;
+    let presetTicks = output.preset;
+    if (output.presetOperand?.startsWith('D')) {
+      const dIdx = Number.parseInt(output.presetOperand.slice(1), 10);
+      if (Number.isFinite(dIdx)) {
+        presetTicks = mem.D[dIdx] ?? output.preset;
+      }
+    }
+    return `${curTicks}/${presetTicks}`;
   }
   if (output.type === 'COIL_CNT') {
     const idx = Number.parseInt(output.operand.slice(1), 10);

@@ -1237,3 +1237,42 @@
 .lobby-card.is-engine-ready .lobby-locked-note {
   color: #fcd34d;
 }
+
+/* Phase 5.1：React.lazy 關卡與題目載入過渡骨架 */
+.stage-suspense-shell {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+.stage-suspense-shell.is-fullscreen {
+  min-height: 100vh;
+}
+.stage-suspense-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+@keyframes stageSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.stage-suspense-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(56, 189, 248, 0.25);
+  border-top-color: #38bdf8;
+  animation: stageSpin 0.75s linear infinite;
+}

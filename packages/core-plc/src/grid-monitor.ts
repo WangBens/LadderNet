@@ -1,12 +1,19 @@
-import { parseDeviceAddress } from './devices.js';
-import type {
-  ContactCellNode,
-  GridPowerFlow,
-  LadderGridProgram,
-  RungGrid,
-  RungPowerFlow,
+import {
+  getTimerSpec,
+  HSC_COUNTERS,
+  parseDeviceAddress,
+  toInt16,
+  toInt32,
+} from './devices.js';
+import {
+  getContactSpan,
+  type ContactCellNode,
+  type GridPowerFlow,
+  type LadderGridProgram,
+  type RungGrid,
+  type RungPowerFlow,
 } from './grid-types.js';
-import type { OutputNode, PlcMemory } from './types.js';
+import type { CmpOperator, OutputNode, PlcMemory } from './types.js';
 
 const LEFT_RAIL_ID = -1;
 
@@ -55,7 +62,68 @@ function readBit(mem: PlcMemory, operand: string): boolean {
     case 'C':
       return Boolean(mem.C[parsed.value]?.done);
     case 'D':
+    case 'Z':
       return false;
+  }
+}
+
+function readWordFromMem(mem: PlcMemory, raw: string, is32Bit: boolean): number {
+  const upper = raw.trim().toUpperCase();
+  const kMatch = /^K?(-?[0-9]+)$/.exec(upper);
+  if (kMatch && kMatch[1] !== undefined) {
+    const val = Number.parseInt(kMatch[1], 10);
+    return is32Bit ? toInt32(val) : toInt16(val);
+  }
+  const parsed = parseDeviceAddress(upper);
+  if (parsed === null) return 0;
+  switch (parsed.family) {
+    case 'D': {
+      if (is32Bit) {
+        const low = (mem.D[parsed.value] ?? 0) & 0xffff;
+        const high = (mem.D[parsed.value + 1] ?? 0) & 0xffff;
+        return (low | (high << 16)) | 0;
+      }
+      return toInt16(mem.D[parsed.value] ?? 0);
+    }
+    case 'Z':
+      return toInt16(mem.Z?.[parsed.value] ?? 0);
+    case 'C': {
+      const acc = mem.C[parsed.value]?.acc ?? 0;
+      return is32Bit || HSC_COUNTERS.has(parsed.value) ? toInt32(acc) : toInt16(acc);
+    }
+    case 'T': {
+      const t = mem.T[parsed.value];
+      if (t === undefined) return 0;
+      const ticks = Math.floor(t.accMs / getTimerSpec(parsed.value).unitMs);
+      return is32Bit ? toInt32(ticks) : toInt16(ticks);
+    }
+    default:
+      return 0;
+  }
+}
+
+function evaluateContactCmp(
+  mem: PlcMemory,
+  op: CmpOperator,
+  s1: string,
+  s2: string,
+  is32Bit: boolean,
+): boolean {
+  const v1 = readWordFromMem(mem, s1, is32Bit);
+  const v2 = readWordFromMem(mem, s2, is32Bit);
+  switch (op) {
+    case '=':
+      return v1 === v2;
+    case '<>':
+      return v1 !== v2;
+    case '>':
+      return v1 > v2;
+    case '>=':
+      return v1 >= v2;
+    case '<':
+      return v1 < v2;
+    case '<=':
+      return v1 <= v2;
   }
 }
 
@@ -72,6 +140,10 @@ function isOutputActiveInMemory(mem: PlcMemory, output: OutputNode): boolean {
     case 'COIL_RST':
     case 'COIL_ZRST':
     case 'COIL_CMP':
+    case 'COIL_MOV':
+    case 'COIL_MATH':
+    case 'COIL_INC':
+    case 'COIL_POS':
       return false;
   }
 }
@@ -171,8 +243,10 @@ function evaluateRungPowerFlow(
     for (let c = startCol; c < outCol; c += 1) {
       const sym = cells[r]?.[c];
       if (sym?.kind === 'CONTACT') {
+        const span = getContactSpan(sym.node);
+        const endCol = Math.min(outCol, c + span);
         const u = uf.find(r * cols + c);
-        const v = uf.find(r * cols + c + 1);
+        const v = uf.find(r * cols + endCol);
         allNets.add(u);
         allNets.add(v);
         const edge: EvalEdge = { u, v, row: r, col: c, node: sym.node };
@@ -218,6 +292,16 @@ function evaluateRungPowerFlow(
       let edgeConducts = false;
       if (e.node.type === 'INV') {
         edgeConducts = uReachable && !uLive;
+      } else if (e.node.type === 'CONTACT_CMP') {
+        edgeConducts =
+          uLive &&
+          evaluateContactCmp(
+            mem,
+            e.node.op,
+            e.node.s1,
+            e.node.s2,
+            e.node.is32Bit === true,
+          );
       } else if (e.node.type === 'CONTACT_NO') {
         edgeConducts = uLive && readBit(mem, e.node.operand);
       } else if (e.node.type === 'CONTACT_NC') {
@@ -228,7 +312,10 @@ function evaluateRungPowerFlow(
 
       if (edgeConducts) {
         netLive.set(e.v, true);
-        flow.energizedCells[e.row]![e.col] = true;
+        const span = getContactSpan(e.node);
+        for (let dc = 0; dc < span && e.col + dc < outCol; dc += 1) {
+          flow.energizedCells[e.row]![e.col + dc] = true;
+        }
       }
 
       const nextDeg = (inDeg.get(e.v) ?? 1) - 1;

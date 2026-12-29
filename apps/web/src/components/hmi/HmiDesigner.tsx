@@ -64,6 +64,12 @@ function describeHmiElement(el: HmiElement): string {
       return `${el.label || el.targetId} 按鈕`;
     case 'SELECTOR_3POS':
       return `${el.label || el.targetId} 三段切換開關`;
+    case 'NUMERIC_DISPLAY':
+      return `${el.label || el.targetId} 數值顯示`;
+    case 'NUMERIC_INPUT':
+      return `${el.label || el.targetId} 數值輸入`;
+    case 'PAGE_SWITCH':
+      return `${el.label || el.targetPageId} 換頁鈕`;
     case 'TEXT': {
       const snippet = el.text.trim().slice(0, 12);
       return snippet ? `「${snippet}」文字` : '文字標籤';
@@ -80,8 +86,14 @@ function getGuideZoneLabel(el: HmiElement): string {
       return el.label || el.targetId;
     case 'SELECTOR_3POS':
       return el.label || el.targetId;
+    case 'NUMERIC_DISPLAY':
+      return el.label || el.targetId;
+    case 'NUMERIC_INPUT':
+      return el.label || el.targetId;
+    case 'PAGE_SWITCH':
+      return el.label;
     case 'TEXT':
-      return el.text;
+      return '';
   }
 }
 
@@ -444,14 +456,6 @@ export function HmiDesigner({
                         (gEl.kind === 'BIT_LAMP' && (gEl.shape ?? 'CIRCLE') === 'CIRCLE') ||
                         gEl.kind === 'SELECTOR_3POS';
                       const isText = gEl.kind === 'TEXT';
-                      const hasOverlappingText =
-                        isText &&
-                        hmiConfig.elements.some(
-                          (actual) =>
-                            actual.kind === 'TEXT' &&
-                            Math.abs(actual.x - gEl.x) <= 24 &&
-                            Math.abs(actual.y - gEl.y) <= 18,
-                        );
                       return (
                         <div
                           key={gEl.id}
@@ -470,7 +474,8 @@ export function HmiDesigner({
                             height: gSize.height,
                           }}
                         >
-                          {!hasOverlappingText && <span>{getGuideZoneLabel(gEl)}</span>}
+                          {/* Phase 5.1：靜態文字區僅繪製虛線框，絕不繪製底層文字，徹底消除殘影重影 */}
+                          {!isText && <span>{getGuideZoneLabel(gEl)}</span>}
                         </div>
                       );
                     })}

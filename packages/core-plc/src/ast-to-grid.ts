@@ -53,6 +53,9 @@ function measureCondition(node: ConditionNode): BoxSize {
     case 'INV':
       return { width: 1, height: 1 };
 
+    case 'CONTACT_CMP':
+      return { width: 3, height: 1 };
+
     case 'SERIES': {
       if (node.children.length === 0) return { width: 0, height: 1 };
       let totalW = 0;
@@ -147,6 +150,27 @@ function placeCondition(
         wireRow[startCol] = false;
       }
       fillHorizontalSpan(grid, startRow, startCol + 1, endColExclusive);
+      return;
+    }
+
+    case 'CONTACT_CMP': {
+      const cellRow = grid.cells[startRow];
+      const wireRow = grid.hWires[startRow];
+      if (cellRow !== undefined && wireRow !== undefined) {
+        const cmpNode: ContactCellNode = {
+          type: 'CONTACT_CMP',
+          op: node.op,
+          s1: node.s1,
+          s2: node.s2,
+          ...(node.is32Bit === true ? { is32Bit: true } : {}),
+        };
+        cellRow[startCol] = { kind: 'CONTACT', node: cmpNode };
+        // 3 格比較接點佔用 startCol..startCol+2，延伸格不畫手動橫線（由跨欄渲染與網表連接）
+        wireRow[startCol] = false;
+        if (startCol + 1 < grid.cols - 1) wireRow[startCol + 1] = false;
+        if (startCol + 2 < grid.cols - 1) wireRow[startCol + 2] = false;
+      }
+      fillHorizontalSpan(grid, startRow, startCol + 3, endColExclusive);
       return;
     }
 

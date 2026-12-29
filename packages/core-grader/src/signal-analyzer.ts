@@ -1,8 +1,16 @@
+import type { Q3SlideTelemetry } from '@laddernet/core-plant';
+import { parseDeviceAddress, toInt16, type PlcMemory } from '@laddernet/core-plc';
 import type {
   FailureReportItem,
   FlashingExpectation,
   TestStepExpect,
 } from './types.js';
+
+export interface ExtendedSampleTick {
+  loads: Record<string, boolean>;
+  memory?: PlcMemory;
+  slide?: Q3SlideTelemetry;
+}
 
 export interface SignalCheckContext {
   caseName: string;
@@ -185,6 +193,286 @@ export function evaluateSignalWindow(
             actual: `反相率 ${Math.round(antiPhaseRatio * 100)}%（疑為同相閃爍）`,
           });
         }
+      }
+    }
+  }
+
+  return failures;
+}
+
+function readRegisterFromSnapshot(
+  mem: PlcMemory,
+  rawAddr: string,
+  is32Bit: boolean,
+): number {
+  const parsed = parseDeviceAddress(rawAddr.trim().toUpperCase());
+  if (parsed === null || parsed.family !== 'D') return 0;
+  if (is32Bit) {
+    const low = (mem.D[parsed.value] ?? 0) & 0xffff;
+    const high = (mem.D[parsed.value + 1] ?? 0) & 0xffff;
+    return (low | (high << 16)) | 0;
+  }
+  return toInt16(mem.D[parsed.value] ?? 0);
+}
+
+function readBitFromSnapshot(mem: PlcMemory, rawAddr: string): boolean {
+  const parsed = parseDeviceAddress(rawAddr.trim().toUpperCase());
+  if (parsed === null) return false;
+  switch (parsed.family) {
+    case 'X':
+      return mem.X[parsed.normalized] ?? false;
+    case 'Y':
+      return mem.Y[parsed.normalized] ?? false;
+    case 'M':
+      return mem.M[parsed.value] ?? false;
+    case 'S':
+      return mem.S[parsed.value] ?? false;
+    case 'T':
+      return mem.T[parsed.value]?.done ?? false;
+    case 'C':
+      return mem.C[parsed.value]?.done ?? false;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Phase 5.1 擴充視窗檢核器（向下完全相容 evaluateSignalWindow）：
+ * 同步支援 loads / flashing、PLC 暫存器（registers）、伺服滑台實體位移／方向／轉速（slide）、
+ * 以及 HMI 位元穩態（hmiBits）與閃爍（hmiFlashing，例如 M190–M193 1Hz 閃爍）。
+ */
+export function evaluateExtendedSignalWindow(
+  ticks: ReadonlyArray<ExtendedSampleTick>,
+  expect: TestStepExpect,
+  dtMs: number,
+  ctx: SignalCheckContext,
+): FailureReportItem[] {
+  const failures = evaluateSignalWindow(
+    ticks.map((t) => t.loads),
+    expect,
+    dtMs,
+    ctx,
+  );
+  if (ticks.length === 0) return failures;
+
+  const fullWindowMs = ticks.length * dtMs;
+  const settleOffset = Math.min(2, Math.floor(ticks.length / 4));
+  const settledTicks = ticks.slice(settleOffset);
+  const lastTick = ticks[ticks.length - 1]!;
+  const firstTick = ticks[0]!;
+
+  // 1. 暫存器數值檢核（於視窗結束點讀取，支援 16/32-bit 二補數與容差）
+  if (expect.registers !== undefined && lastTick.memory !== undefined) {
+    for (const [regAddr, regSpec] of Object.entries(expect.registers)) {
+      const actual = readRegisterFromSnapshot(
+        lastTick.memory,
+        regAddr,
+        regSpec.is32Bit === true,
+      );
+      const tol = regSpec.tolerance ?? 0;
+      if (Math.abs(actual - regSpec.value) > tol) {
+        failures.push({
+          caseName: ctx.caseName,
+          stepIndex: ctx.stepIndex,
+          timeMs: ctx.timeMs,
+          tier: ctx.tier,
+          failCode: ctx.failCode,
+          errorMsg: `${ctx.errorMsg}（暫存器 ${regAddr} 數值不符）`,
+          failedComponent: regAddr,
+          expected:
+            tol > 0
+              ? `${regAddr} = ${regSpec.value} ± ${tol}`
+              : `${regAddr} = ${regSpec.value}`,
+          actual: `${regAddr} = ${actual}`,
+        });
+      }
+    }
+  }
+
+  // 2. HMI 位元穩態檢核（例如 M350/M351/M354 警報彈窗、M190–M193 停閃）
+  if (expect.hmiBits !== undefined) {
+    for (const [bitAddr, expectedVal] of Object.entries(expect.hmiBits)) {
+      const series = settledTicks.map((t) =>
+        t.memory !== undefined ? readBitFromSnapshot(t.memory, bitAddr) : false,
+      );
+      const metrics = analyzeBooleanSeries(series);
+      const passed = expectedVal
+        ? metrics.trueCount === metrics.sampleCount
+        : metrics.trueCount === 0;
+      if (!passed) {
+        failures.push({
+          caseName: ctx.caseName,
+          stepIndex: ctx.stepIndex,
+          timeMs: ctx.timeMs,
+          tier: ctx.tier,
+          failCode: ctx.failCode,
+          errorMsg: `${ctx.errorMsg}（HMI 位元 ${bitAddr} 狀態不符）`,
+          failedComponent: bitAddr,
+          expected: expectedVal ? `${bitAddr} = ON` : `${bitAddr} = OFF`,
+          actual: describeSeries(metrics),
+        });
+      }
+    }
+  }
+
+  // 3. HMI 位元 1Hz 閃爍檢核（例如 A/B/C/D 對應之 M190–M193）
+  if (expect.hmiFlashing !== undefined) {
+    for (const [bitAddr, flashSpec] of Object.entries(expect.hmiFlashing)) {
+      const series = ticks.map((t) =>
+        t.memory !== undefined ? readBitFromSnapshot(t.memory, bitAddr) : false,
+      );
+      const check = checkSingleFlashing(series, flashSpec, fullWindowMs);
+      if (!check.ok) {
+        failures.push({
+          caseName: ctx.caseName,
+          stepIndex: ctx.stepIndex,
+          timeMs: ctx.timeMs,
+          tier: ctx.tier,
+          failCode: ctx.failCode,
+          errorMsg: `${ctx.errorMsg}（${bitAddr} 閃爍異常：${check.reason ?? '頻率不符'}）`,
+          failedComponent: bitAddr,
+          expected: `${bitAddr} ${flashSpec.hz}Hz 閃爍`,
+          actual: describeSeries(check.metrics),
+        });
+      }
+    }
+  }
+
+  // 4. 伺服滾珠螺桿滑台實體位置／方向／轉速檢核
+  if (expect.slide !== undefined && lastTick.slide !== undefined) {
+    const sExp = expect.slide;
+    const endPos = lastTick.slide.positionMm;
+    const startPos = firstTick.slide?.positionMm ?? endPos;
+
+    if (sExp.targetPosMm !== undefined) {
+      const tol = sExp.toleranceMm ?? 0.6;
+      if (Math.abs(endPos - sExp.targetPosMm) > tol) {
+        failures.push({
+          caseName: ctx.caseName,
+          stepIndex: ctx.stepIndex,
+          timeMs: ctx.timeMs,
+          tier: ctx.tier,
+          failCode: ctx.failCode,
+          errorMsg: `${ctx.errorMsg}（滑台實體位置未達目標）`,
+          failedComponent: 'SLIDE',
+          expected: `位置 ${sExp.targetPosMm.toFixed(1)} ± ${tol.toFixed(1)} mm`,
+          actual: `實測位置 ${endPos.toFixed(2)} mm`,
+        });
+      }
+    }
+
+    if (sExp.minPosMm !== undefined && endPos < sExp.minPosMm) {
+      failures.push({
+        caseName: ctx.caseName,
+        stepIndex: ctx.stepIndex,
+        timeMs: ctx.timeMs,
+        tier: ctx.tier,
+        failCode: ctx.failCode,
+        errorMsg: `${ctx.errorMsg}（滑台位置低於預期下限）`,
+        failedComponent: 'SLIDE',
+        expected: `位置 >= ${sExp.minPosMm.toFixed(1)} mm`,
+        actual: `實測位置 ${endPos.toFixed(2)} mm`,
+      });
+    }
+
+    if (sExp.maxPosMm !== undefined && endPos > sExp.maxPosMm) {
+      failures.push({
+        caseName: ctx.caseName,
+        stepIndex: ctx.stepIndex,
+        timeMs: ctx.timeMs,
+        tier: ctx.tier,
+        failCode: ctx.failCode,
+        errorMsg: `${ctx.errorMsg}（滑台位置超出預期上限）`,
+        failedComponent: 'SLIDE',
+        expected: `位置 <= ${sExp.maxPosMm.toFixed(1)} mm`,
+        actual: `實測位置 ${endPos.toFixed(2)} mm`,
+      });
+    }
+
+    if (sExp.expectMoved === true && Math.abs(endPos - startPos) < 0.2) {
+      failures.push({
+        caseName: ctx.caseName,
+        stepIndex: ctx.stepIndex,
+        timeMs: ctx.timeMs,
+        tier: ctx.tier,
+        failCode: ctx.failCode,
+        errorMsg: `${ctx.errorMsg}（滑台未發生實際實體位移，請檢查伺服 OPC 電源與脈波迴路）`,
+        failedComponent: 'SLIDE',
+        expected: '視窗內滑台產生有效實體位移 (>= 0.2 mm)',
+        actual: `位移僅 ${(endPos - startPos).toFixed(2)} mm（停在 ${endPos.toFixed(2)} mm）`,
+      });
+    }
+
+    if (sExp.direction !== undefined) {
+      const movingTicks = ticks.filter(
+        (t) => t.slide !== undefined && t.slide.direction !== 'STOP',
+      );
+      if (sExp.direction === 'STOP') {
+        const settledMoving = settledTicks.filter(
+          (t) => t.slide !== undefined && t.slide.direction !== 'STOP',
+        );
+        if (settledMoving.length > 0) {
+          failures.push({
+            caseName: ctx.caseName,
+            stepIndex: ctx.stepIndex,
+            timeMs: ctx.timeMs,
+            tier: ctx.tier,
+            failCode: ctx.failCode,
+            errorMsg: `${ctx.errorMsg}（滑台應保持停止）`,
+            failedComponent: 'SLIDE',
+            expected: '滑台停止 (STOP)',
+            actual: `仍偵測到 ${settledMoving.length} 步移動`,
+          });
+        }
+      } else {
+        const matchDirCount = movingTicks.filter(
+          (t) => t.slide?.direction === sExp.direction,
+        ).length;
+        if (matchDirCount === 0) {
+          failures.push({
+            caseName: ctx.caseName,
+            stepIndex: ctx.stepIndex,
+            timeMs: ctx.timeMs,
+            tier: ctx.tier,
+            failCode: ctx.failCode,
+            errorMsg: `${ctx.errorMsg}（滑台未朝預期方向移動）`,
+            failedComponent: 'SLIDE',
+            expected: `移動方向 ${sExp.direction}`,
+            actual:
+              movingTicks.length === 0
+                ? '全程靜止 (STOP)'
+                : `實際方向 ${movingTicks[0]?.slide?.direction ?? 'STOP'}`,
+          });
+        }
+      }
+    }
+
+    if (sExp.rpm !== undefined) {
+      const tol = sExp.rpmTolerance ?? 12;
+      const movingRpms = ticks
+        .map((t) => t.slide?.rpm ?? 0)
+        .filter((r) => r > 0.5);
+      const bestMatch =
+        movingRpms.length > 0
+          ? movingRpms.reduce((best, r) =>
+              Math.abs(r - sExp.rpm!) < Math.abs(best - sExp.rpm!) ? r : best,
+            )
+          : 0;
+      if (movingRpms.length === 0 || Math.abs(bestMatch - sExp.rpm) > tol) {
+        failures.push({
+          caseName: ctx.caseName,
+          stepIndex: ctx.stepIndex,
+          timeMs: ctx.timeMs,
+          tier: ctx.tier,
+          failCode: ctx.failCode,
+          errorMsg: `${ctx.errorMsg}（滑台實測速度不符）`,
+          failedComponent: 'SLIDE',
+          expected: `實測速度 ${sExp.rpm} ± ${tol} rpm`,
+          actual:
+            movingRpms.length === 0
+              ? '實測速度 0 rpm（未移動）'
+              : `最接近實測速度 ${bestMatch.toFixed(1)} rpm`,
+        });
       }
     }
   }

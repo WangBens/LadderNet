@@ -284,6 +284,10 @@ export function HmiLiveScreen({
                   );
                 }
 
+                if (el.kind !== 'SELECTOR_3POS') {
+                  return null;
+                }
+
                 const sel: HmiSelector3PosElement = el;
                 const curPos = snapshot?.selectors[sel.targetId] ?? sel.initialPosition;
                 const meta =

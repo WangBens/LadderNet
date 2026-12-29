@@ -1,15 +1,21 @@
 import {
   assertCmpSourceOperand,
   assertReadableBitOperand,
+  assertTimerPresetOperand,
   assertValidPreset,
+  assertWordDestOperand,
+  assertWordSourceOperand,
   assertWritableCoilOperand,
   expandCmpDestinations,
   expandZrstRange,
+  resolvePositioningAxis,
 } from './devices.js';
 import {
   CompileError,
+  type CmpOperator,
   type ConditionNode,
   type LadderProgram,
+  type MathOperator,
   type Opcode,
   type OutputNode,
   type PlcInstruction,
@@ -22,9 +28,12 @@ interface RawInstruction {
   op: Opcode;
   operand?: string;
   preset?: number;
+  presetOperand?: string;
   endOperand?: string;
   s1?: string;
   s2?: string;
+  dirOperand?: string;
+  is32Bit?: boolean;
 }
 
 function contactOpcodeForMode(
@@ -43,6 +52,26 @@ function contactOpcodeForMode(
   }
 }
 
+function cmpContactOpcodeForMode(op: CmpOperator, mode: CompileMode): Opcode {
+  const suffix =
+    op === '='
+      ? 'EQ'
+      : op === '<>'
+        ? 'NE'
+        : op === '>'
+          ? 'GT'
+          : op === '>='
+            ? 'GE'
+            : op === '<'
+              ? 'LT'
+              : 'LE';
+  return `${mode}_${suffix}` as Opcode;
+}
+
+function mathOpcode(op: MathOperator, is32Bit: boolean, pulse: boolean): Opcode {
+  return `${is32Bit ? 'D' : ''}${op}${pulse ? 'P' : ''}` as Opcode;
+}
+
 function compileCondition(
   node: ConditionNode,
   mode: CompileMode,
@@ -59,6 +88,21 @@ function compileCondition(
         rungIndex,
         op: contactOpcodeForMode(node.type, mode),
         operand: parsed.normalized,
+      });
+      return;
+    }
+
+    case 'CONTACT_CMP': {
+      const is32 = node.is32Bit === true;
+      const opLabel = `${mode}${is32 ? 'D' : ''}${node.op}`;
+      const s1 = assertWordSourceOperand(node.s1, is32, opLabel, rungIndex);
+      const s2 = assertWordSourceOperand(node.s2, is32, opLabel, rungIndex);
+      out.push({
+        rungIndex,
+        op: cmpContactOpcodeForMode(node.op, mode),
+        s1: s1.normalized,
+        s2: s2.normalized,
+        ...(is32 ? { is32Bit: true } : {}),
       });
       return;
     }
@@ -111,7 +155,6 @@ function compileCondition(
         return;
       }
 
-      // mode === 'AND'：串聯內嵌串聯直接依序串接
       for (const child of node.children) {
         compileCondition(child, 'AND', rungIndex, out);
       }
@@ -155,7 +198,6 @@ function compileCondition(
         return;
       }
 
-      // mode === 'OR'：並聯內嵌並聯直接依序並聯
       for (const child of node.children) {
         compileCondition(child, 'OR', rungIndex, out);
       }
@@ -183,7 +225,7 @@ function compileOutput(
     case 'COIL_RST': {
       const target = assertWritableCoilOperand(
         output.operand,
-        ['Y', 'M', 'S', 'T', 'C', 'D'],
+        ['Y', 'M', 'S', 'T', 'C', 'D', 'Z'],
         'RST',
         rungIndex,
       );
@@ -202,13 +244,24 @@ function compileOutput(
     }
     case 'COIL_TMR': {
       const target = assertWritableCoilOperand(output.operand, ['T'], 'TMR', rungIndex);
-      const preset = assertValidPreset(output.preset, 'TMR', rungIndex);
-      out.push({ rungIndex, op: 'TMR', operand: target.normalized, preset });
+      if (output.presetOperand !== undefined) {
+        const reg = assertTimerPresetOperand(output.presetOperand, rungIndex);
+        out.push({
+          rungIndex,
+          op: 'TMR',
+          operand: target.normalized,
+          preset: 0,
+          presetOperand: reg.normalized,
+        });
+      } else {
+        const preset = assertValidPreset(output.preset, 'TMR', rungIndex);
+        out.push({ rungIndex, op: 'TMR', operand: target.normalized, preset });
+      }
       return;
     }
     case 'COIL_CNT': {
       const target = assertWritableCoilOperand(output.operand, ['C'], 'CNT', rungIndex);
-      const preset = assertValidPreset(output.preset, 'CNT', rungIndex);
+      const preset = assertValidPreset(output.preset, 'CNT', rungIndex, target.value);
       out.push({ rungIndex, op: 'CNT', operand: target.normalized, preset });
       return;
     }
@@ -242,6 +295,98 @@ function compileOutput(
         s1: s1.normalized,
         s2: s2.normalized,
         operand: dest0.normalized,
+      });
+      return;
+    }
+    case 'COIL_MOV': {
+      const is32 = output.is32Bit === true;
+      const pulse = output.pulse === true;
+      const op: Opcode = is32
+        ? pulse
+          ? 'DMOVP'
+          : 'DMOV'
+        : pulse
+          ? 'MOVP'
+          : 'MOV';
+      const s = assertWordSourceOperand(output.s, is32, op, rungIndex);
+      const d = assertWordDestOperand(output.d, is32 ? 2 : 1, op, rungIndex);
+      out.push({
+        rungIndex,
+        op,
+        s1: s.normalized,
+        operand: d.normalized,
+      });
+      return;
+    }
+    case 'COIL_MATH': {
+      const is32 = output.is32Bit === true;
+      const pulse = output.pulse === true;
+      const op = mathOpcode(output.op, is32, pulse);
+      const s1 = assertWordSourceOperand(output.s1, is32, op, rungIndex);
+      const s2 = assertWordSourceOperand(output.s2, is32, op, rungIndex);
+      const wordsNeeded: 1 | 2 | 4 =
+        output.op === 'MUL' || output.op === 'DIV'
+          ? is32
+            ? 4
+            : 2
+          : is32
+            ? 2
+            : 1;
+      const d = assertWordDestOperand(output.d, wordsNeeded, op, rungIndex);
+      out.push({
+        rungIndex,
+        op,
+        s1: s1.normalized,
+        s2: s2.normalized,
+        operand: d.normalized,
+      });
+      return;
+    }
+    case 'COIL_INC': {
+      const is32 = output.is32Bit === true;
+      const pulse = output.pulse === true;
+      const op = `${is32 ? 'D' : ''}${output.op}${pulse ? 'P' : ''}` as Opcode;
+      const d = assertWordDestOperand(output.operand, is32 ? 2 : 1, op, rungIndex);
+      out.push({
+        rungIndex,
+        op,
+        operand: d.normalized,
+      });
+      return;
+    }
+    case 'COIL_POS': {
+      if (output.mode === 'DZRN') {
+        const s1 = assertWordSourceOperand(output.s1, true, 'DZRN', rungIndex);
+        const s2 = assertWordSourceOperand(output.s2, true, 'DZRN', rungIndex);
+        const dog = assertReadableBitOperand(output.dogIn, rungIndex);
+        const { device: pulseDev } = resolvePositioningAxis(
+          output.pulseOut,
+          'DZRN',
+          rungIndex,
+        );
+        out.push({
+          rungIndex,
+          op: 'DZRN',
+          s1: s1.normalized,
+          s2: s2.normalized,
+          dirOperand: dog.normalized,
+          operand: pulseDev.normalized,
+        });
+        return;
+      }
+
+      const op = output.mode;
+      const s1 = assertWordSourceOperand(output.s1, true, op, rungIndex);
+      const s2 = assertWordSourceOperand(output.s2, true, op, rungIndex);
+      const { device: pulseDev } = resolvePositioningAxis(output.pulseOut, op, rungIndex);
+      const dirDev = assertWritableCoilOperand(output.dirOut, ['Y'], op, rungIndex);
+      out.push({
+        rungIndex,
+        op,
+        s1: s1.normalized,
+        s2: s2.normalized,
+        operand: pulseDev.normalized,
+        dirOperand: dirDev.normalized,
       });
       return;
     }
@@ -359,23 +504,33 @@ export function compileLadderToDsl(program: LadderProgram): PlcInstruction[] {
       rungIndex: inst.rungIndex,
       op: inst.op,
     };
-    if (inst.operand !== undefined) {
-      built.operand = inst.operand;
-    }
-    if (inst.preset !== undefined) {
-      built.preset = inst.preset;
-    }
-    if (inst.endOperand !== undefined) {
-      built.endOperand = inst.endOperand;
-    }
-    if (inst.s1 !== undefined) {
-      built.s1 = inst.s1;
-    }
-    if (inst.s2 !== undefined) {
-      built.s2 = inst.s2;
-    }
+    if (inst.operand !== undefined) built.operand = inst.operand;
+    if (inst.preset !== undefined) built.preset = inst.preset;
+    if (inst.presetOperand !== undefined) built.presetOperand = inst.presetOperand;
+    if (inst.endOperand !== undefined) built.endOperand = inst.endOperand;
+    if (inst.s1 !== undefined) built.s1 = inst.s1;
+    if (inst.s2 !== undefined) built.s2 = inst.s2;
+    if (inst.dirOperand !== undefined) built.dirOperand = inst.dirOperand;
+    if (inst.is32Bit === true) built.is32Bit = true;
     return built;
   });
+}
+
+function formatCmpOpName(op: Opcode, is32Bit?: boolean): string {
+  const [prefix, suffix] = op.split('_') as [string, string];
+  const sym =
+    suffix === 'EQ'
+      ? '='
+      : suffix === 'NE'
+        ? '<>'
+        : suffix === 'GT'
+          ? '>'
+          : suffix === 'GE'
+            ? '>='
+            : suffix === 'LT'
+              ? '<'
+              : '<=';
+  return `${prefix}${is32Bit ? 'D' : ''}${sym}`;
 }
 
 /**
@@ -385,20 +540,71 @@ export function formatDslToText(instructions: ReadonlyArray<PlcInstruction>): st
   return instructions
     .map((inst) => {
       const stepStr = String(inst.step).padStart(4, '0');
-      const parts: string[] = [stepStr, inst.op];
+      if (inst.op.includes('_')) {
+        return [stepStr, formatCmpOpName(inst.op, inst.is32Bit), inst.s1 ?? '', inst.s2 ?? '']
+          .filter(Boolean)
+          .join(' ');
+      }
       if (inst.op === 'CMP') {
-        if (inst.s1 !== undefined) parts.push(inst.s1);
-        if (inst.s2 !== undefined) parts.push(inst.s2);
-        if (inst.operand !== undefined) parts.push(inst.operand);
-        return parts.join(' ');
+        return [stepStr, 'CMP', inst.s1 ?? '', inst.s2 ?? '', inst.operand ?? '']
+          .filter(Boolean)
+          .join(' ');
       }
-      if (inst.operand !== undefined) {
-        parts.push(inst.operand);
+      if (inst.op === 'MOV' || inst.op === 'MOVP' || inst.op === 'DMOV' || inst.op === 'DMOVP') {
+        return [stepStr, inst.op, inst.s1 ?? '', inst.operand ?? ''].filter(Boolean).join(' ');
       }
-      if (inst.endOperand !== undefined) {
-        parts.push(inst.endOperand);
+      if (
+        inst.op === 'ADD' ||
+        inst.op === 'ADDP' ||
+        inst.op === 'DADD' ||
+        inst.op === 'DADDP' ||
+        inst.op === 'SUB' ||
+        inst.op === 'SUBP' ||
+        inst.op === 'DSUB' ||
+        inst.op === 'DSUBP' ||
+        inst.op === 'MUL' ||
+        inst.op === 'MULP' ||
+        inst.op === 'DMUL' ||
+        inst.op === 'DMULP' ||
+        inst.op === 'DIV' ||
+        inst.op === 'DIVP' ||
+        inst.op === 'DDIV' ||
+        inst.op === 'DDIVP'
+      ) {
+        return [stepStr, inst.op, inst.s1 ?? '', inst.s2 ?? '', inst.operand ?? '']
+          .filter(Boolean)
+          .join(' ');
       }
-      if (inst.preset !== undefined) {
+      if (inst.op === 'DDRVI' || inst.op === 'DDRVA') {
+        return [
+          stepStr,
+          inst.op,
+          inst.s1 ?? '',
+          inst.s2 ?? '',
+          inst.operand ?? '',
+          inst.dirOperand ?? '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+      }
+      if (inst.op === 'DZRN') {
+        return [
+          stepStr,
+          'DZRN',
+          inst.s1 ?? '',
+          inst.s2 ?? '',
+          inst.dirOperand ?? '',
+          inst.operand ?? '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+      }
+      const parts: string[] = [stepStr, inst.op];
+      if (inst.operand !== undefined) parts.push(inst.operand);
+      if (inst.endOperand !== undefined) parts.push(inst.endOperand);
+      if (inst.presetOperand !== undefined) {
+        parts.push(inst.presetOperand);
+      } else if (inst.preset !== undefined) {
         parts.push(`K${inst.preset}`);
       }
       return parts.join(' ');

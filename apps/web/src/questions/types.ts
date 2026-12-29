@@ -62,6 +62,10 @@ export interface QuestionUiDefinition {
   hasHmi: boolean;
   /** 第 1 關外部接線審核總項數（Q1=10, Q2=9） */
   stageWiringCheckCount: number;
+  /** 官方其他規定條文章節名稱（Q1: §4 其它規定、Q2: §7 其他規定、Q3: §9 其他規定） */
+  complianceClauseLabel: string;
+  /** 官方功能評審大項計數文案（Q1: 11 大項、Q2: 9 大項、Q3: 9 大項） */
+  functionalCaseCountLabel: string;
   /** 階梯圖工具列是否提供傳統型示範程式（Q1 有傳統＋步進；Q2 採課本步進 STL＋CMP） */
   hasTraditionalDemo: boolean;
   goldenNetlist: Netlist;

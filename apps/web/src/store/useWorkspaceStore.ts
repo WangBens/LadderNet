@@ -591,7 +591,7 @@ export const useWiringStore = create<WiringStoreState>()(
     wiringAuditResult: null,
     activeWireColor: 'DC_BLUE',
     placedComponents: [],
-    netlist: createEmptyExamNetlist('q1'),
+    netlist: { nodes: [], edges: [] },
     lastGradePassed: false,
     lastGradeSummary: null,
 

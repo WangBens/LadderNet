@@ -3,6 +3,7 @@
   "title": "01300 乙級第一站第二題：兩部抽水機控制（含 HMI）官方動作黑箱批改",
   "secondaryMaxAllowed": 6,
   "complianceChecks": {
+    "clauseLabel": "§7 其他規定",
     "failSafeNcComponents": ["TH1", "TH2", "EMS"]
   },
   "cases": [

@@ -2,12 +2,17 @@ import { compileLadderToDsl } from './compiler.js';
 import {
   assertCmpSourceOperand,
   assertReadableBitOperand,
+  assertTimerPresetOperand,
   assertValidPreset,
+  assertWordDestOperand,
+  assertWordSourceOperand,
   assertWritableCoilOperand,
   expandCmpDestinations,
   expandZrstRange,
+  resolvePositioningAxis,
 } from './devices.js';
 import {
+  getContactSpan,
   getOutputSpan,
   type ContactCellNode,
   type GridCompileError,
@@ -90,6 +95,30 @@ function validateContactNode(
   if (node.type === 'INV') {
     return { type: 'INV' };
   }
+  if (node.type === 'CONTACT_CMP') {
+    try {
+      const is32 = node.is32Bit === true;
+      const opLabel = `${is32 ? 'D' : ''}${node.op}`;
+      const s1 = assertWordSourceOperand(node.s1, is32, opLabel, rungIndex);
+      const s2 = assertWordSourceOperand(node.s2, is32, opLabel, rungIndex);
+      return {
+        type: 'CONTACT_CMP',
+        op: node.op,
+        s1: s1.normalized,
+        s2: s2.normalized,
+        ...(is32 ? { is32Bit: true } : {}),
+      };
+    } catch (err) {
+      errors.push({
+        rungIndex,
+        row,
+        col,
+        code: err instanceof InvalidAddressError ? 'INVALID_ADDRESS' : 'INVALID_PARAM',
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  }
   try {
     const parsed = assertReadableBitOperand(node.operand, rungIndex);
     return { type: node.type, operand: parsed.normalized };
@@ -125,7 +154,7 @@ function validateOutputNode(
       case 'COIL_RST': {
         const t = assertWritableCoilOperand(
           node.operand,
-          ['Y', 'M', 'S', 'T', 'C', 'D'],
+          ['Y', 'M', 'S', 'T', 'C', 'D', 'Z'],
           'RST',
           rungIndex,
         );
@@ -145,12 +174,21 @@ function validateOutputNode(
       }
       case 'COIL_TMR': {
         const t = assertWritableCoilOperand(node.operand, ['T'], 'TMR', rungIndex);
+        if (node.presetOperand !== undefined) {
+          const reg = assertTimerPresetOperand(node.presetOperand, rungIndex);
+          return {
+            type: 'COIL_TMR',
+            operand: t.normalized,
+            preset: 0,
+            presetOperand: reg.normalized,
+          };
+        }
         const k = assertValidPreset(node.preset, 'TMR', rungIndex);
         return { type: 'COIL_TMR', operand: t.normalized, preset: k };
       }
       case 'COIL_CNT': {
         const t = assertWritableCoilOperand(node.operand, ['C'], 'CNT', rungIndex);
-        const k = assertValidPreset(node.preset, 'CNT', rungIndex);
+        const k = assertValidPreset(node.preset, 'CNT', rungIndex, t.value);
         return { type: 'COIL_CNT', operand: t.normalized, preset: k };
       }
       case 'COIL_ZRST': {
@@ -168,6 +206,94 @@ function validateOutputNode(
           s1: s1.normalized,
           s2: s2.normalized,
           dest: dest0.normalized,
+        };
+      }
+      case 'COIL_MOV': {
+        const is32 = node.is32Bit === true;
+        const pulse = node.pulse === true;
+        const opName = `${is32 ? 'D' : ''}MOV${pulse ? 'P' : ''}`;
+        const s = assertWordSourceOperand(node.s, is32, opName, rungIndex);
+        const d = assertWordDestOperand(node.d, is32 ? 2 : 1, opName, rungIndex);
+        return {
+          type: 'COIL_MOV',
+          ...(is32 ? { is32Bit: true } : {}),
+          ...(pulse ? { pulse: true } : {}),
+          s: s.normalized,
+          d: d.normalized,
+        };
+      }
+      case 'COIL_MATH': {
+        const is32 = node.is32Bit === true;
+        const pulse = node.pulse === true;
+        const opName = `${is32 ? 'D' : ''}${node.op}${pulse ? 'P' : ''}`;
+        const s1 = assertWordSourceOperand(node.s1, is32, opName, rungIndex);
+        const s2 = assertWordSourceOperand(node.s2, is32, opName, rungIndex);
+        const wordsNeeded: 1 | 2 | 4 =
+          node.op === 'MUL' || node.op === 'DIV'
+            ? is32
+              ? 4
+              : 2
+            : is32
+              ? 2
+              : 1;
+        const d = assertWordDestOperand(node.d, wordsNeeded, opName, rungIndex);
+        return {
+          type: 'COIL_MATH',
+          op: node.op,
+          ...(is32 ? { is32Bit: true } : {}),
+          ...(pulse ? { pulse: true } : {}),
+          s1: s1.normalized,
+          s2: s2.normalized,
+          d: d.normalized,
+        };
+      }
+      case 'COIL_INC': {
+        const is32 = node.is32Bit === true;
+        const pulse = node.pulse === true;
+        const opName = `${is32 ? 'D' : ''}${node.op}${pulse ? 'P' : ''}`;
+        const d = assertWordDestOperand(node.operand, is32 ? 2 : 1, opName, rungIndex);
+        return {
+          type: 'COIL_INC',
+          op: node.op,
+          ...(is32 ? { is32Bit: true } : {}),
+          ...(pulse ? { pulse: true } : {}),
+          operand: d.normalized,
+        };
+      }
+      case 'COIL_POS': {
+        if (node.mode === 'DZRN') {
+          const s1 = assertWordSourceOperand(node.s1, true, 'DZRN', rungIndex);
+          const s2 = assertWordSourceOperand(node.s2, true, 'DZRN', rungIndex);
+          const dog = assertReadableBitOperand(node.dogIn, rungIndex);
+          const { device: pulseDev } = resolvePositioningAxis(
+            node.pulseOut,
+            'DZRN',
+            rungIndex,
+          );
+          return {
+            type: 'COIL_POS',
+            mode: 'DZRN',
+            s1: s1.normalized,
+            s2: s2.normalized,
+            dogIn: dog.normalized,
+            pulseOut: pulseDev.normalized,
+          };
+        }
+        const s1 = assertWordSourceOperand(node.s1, true, node.mode, rungIndex);
+        const s2 = assertWordSourceOperand(node.s2, true, node.mode, rungIndex);
+        const { device: pulseDev } = resolvePositioningAxis(
+          node.pulseOut,
+          node.mode,
+          rungIndex,
+        );
+        const dirDev = assertWritableCoilOperand(node.dirOut, ['Y'], node.mode, rungIndex);
+        return {
+          type: 'COIL_POS',
+          mode: node.mode,
+          s1: s1.normalized,
+          s2: s2.normalized,
+          pulseOut: pulseDev.normalized,
+          dirOut: dirDev.normalized,
         };
       }
     }
@@ -476,7 +602,7 @@ function compileSingleRungGrid(
   let stlState: string | undefined;
   let isRetRung = false;
 
-  const rawContacts: Array<{ row: number; col: number; ast: ConditionNode }> = [];
+  const rawContacts: Array<{ row: number; col: number; span: number; ast: ConditionNode }> = [];
   const rawOutputs: Array<{ row: number; col: number; output: OutputNode }> = [];
 
   for (let r = 0; r < rows; r += 1) {
@@ -559,13 +685,14 @@ function compileSingleRungGrid(
       if (sym === null) continue;
 
       if (sym.kind === 'CONTACT') {
-        if (c >= outCol) {
+        const span = getContactSpan(sym.node);
+        if (c >= outCol || c + span > outCol) {
           errors.push({
             rungIndex,
             row: r,
             col: c,
             code: 'INVALID_CELL_PLACEMENT',
-            message: `接點不可放置於最右側輸出欄（col ${outCol}）`,
+            message: `接點不可放置於最右側輸出欄（col ${outCol}）或跨出接點區`,
           });
           continue;
         }
@@ -579,9 +706,23 @@ function compileSingleRungGrid(
           });
           continue;
         }
+        let spanOverlap = false;
+        for (let dc = 1; dc < span; dc += 1) {
+          if (cells[r]?.[c + dc] !== null || hWires[r]?.[c + dc] === true) {
+            errors.push({
+              rungIndex,
+              row: r,
+              col: c + dc,
+              code: 'INVALID_CELL_PLACEMENT',
+              message: `儲存格 (${r}, ${c + dc}) 已被 ${span} 欄比較接點佔用，不可重疊元件或橫線`,
+            });
+            spanOverlap = true;
+          }
+        }
+        if (spanOverlap) continue;
         const validated = validateContactNode(sym.node, rungIndex, r, c, errors);
         if (validated !== null) {
-          rawContacts.push({ row: r, col: c, ast: validated });
+          rawContacts.push({ row: r, col: c, span, ast: validated });
         }
       } else {
         if (c !== outCol) {
@@ -673,13 +814,14 @@ function compileSingleRungGrid(
     }
   }
 
-  // 多欄輸出指令（2~3 欄）跨欄防重疊檢核：禁止同列接點落於 [cols - span .. cols - 2]
+  // 多欄輸出指令（2~5 欄）跨欄防重疊檢核：禁止同列接點（含 3 欄比較接點延伸格）落於 [cols - span .. cols - 2]
   for (const ro of rawOutputs) {
     const span = getOutputSpan(ro.output);
     if (span > 1) {
       const spanStart = Math.max(0, outCol - span + 1);
       for (const rc of rawContacts) {
-        if (rc.row === ro.row && rc.col >= spanStart && rc.col < outCol) {
+        const rcEnd = rc.col + rc.span - 1;
+        if (rc.row === ro.row && rcEnd >= spanStart && rc.col < outCol) {
           errors.push({
             rungIndex,
             row: rc.row,
@@ -746,7 +888,7 @@ function compileSingleRungGrid(
   const contactEdges: ContactEdge[] = rawContacts.map((rc, idx) => ({
     id: idx,
     u: uf.find(junctionKey(rc.row, rc.col, cols)),
-    v: uf.find(junctionKey(rc.row, rc.col + 1, cols)),
+    v: uf.find(junctionKey(rc.row, rc.col + rc.span, cols)),
     row: rc.row,
     col: rc.col,
     ast: rc.ast,
@@ -852,11 +994,15 @@ function compileSingleRungGrid(
     hasOutputAt[ro.row]![ro.col] = true;
     junctionDeg[ro.row]![ro.col]! += 1; // 輸出線圈接向右母線
   }
+  for (const rc of rawContacts) {
+    junctionDeg[rc.row]![rc.col]! += 1;
+    junctionDeg[rc.row]![rc.col + rc.span]! += 1;
+  }
   for (let r = 0; r < rows; r += 1) {
     for (let c = startCol; c < outCol; c += 1) {
       const hasContact = cells[r]?.[c]?.kind === 'CONTACT';
       const hasWire = !hasContact && (hWires[r]?.[c] ?? false);
-      if (hasContact || hasWire) {
+      if (hasWire) {
         junctionDeg[r]![c]! += 1;
         junctionDeg[r]![c + 1]! += 1;
       }

@@ -18,7 +18,9 @@ export {
 } from './solver.js';
 export type {
   Netlist,
+  PhotoSensorMode,
   PowerDomain,
+  ServoWiringStatus,
   WireColor,
   WiringDiagnostic,
   WiringDiagnosticCode,

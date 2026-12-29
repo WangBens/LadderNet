@@ -849,38 +849,48 @@
   white-space: nowrap;
 }
 
-/* Q1 三組並排緊湊微調（仍保持直立放大比例與好按雙大鈕） */
+/* Q1 三組並排緊湊微調（仍保持直立放大比例、好按雙大鈕與右側絲印零裁切） */
 .hw-mcth-unit.is-compact {
   max-width: none;
 }
 .hw-mcth-unit.is-compact .mc-front-faceplate {
-  padding: 5px 4px;
-  gap: 4px;
+  padding: 5px 3px;
+  gap: 3px;
 }
 .hw-mcth-unit.is-compact .mc-term-row {
-  font-size: 8px;
+  font-size: 7.8px;
 }
 .hw-mcth-unit.is-compact .mc-face-center {
-  grid-template-columns: 1fr 38px 0.82fr;
-  gap: 3px;
+  grid-template-columns: minmax(0, 0.92fr) 34px minmax(0, 0.98fr);
+  gap: 2px;
   padding: 2px 0;
 }
+.hw-mcth-unit.is-compact .mc-left-id {
+  min-width: 0;
+}
 .hw-mcth-unit.is-compact .mc-dev-id {
-  font-size: 11px;
+  font-size: 10.5px;
+}
+.hw-mcth-unit.is-compact .mc-model-id {
+  font-size: 7.5px;
 }
 .hw-mcth-unit.is-compact .mc-plunger-well {
-  height: 48px;
+  height: 46px;
 }
 .hw-mcth-unit.is-compact .mc-plunger-block {
-  width: 22px;
-  height: 18px;
+  width: 20px;
+  height: 17px;
 }
 .hw-mcth-unit.is-compact .mc-right-aux {
-  font-size: 7px;
-  gap: 2px;
+  font-size: 6.5px;
+  gap: 1.5px;
+  min-width: 0;
+  white-space: nowrap;
+  padding-right: 1px;
 }
 .hw-mcth-unit.is-compact .mc-shihlin-mark {
-  font-size: 7.5px;
+  font-size: 7px;
+  letter-spacing: -0.2px;
 }
 .hw-mcth-unit.is-compact .th-head-strip {
   padding: 4px 5px 3px;

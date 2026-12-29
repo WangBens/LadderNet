@@ -2,6 +2,8 @@ import Graph from 'graphology';
 import { normalizeOctalAddress } from './address.js';
 import type {
   Netlist,
+  PhotoSensorMode,
+  ServoWiringStatus,
   WiringDiagnostic,
   WiringNode,
   WiringSolveResult,
@@ -20,6 +22,14 @@ interface ContactPinPair {
 interface LoadPinPair {
   pinA?: string;
   pinB?: string;
+}
+
+interface PhotoSensorPins {
+  componentId: string;
+  vPos?: string;
+  vNeg?: string;
+  pinL?: string;
+  pinOut?: string;
 }
 
 interface BfsResult {
@@ -81,6 +91,13 @@ function canonicalEdgeKey(a: string, b: string): string {
 }
 
 function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
+  const servoCopy =
+    res.servoChannel !== undefined
+      ? {
+          ...res.servoChannel,
+          sensorModes: { ...res.servoChannel.sensorModes },
+        }
+      : undefined;
   if (res.diagnostics.length === 0) {
     return {
       ok: res.ok,
@@ -88,6 +105,7 @@ function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
       diagnostics: [],
       plcInputs: { ...res.plcInputs },
       plantLoads: { ...res.plantLoads },
+      ...(servoCopy !== undefined ? { servoChannel: servoCopy } : {}),
     };
   }
   return {
@@ -104,6 +122,7 @@ function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
     })),
     plcInputs: { ...res.plcInputs },
     plantLoads: { ...res.plantLoads },
+    ...(servoCopy !== undefined ? { servoChannel: servoCopy } : {}),
   };
 }
 
@@ -159,6 +178,34 @@ function describeNode(node: WiringNode | undefined, fallbackId: string): string 
     }
     case 'LOAD_PIN':
       return node.componentId ?? fallbackId;
+    case 'SERVO_OPC':
+      return '伺服 OPC (CN1-7)';
+    case 'SERVO_SG':
+      return '伺服 SG (CN1-24)';
+    case 'SERVO_PP':
+      return '伺服 PP (CN1-8)';
+    case 'SERVO_NP':
+      return '伺服 NP (CN1-6)';
+    case 'SERVO_SON':
+      return '伺服 SON (CN1-14)';
+    case 'SERVO_RDY':
+      return '伺服 RDY (CN1-45)';
+    case 'SENSOR_VPOS':
+      return `${node.componentId ?? '光電'} V+`;
+    case 'SENSOR_VNEG':
+      return `${node.componentId ?? '光電'} V-`;
+    case 'SENSOR_L':
+      return `${node.componentId ?? '光電'} L`;
+    case 'SENSOR_OUT':
+      return `${node.componentId ?? '光電'} OUT`;
+    case 'MPG_VPOS':
+      return 'MPG V+';
+    case 'MPG_VNEG':
+      return 'MPG 0V';
+    case 'MPG_A':
+      return 'MPG A';
+    case 'MPG_B':
+      return 'MPG B';
   }
 }
 
@@ -187,6 +234,17 @@ export function analyzeWireColors(
   const comPinByGroup = new Map<string, string>();
   const contactGroupMap = new Map<string, ContactPinPair>();
   const loadGroupMap = new Map<string, LoadPinPair>();
+  const servoOpcIds: string[] = [];
+  const servoSgIds: string[] = [];
+  const servoPpIds: string[] = [];
+  const servoNpIds: string[] = [];
+  const servoSonIds: string[] = [];
+  const servoRdyIds: string[] = [];
+  const sensorGroupMap = new Map<string, PhotoSensorPins>();
+  const mpgVposIds: string[] = [];
+  const mpgVnegIds: string[] = [];
+  const mpgAIds: string[] = [];
+  const mpgBIds: string[] = [];
 
   for (const node of netlist.nodes) {
     nodeById.set(node.id, node);
@@ -205,6 +263,20 @@ export function analyzeWireColors(
       case 'HMI_DC_GND':
       case 'PLC_SS':
       case 'PLC_IN':
+      case 'SERVO_OPC':
+      case 'SERVO_SG':
+      case 'SERVO_PP':
+      case 'SERVO_NP':
+      case 'SERVO_SON':
+      case 'SERVO_RDY':
+      case 'SENSOR_VPOS':
+      case 'SENSOR_VNEG':
+      case 'SENSOR_L':
+      case 'SENSOR_OUT':
+      case 'MPG_VPOS':
+      case 'MPG_VNEG':
+      case 'MPG_A':
+      case 'MPG_B':
         dcSeeds.push(node.id);
         break;
       case 'HMI_DC_G':
@@ -401,6 +473,17 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
   const comPinByGroup = new Map<string, string>();
   const contactGroupMap = new Map<string, ContactPinPair>();
   const loadGroupMap = new Map<string, LoadPinPair>();
+  const servoOpcIds: string[] = [];
+  const servoSgIds: string[] = [];
+  const servoPpIds: string[] = [];
+  const servoNpIds: string[] = [];
+  const servoSonIds: string[] = [];
+  const servoRdyIds: string[] = [];
+  const sensorGroupMap = new Map<string, PhotoSensorPins>();
+  const mpgVposIds: string[] = [];
+  const mpgVnegIds: string[] = [];
+  const mpgAIds: string[] = [];
+  const mpgBIds: string[] = [];
 
   for (const node of netlist.nodes) {
     if (!graph.hasNode(node.id)) {
@@ -516,6 +599,52 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         }
         break;
       }
+      case 'SERVO_OPC':
+        servoOpcIds.push(node.id);
+        break;
+      case 'SERVO_SG':
+        servoSgIds.push(node.id);
+        break;
+      case 'SERVO_PP':
+        servoPpIds.push(node.id);
+        break;
+      case 'SERVO_NP':
+        servoNpIds.push(node.id);
+        break;
+      case 'SERVO_SON':
+        servoSonIds.push(node.id);
+        break;
+      case 'SERVO_RDY':
+        servoRdyIds.push(node.id);
+        break;
+      case 'SENSOR_VPOS':
+      case 'SENSOR_VNEG':
+      case 'SENSOR_L':
+      case 'SENSOR_OUT': {
+        if (node.componentId !== undefined) {
+          const entry = sensorGroupMap.get(node.componentId) ?? {
+            componentId: node.componentId,
+          };
+          if (node.type === 'SENSOR_VPOS') entry.vPos = node.id;
+          else if (node.type === 'SENSOR_VNEG') entry.vNeg = node.id;
+          else if (node.type === 'SENSOR_L') entry.pinL = node.id;
+          else entry.pinOut = node.id;
+          sensorGroupMap.set(node.componentId, entry);
+        }
+        break;
+      }
+      case 'MPG_VPOS':
+        mpgVposIds.push(node.id);
+        break;
+      case 'MPG_VNEG':
+        mpgVnegIds.push(node.id);
+        break;
+      case 'MPG_A':
+        mpgAIds.push(node.id);
+        break;
+      case 'MPG_B':
+        mpgBIds.push(node.id);
+        break;
     }
   }
 
@@ -563,6 +692,51 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
   for (const [componentId, pair] of loadGroupMap.entries()) {
     loadEntries.push({ componentId, pinA: pair.pinA, pinB: pair.pinB });
   }
+
+  const sensorEntries = Array.from(sensorGroupMap.values()).sort((a, b) =>
+    a.componentId.localeCompare(b.componentId),
+  );
+  const hasServoOrMotionHardware =
+    servoOpcIds.length > 0 ||
+    servoSgIds.length > 0 ||
+    servoPpIds.length > 0 ||
+    servoNpIds.length > 0 ||
+    servoSonIds.length > 0 ||
+    servoRdyIds.length > 0 ||
+    sensorEntries.length > 0 ||
+    mpgAIds.length > 0 ||
+    mpgBIds.length > 0;
+
+  // 靜態拓樸反查（僅純導線圖，不受動態脈波 OFF/ON 影響）：PP/NP 軸別、RDY 輸入點、MPG A/B 與 X5 衝突
+  const staticWireGraph = graph.copy();
+  const staticServoPpReach = bfsFromSources(staticWireGraph, servoPpIds).visited;
+  const staticServoNpReach = bfsFromSources(staticWireGraph, servoNpIds).visited;
+  const staticServoRdyReach = bfsFromSources(staticWireGraph, servoRdyIds).visited;
+  const staticMpgAReach = bfsFromSources(staticWireGraph, mpgAIds).visited;
+  const staticMpgBReach = bfsFromSources(staticWireGraph, mpgBIds).visited;
+
+  let staticRdyInputAddress: string | null = null;
+  let staticX5NodeId: string | null = null;
+  let staticMpgAWiredX3 = false;
+  let staticMpgBWiredX4 = false;
+  for (const inEntry of plcInEntries) {
+    if (staticServoRdyReach.has(inEntry.id)) {
+      staticRdyInputAddress = inEntry.addr;
+    }
+    if (inEntry.addr === 'X3' && staticMpgAReach.has(inEntry.id)) {
+      staticMpgAWiredX3 = true;
+    }
+    if (inEntry.addr === 'X4' && staticMpgBReach.has(inEntry.id)) {
+      staticMpgBWiredX4 = true;
+    }
+    if (inEntry.addr === 'X5') {
+      staticX5NodeId = inEntry.id;
+    }
+  }
+  const staticMpgX5Occupied =
+    (mpgAIds.length > 0 || mpgBIds.length > 0) &&
+    staticX5NodeId !== null &&
+    staticWireGraph.degree(staticX5NodeId) > 0;
 
   const requiresPlcAcPower =
     plcAcLIds.length > 0 &&
@@ -653,6 +827,13 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         const outEntry = plcOutEntries[i]!;
         stateKey += effectivePlcOutputs[outEntry.addr] === true ? '1' : '0';
       }
+      if (hasServoOrMotionHardware) {
+        stateKey += '|M:';
+        stateKey += physicalInputs['RDY'] === true ? '1' : '0';
+        for (let i = 0; i < sensorEntries.length; i += 1) {
+          stateKey += physicalInputs[sensorEntries[i]!.componentId] === true ? '1' : '0';
+        }
+      }
 
       const cachedResult = resultCache.get(stateKey);
       if (cachedResult !== undefined) {
@@ -736,7 +917,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         srPolarityReversed = !srDcPowered && (srOnPsuReversed || srOnIntReversed);
       }
 
-      // Pass 2：掛載 SR 乾接點（若 SR 未受電或極性反接，Fail-Safe 強制失磁：NO 斷開、NC 閉合）
+      // Pass 2：掛載 SR 乾接點、槽型光電 NPN 輸出與伺服 RDY 開集極輸出
       const effectiveSrActuated = srDcPowered && physicalInputs['SR'] === true;
       for (let i = 0; i < srContactPairs.length; i += 1) {
         const pair = srContactPairs[i]!;
@@ -745,6 +926,73 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         if (isClosed && !staticEdgeKeys.has(pair.edgeKey) && !graph.hasEdge(pair.pinA, pair.pinB)) {
           graph.addEdge(pair.pinA, pair.pinB);
           mountedDynamicEdges.push([pair.pinA, pair.pinB]);
+        }
+      }
+
+      // Pass 2B：若含四端子槽型光電感測器或伺服 RDY，於 Pass 1 電源判定後動態掛載 NPN 汲極輸出邊
+      const sensorModes: Record<string, PhotoSensorMode> = {};
+      if (hasServoOrMotionHardware) {
+        const preAcLBfs2 = bfsFromSources(graph, powerAcLIds);
+        const preAcNBfs2 = bfsFromSources(graph, powerAcNIds);
+        const psuOkPre2 =
+          !hasExternalPsu ||
+          (psuAcLIds.some((id) => preAcLBfs2.visited.has(id)) &&
+            psuAcNIds.some((id) => preAcNBfs2.visited.has(id))) ||
+          (psuAcLIds.some((id) => preAcNBfs2.visited.has(id)) &&
+            psuAcNIds.some((id) => preAcLBfs2.visited.has(id)));
+
+        const prePsuPos2 = bfsFromSources(graph, psuDcPosIds).visited;
+        const prePsuGnd2 = bfsFromSources(graph, psuDcGndIds).visited;
+        const preIntPos2 = bfsFromSources(graph, powerPosIds).visited;
+        const preIntGnd2 = bfsFromSources(graph, powerGndIds).visited;
+
+        const preDcDomains: Array<{ pos: Set<string>; gnd: Set<string> }> = [];
+        if (psuOkPre2 && psuDcPosIds.length > 0 && psuDcGndIds.length > 0) {
+          preDcDomains.push({ pos: prePsuPos2, gnd: prePsuGnd2 });
+        }
+        if (powerPosIds.length > 0 && powerGndIds.length > 0) {
+          preDcDomains.push({ pos: preIntPos2, gnd: preIntGnd2 });
+        }
+
+        // 四端子槽型光電感測器：L 接同域 24V+ 為 Light-ON（NC 安全失效），懸空為 Dark-ON（NO）
+        for (const sensor of sensorEntries) {
+          if (sensor.vPos === undefined || sensor.vNeg === undefined || sensor.pinOut === undefined) {
+            sensorModes[sensor.componentId] = 'UNPOWERED';
+            continue;
+          }
+          const matchedDomain = preDcDomains.find(
+            (d) => d.pos.has(sensor.vPos!) && d.gnd.has(sensor.vNeg!),
+          );
+          if (matchedDomain === undefined) {
+            sensorModes[sensor.componentId] = 'UNPOWERED';
+            continue;
+          }
+          const isLightOnNc =
+            sensor.pinL !== undefined && matchedDomain.pos.has(sensor.pinL);
+          sensorModes[sensor.componentId] = isLightOnNc ? 'LIGHT_ON_NC' : 'DARK_ON_NO';
+          const isBlocked = physicalInputs[sensor.componentId] === true;
+          const conducts = isLightOnNc ? !isBlocked : isBlocked;
+          if (conducts) {
+            const key = canonicalEdgeKey(sensor.pinOut, sensor.vNeg);
+            if (!staticEdgeKeys.has(key) && !graph.hasEdge(sensor.pinOut, sensor.vNeg)) {
+              graph.addEdge(sensor.pinOut, sensor.vNeg);
+              mountedDynamicEdges.push([sensor.pinOut, sensor.vNeg]);
+            }
+          }
+        }
+
+        // 伺服驅動器 RDY（CN1-45）開集極輸出：SG 接妥 0V 且 physicalInputs['RDY'] === true 時導通至 SG
+        if (servoRdyIds.length > 0 && servoSgIds.length > 0 && physicalInputs['RDY'] === true) {
+          const sgOnGnd = preDcDomains.some((d) => servoSgIds.some((id) => d.gnd.has(id)));
+          if (sgOnGnd) {
+            const rdyId = servoRdyIds[0]!;
+            const sgId = servoSgIds[0]!;
+            const key = canonicalEdgeKey(rdyId, sgId);
+            if (!staticEdgeKeys.has(key) && !graph.hasEdge(rdyId, sgId)) {
+              graph.addEdge(rdyId, sgId);
+              mountedDynamicEdges.push([rdyId, sgId]);
+            }
+          }
         }
       }
 
@@ -856,6 +1104,19 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         ...powerGndIds,
         ...psuDcPosIds,
         ...psuDcGndIds,
+        ...servoOpcIds,
+        ...servoSgIds,
+        ...servoPpIds,
+        ...servoNpIds,
+        ...servoSonIds,
+        ...servoRdyIds,
+        ...sensorEntries.flatMap((s) =>
+          [s.vPos, s.vNeg, s.pinL, s.pinOut].filter((x): x is string => x !== undefined),
+        ),
+        ...mpgVposIds,
+        ...mpgVnegIds,
+        ...mpgAIds,
+        ...mpgBIds,
       ];
       for (const dcTermId of dcOnlyTerminals) {
         if (acLBfs.visited.has(dcTermId)) {
@@ -1098,12 +1359,82 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         plantLoads[load.componentId] = acEnergized || psuDcEnergized || intDcEnergized;
       }
 
+      // 6B. Phase 5.1：伺服驅動器 CN1 四迴路、槽型光電與電子手搖輪狀態計算（僅於存在對應節點時啟用）
+      let servoChannel: ServoWiringStatus | undefined;
+      if (hasServoOrMotionHardware) {
+        if (staticMpgX5Occupied && staticX5NodeId !== null) {
+          diagnostics.push({
+            code: 'MPG_X5_CONFLICT',
+            message:
+              '高速計數器 C253 佔用 X3（A相）、X4（B相）並保留 X5，禁止將其他輸入接線至 X5',
+            involvedNodeIds: [staticX5NodeId],
+          });
+        }
+
+        const opcDomain = activeDcDomains.find((d) =>
+          servoOpcIds.some((id) => d.pos.has(id)),
+        );
+        const sgDomain = activeDcDomains.find((d) =>
+          servoSgIds.some((id) => d.gnd.has(id)),
+        );
+        const opcPowered = opcDomain !== undefined;
+        const sgGrounded = sgDomain !== undefined;
+        const sonEnergized =
+          sgDomain !== undefined && servoSonIds.some((id) => sgDomain.gnd.has(id));
+
+        // 檢查 PP / NP 所接之 PLC_OUT 及其 COM 是否連至有效 DC 0V 汲極迴路（相容軸一 Y0/Y4 與軸二 Y1/Y5）
+        const isOutComOnDcGnd = (outEntry: { comIds: string[] }): boolean =>
+          activeDcDomains.some((d) => outEntry.comIds.some((cid) => d.gnd.has(cid)));
+
+        const ppOut = plcOutEntries.find(
+          (o) => staticServoPpReach.has(o.id) && isOutComOnDcGnd(o),
+        );
+        const npOut = plcOutEntries.find(
+          (o) => staticServoNpReach.has(o.id) && isOutComOnDcGnd(o),
+        );
+
+        let pulseAxis: 1 | 2 | null = null;
+        let pulseWired = false;
+        let dirWired = false;
+        if (ppOut?.addr === 'Y1') {
+          pulseAxis = 2;
+          pulseWired = true;
+          dirWired = npOut?.addr === 'Y5';
+        } else if (ppOut?.addr === 'Y0') {
+          pulseAxis = 1;
+          pulseWired = true;
+          dirWired = npOut?.addr === 'Y4';
+        }
+
+        const mpgDcOk = activeDcDomains.some(
+          (d) =>
+            mpgVposIds.some((id) => d.pos.has(id)) &&
+            mpgVnegIds.some((id) => d.gnd.has(id)),
+        );
+        const mpgPowered =
+          mpgDcOk && staticMpgAWiredX3 && staticMpgBWiredX4 && !staticMpgX5Occupied;
+
+        servoChannel = {
+          opcPowered,
+          sgGrounded,
+          sonEnergized,
+          pulseAxis,
+          pulseWired,
+          dirWired,
+          rdyInputAddress: staticRdyInputAddress,
+          mpgPowered,
+          mpgX5Occupied: staticMpgX5Occupied,
+          sensorModes,
+        };
+      }
+
       const solved: WiringSolveResult = {
         ok: diagnostics.length === 0,
         shortCircuit: false,
         diagnostics,
         plcInputs,
         plantLoads,
+        ...(servoChannel !== undefined ? { servoChannel } : {}),
       };
       return cacheAndReturn(stateKey, solved);
     },

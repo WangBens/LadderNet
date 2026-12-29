@@ -218,6 +218,7 @@ export function readPlcDeviceBit(
     case 'C':
       return Boolean(plcMemory.C[parsed.value]?.done);
     case 'D':
+    case 'Z':
       return false;
   }
 }

@@ -3,6 +3,7 @@ import {
   compileLadderToDsl,
   expandCmpDestinations,
   formatDslToText,
+  getGridSymbolTokens,
   parseDeviceAddress,
   type ConditionNode,
   type LadderProgram,
@@ -32,6 +33,9 @@ const SYSTEM_RELAYS = new Set([
   'M8012',
   'M8013',
   'M8014',
+  'M8029',
+  'M8340',
+  'M8350',
 ]);
 
 interface AnalyzedRung {
@@ -61,7 +65,14 @@ function normalizeOperand(raw: string): string {
 function isExpandableInternal(dev: string): boolean {
   if (SYSTEM_RELAYS.has(dev)) return false;
   const prefix = dev[0];
-  return prefix === 'M' || prefix === 'T' || prefix === 'C' || prefix === 'S';
+  return (
+    prefix === 'M' ||
+    prefix === 'T' ||
+    prefix === 'C' ||
+    prefix === 'S' ||
+    prefix === 'D' ||
+    prefix === 'Z'
+  );
 }
 
 function isOutputDevice(dev: string): boolean {
@@ -70,6 +81,13 @@ function isOutputDevice(dev: string): boolean {
 
 function isInputDevice(dev: string): boolean {
   return dev.startsWith('X');
+}
+
+function collectWordRead(raw: string, out: Set<string>): void {
+  const norm = normalizeOperand(raw);
+  if (/^[CTDZ]\d+$/i.test(norm)) {
+    out.add(norm);
+  }
 }
 
 function collectConditionReads(
@@ -83,6 +101,10 @@ function collectConditionReads(
     case 'CONTACT_PULSE_UP':
     case 'CONTACT_PULSE_DOWN':
       out.add(normalizeOperand(node.operand));
+      return;
+    case 'CONTACT_CMP':
+      collectWordRead(node.s1, out);
+      collectWordRead(node.s2, out);
       return;
     case 'INV':
       return;
@@ -132,9 +154,15 @@ function collectOutputWrites(
       }
       return;
     }
+    case 'COIL_TMR': {
+      constructive.add(normalizeOperand(output.operand));
+      if (output.presetOperand !== undefined) {
+        collectWordRead(output.presetOperand, reads);
+      }
+      return;
+    }
     case 'COIL_PLS':
     case 'COIL_PLF':
-    case 'COIL_TMR':
     case 'COIL_CNT':
     case 'COIL_ALTP': {
       constructive.add(normalizeOperand(output.operand));
@@ -152,10 +180,7 @@ function collectOutputWrites(
     }
     case 'COIL_CMP': {
       for (const src of [output.s1, output.s2]) {
-        const norm = normalizeOperand(src);
-        if (/^[CTD]\d+$/i.test(norm)) {
-          reads.add(norm);
-        }
+        collectWordRead(src, reads);
       }
       let targets: string[];
       try {
@@ -168,6 +193,35 @@ function collectOutputWrites(
         if (t.startsWith('S') && (stlContext === undefined || t !== stlContext)) {
           stlTransitionsTo.add(t);
         }
+      }
+      return;
+    }
+    case 'COIL_MOV': {
+      collectWordRead(output.s, reads);
+      constructive.add(normalizeOperand(output.d));
+      return;
+    }
+    case 'COIL_MATH': {
+      collectWordRead(output.s1, reads);
+      collectWordRead(output.s2, reads);
+      constructive.add(normalizeOperand(output.d));
+      return;
+    }
+    case 'COIL_INC': {
+      const target = normalizeOperand(output.operand);
+      reads.add(target);
+      constructive.add(target);
+      return;
+    }
+    case 'COIL_POS': {
+      collectWordRead(output.s1, reads);
+      collectWordRead(output.s2, reads);
+      if (output.mode === 'DZRN') {
+        reads.add(normalizeOperand(output.dogIn));
+        constructive.add(normalizeOperand(output.pulseOut));
+      } else {
+        constructive.add(normalizeOperand(output.pulseOut));
+        constructive.add(normalizeOperand(output.dirOut));
       }
       return;
     }
@@ -301,16 +355,9 @@ function buildDslByRung(program: LadderProgram): Map<number, string> {
         fallbackLines.push('RET');
       }
       for (const b of rung.outputs) {
-        const o = b.output;
-        if (o.type === 'COIL_TMR' || o.type === 'COIL_CNT') {
-          fallbackLines.push(`${o.type.replace('COIL_', '')} ${o.operand} K${o.preset}`);
-        } else if (o.type === 'COIL_ZRST') {
-          fallbackLines.push(`ZRST ${o.start} ${o.end}`);
-        } else if (o.type === 'COIL_CMP') {
-          fallbackLines.push(`CMP ${o.s1} ${o.s2} ${o.dest}`);
-        } else {
-          fallbackLines.push(`${o.type.replace('COIL_', '')} ${o.operand}`);
-        }
+        fallbackLines.push(
+          getGridSymbolTokens({ kind: 'OUTPUT', node: b.output }).tokens.join(' '),
+        );
       }
       byRung.set(rung.rungIndex, []);
       if (fallbackLines.length > 0) {

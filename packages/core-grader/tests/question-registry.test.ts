@@ -25,6 +25,8 @@ describe('Phase 3.5: QuestionCoreRegistry plugin architecture', () => {
       questionId: 'q2-mock',
       code: '01300-10802102',
       title: '第二題（註冊介面測試）',
+      complianceClauseLabel: '§7 其他規定',
+      functionalCaseCount: 9,
       wiringSpec: {
         ...getQuestionCore('q1').wiringSpec,
         powerSpec: {

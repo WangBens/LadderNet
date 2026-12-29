@@ -1,4 +1,9 @@
-import type { PlantModel, Q1PlantSnapshot } from '@laddernet/core-plant';
+import type {
+  PlantModel,
+  Q1PlantSnapshot,
+  Q3PlantSnapshot,
+  ServoMotionBridgeInput,
+} from '@laddernet/core-plant';
 import {
   CompileError,
   compileLadderToDsl,
@@ -17,7 +22,10 @@ import {
 } from '@laddernet/core-wiring';
 import { runComplianceChecks } from './compliance.js';
 import { getQuestionCore } from './question-registry.js';
-import { evaluateSignalWindow } from './signal-analyzer.js';
+import {
+  evaluateExtendedSignalWindow,
+  type ExtendedSampleTick,
+} from './signal-analyzer.js';
 import type {
   CaseGradeResult,
   FailureReportItem,
@@ -27,6 +35,34 @@ import type {
   TestbenchCase,
   TestbenchSuite,
 } from './types.js';
+
+interface ServoCapablePlant<TSnapshot> extends PlantModel<TSnapshot> {
+  consumePendingMpgTicks(): number;
+  syncContactorFeedback(
+    plantLoads: Record<string, boolean>,
+    servoWiring?: { sgGrounded: boolean; sonEnergized: boolean; opcPowered: boolean },
+  ): boolean;
+  stepServoMotion(
+    plantLoads: Record<string, boolean>,
+    bridge: ServoMotionBridgeInput | null,
+    dtMs: number,
+  ): void;
+}
+
+function isServoCapablePlant<TSnapshot>(
+  plant: PlantModel<TSnapshot>,
+): plant is ServoCapablePlant<TSnapshot> {
+  return 'stepServoMotion' in plant && 'consumePendingMpgTicks' in plant;
+}
+
+function hasSlideSnapshot(snap: unknown): snap is Q3PlantSnapshot {
+  return (
+    typeof snap === 'object' &&
+    snap !== null &&
+    'slide' in snap &&
+    typeof (snap as { slide?: unknown }).slide === 'object'
+  );
+}
 
 /** Headless 批改強制鎖定步長（AGENT_RULES.md §2.4） */
 export const HEADLESS_DT_MS = 20;
@@ -150,9 +186,17 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
     }
   }
 
-  // 掃描前由 HMI 注入按鈕 / 三段切換開關至 PLC M 區
+  // 掃描前由 HMI 注入按鈕 / 三段開關 / 數值輸入至 PLC 記憶體
   if (hmiBridge !== undefined) {
     hmiBridge.injectToVm(vm);
+  }
+
+  // Phase 5.1：若為伺服機台且手搖輪 MPG 接線完整，將待送有號格數饋入 C253 高速計數器
+  if (isServoCapablePlant(plant)) {
+    const mpgTicks = plant.consumePendingMpgTicks();
+    if (mpgTicks !== 0 && wiringPre.servoChannel?.mpgPowered === true) {
+      vm.feedHscTicks(253, mpgTicks);
+    }
   }
 
   const plcOutputs = vm.step(wiringPre.plcInputs, dtMs);
@@ -192,9 +236,11 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
     };
   }
 
-  // 泛化接觸器輔助接點不動點收斂（同時支援 MC 常閉外部互鎖與 PL 運轉指示串接）
+  // 泛化接觸器輔助接點與伺服 RDY 不動點收斂
   for (let pass = 0; pass < MAX_CONTACTOR_CONVERGENCE_PASSES; pass += 1) {
-    const mcChanged = plant.syncContactorFeedback(curWiring.plantLoads);
+    const mcChanged = isServoCapablePlant(plant)
+      ? plant.syncContactorFeedback(curWiring.plantLoads, curWiring.servoChannel)
+      : plant.syncContactorFeedback(curWiring.plantLoads);
     if (!mcChanged) {
       break;
     }
@@ -218,7 +264,30 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
     }
   }
 
-  plant.stepPhysics(curWiring.plantLoads, dtMs);
+  if (isServoCapablePlant(plant)) {
+    const sc = curWiring.servoChannel;
+    const axisTel =
+      sc !== undefined && sc.pulseAxis !== null
+        ? vm.getAxisTelemetry(sc.pulseAxis)
+        : null;
+    plant.stepServoMotion(
+      curWiring.plantLoads,
+      sc !== undefined
+        ? {
+            opcPowered: sc.opcPowered,
+            sgGrounded: sc.sgGrounded,
+            sonEnergized: sc.sonEnergized,
+            pulseWired: sc.pulseWired,
+            dirWired: sc.dirWired,
+            pulsesDelta: axisTel?.pulsesDelta ?? 0,
+            freqHz: axisTel?.freqHz ?? 0,
+          }
+        : null,
+      dtMs,
+    );
+  } else {
+    plant.stepPhysics(curWiring.plantLoads, dtMs);
+  }
 
   return {
     wiringPre,
@@ -238,7 +307,21 @@ function countExpectItems(expect: TestStepExpect | undefined): number {
   if (expect === undefined) return 0;
   const loadCount = expect.loads !== undefined ? Object.keys(expect.loads).length : 0;
   const flashCount = expect.flashing !== undefined ? Object.keys(expect.flashing).length : 0;
-  return loadCount + flashCount;
+  const regCount = expect.registers !== undefined ? Object.keys(expect.registers).length : 0;
+  const bitCount = expect.hmiBits !== undefined ? Object.keys(expect.hmiBits).length : 0;
+  const hmiFlashCount =
+    expect.hmiFlashing !== undefined ? Object.keys(expect.hmiFlashing).length : 0;
+  let slideCount = 0;
+  if (expect.slide !== undefined) {
+    if (expect.slide.targetPosMm !== undefined) slideCount += 1;
+    if (expect.slide.minPosMm !== undefined) slideCount += 1;
+    if (expect.slide.maxPosMm !== undefined) slideCount += 1;
+    if (expect.slide.direction !== undefined) slideCount += 1;
+    if (expect.slide.rpm !== undefined) slideCount += 1;
+    if (expect.slide.expectMoved === true) slideCount += 1;
+    if (slideCount === 0) slideCount = 1;
+  }
+  return loadCount + flashCount + regCount + bitCount + hmiFlashCount + slideCount;
 }
 
 function resolveWindowMs(
@@ -249,7 +332,11 @@ function resolveWindowMs(
     (primaryExpect?.flashing !== undefined &&
       Object.keys(primaryExpect.flashing).length > 0) ||
     (secondaryExpect?.flashing !== undefined &&
-      Object.keys(secondaryExpect.flashing).length > 0);
+      Object.keys(secondaryExpect.flashing).length > 0) ||
+    (primaryExpect?.hmiFlashing !== undefined &&
+      Object.keys(primaryExpect.hmiFlashing).length > 0) ||
+    (secondaryExpect?.hmiFlashing !== undefined &&
+      Object.keys(secondaryExpect.hmiFlashing).length > 0);
   const defaultMs = hasFlash ? 2000 : 200;
   return Math.max(
     primaryExpect?.windowMs ?? defaultMs,
@@ -281,9 +368,10 @@ function runSingleCase(
   const advanceTicks = (
     ms: number,
     collectSamples: boolean,
-  ): { samples: Array<Record<string, boolean>>; fatal?: FailureReportItem } => {
+    needsMemoryOrSlide = false,
+  ): { samples: ExtendedSampleTick[]; fatal?: FailureReportItem } => {
     const ticks = Math.max(1, Math.round(ms / HEADLESS_DT_MS));
-    const samples: Array<Record<string, boolean>> = [];
+    const samples: ExtendedSampleTick[] = [];
 
     for (let t = 0; t < ticks; t += 1) {
       const tick = stepClosedLoop(
@@ -322,10 +410,19 @@ function runSingleCase(
       lastPlcOutputs = tick.plcOutputs;
 
       if (collectSamples) {
-        samples.push({
-          ...tick.wiringPost.plantLoads,
-          ...(tick.hmiLampLoads ?? {}),
-        });
+        const sample: ExtendedSampleTick = {
+          loads: {
+            ...tick.wiringPost.plantLoads,
+            ...(tick.hmiLampLoads ?? {}),
+          },
+        };
+        if (needsMemoryOrSlide) {
+          sample.memory = vm.getMemorySnapshot();
+          if (hasSlideSnapshot(tick.plantSnapshot)) {
+            sample.slide = tick.plantSnapshot.slide;
+          }
+        }
+        samples.push(sample);
       }
     }
 
@@ -402,8 +499,17 @@ function runSingleCase(
     }
 
     const windowMs = resolveWindowMs(primaryExpect, secondaryExpect);
+    const needsMemoryOrSlide =
+      primaryExpect?.registers !== undefined ||
+      primaryExpect?.slide !== undefined ||
+      primaryExpect?.hmiBits !== undefined ||
+      primaryExpect?.hmiFlashing !== undefined ||
+      secondaryExpect?.registers !== undefined ||
+      secondaryExpect?.slide !== undefined ||
+      secondaryExpect?.hmiBits !== undefined ||
+      secondaryExpect?.hmiFlashing !== undefined;
     const checkStartTimeMs = virtualTimeMs;
-    const sampleRes = advanceTicks(windowMs, true);
+    const sampleRes = advanceTicks(windowMs, true, needsMemoryOrSlide);
     if (sampleRes.fatal !== undefined) {
       sampleRes.fatal.stepIndex = stepIdx;
       primaryTotal += 1;
@@ -415,7 +521,7 @@ function runSingleCase(
     if (primaryExpect !== undefined) {
       const pCount = Math.max(1, countExpectItems(primaryExpect));
       primaryTotal += pCount;
-      const pFailures = evaluateSignalWindow(
+      const pFailures = evaluateExtendedSignalWindow(
         sampleRes.samples,
         primaryExpect,
         HEADLESS_DT_MS,
@@ -425,7 +531,7 @@ function runSingleCase(
           timeMs: checkStartTimeMs,
           tier: 'PRIMARY',
           failCode: step.failCode ?? 'ERR_PRIMARY_MISMATCH',
-          errorMsg: step.errorMsg ?? '主要功能（馬達狀態）不符合官方規範',
+          errorMsg: step.errorMsg ?? '主要功能（馬達／滑台定位）不符合官方規範',
         },
       );
       primaryFailed += pFailures.length;
@@ -436,7 +542,7 @@ function runSingleCase(
       const rawSecChecks = Math.max(1, countExpectItems(secondaryExpect));
       const secWeight = step.secondaryWeight ?? rawSecChecks;
       secondaryTotal += secWeight;
-      const sFailures = evaluateSignalWindow(
+      const sFailures = evaluateExtendedSignalWindow(
         sampleRes.samples,
         secondaryExpect,
         HEADLESS_DT_MS,
@@ -446,11 +552,10 @@ function runSingleCase(
           timeMs: checkStartTimeMs,
           tier: 'SECONDARY',
           failCode: step.failCode ?? 'ERR_SECONDARY_MISMATCH',
-          errorMsg: step.errorMsg ?? '次要功能（燈號／閃爍／蜂鳴器／計時）不符合官方規範',
+          errorMsg: step.errorMsg ?? '次要功能（燈號／閃爍／HMI 顯示／計時）不符合官方規範',
         },
       );
       if (sFailures.length > 0) {
-        // 以實際出錯項數為準，上限不超過該步驟配重（確保扣分精準合理）
         secondaryFailed += Math.min(secWeight, sFailures.length);
         failures.push(...sFailures);
       }
@@ -541,15 +646,23 @@ export function runTestbench(
   let secondaryFailed = 0;
   let simulatedVirtualMs = 0;
 
-  // 1. 先執行 §4 其它規定硬體與接線合規檢核
-  const compliance = runComplianceChecks(netlist, suite.complianceChecks);
+  // 1. 先執行各題硬體與接線合規檢核（Q1 §4 / Q2 §7 / Q3 §9）
+  const questionCore = getQuestionCore(suite.questionId);
+  const complianceConfig =
+    suite.complianceChecks !== undefined
+      ? {
+          clauseLabel: questionCore.complianceClauseLabel,
+          ...suite.complianceChecks,
+        }
+      : undefined;
+  const compliance = runComplianceChecks(netlist, complianceConfig);
   if (compliance.total > 0) {
     primaryTotal += compliance.total;
     primaryFailed += compliance.failures.length;
     allFailures.push(...compliance.failures);
     caseResults.push({
       caseId: '合規',
-      caseName: '硬體與接線合規檢核（§4 其它規定）',
+      caseName: compliance.caseName,
       passed: compliance.failures.length === 0,
       primaryTotal: compliance.total,
       primaryFailed: compliance.failures.length,
@@ -559,8 +672,8 @@ export function runTestbench(
     });
   }
 
-  // 1B. 若題目提供 HMI 設定，執行靜態 HMI 合規檢查（文字、燈色、按鍵與三段開關）
-  if (options?.hmiConfig !== undefined) {
+  // 1B. 若為須考驗考生自繪 HMI 之題目（第 2 題），執行靜態 HMI 合規檢查（第 3 題內建 HMI 無須此關卡檢核）
+  if (options?.hmiConfig !== undefined && suite.questionId === 'q2') {
     const hmiAudit = validateHmiConfig(options.hmiConfig, suite.questionId);
     const hmiFailures: FailureReportItem[] = hmiAudit.checks
       .filter((c) => !c.passed)

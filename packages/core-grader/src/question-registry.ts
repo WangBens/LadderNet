@@ -1,9 +1,14 @@
-import { Q1PlantModel, Q2PlantModel, type PlantModel } from '@laddernet/core-plant';
+import {
+  Q1PlantModel,
+  Q2PlantModel,
+  Q3PlantModel,
+  type PlantModel,
+} from '@laddernet/core-plant';
 
 /**
  * 題目級配線電源規範（跨 01300 第 1～6 題共用）：
  * - 明確規範是否使用外掛直流電源供應器（PSU）、是否允許 PLC 內部 DC 24V、是否須檢核 SR / HMI DC 24V 極性；
- * - 明確定義每個輸出負載的額定電源域（AC 220V 黃線 或 DC 24V 藍線）。
+ * - 明確定義 PLC 輸出型態（繼電器 RELAY 或電晶體汲極 TRANSISTOR_SINK）與每個輸出負載的額定電源域。
  */
 export interface QuestionWiringPowerSpec {
   questionId: string;
@@ -11,6 +16,8 @@ export interface QuestionWiringPowerSpec {
   allowPlcInternalDc24v: boolean;
   requiresSrDcPower: boolean;
   requiresHmiDcPower?: boolean;
+  plcOutputType?: 'RELAY' | 'TRANSISTOR_SINK';
+  requiresServoDrive?: boolean;
   loadPowerDomains: Readonly<Record<string, 'AC' | 'DC'>>;
 }
 
@@ -27,14 +34,14 @@ export interface QuestionWiringSpec {
 }
 
 /**
- * Phase 3.5：純核心多題插件規格（無 DOM / 無前端依賴）：
- * 未來新增第 2～6 題只需呼叫 registerQuestionCore() 註冊，
- * wiring-validator 與 Headless runner 無須再寫 if (questionId === 'q1')。
+ * Phase 3.5 / 5.1：純核心多題插件規格（無 DOM / 無前端依賴）。
  */
 export interface QuestionCoreDefinition {
   questionId: string;
   code: string;
   title: string;
+  complianceClauseLabel: string;
+  functionalCaseCount: number;
   wiringSpec: QuestionWiringSpec;
   createPlant: () => PlantModel;
 }
@@ -45,6 +52,7 @@ const Q1_WIRING_SPEC: QuestionWiringSpec = {
     requiresExternalPsu: true,
     allowPlcInternalDc24v: true,
     requiresSrDcPower: true,
+    plcOutputType: 'RELAY',
     loadPowerDomains: {
       MC1: 'AC',
       MC2: 'AC',
@@ -74,6 +82,8 @@ const Q1_CORE_DEFINITION: QuestionCoreDefinition = {
   questionId: 'q1',
   code: '01300 乙級第一站 · 第一題',
   title: '第一題：自動啟閉控制',
+  complianceClauseLabel: '§4 其它規定',
+  functionalCaseCount: 11,
   wiringSpec: Q1_WIRING_SPEC,
   createPlant: () => new Q1PlantModel(),
 };
@@ -85,6 +95,7 @@ const Q2_WIRING_SPEC: QuestionWiringSpec = {
     allowPlcInternalDc24v: true,
     requiresSrDcPower: false,
     requiresHmiDcPower: true,
+    plcOutputType: 'RELAY',
     loadPowerDomains: {
       BZ: 'AC',
       MC1: 'AC',
@@ -108,13 +119,48 @@ const Q2_CORE_DEFINITION: QuestionCoreDefinition = {
   questionId: 'q2',
   code: '01300 乙級第一站 · 第二題',
   title: '第二題：兩部抽水機控制（含 HMI）',
+  complianceClauseLabel: '§7 其他規定',
+  functionalCaseCount: 9,
   wiringSpec: Q2_WIRING_SPEC,
   createPlant: () => new Q2PlantModel(),
+};
+
+const Q3_WIRING_SPEC: QuestionWiringSpec = {
+  powerSpec: {
+    questionId: 'q3',
+    requiresExternalPsu: true,
+    allowPlcInternalDc24v: true,
+    requiresSrDcPower: false,
+    requiresHmiDcPower: true,
+    plcOutputType: 'TRANSISTOR_SINK',
+    requiresServoDrive: true,
+    loadPowerDomains: {
+      MC1: 'DC',
+    },
+  },
+  requiredInputs: ['COS1_1', 'COS1_2', 'COS2_1', 'COS2_2', 'EMS'],
+  requiredLoads: ['MC1'],
+  motorLoads: ['MC1'],
+  alarmLoadsKeepAliveOnSrOff: [],
+  plMcPairs: [],
+  emoForbiddenDirectIds: [],
+  failSafeNcComponents: ['EMS'],
+};
+
+const Q3_CORE_DEFINITION: QuestionCoreDefinition = {
+  questionId: 'q3',
+  code: '01300 乙級第一站 · 第三題',
+  title: '第三題：多段行程教導運轉定位與顯示控制',
+  complianceClauseLabel: '§9 其他規定',
+  functionalCaseCount: 9,
+  wiringSpec: Q3_WIRING_SPEC,
+  createPlant: () => new Q3PlantModel(),
 };
 
 const coreRegistry = new Map<string, QuestionCoreDefinition>([
   [Q1_CORE_DEFINITION.questionId, Q1_CORE_DEFINITION],
   [Q2_CORE_DEFINITION.questionId, Q2_CORE_DEFINITION],
+  [Q3_CORE_DEFINITION.questionId, Q3_CORE_DEFINITION],
 ]);
 
 export function registerQuestionCore(def: QuestionCoreDefinition): void {

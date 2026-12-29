@@ -3,6 +3,7 @@ import type { ParsedCommandPlacement } from './command-parser.js';
 import {
   DEFAULT_GRID_COLS,
   getCellSpanOwner,
+  getContactSpan,
   getOutputSpan,
   isReservedByMultiCellSpan,
   type ContactCellNode,
@@ -169,24 +170,33 @@ function applySerialContactToGrid(
     return { ok: false, error: '游標所在階梯不存在' };
   }
   const outCol = orig.cols - 1;
-  if (cursor.col >= outCol) {
+  const contactSpan = getContactSpan(contact);
+  if (cursor.col >= outCol || cursor.col + contactSpan > outCol) {
     return {
       ok: false,
-      error: `最右側（欄 ${outCol}）為輸出欄，請將游標左移至接點欄（欄 0–${outCol - 1}）再輸入接點指令`,
+      error: `接點需要 ${contactSpan} 欄空間，請將游標移至欄 0–${Math.max(0, outCol - contactSpan)} 再輸入`,
     };
   }
 
   const row = Math.max(0, cursor.row);
   const col = Math.max(0, cursor.col);
 
-  // 多欄指令跨欄保護：禁止於 [STL][Sx] 延伸格 (0, 1) 或多欄輸出佔用區放置接點
+  // 多欄指令跨欄保護：禁止於 [STL][Sx] 延伸格 (0, 1) 或多欄指令佔用區放置接點
   if (row < orig.rows) {
-    const reserved = isReservedByMultiCellSpan(orig, row, col);
-    if (reserved !== null) {
-      return {
-        ok: false,
-        error: `儲存格 (${row}, ${col}) 已被多欄指令佔用，請移動至其他空白欄再輸入接點`,
-      };
+    for (let dc = 0; dc < contactSpan; dc += 1) {
+      const reserved = isReservedByMultiCellSpan(orig, row, col + dc);
+      if (reserved !== null) {
+        return {
+          ok: false,
+          error: `儲存格 (${row}, ${col + dc}) 已被多欄指令佔用，請移動至其他空白欄再輸入接點`,
+        };
+      }
+      if (dc > 0 && orig.cells[row]?.[col + dc] !== null && orig.cells[row]?.[col + dc] !== undefined) {
+        return {
+          ok: false,
+          error: `儲存格 (${row}, ${col + dc}) 已有元件，與 ${contactSpan} 欄比較接點重疊`,
+        };
+      }
     }
     if (orig.cells[0]?.[0]?.kind === 'STL' && col < 2) {
       return {
@@ -200,14 +210,22 @@ function applySerialContactToGrid(
     const next = ensureMinRowsInRung(r, row + 1);
     const hasStlOnRung = next.cells[0]?.[0]?.kind === 'STL';
     next.cells[row]![col] = { kind: 'CONTACT', node: { ...contact } };
-    // 嚴格互斥：放接點必清同格橫線
-    next.hWires[row]![col] = false;
+    // 嚴格互斥：放接點必清同格及跨欄延伸格橫線
+    for (let dc = 0; dc < contactSpan; dc += 1) {
+      next.hWires[row]![col + dc] = false;
+      if (dc > 0) next.cells[row]![col + dc] = null;
+    }
 
     // 向左補齊橫線（連接相鄰接點／橫線／縱線，或在主幹第 0 列直連左母線／STL 副母線）
     let leftAnchor = -1;
     const minLeftCol = hasStlOnRung ? 2 : 0;
     for (let c = col - 1; c >= minLeftCol; c -= 1) {
-      if (next.cells[row]![c] !== null || next.hWires[row]![c] === true) {
+      const sym = next.cells[row]![c];
+      if (sym !== null && sym !== undefined) {
+        leftAnchor = sym.kind === 'CONTACT' ? c + getContactSpan(sym.node) : c + 1;
+        break;
+      }
+      if (next.hWires[row]![c] === true) {
         leftAnchor = c + 1;
         break;
       }
@@ -224,15 +242,16 @@ function applySerialContactToGrid(
     }
 
     // 向右補齊橫線（若右側已有接點、橫線或輸出線圈）
+    const endCol = col + contactSpan;
     let rightAnchor = -1;
-    for (let c = col + 1; c < next.cols; c += 1) {
+    for (let c = endCol; c < next.cols; c += 1) {
       if (next.cells[row]![c] !== null || (c < outCol && next.hWires[row]![c] === true)) {
         rightAnchor = c;
         break;
       }
     }
-    if (rightAnchor > col + 1) {
-      fillHWireSpan(next, row, col + 1, rightAnchor);
+    if (rightAnchor > endCol) {
+      fillHWireSpan(next, row, endCol, rightAnchor);
     }
 
     return next;
@@ -244,7 +263,7 @@ function applySerialContactToGrid(
     nextCursor: {
       rungIdx: cursor.rungIdx,
       row,
-      col: Math.min(col + 1, outCol),
+      col: Math.min(col + contactSpan, outCol),
     },
     modifiedRungIdx: cursor.rungIdx,
   };
@@ -291,17 +310,20 @@ function applyParallelContactToGrid(
     c > 0 && orig.cells[r]?.[c - 1]?.kind === 'CONTACT';
 
   // 情況 A：游標在既有接點／導線正下方的空白格
-  if (curCell === null && aboveHasElement) {
+  const contactSpan = getContactSpan(contact);
+  if (curCell === null && aboveHasElement && c + contactSpan <= outCol) {
     const updated = updateRung(grid, cursor.rungIdx, (rung) => {
       const next = ensureMinRowsInRung(rung, r + 1);
       next.cells[r]![c] = { kind: 'CONTACT', node: { ...contact } };
-      next.hWires[r]![c] = false;
+      for (let dc = 0; dc < contactSpan; dc += 1) {
+        next.hWires[r]![c + dc] = false;
+      }
       // 邊界防呆 #1：col === 0 永不寫入 vWires[r - 1][0]
       if (c > 0) {
         next.vWires[r - 1]![c] = true;
       }
-      if (c + 1 < next.cols) {
-        next.vWires[r - 1]![c + 1] = true;
+      if (c + contactSpan < next.cols) {
+        next.vWires[r - 1]![c + contactSpan] = true;
       }
       return next;
     });
@@ -311,7 +333,7 @@ function applyParallelContactToGrid(
       nextCursor: {
         rungIdx: cursor.rungIdx,
         row: r,
-        col: Math.min(c + 1, outCol),
+        col: Math.min(c + contactSpan, outCol),
       },
       modifiedRungIdx: cursor.rungIdx,
     };
@@ -435,7 +457,12 @@ function applyOutputToGrid(
 
     let connectFrom = -1;
     for (let c = outCol - 1; c >= minLeftCol; c -= 1) {
-      if (next.cells[row]![c] !== null || next.hWires[row]![c] === true) {
+      const sym = next.cells[row]![c];
+      if (sym !== null && sym !== undefined) {
+        connectFrom = sym.kind === 'CONTACT' ? c + getContactSpan(sym.node) : c + 1;
+        break;
+      }
+      if (next.hWires[row]![c] === true) {
         connectFrom = c + 1;
         break;
       }

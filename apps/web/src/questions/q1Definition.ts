@@ -29,6 +29,8 @@ export const Q1_UI_DEFINITION: QuestionUiDefinition = {
   hasSafetyRelay: true,
   hasHmi: false,
   stageWiringCheckCount: 10,
+  complianceClauseLabel: '§4 其它規定',
+  functionalCaseCountLabel: '11 大項',
   hasTraditionalDemo: true,
   goldenNetlist: q1GoldenNetlist,
   goldenLadder: q1GoldenLadder,

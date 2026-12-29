@@ -15,7 +15,8 @@ import {
   IconTargetArrow,
   IconX,
 } from '@tabler/icons-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { getQuestionUi } from '../questions/registry.js';
 import {
   getCandidateComponentLabel,
   isComplianceCase,
@@ -23,8 +24,11 @@ import {
   translateFailCode,
   type PriorityFixSuggestion,
 } from '../utils/graderPresentation.js';
-import { AiDebugModal } from './AiDebugModal.js';
 import { IoReferenceTable } from './IoReferenceTable.js';
+
+const AiDebugModal = lazy(() =>
+  import('./AiDebugModal.js').then((m) => ({ default: m.AiDebugModal })),
+);
 
 interface GraderPanelProps {
   questionId: string;
@@ -63,8 +67,10 @@ export function GraderPanel({
   usedDemoHmi = false,
   defaultTab = 'grade',
 }: GraderPanelProps) {
+  const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const isQ2 = questionId === 'q2';
-  const caseCountLabel = isQ2 ? '9 大項' : '11 大項';
+  const caseCountLabel = questionUi.functionalCaseCountLabel;
+  const complianceClauseLabel = questionUi.complianceClauseLabel;
   const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
   // Phase 3.6：11 大項（與 §4 合規項）預設全數摺疊為精簡單行清單，點擊才展開細項
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -199,15 +205,15 @@ export function GraderPanel({
           <p>按「交卷批改」1 秒完成全項自動檢核：</p>
           {isQ2 ? (
             <ul>
-              <li>硬體 Fail-Safe NC（TH1/TH2/EMS）與 7&quot; HMI 合規檢查</li>
-              <li>官方 一～九 全部 9 大項（含 COS1 三模式、單雙過載與 §7.4 輸出確認）</li>
-              <li>主要功能 0 容錯 ＋ 次要功能（門檻 ≤ 10 項）</li>
+              <li>{complianceClauseLabel} 合規檢查（TH1/TH2/EMS 常閉 NC 與 7&quot; HMI）</li>
+              <li>官方 一～九 全部 {caseCountLabel}（含 COS1 三模式、單雙過載與 §7.4 輸出確認）</li>
+              <li>主要功能 0 容錯 ＋ 次要功能（門檻 ≤ {questionUi.testbenchSuite.secondaryMaxAllowed} 項）</li>
             </ul>
           ) : (
             <ul>
-              <li>§4 合規檢查（PL 串 MC、EMO 經 SR、TH 為 NC）</li>
-              <li>官方 壹～拾壹 全部 11 大項與安全電驛測試</li>
-              <li>主要功能 0 容錯 ＋ 次要功能 65 項（容許 ≤ 13）</li>
+              <li>{complianceClauseLabel} 合規檢查（PL 串 MC、EMO 經 SR、TH 為 NC）</li>
+              <li>官方 壹～拾壹 全部 {caseCountLabel}與安全電驛測試</li>
+              <li>主要功能 0 容錯 ＋ 次要功能 65 項（容許 ≤ {questionUi.testbenchSuite.secondaryMaxAllowed}）</li>
             </ul>
           )}
         </div>
@@ -430,16 +436,24 @@ export function GraderPanel({
       )}
 
       {aiModalState.open && (
-        <AiDebugModal
-          failure={aiModalState.failure}
-          questionId={questionId}
-          netlist={netlist}
-          program={program}
-          initialOpenSettings={aiModalState.openSettings}
-          onClose={() =>
-            setAiModalState({ open: false, failure: null, openSettings: false })
+        <Suspense
+          fallback={
+            <div className="modal-backdrop" role="status">
+              <div className="stage-suspense-card">載入 AI 跨層除錯模組…</div>
+            </div>
           }
-        />
+        >
+          <AiDebugModal
+            failure={aiModalState.failure}
+            questionId={questionId}
+            netlist={netlist}
+            program={program}
+            initialOpenSettings={aiModalState.openSettings}
+            onClose={() =>
+              setAiModalState({ open: false, failure: null, openSettings: false })
+            }
+          />
+        </Suspense>
       )}
     </aside>
   );

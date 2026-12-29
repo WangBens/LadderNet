@@ -583,7 +583,54 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     (a, b) => octalValue(a.address) - octalValue(b.address),
   );
 
+  // 收集主動式感測器／伺服 RDY／手搖輪靜態連接之 PLC_IN 標記（供第 3 題 I/O 對照表顯示）
+  const activeInputLabels = new Map<string, string[]>();
+  const tagInputReach = (nodeId: string, label: string): void => {
+    const reached = bfsReachable(wireGraph, [nodeId]);
+    for (const inNode of plcInNodes) {
+      if (reached.has(inNode.id)) {
+        const list = activeInputLabels.get(inNode.address) ?? [];
+        if (!list.includes(label)) list.push(label);
+        activeInputLabels.set(inNode.address, list);
+      }
+    }
+  };
+  const sensorLConnected = new Map<string, boolean>();
+  for (const node of netlist.nodes) {
+    if (node.type === 'SENSOR_L' && node.componentId !== undefined) {
+      const lReach = bfsReachable(wireGraph, [node.id]);
+      const tiedToPos =
+        [...psuDcPosIds].some((id) => lReach.has(id)) ||
+        [...powerPosIds].some((id) => lReach.has(id));
+      sensorLConnected.set(node.componentId, tiedToPos);
+    }
+  }
+  for (const node of netlist.nodes) {
+    if (node.type === 'SENSOR_OUT' && node.componentId !== undefined) {
+      const isNc = sensorLConnected.get(node.componentId) === true;
+      tagInputReach(
+        node.id,
+        `${node.componentId} (${isNc ? 'Light-ON/NC' : 'Dark-ON/NO'})`,
+      );
+    } else if (node.type === 'SERVO_RDY') {
+      tagInputReach(node.id, 'RDY (伺服備妥 CN1-45)');
+    } else if (node.type === 'MPG_A') {
+      tagInputReach(node.id, 'MPG-A (手搖輪 A相)');
+    } else if (node.type === 'MPG_B') {
+      tagInputReach(node.id, 'MPG-B (手搖輪 B相)');
+    }
+  }
+
   const inputs: IoInputMappingEntry[] = sortedInputs.map((entry) => {
+    const specialLabels = activeInputLabels.get(entry.address);
+    if (specialLabels !== undefined && specialLabels.length > 0) {
+      return {
+        address: entry.address,
+        wired: true,
+        contacts: [],
+        chainLabel: specialLabels.join(' / '),
+      };
+    }
     const pathWithContact = findShortestContactPath(
       adj,
       entry.id,
@@ -727,6 +774,24 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     (a, b) => octalValue(a.address) - octalValue(b.address),
   );
 
+  // 收集伺服 CN1 輸出訊號（PP / NP / SON）靜態連接之 PLC_OUT 標記
+  const activeOutputLabels = new Map<string, Array<{ id: string; label: string }>>();
+  const tagOutputReach = (nodeId: string, loadId: string, label: string): void => {
+    const reached = bfsReachable(wireGraph, [nodeId]);
+    for (const outNode of plcOutNodes) {
+      if (reached.has(outNode.id)) {
+        const list = activeOutputLabels.get(outNode.address) ?? [];
+        if (!list.some((x) => x.id === loadId)) list.push({ id: loadId, label });
+        activeOutputLabels.set(outNode.address, list);
+      }
+    }
+  };
+  for (const node of netlist.nodes) {
+    if (node.type === 'SERVO_PP') tagOutputReach(node.id, 'SERVO_PP', '伺服 PP (CN1-8)');
+    else if (node.type === 'SERVO_NP') tagOutputReach(node.id, 'SERVO_NP', '伺服 NP (CN1-6)');
+    else if (node.type === 'SERVO_SON') tagOutputReach(node.id, 'SERVO_SON', '伺服 SON (CN1-14)');
+  }
+
   const outputs: IoOutputMappingEntry[] = sortedOutputs.map((entry) => {
     const comInfo = comInfoMap.get(entry.comGroup);
     const comContacts = comInfo?.seriesContacts ?? [];
@@ -802,6 +867,14 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
           parts.push(...returnContacts.map(formatCompactContactRef));
         }
         perLoadSegments.push(parts.join(' → '));
+      }
+    }
+
+    const specialOuts = activeOutputLabels.get(entry.address) ?? [];
+    for (const sOut of specialOuts) {
+      if (!drivenLoadIds.includes(sOut.id)) {
+        drivenLoadIds.push(sOut.id);
+        perLoadSegments.push(sOut.label);
       }
     }
 

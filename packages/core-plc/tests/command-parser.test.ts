@@ -173,7 +173,7 @@ describe('Phase 2.6: GX Works2 Keyboard Command Parser & Autocomplete Catalog', 
       expect(rZrstMismatch.error.code).toBe('INVALID_RANGE');
     }
 
-    const rUnknown = parseLadderCommand('mov d0 d1');
+    const rUnknown = parseLadderCommand('foobar d0 d1');
     expect(rUnknown.ok).toBe(false);
     if (!rUnknown.ok) {
       expect(rUnknown.error.code).toBe('UNKNOWN_COMMAND');
@@ -190,7 +190,7 @@ describe('Phase 2.6: GX Works2 Keyboard Command Parser & Autocomplete Catalog', 
     expect(LADDER_COMMAND_CATALOG.length).toBeGreaterThanOrEqual(24);
 
     const listL = filterCommandSuggestions('l').map((e) => e.keyword);
-    expect(listL).toEqual(['LD', 'LDI', 'LDP', 'LDF']);
+    expect(listL).toEqual(['LD', 'LDI', 'LDP', 'LDF', 'LD=', 'LDD<>']);
 
     const listO = filterCommandSuggestions('o').map((e) => e.keyword);
     expect(listO).toEqual(['OUT', 'OUT T', 'OUT C', 'OR', 'ORI', 'ORP', 'ORF']);
@@ -205,7 +205,25 @@ describe('Phase 2.6: GX Works2 Keyboard Command Parser & Autocomplete Catalog', 
     expect(listOutC).toEqual(['OUT C']);
 
     const listF8 = filterCommandSuggestions('', { appOnlyWhenEmpty: true }).map((e) => e.keyword);
-    expect(listF8).toEqual(['SET', 'RST', 'OUT T', 'OUT C', 'PLS', 'PLF', 'ALTP', 'ZRST', 'CMP']);
+    expect(listF8).toEqual([
+      'SET',
+      'RST',
+      'OUT T',
+      'OUT C',
+      'PLS',
+      'PLF',
+      'ALTP',
+      'ZRST',
+      'CMP',
+      'MOV',
+      'DMOV',
+      'MUL',
+      'DDIV',
+      'INCP',
+      'DDRVA',
+      'DDRVI',
+      'DZRN',
+    ]);
   });
 
   it('formats existing grid symbols back to editable GX Works2 commands', () => {

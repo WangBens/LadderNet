@@ -7,9 +7,43 @@ export interface FlashingExpectation {
   antiPhaseWith?: string;
 }
 
+export interface RegisterExpectation {
+  value: number;
+  is32Bit?: boolean;
+  /** 允許數值容差（預設 0） */
+  tolerance?: number;
+}
+
+export interface SlideExpectation {
+  /** 視窗結束時滑台目標實體位置（mm） */
+  targetPosMm?: number;
+  /** 目標位置容差（mm，預設 0.6 mm） */
+  toleranceMm?: number;
+  /** 視窗結束位置下限（mm） */
+  minPosMm?: number;
+  /** 視窗結束位置上限（mm） */
+  maxPosMm?: number;
+  /** 視窗期間預期之移動方向（'RIGHT' | 'LEFT' | 'STOP'） */
+  direction?: 'RIGHT' | 'LEFT' | 'STOP';
+  /** 視窗期間預期之實測轉速（rpm） */
+  rpm?: number;
+  /** 轉速容差（rpm，預設 12 rpm） */
+  rpmTolerance?: number;
+  /** 是否要求滑台在視窗內確實發生實體位移 */
+  expectMoved?: boolean;
+}
+
 export interface TestStepExpect {
   loads?: Record<string, boolean>;
   flashing?: Record<string, FlashingExpectation>;
+  /** Phase 5.1：PLC 資料暫存器（如 D104/D106/D109/D110/D121–D124）檢核 */
+  registers?: Record<string, RegisterExpectation>;
+  /** Phase 5.1：伺服滑台實體位置／方向／轉速檢核 */
+  slide?: SlideExpectation;
+  /** Phase 5.1：HMI 位元穩態檢核（如 M350/M351/M354 警報、M190–M193 停閃） */
+  hmiBits?: Record<string, boolean>;
+  /** Phase 5.1：HMI 位元閃爍檢核（如 M190–M193 1Hz 閃爍） */
+  hmiFlashing?: Record<string, FlashingExpectation>;
   /** 採樣時間窗（ms），若含閃爍檢核預設 2000ms，否則預設 200ms */
   windowMs?: number;
 }
@@ -17,7 +51,7 @@ export interface TestStepExpect {
 export interface TestbenchStep {
   action?: PhysicalActionType;
   target?: string;
-  value?: string | boolean;
+  value?: string | boolean | number;
   durationMs?: number;
   waitMs?: number;
   /** 單軌相容欄位 */
@@ -40,12 +74,26 @@ export interface TestbenchCase {
 }
 
 export interface ComplianceCheckConfig {
+  /** 章節條文標籤（例如 Q1: '§4 其它規定'、Q2: '§7 其他規定'、Q3: '§9 其他規定'） */
+  clauseLabel?: string;
+  /** 自訂合規案例名稱（預設依 clauseLabel 組合） */
+  caseName?: string;
   /** §4.1 PL1~PL3 不得脫離對應 MC 輔助接點由 PLC 單獨直驅 */
   plMcPairs?: Array<{ lampId: string; contactorId: string }>;
   /** §4.4 急停開關不得直連 PLC 輸入點，須經安全電驛 */
   emoForbiddenDirectIds?: string[];
-  /** §4.2 積熱電驛須為 NC 斷線即跳脫（同時防範未接線誤判） */
+  /** §4.2 / §7 / §9 保護開關須為 NC 斷線即跳脫（同時防範未接線誤判） */
   failSafeNcComponents?: string[];
+  /** §9 四端子槽型光電感測器須接 L→V+（Light-ON NC 斷線即保護，例 LSL/LSR） */
+  lightOnNcSensors?: string[];
+  /** §9 原點槽型光電須採 Dark-ON NO（L 懸空，例 DOG） */
+  darkOnNoSensors?: string[];
+  /** §9 伺服驅動器 CN1-7 (OPC) 須接妥 DC 24V+ */
+  requireServoOpc?: boolean;
+  /** §9 伺服驅動器 CN1-24 (SG) 須接妥 DC 0V */
+  requireServoSg?: boolean;
+  /** §9 高速計數器 C253 保留 X5 不可佔用 */
+  requireMpgX5Free?: boolean;
 }
 
 export interface TestbenchSuite {

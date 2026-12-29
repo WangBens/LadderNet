@@ -15,7 +15,9 @@ export {
 } from './runner.js';
 export {
   analyzeBooleanSeries,
+  evaluateExtendedSignalWindow,
   evaluateSignalWindow,
+  type ExtendedSampleTick,
   type SignalCheckContext,
   type SignalMetrics,
 } from './signal-analyzer.js';
@@ -32,6 +34,8 @@ export type {
   FlashingExpectation,
   GradeOptions,
   GradeReport,
+  RegisterExpectation,
+  SlideExpectation,
   TestStepExpect,
   TestbenchCase,
   TestbenchStep,

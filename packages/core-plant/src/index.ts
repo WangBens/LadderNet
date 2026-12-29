@@ -1,5 +1,19 @@
 export { Q1PlantModel } from './q1-plant.js';
 export { Q2PlantModel } from './q2-plant.js';
+export {
+  Q3_DOG_MAX_MM,
+  Q3_DOG_MIN_MM,
+  Q3_INITIAL_POS_MM,
+  Q3_LSL_TRIGGER_MM,
+  Q3_LSR_TRIGGER_MM,
+  Q3_MAX_POS_MM,
+  Q3_MIN_POS_MM,
+  Q3_MM_PER_PULSE,
+  Q3_MM_PER_REV,
+  Q3_PULSES_PER_REV,
+  Q3PlantModel,
+  type ServoMotionBridgeInput,
+} from './q3-plant.js';
 export { SafetyRelayModel } from './safety-relay.js';
 export type {
   AmmeterSelector,
@@ -14,7 +28,14 @@ export type {
   Q2LoadsState,
   Q2PlantSnapshot,
   Q2PumpState,
+  Q3ControlInputs,
+  Q3Cos1Position,
+  Q3Cos2Position,
+  Q3LoadsState,
+  Q3PlantSnapshot,
+  Q3SlideTelemetry,
   SafetyRelayState,
   SelectorPosition,
+  SlideDirection,
   VoltmeterSelector,
 } from './types.js';

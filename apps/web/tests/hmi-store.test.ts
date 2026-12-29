@@ -1,11 +1,16 @@
 import type { HmiTextElement } from '@laddernet/core-plc';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { loadQuestionUi } from '../src/questions/registry.js';
 import {
   snapHmiCoord,
   useHmiStore,
 } from '../src/store/useHmiStore.js';
 
 describe('Phase 4.2: useHmiStore (7" HMI Visual Designer Store)', () => {
+  beforeAll(async () => {
+    await loadQuestionUi('q2');
+  });
+
   beforeEach(() => {
     useHmiStore.getState().clearHmi('q2');
     useHmiStore.temporal.getState().clear();

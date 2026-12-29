@@ -1,7 +1,15 @@
 import { solveWiring, type Netlist } from '@laddernet/core-wiring';
 import type { ComplianceCheckConfig, FailureReportItem } from './types.js';
 
-const COMPLIANCE_CASE_NAME = '硬體與接線合規檢核（§4 其它規定）';
+const DEFAULT_CLAUSE_LABEL = '§4 其它規定';
+
+function resolveComplianceCaseName(config?: ComplianceCheckConfig): string {
+  if (config?.caseName !== undefined && config.caseName.trim() !== '') {
+    return config.caseName;
+  }
+  const clause = config?.clauseLabel ?? DEFAULT_CLAUSE_LABEL;
+  return `硬體與接線合規檢核（${clause}）`;
+}
 
 function recordsEqual(
   a: Record<string, boolean>,
@@ -25,9 +33,10 @@ function recordsEqual(
 export function runComplianceChecks(
   netlist: Netlist,
   config?: ComplianceCheckConfig,
-): { total: number; failures: FailureReportItem[] } {
+): { total: number; failures: FailureReportItem[]; caseName: string } {
+  const caseName = resolveComplianceCaseName(config);
   if (config === undefined) {
-    return { total: 0, failures: [] };
+    return { total: 0, failures: [], caseName };
   }
 
   const failures: FailureReportItem[] = [];
@@ -77,7 +86,7 @@ export function runComplianceChecks(
       );
       if (probe.plantLoads[pair.lampId] === true) {
         failures.push({
-          caseName: COMPLIANCE_CASE_NAME,
+          caseName,
           stepIndex: i,
           timeMs: 0,
           tier: 'PRIMARY',
@@ -157,7 +166,7 @@ export function runComplianceChecks(
 
       if (foundDirect) {
         failures.push({
-          caseName: COMPLIANCE_CASE_NAME,
+          caseName,
           stepIndex: total - 1,
           timeMs: 0,
           tier: 'PRIMARY',
@@ -207,7 +216,7 @@ export function runComplianceChecks(
 
       if (!isWiredToPlc) {
         failures.push({
-          caseName: COMPLIANCE_CASE_NAME,
+          caseName,
           stepIndex: total - 1,
           timeMs: 0,
           tier: 'PRIMARY',
@@ -220,14 +229,14 @@ export function runComplianceChecks(
       } else if (!breakEqualsTrip) {
         const isEms = compId === 'EMS' || compId === 'EMO';
         failures.push({
-          caseName: COMPLIANCE_CASE_NAME,
+          caseName,
           stepIndex: total - 1,
           timeMs: 0,
           tier: 'PRIMARY',
           failCode: 'ERR_TH_NOT_FAILSAFE_NC',
           errorMsg: isEms
-            ? `${compId} 違反 §7.3 規定：急停接點斷線時未等同急停動作（須使用 NC b 接點 Fail-Safe 接法）`
-            : `${compId} 違反 §4.2 規定：控制接點斷線時未等同過載跳脫（須使用 NC b 接點 Fail-Safe 接法）`,
+            ? `${compId} 違反規定：急停接點斷線時未等同急停動作（須使用 NC b 接點 Fail-Safe 接法）`
+            : `${compId} 違反規定：控制接點斷線時未等同過載跳脫（須使用 NC b 接點 Fail-Safe 接法）`,
           failedComponent: compId,
           expected: '斷線狀態之 PLC 輸入 === 跳脫狀態之 PLC 輸入（NC）',
           actual: '斷線狀態不等同跳脫狀態（疑為誤接 NO 接點）',
@@ -236,5 +245,106 @@ export function runComplianceChecks(
     }
   }
 
-  return { total, failures };
+  // 4. Phase 5.1（§9 其他規定）：四端子槽型光電感測器 Light-ON NC（L→V+）與 Dark-ON NO（L 懸空）
+  const baseServoProbe =
+    (config.lightOnNcSensors && config.lightOnNcSensors.length > 0) ||
+    (config.darkOnNoSensors && config.darkOnNoSensors.length > 0) ||
+    config.requireServoOpc === true ||
+    config.requireServoSg === true ||
+    config.requireMpgX5Free === true
+      ? solveWiring(netlist, baseNormalInputs, {})
+      : null;
+
+  if (config.lightOnNcSensors !== undefined) {
+    for (const sensorId of config.lightOnNcSensors) {
+      total += 1;
+      const mode = baseServoProbe?.servoChannel?.sensorModes[sensorId];
+      if (mode !== 'LIGHT_ON_NC') {
+        failures.push({
+          caseName,
+          stepIndex: total - 1,
+          timeMs: 0,
+          tier: 'PRIMARY',
+          failCode: 'ERR_LIMIT_NOT_LIGHT_ON_NC',
+          errorMsg: `${sensorId} 違反 §9 安全失效規定：極限光電感測器須將 L 腳接至 V+（Light-ON / NC 斷線即保護），目前為 ${mode ?? '未供電'}`,
+          failedComponent: sensorId,
+          expected: `${sensorId} 接成 Light-ON (NC)，遮光或斷線時 PLC 輸入斷開`,
+          actual: mode === 'DARK_ON_NO' ? '誤接為 Dark-ON (NO)' : '未接妥電源或訊號線',
+        });
+      }
+    }
+  }
+
+  if (config.darkOnNoSensors !== undefined) {
+    for (const sensorId of config.darkOnNoSensors) {
+      total += 1;
+      const mode = baseServoProbe?.servoChannel?.sensorModes[sensorId];
+      if (mode !== 'DARK_ON_NO') {
+        failures.push({
+          caseName,
+          stepIndex: total - 1,
+          timeMs: 0,
+          tier: 'PRIMARY',
+          failCode: 'ERR_DOG_NOT_DARK_ON_NO',
+          errorMsg: `${sensorId} 原點槽型光電感測器須採 Dark-ON (NO，L 腳懸空)，目前為 ${mode ?? '未供電'}`,
+          failedComponent: sensorId,
+          expected: `${sensorId} 接成 Dark-ON (NO)`,
+          actual: mode === 'LIGHT_ON_NC' ? '誤接為 Light-ON (NC)' : '未接妥電源或訊號線',
+        });
+      }
+    }
+  }
+
+  if (config.requireServoOpc === true) {
+    total += 1;
+    if (baseServoProbe?.servoChannel?.opcPowered !== true) {
+      failures.push({
+        caseName,
+        stepIndex: total - 1,
+        timeMs: 0,
+        tier: 'PRIMARY',
+        failCode: 'ERR_SERVO_OPC_MISSING',
+        errorMsg: '伺服驅動器 CN1-7 (OPC) 未接妥 DC 24V+，PLC 脈波無法驅動實體滑台移動',
+        failedComponent: 'SERVO',
+        expected: 'CN1-7 (OPC) 連接 DC 24V+',
+        actual: 'OPC 未供電（開路）',
+      });
+    }
+  }
+
+  if (config.requireServoSg === true) {
+    total += 1;
+    if (baseServoProbe?.servoChannel?.sgGrounded !== true) {
+      failures.push({
+        caseName,
+        stepIndex: total - 1,
+        timeMs: 0,
+        tier: 'PRIMARY',
+        failCode: 'ERR_SERVO_SG_MISSING',
+        errorMsg: '伺服驅動器 CN1-24 (SG) 未接妥 DC 0V，導致 SON 無法激磁且 RDY 恆 OFF',
+        failedComponent: 'SERVO',
+        expected: 'CN1-24 (SG) 連接 DC 0V',
+        actual: 'SG 未接地（開路）',
+      });
+    }
+  }
+
+  if (config.requireMpgX5Free === true) {
+    total += 1;
+    if (baseServoProbe?.servoChannel?.mpgX5Occupied === true) {
+      failures.push({
+        caseName,
+        stepIndex: total - 1,
+        timeMs: 0,
+        tier: 'PRIMARY',
+        failCode: 'MPG_X5_CONFLICT',
+        errorMsg: '高速計數器 C253 保留 X5，禁止將其他外部訊號接入 X5',
+        failedComponent: 'MPG',
+        expected: 'X5 端子空置未接線',
+        actual: '偵測到 X5 遭其他導線佔用',
+      });
+    }
+  }
+
+  return { total, failures, caseName };
 }
