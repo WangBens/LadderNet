@@ -8,6 +8,7 @@ import type {
   PlantModel,
   Q1PlantSnapshot,
   Q2PlantSnapshot,
+  Q3PlantSnapshot,
 } from '@laddernet/core-plant';
 import {
   CompileError,
@@ -30,7 +31,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type SimSpeedMultiplier = 1 | 2 | 4;
-export type AnyPlantSnapshot = Q1PlantSnapshot | Q2PlantSnapshot;
+export type AnyPlantSnapshot = Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot;
 
 export interface SimulationLoopOptions {
   /** 是否於掛載時自動啟動待機（供獨立「題目動作導覽」沙盒使用） */
@@ -64,7 +65,7 @@ export interface SimulationController {
   dispatchAction: (
     action: PhysicalActionType,
     target: string,
-    value?: string | boolean,
+    value?: string | boolean | number,
   ) => void;
   plantSnapshot: AnyPlantSnapshot;
   plcMemory: PlcMemory | null;
@@ -226,10 +227,11 @@ export function useSimulationLoop(
     }
   }, [compileState.dsl]);
 
-  // 選配 Web Audio API 蜂鳴器音效（暫停定格、停止或卸載時一律立刻靜音）
+  // 選配 Web Audio API 蜂鳴器音效（暫停定格、停止或卸載時一律立刻靜音；第 3 題無實體 BZ 自動略過）
+  const bzActive =
+    'BZ' in plantSnapshot.loads && plantSnapshot.loads.BZ === true;
   useEffect(() => {
-    const shouldBeep =
-      buzzerSoundEnabled && isRunning && !isPaused && plantSnapshot.loads.BZ;
+    const shouldBeep = buzzerSoundEnabled && isRunning && !isPaused && bzActive;
     if (shouldBeep) {
       if (audioCtxRef.current === null && typeof window !== 'undefined') {
         const AudioCtor = window.AudioContext;
@@ -257,7 +259,7 @@ export function useSimulationLoop(
     } else if (gainRef.current !== null) {
       gainRef.current.gain.value = 0;
     }
-  }, [buzzerSoundEnabled, isRunning, isPaused, plantSnapshot.loads.BZ]);
+  }, [buzzerSoundEnabled, isRunning, isPaused, bzActive]);
 
   useEffect(() => {
     return () => {
@@ -528,7 +530,11 @@ export function useSimulationLoop(
   );
 
   const dispatchAction = useCallback(
-    (action: PhysicalActionType, target: string, value?: string | boolean) => {
+    (
+      action: PhysicalActionType,
+      target: string,
+      value?: string | boolean | number,
+    ) => {
       const handledByHmi =
         hmiBridgeRef.current?.applyAction(action, target, value) ?? false;
       if (!handledByHmi) {

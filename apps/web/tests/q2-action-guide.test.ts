@@ -1,5 +1,5 @@
 import { HEADLESS_DT_MS, stepClosedLoop } from '@laddernet/core-grader';
-import { Q2PlantModel } from '@laddernet/core-plant';
+import { Q2PlantModel, type PhysicalActionType } from '@laddernet/core-plant';
 import {
   compileLadderToDsl,
   HmiRuntimeBridge,
@@ -41,9 +41,9 @@ describe('Phase 4.2: Q2 Action Guide 5 Interactive Units Headless Verification',
       };
 
       const dispatch = (
-        action: 'PRESS' | 'RELEASE' | 'SET_SWITCH' | 'TRIP' | 'RESET',
+        action: PhysicalActionType,
         target: string,
-        value?: string | boolean,
+        value?: string | boolean | number,
       ) => {
         if (!hmi.applyAction(action, target, value)) {
           plant.applyAction(action, target, value);

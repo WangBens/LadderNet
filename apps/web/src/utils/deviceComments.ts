@@ -1,16 +1,30 @@
 import {
   parseDeviceAddress,
+  toInt16,
   type HmiScreenConfig,
   type PlcMemory,
 } from '@laddernet/core-plc';
-import type { IoMappingReport } from '@laddernet/core-wiring';
+import type { IoMappingReport, ServoWiringStatus } from '@laddernet/core-wiring';
+
+export type HmiBindingCategory =
+  | 'SWITCH'
+  | 'SELECTOR'
+  | 'LAMP'
+  | 'NUMERIC_IN'
+  | 'NUMERIC_DISP'
+  | 'BLINK'
+  | 'ALARM';
 
 export interface HmiBindingReferenceRow {
   key: string;
   address: string;
-  category: 'SWITCH' | 'SELECTOR' | 'LAMP';
+  category: HmiBindingCategory;
   label: string;
   detail: string;
+  is32Bit?: boolean;
+  decimals?: number;
+  unit?: string;
+  displayMap?: Record<number, string>;
 }
 
 const INPUT_SHORT_NAMES: Record<string, string> = {
@@ -28,6 +42,19 @@ const INPUT_SHORT_NAMES: Record<string, string> = {
   TH1: 'TH1載',
   TH2: 'TH2載',
   TH3: 'TH3載',
+  // Phase 5.2：第 3 題實體輸入短名
+  DOG: 'DOG原點',
+  LSL: 'LSL左限',
+  LSR: 'LSR右限',
+  MPG: 'MPG手搖',
+  MPG_A: 'MPG-A',
+  MPG_B: 'MPG-B',
+  RDY: 'RDY備妥',
+  SERVO_RDY: 'RDY備妥',
+  COS1_1: 'COS1連',
+  COS1_2: 'COS1定',
+  COS2_1: 'COS2×1',
+  COS2_2: 'COS2×100',
 };
 
 const OUTPUT_SHORT_NAMES: Record<string, string> = {
@@ -40,6 +67,10 @@ const OUTPUT_SHORT_NAMES: Record<string, string> = {
   PL4: 'PL4',
   PL5: 'PL5',
   BZ: 'BZ警報',
+  SON: 'SON激磁',
+  SERVO_SON: 'SON激磁',
+  PP: 'PP脈波',
+  NP: 'NP方向',
 };
 
 const HMI_LAMP_SHORT_NAMES: Record<string, string> = {
@@ -55,6 +86,35 @@ const HMI_LAMP_SHORT_NAMES: Record<string, string> = {
 const HMI_SWITCH_SHORT_NAMES: Record<string, string> = {
   PB1: 'PB1警關',
   PB2: 'PB2手動',
+  MOVE_STEP: '移動量',
+  START: 'START啟',
+  STOP: 'STOP停',
+  HOME: 'HOME原點',
+  SAVE: 'SAVE存點',
+  'JOG+': 'JOG+右',
+  'JOG-': 'JOG-左',
+};
+
+const HMI_NUMERIC_SHORT_NAMES: Record<string, string> = {
+  D100: '寸動速',
+  D102: '連續速',
+  DD104: '寸動Hz',
+  DD106: '連續Hz',
+  D108: '連續TC',
+  MODE: '模式顯示',
+  D110: '移動量',
+  D124: '目前位置',
+  D120: 'A原點',
+  D121: 'B點位置',
+  D122: 'C點位置',
+  D123: 'D點位置',
+  D135: 'T0停留',
+  D136: 'T1停留',
+  D137: 'T2停留',
+  D138: 'T3停留',
+  D141: 'SP1速度',
+  D142: 'SP2速度',
+  D143: 'SP3速度',
 };
 
 const COS1_POS_SHORT_NAMES: Record<string, string> = {
@@ -69,12 +129,13 @@ function normalizeDeviceKey(raw: string): string | null {
 }
 
 /**
- * 依據關卡 1 實體接線拓樸（extractIoMapping）與關卡 2 HMI 組態，
+ * 依據關卡 1 實體接線拓樸（extractIoMapping + 伺服 CN1 通道）與 HMI 組態（自繪或內建），
  * 動態建立全站統一的「軟元件實體註解對照表」（供階梯圖接點／線圈下方顯示中文實體名稱）。
  */
 export function buildDeviceCommentMap(
   ioMapping: IoMappingReport,
   hmiConfig?: HmiScreenConfig | null,
+  servoChannel?: ServoWiringStatus | null,
 ): Record<string, string> {
   const map: Record<string, string> = {};
 
@@ -85,7 +146,11 @@ export function buildDeviceCommentMap(
       const base = INPUT_SHORT_NAMES[first.componentId] ?? first.componentId;
       map[inp.address] = base;
     } else if (inp.chainLabel.trim() !== '') {
-      map[inp.address] = inp.chainLabel.slice(0, 7);
+      const trimmed = inp.chainLabel.trim();
+      const matched = Object.keys(INPUT_SHORT_NAMES).find((k) =>
+        trimmed.toUpperCase().includes(k),
+      );
+      map[inp.address] = matched ? INPUT_SHORT_NAMES[matched]! : trimmed.slice(0, 7);
     }
   }
 
@@ -95,7 +160,25 @@ export function buildDeviceCommentMap(
     if (firstLoad !== undefined) {
       map[out.address] = OUTPUT_SHORT_NAMES[firstLoad] ?? firstLoad;
     } else if (out.chainLabel.trim() !== '') {
-      map[out.address] = out.chainLabel.slice(0, 7);
+      const trimmed = out.chainLabel.trim();
+      const matched = Object.keys(OUTPUT_SHORT_NAMES).find((k) =>
+        trimmed.toUpperCase().includes(k),
+      );
+      map[out.address] = matched ? OUTPUT_SHORT_NAMES[matched]! : trimmed.slice(0, 7);
+    }
+  }
+
+  // 第 3 題伺服驅動器 CN1 動態偵測標註（同時支援軸一 Y0/Y4 與軸二 Y1/Y5）
+  if (servoChannel !== null && servoChannel !== undefined) {
+    if (servoChannel.rdyInputAddress) {
+      map[servoChannel.rdyInputAddress] = 'RDY備妥';
+    }
+    if (servoChannel.pulseAxis === 1) {
+      map.Y0 = 'PP軸1脈';
+      map.Y4 = 'NP軸1向';
+    } else if (servoChannel.pulseAxis === 2) {
+      map.Y1 = 'PP軸2脈';
+      map.Y5 = 'NP軸2向';
     }
   }
 
@@ -129,6 +212,31 @@ export function buildDeviceCommentMap(
             }
           }
         }
+      } else if (el.kind === 'NUMERIC_INPUT' || el.kind === 'NUMERIC_DISPLAY') {
+        const regKey = normalizeDeviceKey(el.register);
+        if (regKey !== null) {
+          map[regKey] = HMI_NUMERIC_SHORT_NAMES[el.targetId] ?? el.label.slice(0, 6);
+        }
+        if (el.blinkBit !== undefined) {
+          const blinkKey = normalizeDeviceKey(el.blinkBit);
+          if (blinkKey !== null) {
+            map[blinkKey] = `${el.label.slice(0, 3)}閃`;
+          }
+        }
+      }
+    }
+
+    if (hmiConfig.alarms !== undefined) {
+      const ALARM_SHORT_NAMES: Record<string, string> = {
+        ALM_LSL: '左極限警',
+        ALM_LSR: '右極限警',
+        ALM_EMS: '緊急停機',
+      };
+      for (const alm of hmiConfig.alarms) {
+        const key = normalizeDeviceKey(alm.bit);
+        if (key !== null) {
+          map[key] = ALARM_SHORT_NAMES[alm.id] ?? alm.message.slice(0, 7);
+        }
       }
     }
   }
@@ -137,7 +245,8 @@ export function buildDeviceCommentMap(
 }
 
 /**
- * 萃取 HMI 畫面所有控制元件與指示燈之軟元件綁定清單，供關卡 3 / 關卡 4 右側「HMI 對照表」即時顯示。
+ * 萃取 HMI 畫面所有控制元件、指示燈、數值暫存器、閃爍位元與警報位元之綁定清單，
+ * 供關卡 2/3/4 右側「HMI 對照表」即時顯示。
  */
 export function extractHmiDeviceBindings(
   hmiConfig: HmiScreenConfig | null | undefined,
@@ -152,7 +261,12 @@ export function extractHmiDeviceBindings(
         key: `sw-${el.id}`,
         address: addr,
         category: 'SWITCH',
-        label: el.targetId === 'PB1' ? 'PB1 (警報OFF)' : el.targetId === 'PB2' ? 'PB2 (手動操作)' : el.label,
+        label:
+          el.targetId === 'PB1'
+            ? 'PB1 (警報OFF)'
+            : el.targetId === 'PB2'
+              ? 'PB2 (手動操作)'
+              : el.label,
         detail: el.mode === 'MOMENTARY' ? '觸發型按鈕' : '交替型按鈕',
       });
     } else if (el.kind === 'SELECTOR_3POS') {
@@ -188,10 +302,69 @@ export function extractHmiDeviceBindings(
         label: `${el.targetId}${el.invert ? ' (反相)' : ''}`,
         detail: `${el.offText ?? '綠'} / ${el.onText ?? '紅'}`,
       });
+    } else if (el.kind === 'NUMERIC_INPUT' || el.kind === 'NUMERIC_DISPLAY') {
+      const addr = normalizeDeviceKey(el.register) ?? el.register.toUpperCase();
+      const displayAddr = el.is32Bit ? `D${addr}` : addr;
+      rows.push({
+        key: `num-${el.id}`,
+        address: displayAddr,
+        category: el.kind === 'NUMERIC_INPUT' ? 'NUMERIC_IN' : 'NUMERIC_DISP',
+        label: el.label,
+        detail: `${el.is32Bit ? '32-bit ' : '16-bit '}${el.unit ?? ''}${el.decimals ? ` (小數 ${el.decimals} 位)` : ''}`.trim(),
+        is32Bit: el.is32Bit,
+        decimals: el.decimals,
+        unit: el.unit,
+        displayMap: el.kind === 'NUMERIC_DISPLAY' ? el.displayMap : undefined,
+      });
+      if (el.blinkBit !== undefined) {
+        const bAddr = normalizeDeviceKey(el.blinkBit) ?? el.blinkBit.toUpperCase();
+        rows.push({
+          key: `blink-${el.id}`,
+          address: bAddr,
+          category: 'BLINK',
+          label: `${el.label} 閃爍`,
+          detail: '1Hz 閃爍控制位元',
+        });
+      }
+    }
+  }
+
+  if (hmiConfig.alarms !== undefined) {
+    for (const alm of hmiConfig.alarms) {
+      const addr = normalizeDeviceKey(alm.bit) ?? alm.bit.toUpperCase();
+      rows.push({
+        key: `alm-${alm.id}`,
+        address: addr,
+        category: 'ALARM',
+        label: alm.message,
+        detail: '跨頁即時警報彈窗位元',
+      });
     }
   }
 
   return rows;
+}
+
+/** 依 PLC 記憶體讀取數值暫存器（支援 16/32 位元二補數、小數位數與 displayMap） */
+export function readPlcRegisterFormatted(
+  plcMemory: PlcMemory | null,
+  row: HmiBindingReferenceRow,
+): string {
+  if (plcMemory === null) return '---';
+  const rawAddr = row.address.startsWith('DD') ? row.address.slice(1) : row.address;
+  const parsed = parseDeviceAddress(rawAddr.trim().toUpperCase());
+  if (parsed === null || parsed.family !== 'D') return '---';
+  const rawValue = row.is32Bit
+    ? (((plcMemory.D[parsed.value] ?? 0) & 0xffff) |
+        (((plcMemory.D[parsed.value + 1] ?? 0) & 0xffff) << 16)) |
+      0
+    : toInt16(plcMemory.D[parsed.value] ?? 0);
+  if (row.displayMap !== undefined && row.displayMap[rawValue] !== undefined) {
+    return row.displayMap[rawValue]!;
+  }
+  const dec = row.decimals ?? 0;
+  const numStr = dec > 0 ? (rawValue / 10 ** dec).toFixed(dec) : String(rawValue);
+  return row.unit ? `${numStr} ${row.unit}` : numStr;
 }
 
 /** 依 PLC 記憶體讀取單一軟元件（X/Y/M/S/T/C）即時 ON/OFF 狀態 */

@@ -28,23 +28,27 @@ import {
   type PositioningAxisTelemetry,
   type TimerState,
 } from './types.js';
-
-interface CompiledVmInstruction {
-  step: number;
-  rungIndex: number;
-  op: PlcInstruction['op'];
-  target?: ParsedDevice;
-  targetBitKey?: string;
-  preset?: number;
-  presetReg?: ParsedDevice;
-  zrstTargets?: ParsedDevice[];
-  cmpS1?: ParsedCmpSource;
-  cmpS2?: ParsedCmpSource;
-  cmpDests?: [ParsedDevice, ParsedDevice, ParsedDevice];
-  is32Bit?: boolean;
-  posAxis?: 1 | 2;
-  dirTarget?: ParsedDevice;
-}
+import {
+  buildAxisTelemetry,
+  createAxisRuntime,
+  executePositioningInstruction,
+  finalizeScanAxes,
+  stopAxisRuntime,
+  type PositioningAxisRuntime,
+} from './vm-axis.js';
+import {
+  evaluateContactComparison,
+  executeIncDecInstruction,
+  executeMathInstruction,
+  executeMovInstruction,
+  readInt16D,
+  readInt32D,
+  readWordSource,
+  writeInt16D,
+  writeInt32D,
+  writeWordDest,
+  type CompiledVmInstruction,
+} from './vm-math.js';
 
 interface StlBlockOwned {
   outTargets: Array<{ dev: ParsedDevice; bitKey: string }>;
@@ -52,23 +56,6 @@ interface StlBlockOwned {
   pulseSteps: Array<{ step: number; target: ParsedDevice; bitKey: string }>;
   edgeResetSteps: number[];
 }
-
-interface PositioningAxisRuntime {
-  axis: 1 | 2;
-  activeStep: number | null;
-  mode: 'IDLE' | 'DDRVI' | 'DDRVA' | 'DZRN';
-  busy: boolean;
-  targetPulses: number;
-  freqHz: number;
-  direction: 1 | -1 | 0;
-  dzrnPhase: 'SEEK_DOG' | 'CREEP_OFF_DOG' | 'DONE';
-  pulseFrac: number;
-  pulsesDeltaThisScan: number;
-  completeLatchedStep: number | null;
-  ownsM8029: boolean;
-}
-
-const MAX_PULSE_FREQ_HZ = 100000;
 
 const normalizedXCache = new Map<string, string | null>();
 function normalizeInputX(rawKey: string): string | null {
@@ -121,23 +108,6 @@ function createInitialMemory(): PlcMemory {
     elapsedMs: 0,
     scanCount: 0,
     powered: true,
-  };
-}
-
-function createAxisRuntime(axis: 1 | 2): PositioningAxisRuntime {
-  return {
-    axis,
-    activeStep: null,
-    mode: 'IDLE',
-    busy: false,
-    targetPulses: 0,
-    freqHz: 0,
-    direction: 0,
-    dzrnPhase: 'DONE',
-    pulseFrac: 0,
-    pulsesDeltaThisScan: 0,
-    completeLatchedStep: null,
-    ownsM8029: false,
   };
 }
 
@@ -535,18 +505,7 @@ export class PlcVM {
    * Phase 5.1：取得軸一／軸二最近一掃描週期之定位脈波遙測資料（供物理滑台與黑箱評分使用）。
    */
   public getAxisTelemetry(axis: 1 | 2): PositioningAxisTelemetry {
-    const st = this.axes[axis];
-    const posReg = axis === 1 ? 8340 : 8350;
-    return {
-      axis,
-      mode: st.mode,
-      busy: st.busy,
-      pulsesDelta: st.pulsesDeltaThisScan,
-      currentPulses: this.readInt32D(posReg),
-      freqHz: st.freqHz,
-      direction: st.direction,
-      dzrnCreeping: st.mode === 'DZRN' && st.dzrnPhase === 'CREEP_OFF_DOG',
-    };
+    return buildAxisTelemetry(this.mem, this.axes, axis);
   }
 
   /**
@@ -738,65 +697,27 @@ export class PlcVM {
   }
 
   private readInt16D(index: number): number {
-    return toInt16(this.mem.D[index] ?? 0);
+    return readInt16D(this.mem, index);
   }
 
   private readInt32D(index: number): number {
-    const low = (this.mem.D[index] ?? 0) & 0xffff;
-    const high = (this.mem.D[index + 1] ?? 0) & 0xffff;
-    return (low | (high << 16)) | 0;
+    return readInt32D(this.mem, index);
   }
 
   private writeInt16D(index: number, value: number): void {
-    this.mem.D[index] = toInt16(value);
+    writeInt16D(this.mem, index, value);
   }
 
   private writeInt32D(index: number, value: number): void {
-    const i32 = toInt32(value);
-    this.mem.D[index] = toInt16(i32 & 0xffff);
-    this.mem.D[index + 1] = toInt16((i32 >>> 16) & 0xffff);
+    writeInt32D(this.mem, index, value);
   }
 
   private readWordSource(src: ParsedCmpSource, is32Bit: boolean): number {
-    if (src.kind === 'CONST') {
-      return is32Bit ? toInt32(src.value) : toInt16(src.value);
-    }
-    const dev = src.device;
-    switch (dev.family) {
-      case 'C': {
-        const acc = this.mem.C[dev.value]?.acc ?? 0;
-        return is32Bit || HSC_COUNTERS.has(dev.value) ? toInt32(acc) : toInt16(acc);
-      }
-      case 'T': {
-        const t = this.mem.T[dev.value];
-        if (t === undefined) return 0;
-        const ticks = Math.floor(t.accMs / getTimerSpec(dev.value).unitMs);
-        return is32Bit ? toInt32(ticks) : toInt16(ticks);
-      }
-      case 'D':
-        return is32Bit ? this.readInt32D(dev.value) : this.readInt16D(dev.value);
-      case 'Z':
-        return toInt16(this.mem.Z?.[dev.value] ?? 0);
-      default:
-        return 0;
-    }
+    return readWordSource(this.mem, src, is32Bit);
   }
 
   private writeWordDest(dev: ParsedDevice, value: number, is32Bit: boolean): void {
-    if (dev.family === 'Z') {
-      if (this.mem.Z === undefined) this.mem.Z = {};
-      this.mem.Z[dev.value] = toInt16(value);
-      return;
-    }
-    if (dev.family === 'D') {
-      if (is32Bit) {
-        this.writeInt32D(dev.value, value);
-      } else {
-        this.writeInt16D(dev.value, value);
-      }
-      return;
-    }
-    throw new VmRuntimeError(`不允許數值寫入軟元件 ${dev.normalized}`);
+    writeWordDest(this.mem, dev, value, is32Bit);
   }
 
   private readBit(dev: ParsedDevice): boolean {
@@ -929,26 +850,7 @@ export class PlcVM {
   }
 
   private stopAxis(axisId: 1 | 2, keepLatch: boolean): void {
-    const st = this.axes[axisId];
-    const busyBit = axisId === 1 ? 8340 : 8350;
-    const pulseY = axisId === 1 ? 'Y0' : 'Y1';
-    st.busy = false;
-    st.mode = 'IDLE';
-    st.freqHz = 0;
-    st.direction = 0;
-    st.pulseFrac = 0;
-    st.activeStep = null;
-    if (!keepLatch) {
-      st.completeLatchedStep = null;
-      if (st.ownsM8029) {
-        this.mem.M[8029] = false;
-        st.ownsM8029 = false;
-      }
-    }
-    this.mem.M[busyBit] = false;
-    if (this.mem.Y[pulseY] !== undefined) {
-      this.mem.Y[pulseY] = false;
-    }
+    stopAxisRuntime(this.mem, this.axes, axisId, keepLatch);
   }
 
   private executePositioning(
@@ -957,210 +859,15 @@ export class PlcVM {
     dtMs: number,
     drivenPosSteps: Set<number>,
   ): void {
-    const axisId = inst.posAxis!;
-    const st = this.axes[axisId];
-    const busyBit = axisId === 1 ? 8340 : 8350;
-    const fwdLimBit = axisId === 1 ? 8343 : 8353;
-    const revLimBit = axisId === 1 ? 8344 : 8354;
-    const stopBit = axisId === 1 ? 8349 : 8359;
-    const posReg = axisId === 1 ? 8340 : 8350;
-    const pulseY = axisId === 1 ? 'Y0' : 'Y1';
-    const dirY = inst.op === 'DZRN' ? (axisId === 1 ? 'Y4' : 'Y5') : inst.dirTarget!.normalized;
-
-    if (!driven) {
-      if (st.activeStep === inst.step) {
-        this.stopAxis(axisId, false);
-      } else if (st.completeLatchedStep === inst.step) {
-        st.completeLatchedStep = null;
-        if (st.ownsM8029) {
-          this.mem.M[8029] = false;
-          st.ownsM8029 = false;
-        }
-      }
-      return;
-    }
-
-    drivenPosSteps.add(inst.step);
-
-    // 若本指令已完成且驅動條件尚未轉 OFF，保持完成鎖定不重複啟動
-    if (st.completeLatchedStep === inst.step) {
-      return;
-    }
-
-    // 同一軸已有其他定位指令正在輸出脈波時不搶佔（對齊 FX3U 單軸互斥）
-    if (st.busy && st.activeStep !== null && st.activeStep !== inst.step) {
-      return;
-    }
-
-    const fwdLimit = this.mem.M[fwdLimBit] === true;
-    const revLimit = this.mem.M[revLimBit] === true;
-    const stopCmd = this.mem.M[stopBit] === true;
-
-    const curPos = this.readInt32D(posReg);
-
-    // 啟動初始化（上升沿）
-    if (st.activeStep !== inst.step) {
-      st.completeLatchedStep = null;
-      this.mem.M[8029] = false;
-      this.axes[1].ownsM8029 = false;
-      this.axes[2].ownsM8029 = false;
-
-      if (inst.op === 'DZRN') {
-        const highHz = Math.min(
-          MAX_PULSE_FREQ_HZ,
-          Math.max(0, this.readWordSource(inst.cmpS1!, true)),
-        );
-        const creepHz = Math.min(
-          MAX_PULSE_FREQ_HZ,
-          Math.max(0, this.readWordSource(inst.cmpS2!, true)),
-        );
-        if (highHz <= 0 || creepHz <= 0 || stopCmd || revLimit) {
-          st.completeLatchedStep = inst.step;
-          return;
-        }
-        const dogNow = this.readBit(inst.dirTarget!);
-        st.activeStep = inst.step;
-        st.mode = 'DZRN';
-        st.busy = true;
-        st.direction = -1;
-        st.dzrnPhase = dogNow ? 'CREEP_OFF_DOG' : 'SEEK_DOG';
-        st.freqHz = dogNow ? creepHz : highHz;
-        st.pulseFrac = 0;
-        this.mem.M[busyBit] = true;
-      } else {
-        const rawS1 = this.readWordSource(inst.cmpS1!, true);
-        const rawHz = Math.min(
-          MAX_PULSE_FREQ_HZ,
-          Math.max(0, this.readWordSource(inst.cmpS2!, true)),
-        );
-        const target = inst.op === 'DDRVI' ? toInt32(curPos + rawS1) : toInt32(rawS1);
-        const diff = target - curPos;
-        if (diff === 0) {
-          // 目標即當前位置：當掃描立即完成並發 M8029
-          st.activeStep = null;
-          st.busy = false;
-          st.mode = 'IDLE';
-          st.freqHz = 0;
-          st.direction = 0;
-          st.completeLatchedStep = inst.step;
-          st.ownsM8029 = true;
-          this.mem.M[busyBit] = false;
-          this.mem.M[8029] = true;
-          return;
-        }
-        const dir: 1 | -1 = diff > 0 ? 1 : -1;
-        if (rawHz <= 0 || stopCmd || (dir === 1 && fwdLimit) || (dir === -1 && revLimit)) {
-          st.completeLatchedStep = inst.step;
-          return;
-        }
-        st.activeStep = inst.step;
-        st.mode = inst.op === 'DDRVI' ? 'DDRVI' : 'DDRVA';
-        st.busy = true;
-        st.targetPulses = target;
-        st.freqHz = rawHz;
-        st.direction = dir;
-        st.pulseFrac = 0;
-        this.mem.M[busyBit] = true;
-      }
-    }
-
-    // 執行中檢查停止與極限保護
-    if (
-      stopCmd ||
-      (st.direction === 1 && fwdLimit) ||
-      (st.direction === -1 && revLimit)
-    ) {
-      st.completeLatchedStep = inst.step;
-      this.stopAxis(axisId, true);
-      return;
-    }
-
-    if (st.mode === 'DZRN') {
-      const highHz = Math.min(
-        MAX_PULSE_FREQ_HZ,
-        Math.max(1, this.readWordSource(inst.cmpS1!, true)),
-      );
-      const creepHz = Math.min(
-        MAX_PULSE_FREQ_HZ,
-        Math.max(1, this.readWordSource(inst.cmpS2!, true)),
-      );
-      const dogNow = this.readBit(inst.dirTarget!);
-
-      if (st.dzrnPhase === 'SEEK_DOG') {
-        if (dogNow) {
-          st.dzrnPhase = 'CREEP_OFF_DOG';
-          st.freqHz = creepHz;
-        } else {
-          st.freqHz = highHz;
-        }
-      } else if (st.dzrnPhase === 'CREEP_OFF_DOG') {
-        if (!dogNow) {
-          // 偵測 DOG 下降沿：立即停止、歸零 D8340/D8350 並發 M8029
-          this.writeInt32D(posReg, 0);
-          st.pulsesDeltaThisScan = 0;
-          st.completeLatchedStep = inst.step;
-          st.ownsM8029 = true;
-          this.stopAxis(axisId, true);
-          this.mem.M[8029] = true;
-          return;
-        }
-        st.freqHz = creepHz;
-      }
-
-      const rawPulses = (st.freqHz * dtMs) / 1000 + st.pulseFrac;
-      const emit = Math.floor(rawPulses);
-      st.pulseFrac = rawPulses - emit;
-      const signedDelta = -emit;
-      if (signedDelta !== 0) {
-        this.writeInt32D(posReg, toInt32(curPos + signedDelta));
-      }
-      st.pulsesDeltaThisScan = signedDelta;
-      this.mem.M[busyBit] = true;
-      this.mem.Y[pulseY] = emit > 0;
-      this.mem.Y[dirY] = false; // 逆轉（往左）
-      return;
-    }
-
-    // DDRVI / DDRVA 推進
-    const remaining = st.targetPulses - curPos;
-    if (remaining === 0) {
-      st.pulsesDeltaThisScan = 0;
-      st.completeLatchedStep = inst.step;
-      st.ownsM8029 = true;
-      this.stopAxis(axisId, true);
-      this.mem.M[8029] = true;
-      return;
-    }
-
-    const dir: 1 | -1 = remaining > 0 ? 1 : -1;
-    st.direction = dir;
-    const rawPulses = (st.freqHz * dtMs) / 1000 + st.pulseFrac;
-    const maxStep = Math.floor(rawPulses);
-    st.pulseFrac = rawPulses - maxStep;
-    const absRem = Math.abs(remaining);
-    const emit = Math.min(absRem, maxStep);
-    const signedDelta = dir * emit;
-    const nextPos = toInt32(curPos + signedDelta);
-    this.writeInt32D(posReg, nextPos);
-    st.pulsesDeltaThisScan = signedDelta;
-    this.mem.Y[pulseY] = emit > 0;
-    this.mem.Y[dirY] = dir > 0;
-
-    if (nextPos === st.targetPulses) {
-      st.completeLatchedStep = inst.step;
-      st.ownsM8029 = true;
-      // 保留本掃描 pulsesDeltaThisScan 供物理滑台走到終點，並於同掃描點亮 M8029
-      st.busy = false;
-      st.mode = 'IDLE';
-      st.freqHz = 0;
-      st.direction = 0;
-      st.pulseFrac = 0;
-      st.activeStep = null;
-      this.mem.M[busyBit] = false;
-      this.mem.M[8029] = true;
-    } else {
-      this.mem.M[busyBit] = true;
-    }
+    executePositioningInstruction(
+      this.mem,
+      this.axes,
+      inst,
+      driven,
+      dtMs,
+      drivenPosSteps,
+      (dev) => this.readBit(dev),
+    );
   }
 
   /**
@@ -1287,21 +994,7 @@ export class PlcVM {
 
       if (isContactCmpOp(op)) {
         const is32 = inst.is32Bit === true;
-        const v1 = this.readWordSource(inst.cmpS1!, is32);
-        const v2 = this.readWordSource(inst.cmpS2!, is32);
-        const suffix = op.slice(op.indexOf('_') + 1);
-        const cmpRes =
-          suffix === 'EQ'
-            ? v1 === v2
-            : suffix === 'NE'
-              ? v1 !== v2
-              : suffix === 'GT'
-                ? v1 > v2
-                : suffix === 'GE'
-                  ? v1 >= v2
-                  : suffix === 'LT'
-                    ? v1 < v2
-                    : v1 <= v2;
+        const cmpRes = evaluateContactComparison(this.mem, inst);
         if (op.startsWith('LD_')) {
           stack.push(cmpRes);
         } else if (op.startsWith('AND_')) {
@@ -1575,19 +1268,7 @@ export class PlcVM {
         case 'MOVP':
         case 'DMOV':
         case 'DMOVP': {
-          const top = this.peekStack(stack, inst);
-          const isPulse = op.endsWith('P');
-          let fire = top;
-          if (isPulse) {
-            const prev = this.mem.edgePrev[inst.step] ?? false;
-            fire = !prev && top;
-            this.mem.edgePrev[inst.step] = top;
-          }
-          if (fire) {
-            const is32 = inst.is32Bit === true;
-            const val = this.readWordSource(inst.cmpS1!, is32);
-            this.writeWordDest(inst.target!, val, is32);
-          }
+          executeMovInstruction(this.mem, inst, this.peekStack(stack, inst));
           break;
         }
         case 'ADD':
@@ -1606,51 +1287,7 @@ export class PlcVM {
         case 'DIVP':
         case 'DDIV':
         case 'DDIVP': {
-          const top = this.peekStack(stack, inst);
-          const isPulse = op.endsWith('P');
-          let fire = top;
-          if (isPulse) {
-            const prev = this.mem.edgePrev[inst.step] ?? false;
-            fire = !prev && top;
-            this.mem.edgePrev[inst.step] = top;
-          }
-          if (fire) {
-            const is32 = inst.is32Bit === true;
-            const v1 = this.readWordSource(inst.cmpS1!, is32);
-            const v2 = this.readWordSource(inst.cmpS2!, is32);
-            const dest = inst.target!;
-            if (op.includes('ADD')) {
-              this.writeWordDest(dest, v1 + v2, is32);
-            } else if (op.includes('SUB')) {
-              this.writeWordDest(dest, v1 - v2, is32);
-            } else if (op.includes('MUL')) {
-              if (is32) {
-                // 32×32 → 64-bit 有號乘積：低 32 位存 (D, D+1)，高 32 位存 (D+2, D+3)
-                const prod = BigInt(v1) * BigInt(v2);
-                const low32 = Number(BigInt.asIntN(32, prod));
-                const high32 = Number(BigInt.asIntN(32, prod >> 32n));
-                this.writeInt32D(dest.value, low32);
-                this.writeInt32D(dest.value + 2, high32);
-              } else {
-                // 16×16 → 32-bit 有號乘積：存 (D, D+1)
-                this.writeInt32D(dest.value, v1 * v2);
-              }
-            } else {
-              // DIV / DDIV（除數為 0 時安全略過）
-              if (v2 !== 0) {
-                const q = Math.trunc(v1 / v2);
-                const r = v1 - q * v2;
-                if (is32) {
-                  // 嚴守三菱 FX 手冊：DDIV 商存 (D, D+1)，餘數存 (D+2, D+3)
-                  this.writeInt32D(dest.value, q);
-                  this.writeInt32D(dest.value + 2, r);
-                } else {
-                  this.writeInt16D(dest.value, q);
-                  this.writeInt16D(dest.value + 1, r);
-                }
-              }
-            }
-          }
+          executeMathInstruction(this.mem, inst, this.peekStack(stack, inst));
           break;
         }
         case 'INC':
@@ -1661,26 +1298,7 @@ export class PlcVM {
         case 'DECP':
         case 'DDEC':
         case 'DDECP': {
-          const top = this.peekStack(stack, inst);
-          const isPulse = op.endsWith('P');
-          let fire = top;
-          if (isPulse) {
-            const prev = this.mem.edgePrev[inst.step] ?? false;
-            fire = !prev && top;
-            this.mem.edgePrev[inst.step] = top;
-          }
-          if (fire) {
-            const is32 = inst.is32Bit === true;
-            const delta = op.includes('INC') ? 1 : -1;
-            const dest = inst.target!;
-            if (dest.family === 'Z') {
-              const cur = toInt16(this.mem.Z?.[dest.value] ?? 0);
-              this.writeWordDest(dest, cur + delta, false);
-            } else {
-              const cur = is32 ? this.readInt32D(dest.value) : this.readInt16D(dest.value);
-              this.writeWordDest(dest, cur + delta, is32);
-            }
-          }
+          executeIncDecInstruction(this.mem, inst, this.peekStack(stack, inst));
           break;
         }
         case 'DDRVI':
@@ -1694,32 +1312,7 @@ export class PlcVM {
     }
 
     // === 階段 2.5：清理因 STL 關閉而未再執行之定位指令軸狀態，並於當掃描即時落實急停／極限旗標 ===
-    for (const axisId of [1, 2] as const) {
-      const st = this.axes[axisId];
-      const fwdLimBit = axisId === 1 ? 8343 : 8353;
-      const revLimBit = axisId === 1 ? 8344 : 8354;
-      const stopBit = axisId === 1 ? 8349 : 8359;
-      if (st.activeStep !== null && !drivenPosSteps.has(st.activeStep)) {
-        this.stopAxis(axisId, false);
-      } else if (
-        st.busy &&
-        (this.mem.M[stopBit] === true ||
-          (st.direction === 1 && this.mem.M[fwdLimBit] === true) ||
-          (st.direction === -1 && this.mem.M[revLimBit] === true))
-      ) {
-        st.completeLatchedStep = st.activeStep;
-        this.stopAxis(axisId, true);
-      } else if (
-        st.completeLatchedStep !== null &&
-        !drivenPosSteps.has(st.completeLatchedStep)
-      ) {
-        st.completeLatchedStep = null;
-        if (st.ownsM8029) {
-          this.mem.M[8029] = false;
-          st.ownsM8029 = false;
-        }
-      }
-    }
+    finalizeScanAxes(this.mem, this.axes, drivenPosSteps);
 
     // === 階段 2 收尾：已關閉 STL 狀態區間之普通 OUT / TMR / PLS / PLF 自動清除（保留 SET、CNT 與積算 T） ===
     if (hasStlBlocks) {

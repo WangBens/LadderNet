@@ -1,0 +1,414 @@
+/* =========================================================================
+ * Phase 5.2：01300 第三題「多段行程教導運轉定位與顯示控制」滑台、手搖輪與操作盤樣式
+ * ========================================================================= */
+
+.plant-panel.is-q3-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 14px;
+}
+
+.q3-slide-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #0f172a 0%, #090e1a 100%);
+  border: 1.5px solid #2b3a55;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+.q3-slide-telemetry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.q3-slide-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.q3-slide-title-group strong {
+  font-size: 13px;
+  color: #f8fafc;
+}
+.q3-slide-dir-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+}
+.q3-slide-dir-pill.is-right {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.q3-slide-dir-pill.is-left {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #fbbf24;
+  color: #fef3c7;
+}
+.q3-slide-readouts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.q3-readout-chip {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: #111b2e;
+  border: 1px solid #263449;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.q3-readout-chip strong {
+  color: #f8fafc;
+}
+.q3-readout-chip.is-pos strong {
+  color: #38bdf8;
+}
+.q3-readout-chip.is-rpm strong {
+  color: #fde68a;
+}
+.q3-readout-chip.is-ready {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  font-weight: 800;
+}
+.q3-readout-chip.is-off {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.q3-slide-svg {
+  width: 100%;
+  height: auto;
+  max-height: 162px;
+  display: block;
+}
+
+.plant-hardware-bay.is-q3-bay {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(248px, 0.85fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.control-door-panel.is-q3-door {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.q3-top-meter-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.q3-mini-vm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: #e2e8f0;
+}
+.q3-mini-vm-svg {
+  width: 54px;
+  height: 28px;
+  display: block;
+}
+
+.q3-hmi-bay {
+  width: 100%;
+}
+
+.q3-door-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(172px, 1.8fr) minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  padding-top: 4px;
+}
+.q3-door-bottom-grid .door-slot {
+  flex: none;
+  max-width: none;
+  width: 100%;
+}
+
+.cos3-top-marks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 3px;
+}
+.cos3-top-marks .cos-mark-btn {
+  padding: 1px 0;
+  text-align: center;
+}
+
+/* 電子手搖輪 MPG */
+.mpg-handwheel-unit {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: #0d1628;
+  border: 1.5px solid #334155;
+}
+.mpg-handwheel-unit.is-disabled {
+  opacity: 0.65;
+}
+.mpg-head-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.mpg-step-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+.mpg-dial-bezel {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #475569 0%, #1e293b 65%, #0f172a 100%);
+  border: 3px solid #64748b;
+  box-shadow:
+    inset 0 2px 5px rgba(255, 255, 255, 0.15),
+    0 5px 14px rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.mpg-dial-bezel:active {
+  cursor: grabbing;
+}
+.mpg-dial-rotor {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    #334155 0deg 6deg,
+    #1e293b 6deg 12deg
+  );
+  border: 2px solid #94a3b8;
+  display: grid;
+  place-items: center;
+}
+.mpg-dial-mark {
+  position: absolute;
+  top: 4px;
+  width: 3px;
+  height: 10px;
+  border-radius: 2px;
+  background: #38bdf8;
+}
+.mpg-dial-handle-peg {
+  position: absolute;
+  bottom: 7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f1f5f9 0%, #94a3b8 65%, #475569 100%);
+  border: 1.5px solid #0f172a;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.65);
+}
+.mpg-dial-center {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  color: #e2e8f0;
+  background: #0f172a;
+  padding: 2px 4px;
+  border-radius: 4px;
+  border: 1px solid #475569;
+}
+.mpg-tick-buttons {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+}
+.mpg-tick-btn {
+  padding: 3px 1px;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #141e33;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+}
+.mpg-tick-btn.is-pos:hover:not(:disabled) {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.2);
+}
+.mpg-tick-btn.is-neg:hover:not(:disabled) {
+  border-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.2);
+}
+
+/* 右側盤內 DIN 鋁軌與士林 SDE-010A2 面板 */
+.din-apparatus-panel.is-q3-din {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.din-rail-row.is-q3-top-rail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.hw-mcth-unit.is-mc-only {
+  width: 100%;
+  max-width: 196px;
+}
+
+.sde-drive-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #1b2436 0%, #0f172a 100%);
+  border: 2px solid #475569;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.sde-drive-panel.is-powered {
+  border-color: #38bdf8;
+}
+.sde-drive-panel.is-ready {
+  border-color: #22c55e;
+  box-shadow: 0 0 16px rgba(34, 197, 94, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.sde-drive-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sde-drive-head strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: #f8fafc;
+}
+.sde-pwr-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  background: #1e293b;
+  border: 1px solid #475569;
+  color: #94a3b8;
+}
+.sde-pwr-pill.on {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: #34d399;
+  color: #6ee7b7;
+}
+.sde-7seg-screen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #06090f;
+  border: 1.5px solid #334155;
+}
+.sde-7seg-val {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  color: #fb7185;
+  text-shadow: 0 0 8px rgba(251, 113, 133, 0.55);
+}
+.sde-7seg-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+.sde-led-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+.sde-led-chip {
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: #0c1322;
+  border: 1px solid #263449;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: center;
+}
+.sde-led-chip.on {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+}
+.sde-led-chip.pulse {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.sde-param-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+  border-top: 1px solid #1e293b;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.sde-param-footer strong {
+  color: #bae6fd;
+}
+.sde-pa-list {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #64748b;
+}
+
+@media (max-width: 1120px) {
+  .plant-hardware-bay.is-q3-bay {
+    grid-template-columns: 1fr;
+  }
+}

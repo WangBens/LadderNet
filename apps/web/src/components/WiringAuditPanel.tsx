@@ -1,5 +1,5 @@
 import type { WiringStageValidationResult } from '@laddernet/core-grader';
-import type { IoMappingReport, Netlist } from '@laddernet/core-wiring';
+import type { IoMappingReport, Netlist, ServoWiringStatus } from '@laddernet/core-wiring';
 import {
   IconAlertCircle,
   IconArrowRight,
@@ -23,6 +23,7 @@ interface WiringAuditPanelProps {
   netlist: Netlist;
   hasExistingWork: boolean;
   liveIoMapping: IoMappingReport;
+  servoChannel?: ServoWiringStatus;
   wiringStagePassed: boolean;
   allowPlcInternalDc24v: boolean;
   onRunAudit: () => void;
@@ -36,6 +37,7 @@ export function WiringAuditPanel({
   netlist,
   hasExistingWork,
   liveIoMapping,
+  servoChannel,
   wiringStagePassed,
   allowPlcInternalDc24v,
   onRunAudit,
@@ -43,6 +45,10 @@ export function WiringAuditPanel({
   onSkipWiringToStage2,
 }: WiringAuditPanelProps) {
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
+  const hasHmiPowerUnit = questionUi.hasHmiPowerUnit ?? questionUi.hasHmi;
+  const hasServoDrive = questionUi.hasServoDrive ?? false;
+  const questionNoLabel =
+    questionId === 'q3' ? '第 3 題' : questionId === 'q2' ? '第 2 題' : '第 1 題';
   const wiredInputCount = liveIoMapping.inputs.filter((i) => i.wired).length;
   const wiredOutputCount = liveIoMapping.outputs.filter((o) => o.wired).length;
   const internalDcViolation = !allowPlcInternalDc24v && liveIoMapping.usesPlcInternalDc24v;
@@ -150,7 +156,7 @@ export function WiringAuditPanel({
                   : '待由外掛 PSU 供電'}
             </strong>
           </div>
-        ) : questionUi.hasHmi ? (
+        ) : hasHmiPowerUnit ? (
           <div className="audit-summary-row">
             <span>人機介面 HMI</span>
             <strong
@@ -170,6 +176,26 @@ export function WiringAuditPanel({
             </strong>
           </div>
         ) : null}
+        {hasServoDrive && (
+          <div className="audit-summary-row">
+            <span>伺服 SDE-010A2</span>
+            <strong
+              className={
+                servoChannel?.opcPowered &&
+                servoChannel.sgGrounded &&
+                servoChannel.pulseAxis !== null
+                  ? 'is-ok'
+                  : 'is-muted'
+              }
+            >
+              {servoChannel?.opcPowered &&
+              servoChannel.sgGrounded &&
+              servoChannel.pulseAxis !== null
+                ? `OPC/SG✓ · 軸${servoChannel.pulseAxis === 1 ? '一' : '二'} · RDY→${servoChannel.rdyInputAddress ?? '?'}`
+                : '待接 CN1 四迴路'}
+            </strong>
+          </div>
+        )}
         <div className="audit-summary-row">
           <span>DC 輸入極性</span>
           <strong
@@ -238,7 +264,22 @@ export function WiringAuditPanel({
         {presentation === null ? (
           <div className="audit-guide">
             <p>完成配線後按「審核外部接線」，4 大必過重點：</p>
-            {questionUi.hasHmi ? (
+            {questionId === 'q3' ? (
+              <ul>
+                <li>
+                  <strong>電晶體汲極架構</strong>：<code>FX3U-32MT</code> 須採 <code>S/S → PSU 24V+</code>、<code>COM1–COM3 → PSU 0V</code>（全數控制迴路藍線，僅 PLC/PSU 受電黃線）。
+                </li>
+                <li>
+                  <strong>伺服 CN1 四迴路</strong>：<code>OPC→24V+</code>、<code>SG→0V</code>、<code>PP/NP</code> 成對接軸二 <code>Y1/Y5</code>（或軸一 <code>Y0/Y4</code>）、<code>SON→Y10</code>、<code>RDY→X10</code>。
+                </li>
+                <li>
+                  <strong>四端子槽型光電 (§9)</strong>：<code>LSL/LSR</code> 須將 <code>L</code> 跨接 <code>V+</code>（Light-ON NC 斷線保護）；原點 <code>DOG</code> 之 <code>L</code> 懸空（Dark-ON NO）。
+                </li>
+                <li>
+                  <strong>手搖輪與急停</strong>：<code>MPG A→X3</code>、<code>B→X4</code> 且 <strong><code>X5</code> 不可佔用</strong>；<code>EMS</code> 須為常閉 <code>b</code> 接點。
+                </li>
+              </ul>
+            ) : questionUi.hasHmi ? (
               <ul>
                 <li>
                   <strong>交流黃線 (2)</strong>：<code>AC 220V</code> 接 PLC、PSU 與 <code>C0–C2</code>（<code>BZ</code>、<code>CB1→MC1</code>、<code>CB2→MC2</code>）。
@@ -270,7 +311,7 @@ export function WiringAuditPanel({
               </ul>
             )}
             <p className="audit-tip">
-              也可按「載入{questionId === 'q2' ? '第 2 題' : '第 1 題'}示範接線」檢視標準課本接法。
+              也可按「載入{questionNoLabel}示範接線」檢視標準課本接法。
             </p>
           </div>
         ) : (

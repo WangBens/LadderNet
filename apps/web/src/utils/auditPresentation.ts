@@ -40,6 +40,7 @@ const CRITICAL_SOLVER_CODES = new Set([
   'DC_SOURCE_CONFLICT',
   'POLARITY_MISMATCH',
   'INVALID_ADDRESS',
+  'MPG_X5_CONFLICT',
 ]);
 
 function recordsEqual(
@@ -70,64 +71,91 @@ export function classifyWiringAuditResult(
 
   // 邊界防呆 #1：嚴格依 questionId 分離各題正常待機輸入向量（絕不覆蓋 Q1 CB2=true）
   const normalInputs: Record<string, boolean> =
-    auditResult.questionId === 'q2'
+    auditResult.questionId === 'q3'
       ? {
           NFB: true,
-          CB1: false,
-          CB2: false,
-          LS1D: false,
-          LS1U: false,
-          COS2: true,
           EMS: false,
-          TH1: false,
-          TH2: false,
+          COS1_1: false,
+          COS1_2: true,
+          COS2_1: false,
+          COS2_2: false,
+          DOG: false,
+          LSL: false,
+          LSR: false,
+          RDY: true,
           MC1: false,
-          MC2: false,
         }
-      : {
-          NFB: true,
-          CB1: false,
-          CB2: true,
-          PB1: false,
-          PB2: false,
-          PB6: false,
-          EMO: false,
-          EMS: false,
-          COS: false,
-          TH1: false,
-          TH2: false,
-          TH3: false,
-          SR: true,
-          MC1: false,
-          MC2: false,
-          MC3: false,
-        };
+      : auditResult.questionId === 'q2'
+        ? {
+            NFB: true,
+            CB1: false,
+            CB2: false,
+            LS1D: false,
+            LS1U: false,
+            COS2: true,
+            EMS: false,
+            TH1: false,
+            TH2: false,
+            MC1: false,
+            MC2: false,
+          }
+        : {
+            NFB: true,
+            CB1: false,
+            CB2: true,
+            PB1: false,
+            PB2: false,
+            PB6: false,
+            EMO: false,
+            EMS: false,
+            COS: false,
+            TH1: false,
+            TH2: false,
+            TH3: false,
+            SR: true,
+            MC1: false,
+            MC2: false,
+            MC3: false,
+          };
   const actuatedInputs: Record<string, boolean> =
-    auditResult.questionId === 'q2'
+    auditResult.questionId === 'q3'
       ? {
           ...normalInputs,
-          LS1D: true,
-          LS1U: true,
-          COS2: false,
           EMS: true,
-          TH1: true,
-          TH2: true,
-          MC1: true,
-          MC2: true,
+          COS1_1: true,
+          COS1_2: false,
+          COS2_1: true,
+          COS2_2: true,
+          DOG: true,
+          LSL: true,
+          LSR: true,
+          RDY: false,
         }
-      : {
-          ...normalInputs,
-          PB1: true,
-          PB2: true,
-          COS: true,
-          TH1: true,
-          TH2: true,
-          TH3: true,
-          SR: true,
-          MC1: true,
-          MC2: true,
-          MC3: true,
-        };
+      : auditResult.questionId === 'q2'
+        ? {
+            ...normalInputs,
+            LS1D: true,
+            LS1U: true,
+            COS2: false,
+            EMS: true,
+            TH1: true,
+            TH2: true,
+            MC1: true,
+            MC2: true,
+          }
+        : {
+            ...normalInputs,
+            PB1: true,
+            PB2: true,
+            COS: true,
+            TH1: true,
+            TH2: true,
+            TH3: true,
+            SR: true,
+            MC1: true,
+            MC2: true,
+            MC3: true,
+          };
   const allOutAddrs: string[] = [];
   const allYTrue: Record<string, boolean> = {};
   for (const node of netlist.nodes) {
@@ -347,6 +375,44 @@ export function classifyWiringAuditResult(
     }
   }
 
+  // 5.5 第 3 題專屬結構化錯誤旗標（區分「未接完待辦」與「接錯模式／接錯極性／佔用 X5」）
+  const scIdle = idleSolve.servoChannel;
+  const q3ComWrongDomain = liveIoMapping.comGroups.some(
+    (g) =>
+      g.powerSource !== 'NONE' &&
+      g.powerSource !== 'PSU_DC_GND' &&
+      g.powerSource !== 'POWER_GND',
+  );
+  const q3WrongSinkPolarity =
+    liveIoMapping.polarity === 'SOURCE' || liveIoMapping.polarity === 'CONFLICT';
+  const q3SensorWrongMode =
+    scIdle !== undefined &&
+    ((scIdle.sensorModes.DOG !== undefined &&
+      scIdle.sensorModes.DOG !== 'UNPOWERED' &&
+      scIdle.sensorModes.DOG !== 'DARK_ON_NO') ||
+      (scIdle.sensorModes.LSL !== undefined &&
+        scIdle.sensorModes.LSL !== 'UNPOWERED' &&
+        scIdle.sensorModes.LSL !== 'LIGHT_ON_NC') ||
+      (scIdle.sensorModes.LSR !== undefined &&
+        scIdle.sensorModes.LSR !== 'UNPOWERED' &&
+        scIdle.sensorModes.LSR !== 'LIGHT_ON_NC'));
+  const q3Mc1OutEntry = liveIoMapping.outputs.find((o) => o.loadIds.includes('MC1'));
+  const q3Mc1Error =
+    idleSolve.plantLoads.MC1 === true ||
+    (q3Mc1OutEntry !== undefined && q3Mc1OutEntry.powerDomain !== 'DC');
+  let q3EmsWrongNo = false;
+  if (auditResult.questionId === 'q3' && !hasCriticalDiag) {
+    const emsNormal = solveWiring(netlist, { ...normalInputs, EMS: false }, {});
+    const emsPressed = solveWiring(netlist, { ...normalInputs, EMS: true }, {});
+    if (!recordsEqual(emsNormal.plcInputs, emsPressed.plcInputs)) {
+      const emsComp = runComplianceChecks(netlist, {
+        clauseLabel: '§9 其他規定',
+        failSafeNcComponents: ['EMS'],
+      });
+      q3EmsWrongNo = emsComp.failures.length > 0;
+    }
+  }
+
   // 6. 逐項對映三態
   const classified: ClassifiedAuditCheck[] = auditResult.checks.map((item) => {
     if (item.passed) {
@@ -359,7 +425,33 @@ export function classifyWiringAuditResult(
         isError = true;
         break;
       case 'CHECK_PLC_AND_PSU_POWER':
+      case 'CHECK_POWER_SUPPLY':
         isError = hasCriticalDiag || internalDcViolation;
+        break;
+      case 'CHECK_FX3U_MT_SINK_AND_HMI':
+        isError =
+          hasCriticalDiag ||
+          q3WrongSinkPolarity ||
+          q3ComWrongDomain ||
+          hmiPolarityViolation;
+        break;
+      case 'CHECK_SERVO_CN1_LOOPS':
+        isError = hasCriticalDiag || scIdle?.sonEnergized === true;
+        break;
+      case 'CHECK_Q3_MC1_DC_LOAD':
+        isError = hasCriticalDiag || q3Mc1Error;
+        break;
+      case 'CHECK_PHOTOELECTRIC_SENSORS':
+        isError = hasCriticalDiag || q3SensorWrongMode;
+        break;
+      case 'CHECK_Q3_EMS_NC':
+        isError = hasCriticalDiag || q3EmsWrongNo;
+        break;
+      case 'CHECK_Q3_COS1_COS2':
+        isError = hasCriticalDiag;
+        break;
+      case 'CHECK_Q3_MPG_C253':
+        isError = hasCriticalDiag || scIdle?.mpgX5Occupied === true;
         break;
       case 'CHECK_SR_DC_POWER':
         isError =

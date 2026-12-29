@@ -462,11 +462,13 @@ export function BreakerSymbolSvg({
 export function McCoilSymbolSvg({
   label,
   active = false,
+  dc24v = false,
 }: {
   label: string;
   active?: boolean;
+  dc24v?: boolean;
 }) {
-  const stroke = active ? '#facc15' : '#e2e8f0';
+  const stroke = active ? (dc24v ? '#38bdf8' : '#facc15') : '#e2e8f0';
   return (
     <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vload" aria-hidden="true">
       <line x1="23" y1="2" x2="23" y2="18.5" stroke={stroke} strokeWidth="2.2" />
@@ -475,22 +477,36 @@ export function McCoilSymbolSvg({
         cx="23"
         cy="34"
         r="15.5"
-        fill={active ? '#2b240d' : '#0b1120'}
+        fill={active ? (dc24v ? '#0c2740' : '#2b240d') : '#0b1120'}
         stroke={stroke}
         strokeWidth="2.2"
       />
       <text
         x="23"
-        y="34"
+        y={dc24v ? '31' : '34'}
         dominantBaseline="central"
         textAnchor="middle"
-        fill={active ? '#fef08a' : '#fde047'}
-        fontSize="11.5"
+        fill={active ? (dc24v ? '#e0f2fe' : '#fef08a') : dc24v ? '#7dd3fc' : '#fde047'}
+        fontSize={dc24v ? '10.5' : '11.5'}
         fontWeight="800"
         fontFamily="monospace"
       >
         {label}
       </text>
+      {dc24v && (
+        <text
+          x="23"
+          y="42.5"
+          dominantBaseline="central"
+          textAnchor="middle"
+          fill="#38bdf8"
+          fontSize="7.2"
+          fontWeight="800"
+          fontFamily="monospace"
+        >
+          DC24V
+        </text>
+      )}
     </svg>
   );
 }
@@ -651,6 +667,193 @@ export function MiniContactIconSvg({
       )}
       <circle cx="13" cy="7" r="2.3" fill="#0b1120" stroke="currentColor" strokeWidth="1.6" />
       <circle cx="13" cy="19" r="2.3" fill="#0b1120" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+/**
+ * 第 3 題四端子槽型光電感測器（EE-SX674：上排 V+/L、下排 V-/OUT，寬 76px × 高 82px）：
+ * L 腳懸空＝Dark-ON (NO，供 DOG)；L 腳跨接 V+＝Light-ON (NC，供 LSL/LSR)。
+ */
+export function PhotoSensorSymbolSvg({
+  label,
+  mode = 'UNPOWERED',
+  active = false,
+}: {
+  label: string;
+  mode?: 'LIGHT_ON_NC' | 'DARK_ON_NO' | 'UNPOWERED';
+  active?: boolean;
+}) {
+  const stroke = active ? '#fbbf24' : mode === 'UNPOWERED' ? '#94a3b8' : '#38bdf8';
+  const modeText =
+    mode === 'LIGHT_ON_NC'
+      ? 'Light-ON'
+      : mode === 'DARK_ON_NO'
+        ? 'Dark-ON'
+        : '未供電';
+  const modeColor =
+    mode === 'LIGHT_ON_NC'
+      ? '#34d399'
+      : mode === 'DARK_ON_NO'
+        ? '#7dd3fc'
+        : '#64748b';
+
+  return (
+    <svg viewBox="0 0 76 82" overflow="visible" className="elec-svg elec-svg-photo" aria-hidden="true">
+      {/* 上排 V+ (25%=19) 與 L (75%=57) 引線 */}
+      <line x1="19" y1="2" x2="19" y2="16" stroke={stroke} strokeWidth="2" />
+      <line x1="57" y1="2" x2="57" y2="16" stroke={stroke} strokeWidth="2" />
+      {/* 下排 V- (25%=19) 與 OUT (75%=57) 引線 */}
+      <line x1="19" y1="66" x2="19" y2="80" stroke={stroke} strokeWidth="2" />
+      <line x1="57" y1="66" x2="57" y2="80" stroke={stroke} strokeWidth="2" />
+
+      {/* 槽型感測器本體 */}
+      <rect
+        x="4"
+        y="16"
+        width="68"
+        height="50"
+        rx="6"
+        fill="#0d1629"
+        stroke={stroke}
+        strokeWidth="1.9"
+      />
+      {/* 頂部端子標記 */}
+      <text x="19" y="26.5" textAnchor="middle" fill="#fca5a5" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+        V+
+      </text>
+      <text x="57" y="26.5" textAnchor="middle" fill="#fde047" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+        L
+      </text>
+      {/* 元件代號 ＋ 即時模式 */}
+      <text
+        x="38"
+        y="40.5"
+        textAnchor="middle"
+        fill="#f8fafc"
+        fontSize="11.5"
+        fontWeight="900"
+        fontFamily="monospace"
+      >
+        {label}
+      </text>
+      <text
+        x="38"
+        y="51.5"
+        textAnchor="middle"
+        fill={modeColor}
+        fontSize="8"
+        fontWeight="800"
+        fontFamily="monospace"
+      >
+        {modeText}
+      </text>
+      {/* 底部端子標記 */}
+      <text x="19" y="62.5" textAnchor="middle" fill="#93c5fd" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+        V-
+      </text>
+      <text x="57" y="62.5" textAnchor="middle" fill="#6ee7b7" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+        OUT
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * 第 3 題電子手搖輪 MPG（寬 88px × 高 82px：上排 V+/0V、下排 A/B 間隔 50px 對齊 X3/X4）。
+ */
+export function MpgSymbolSvg({ powered = false }: { powered?: boolean }) {
+  const stroke = powered ? '#38bdf8' : '#94a3b8';
+  return (
+    <svg viewBox="0 0 88 82" overflow="visible" className="elec-svg elec-svg-mpg" aria-hidden="true">
+      <line x1="22" y1="2" x2="22" y2="16" stroke={stroke} strokeWidth="2" />
+      <line x1="66" y1="2" x2="66" y2="16" stroke={stroke} strokeWidth="2" />
+      <line x1="19" y1="66" x2="19" y2="80" stroke={stroke} strokeWidth="2" />
+      <line x1="69" y1="66" x2="69" y2="80" stroke={stroke} strokeWidth="2" />
+
+      <rect
+        x="4"
+        y="16"
+        width="80"
+        height="50"
+        rx="7"
+        fill="#0d1629"
+        stroke={stroke}
+        strokeWidth="1.9"
+      />
+      <text x="22" y="26.5" textAnchor="middle" fill="#fca5a5" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+        V+
+      </text>
+      <text x="66" y="26.5" textAnchor="middle" fill="#93c5fd" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+        0V
+      </text>
+
+      <circle cx="44" cy="41" r="11" fill="#111c33" stroke={stroke} strokeWidth="1.5" strokeDasharray="3 2" />
+      <text x="44" y="44.5" textAnchor="middle" fill="#e0f2fe" fontSize="10.5" fontWeight="900" fontFamily="monospace">
+        MPG
+      </text>
+
+      <text x="19" y="62.5" textAnchor="middle" fill="#6ee7b7" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+        A
+      </text>
+      <text x="69" y="62.5" textAnchor="middle" fill="#6ee7b7" fontSize="8.5" fontWeight="800" fontFamily="monospace">
+        B
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * 第 3 題三段切換開關（雙組獨立 NO 接點，寬 92px × 高 76px）：
+ * 上排 1a/2a（23% / 77%），下排 1b/2b（23% / 77%，中心距 50px 對齊 X13-X14 / X15-X16）。
+ */
+export function Cos3PosSymbolSvg({
+  label,
+  position = '0',
+  pinLabels = ['1連', '2定'],
+}: {
+  label: string;
+  position?: '0' | '1' | '2';
+  pinLabels?: [string, string];
+}) {
+  const s1 = position === '1' ? '#38bdf8' : '#e2e8f0';
+  const s2 = position === '2' ? '#38bdf8' : '#e2e8f0';
+  return (
+    <svg viewBox="0 0 92 76" overflow="visible" className="elec-svg elec-svg-vcos3" aria-hidden="true">
+      {/* 左接點 1 (x=21) */}
+      <line x1="21" y1="2" x2="21" y2="18" stroke={s1} strokeWidth="2" />
+      <line x1="21" y1="58" x2="21" y2="74" stroke={s1} strokeWidth="2" />
+      <line x1="21" y1="54" x2={position === '1' ? 21 : 13} y2="24" stroke={s1} strokeWidth="2.1" strokeLinecap="round" />
+      <circle cx="21" cy="21" r="3.6" fill="#0b1120" stroke={s1} strokeWidth="1.9" />
+      <circle cx="21" cy="55" r="3.6" fill="#0b1120" stroke={s1} strokeWidth="1.9" />
+
+      {/* 右接點 2 (x=71) */}
+      <line x1="71" y1="2" x2="71" y2="18" stroke={s2} strokeWidth="2" />
+      <line x1="71" y1="58" x2="71" y2="74" stroke={s2} strokeWidth="2" />
+      <line x1="71" y1="54" x2={position === '2' ? 71 : 63} y2="24" stroke={s2} strokeWidth="2.1" strokeLinecap="round" />
+      <circle cx="71" cy="21" r="3.6" fill="#0b1120" stroke={s2} strokeWidth="1.9" />
+      <circle cx="71" cy="55" r="3.6" fill="#0b1120" stroke={s2} strokeWidth="1.9" />
+
+      {/* 連動虛線與標籤 */}
+      <line x1="17" y1="38" x2="67" y2="38" stroke="#64748b" strokeWidth="1.3" strokeDasharray="3 2" />
+      <text
+        x="46"
+        y="34"
+        textAnchor="middle"
+        fill="#fda4af"
+        fontSize="10.5"
+        fontWeight="900"
+        fontFamily="monospace"
+        style={LABEL_HALO_STYLE}
+      >
+        {label}
+      </text>
+      <text x="21" y="46" textAnchor="middle" fill="#cbd5e1" fontSize="8" fontWeight="700" style={LABEL_HALO_STYLE}>
+        {pinLabels[0]}
+      </text>
+      <text x="71" y="46" textAnchor="middle" fill="#cbd5e1" fontSize="8" fontWeight="700" style={LABEL_HALO_STYLE}>
+        {pinLabels[1]}
+      </text>
     </svg>
   );
 }

@@ -2,20 +2,22 @@ import type { ReactNode } from 'react';
 
 interface ContactorThermalStackProps {
   mcCode: string;
-  thCode: string;
+  thCode?: string;
   /** 題目對應額定電流（Q1: 15A / 9A / 9A；Q2: 9A / 9A） */
-  ratedAmps: number;
-  /** 馬達簡稱（如 M1 / #1 泵） */
+  ratedAmps?: number;
+  /** 馬達簡稱（如 M1 / #1 泵 / 伺服主電） */
   motorTag: string;
   /** 電磁接觸器目前吸合狀態 */
   energized: boolean;
-  /** 積熱電驛過載跳脫狀態 */
-  tripped: boolean;
+  /** 積熱電驛過載跳脫狀態（hideThermal=true 時忽略） */
+  tripped?: boolean;
+  /** Phase 5.2：隱藏下方銅腳與積熱電驛（供第 3 題獨立 MC1 直流電磁接觸器複用） */
+  hideThermal?: boolean;
   /** 選配：Q2 §7.4(1) 接觸器強制吸合測試（PLC 未輸出卻吸合） */
   forceClosed?: boolean;
   onToggleForceClosed?: () => void;
-  onTripTh: () => void;
-  onResetTh: () => void;
+  onTripTh?: () => void;
+  onResetTh?: () => void;
   testHighlighted?: boolean;
   testCallout?: ReactNode;
   resetHighlighted?: boolean;
@@ -34,11 +36,12 @@ interface ContactorThermalStackProps {
  */
 export function ContactorThermalStack({
   mcCode,
-  thCode,
-  ratedAmps,
+  thCode = '',
+  ratedAmps = 9,
   motorTag,
   energized,
-  tripped,
+  tripped = false,
+  hideThermal = false,
   forceClosed,
   onToggleForceClosed,
   onTripTh,
@@ -58,8 +61,9 @@ export function ContactorThermalStack({
       className={[
         'hw-mcth-unit',
         compact ? 'is-compact' : '',
+        hideThermal ? 'is-mc-only' : '',
         visualEngaged ? 'is-mc-energized' : '',
-        tripped ? 'is-th-tripped' : '',
+        !hideThermal && tripped ? 'is-th-tripped' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -140,69 +144,73 @@ export function ContactorThermalStack({
         )}
       </div>
 
-      {/* === 連接橋：三支垂直銅腳直插 MC 正下方 === */}
-      <div className="hw-th-copper-legs" aria-hidden="true">
-        <span className="copper-leg" />
-        <span className="copper-leg" />
-        <span className="copper-leg" />
-      </div>
-
-      {/* === 下部：精簡放大直掛積熱電驛 TH 本體（僅保留 TRIP 與 RST 兩顆大按鈕） === */}
-      <div className="hw-th-chassis">
-        <div className="th-head-strip">
-          <div className="th-id-group">
-            <span className="th-code-label">{thCode}</span>
-            <span className="th-rating-chip">{ratedAmps}A</span>
-          </div>
-          <span className={`th-status-flag ${tripped ? 'is-tripped' : ''}`}>
-            <i className="th-status-dot" aria-hidden="true" />
-            {tripped ? 'TRIP 跳脫' : 'OK 正常'}
-          </span>
-        </div>
-
-        {/* 精簡雙大鈕操作排：左紅 TRIP 測試跳脫 ＋ 右藍立體 RST 復歸 */}
-        <div className="th-body-controls is-two-btn">
-          <div
-            className={`th-ctrl-slot ${testHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
-          >
-            {testCallout}
-            <button
-              type="button"
-              className={`th-trip-big-btn ${tripped ? 'is-tripped' : ''}`}
-              onClick={onTripTh}
-              title={`按下 ${thCode} TRIP 鈕模擬過載跳脫`}
-              aria-label={`${thCode} TRIP 測試跳脫`}
-            >
-              <span className="th-btn-title">TRIP</span>
-              <span className="th-btn-sub">{tripped ? '已跳脫' : '過載測試'}</span>
-            </button>
+      {!hideThermal && (
+        <>
+          {/* === 連接橋：三支垂直銅腳直插 MC 正下方 === */}
+          <div className="hw-th-copper-legs" aria-hidden="true">
+            <span className="copper-leg" />
+            <span className="copper-leg" />
+            <span className="copper-leg" />
           </div>
 
-          <div
-            className={`th-ctrl-slot ${resetHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
-          >
-            {resetCallout}
-            <button
-              type="button"
-              className={`th-reset-big-btn ${tripped ? 'is-actionable' : ''}`}
-              onClick={onResetTh}
-              title={`按下 ${thCode} 藍色立體 RST 鈕復歸`}
-              aria-label={`${thCode} RESET 復歸`}
-            >
-              <span className="th-btn-title">RST</span>
-              <span className="th-btn-sub">藍色復歸</span>
-            </button>
-          </div>
-        </div>
+          {/* === 下部：精簡放大直掛積熱電驛 TH 本體（僅保留 TRIP 與 RST 兩顆大按鈕） === */}
+          <div className="hw-th-chassis">
+            <div className="th-head-strip">
+              <div className="th-id-group">
+                <span className="th-code-label">{thCode}</span>
+                <span className="th-rating-chip">{ratedAmps}A</span>
+              </div>
+              <span className={`th-status-flag ${tripped ? 'is-tripped' : ''}`}>
+                <i className="th-status-dot" aria-hidden="true" />
+                {tripped ? 'TRIP 跳脫' : 'OK 正常'}
+              </span>
+            </div>
 
-        {/* 底部 95/96/97/98 黃銅十字接點螺絲 */}
-        <div className="mc-screw-strip bottom" aria-hidden="true">
-          <span className="brass-screw is-small" />
-          <span className="brass-screw is-small" />
-          <span className="brass-screw is-small" />
-          <span className="brass-screw is-small" />
-        </div>
-      </div>
+            {/* 精簡雙大鈕操作排：左紅 TRIP 測試跳脫 ＋ 右藍立體 RST 復歸 */}
+            <div className="th-body-controls is-two-btn">
+              <div
+                className={`th-ctrl-slot ${testHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
+              >
+                {testCallout}
+                <button
+                  type="button"
+                  className={`th-trip-big-btn ${tripped ? 'is-tripped' : ''}`}
+                  onClick={onTripTh}
+                  title={`按下 ${thCode} TRIP 鈕模擬過載跳脫`}
+                  aria-label={`${thCode} TRIP 測試跳脫`}
+                >
+                  <span className="th-btn-title">TRIP</span>
+                  <span className="th-btn-sub">{tripped ? '已跳脫' : '過載測試'}</span>
+                </button>
+              </div>
+
+              <div
+                className={`th-ctrl-slot ${resetHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
+              >
+                {resetCallout}
+                <button
+                  type="button"
+                  className={`th-reset-big-btn ${tripped ? 'is-actionable' : ''}`}
+                  onClick={onResetTh}
+                  title={`按下 ${thCode} 藍色立體 RST 鈕復歸`}
+                  aria-label={`${thCode} RESET 復歸`}
+                >
+                  <span className="th-btn-title">RST</span>
+                  <span className="th-btn-sub">藍色復歸</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 底部 95/96/97/98 黃銅十字接點螺絲 */}
+            <div className="mc-screw-strip bottom" aria-hidden="true">
+              <span className="brass-screw is-small" />
+              <span className="brass-screw is-small" />
+              <span className="brass-screw is-small" />
+              <span className="brass-screw is-small" />
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

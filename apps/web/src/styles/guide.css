@@ -950,11 +950,12 @@
   align-items: center;
   gap: 3px;
   flex: 1;
-  justify-content: center;
+  justify-content: safe center;
   min-width: 0;
   overflow-x: auto;
 }
 .guide-unit-tab {
+  flex-shrink: 0;
   padding: 4px 7px;
   border-radius: 6px;
   border: 1px solid #26354f;

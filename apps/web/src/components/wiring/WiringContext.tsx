@@ -7,6 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import type { PhotoSensorMode, ServoWiringStatus } from '@laddernet/core-wiring';
 import type { WiringComponentId } from '../../store/wiringCatalog.js';
 
 export type PinJunctionState = 'NONE' | 'DC_BLUE' | 'AC_YELLOW' | 'MIXED';
@@ -157,6 +158,14 @@ export interface PlcUnitNodeData extends Record<string, unknown> {
   plcAcPowered: boolean;
   allowPlcInternalDc24v: boolean;
   plcBannerLabel: string;
+  plcModel: 'FX3U_MR' | 'FX3U_32MT';
+}
+
+export interface ServoDriveNodeData extends Record<string, unknown> {
+  servoChannel?: ServoWiringStatus;
+  servoReady: boolean;
+  servoMainPower: boolean;
+  shortNodeIds: string[];
 }
 
 export interface AcSourceNodeData extends Record<string, unknown> {
@@ -187,6 +196,8 @@ export interface SymbolDeviceNodeData extends Record<string, unknown> {
   contactType?: 'NO' | 'NC';
   active: boolean;
   cosPosition: '1' | '2';
+  cos3Position?: '0' | '1' | '2';
+  sensorMode?: PhotoSensorMode;
   shortNodeIds: string[];
   onToggleContactType: (id: WiringComponentId) => void;
   onRemoveComponent: (id: WiringComponentId) => void;
@@ -198,4 +209,5 @@ export type WiringCanvasNode =
   | Node<PsuUnitNodeData, 'psuUnit'>
   | Node<SrUnitNodeData, 'srUnit'>
   | Node<HmiUnitNodeData, 'hmiUnit'>
+  | Node<ServoDriveNodeData, 'servoDrive'>
   | Node<SymbolDeviceNodeData, 'elecSymbol'>;

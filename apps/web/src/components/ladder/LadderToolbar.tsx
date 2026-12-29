@@ -536,12 +536,18 @@ export function LadderToolbar({
               >
                 <span>
                   <IconRefresh size={13} />{' '}
-                  {questionId === 'q2'
-                    ? '示範程式（課本步進 STL ＋ CMP）'
-                    : '示範程式（步進 STL）'}
+                  {questionId === 'q3'
+                    ? '示範程式（69 階步進 STL ＋ 定位）'
+                    : questionId === 'q2'
+                      ? '示範程式（課本步進 STL ＋ CMP）'
+                      : '示範程式（步進 STL）'}
                 </span>
                 <span className="dropdown-meta">
-                  {questionId === 'q2' ? '含輸出確認' : '課本雙步進'}
+                  {questionId === 'q3'
+                    ? 'DDRVA / DZRN'
+                    : questionId === 'q2'
+                      ? '含輸出確認'
+                      : '課本雙步進'}
                 </span>
               </button>
 

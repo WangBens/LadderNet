@@ -1,9 +1,11 @@
 import type { HmiScreenConfig, PlcMemory } from '@laddernet/core-plc';
-import type { IoMappingReport } from '@laddernet/core-wiring';
+import type { IoMappingReport, ServoWiringStatus } from '@laddernet/core-wiring';
 import { useMemo } from 'react';
 import {
   extractHmiDeviceBindings,
   readPlcDeviceBit,
+  readPlcRegisterFormatted,
+  type HmiBindingCategory,
 } from '../utils/deviceComments.js';
 
 interface IoReferenceTableProps {
@@ -11,6 +13,26 @@ interface IoReferenceTableProps {
   plcInputs: Record<string, boolean>;
   plcMemory: PlcMemory | null;
   hmiConfig?: HmiScreenConfig | null;
+  servoChannel?: ServoWiringStatus | null;
+}
+
+function categoryTag(cat: HmiBindingCategory): string {
+  switch (cat) {
+    case 'LAMP':
+      return '燈';
+    case 'SWITCH':
+      return '鈕';
+    case 'SELECTOR':
+      return '切';
+    case 'NUMERIC_IN':
+      return '入';
+    case 'NUMERIC_DISP':
+      return '顯';
+    case 'BLINK':
+      return '閃';
+    case 'ALARM':
+      return '警';
+  }
 }
 
 export function IoReferenceTable({
@@ -18,6 +40,7 @@ export function IoReferenceTable({
   plcInputs,
   plcMemory,
   hmiConfig = null,
+  servoChannel = null,
 }: IoReferenceTableProps) {
   const wiredInputs = ioMapping.inputs.filter((i) => i.wired);
   const wiredOutputs = ioMapping.outputs.filter((o) => o.wired);
@@ -65,7 +88,29 @@ export function IoReferenceTable({
         </div>
       </div>
 
-      {/* X 輸入對照表（緊湊免捲動） */}
+      {/* 第 3 題專屬：士林 SDE-010A2 伺服 CN1 即時狀態帶 */}
+      {servoChannel !== null && servoChannel !== undefined && (
+        <div className="io-servo-strip" aria-label="伺服 CN1 即時迴路狀態">
+          <span className={`io-com-chip ${servoChannel.opcPowered ? 'is-ok' : ''}`}>
+            OPC:{servoChannel.opcPowered ? '24V✓' : '未接'}
+          </span>
+          <span className={`io-com-chip ${servoChannel.sgGrounded ? 'is-ok' : ''}`}>
+            SG:{servoChannel.sgGrounded ? '0V✓' : '未接'}
+          </span>
+          <span className={`io-com-chip ${servoChannel.pulseAxis !== null ? 'is-ok' : ''}`}>
+            {servoChannel.pulseAxis === 1
+              ? '軸一(Y0/Y4)'
+              : servoChannel.pulseAxis === 2
+                ? '軸二(Y1/Y5)'
+                : '脈波未接'}
+          </span>
+          <span className={`io-com-chip ${servoChannel.rdyInputAddress ? 'is-ok' : ''}`}>
+            RDY→{servoChannel.rdyInputAddress ?? '未接'}
+          </span>
+        </div>
+      )}
+
+      {/* X 輸入對照表 */}
       <div className="io-section">
         <div className="io-section-title">
           <span>X 輸入對照（已接 {wiredInputs.length} 點）</span>
@@ -95,7 +140,7 @@ export function IoReferenceTable({
         )}
       </div>
 
-      {/* Y 輸出對照表（緊湊免捲動） */}
+      {/* Y 輸出對照表 */}
       <div className="io-section">
         <div className="io-section-title">
           <span>Y 輸出與串接鏈（已接 {wiredOutputs.length} 點）</span>
@@ -134,12 +179,12 @@ export function IoReferenceTable({
         )}
       </div>
 
-      {/* Phase 4.2：含 HMI 題目時同步顯示「HMI 軟元件綁定對照表」 */}
+      {/* HMI 軟元件綁定對照表（支援 Q2 自繪與 Q3 內建雙頁數值／閃爍／警報對照） */}
       {hmiConfig !== null && (
         <div className="io-section is-hmi-section">
           <div className="io-section-title">
             <span>HMI 軟元件綁定對照（共 {hmiRows.length} 項）</span>
-            <span>即時狀態</span>
+            <span>即時數值 / 狀態</span>
           </div>
           {hmiRows.length === 0 ? (
             <div className="io-empty-note">尚未於 HMI 設計器配置任何元件</div>
@@ -147,26 +192,33 @@ export function IoReferenceTable({
             <table className="io-map-table">
               <tbody>
                 {hmiRows.map((row) => {
-                  const isOn = readPlcDeviceBit(plcMemory, plcInputs, row.address);
+                  const isNumeric =
+                    row.category === 'NUMERIC_IN' || row.category === 'NUMERIC_DISP';
+                  const isOn = !isNumeric
+                    ? readPlcDeviceBit(plcMemory, plcInputs, row.address)
+                    : false;
+                  const formattedVal = isNumeric
+                    ? readPlcRegisterFormatted(plcMemory, row)
+                    : '';
                   return (
                     <tr key={row.key} className={isOn ? 'is-on' : ''}>
                       <td className="col-addr">
                         <span>{row.address}</span>
-                        <small className="col-com-sub">
-                          {row.category === 'LAMP'
-                            ? '燈'
-                            : row.category === 'SWITCH'
-                              ? '鈕'
-                              : '切'}
-                        </small>
+                        <small className="col-com-sub">{categoryTag(row.category)}</small>
                       </td>
                       <td className="col-chain" title={row.detail}>
                         {row.label}
                       </td>
                       <td className="col-state">
-                        <span className={`io-led-pill ${isOn ? 'on' : 'off'}`}>
-                          {isOn ? 'ON' : 'OFF'}
-                        </span>
+                        {isNumeric ? (
+                          <span className="io-reg-pill">{formattedVal}</span>
+                        ) : (
+                          <span
+                            className={`io-led-pill ${isOn ? (row.category === 'ALARM' ? 'alarm' : 'on') : 'off'}`}
+                          >
+                            {isOn ? 'ON' : 'OFF'}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

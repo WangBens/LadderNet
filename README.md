@@ -11,7 +11,7 @@
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0ea5e9?style=for-the-badge&logo=githubpages&logoColor=white)](https://wangbens.github.io/LadderNet/)
 [![CI Status](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml)
-[![Tests](https://img.shields.io/badge/Vitest-161%20Passed%20(33%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
+[![Tests](https://img.shields.io/badge/Vitest-184%20Passed%20(39%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20%7C%20Zero%20any-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](#架構設計與核心原則)
 [![Zero Backend](https://img.shields.io/badge/Architecture-100%25%20Client--Side-facc15?style=for-the-badge&logo=vite&logoColor=black)](#系統架構)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
@@ -41,7 +41,7 @@
 
 ## ✨ 題庫大廳與多階段互動學習閉環
 
-網站開機即進入 **「01300 工業配線乙級 · 題庫大廳」**，已完整開放 **第 1 題「自動啟閉控制（4 關卡）」** 與 **第 2 題「兩部抽水機控制（含 7 吋 HMI · 5 關卡）」**，每題皆獨立自動存檔於本機 `localStorage`（`laddernet:workspace:v1:<questionId>`），重整或切題零遺失：
+網站開機即進入 **「01300 工業配線乙級 · 題庫大廳」**，已完整開放 **第 1 題「自動啟閉控制（4 關卡）」**、**第 2 題「兩部抽水機控制（含 7 吋 HMI · 5 關卡）」** 與 **第 3 題「多段行程教導運轉定位與顯示控制（FX3U-32MT + 士林 SDE-010A2 + 內建雙頁 HMI · 4 關卡）」**，每題皆按題按關卡 Code Splitting 動態拆包並獨立自動存檔於本機 `localStorage`（`laddernet:workspace:v1:<questionId>`），重整或切題零遺失：
 
 | 關卡 | 功能模組 | 核心能力與亮點 |
 | :---: | :--- | :--- |
@@ -256,7 +256,7 @@ pnpm --filter @laddernet/web dev
 # 全工作區 TypeScript 嚴格編譯檢查（含前端打包）
 pnpm typecheck
 
-# 執行全部 33 組測試檔（161 項單元與整合測試）
+# 執行全部 39 組測試檔（184 項單元與整合測試）
 pnpm test
 
 # 正式生產建置
@@ -319,10 +319,12 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 <details>
 <summary><b>🔬 技術規格文件索引（`docs/`）</b>（點擊展開）</summary>
 
+- [`docs/CODEBASE_MAP.md`](./docs/CODEBASE_MAP.md) — 1 頁式 Monorepo 導航地圖、HMI 關卡架構規範與新增第 4～6 題最小修改清單
 - [`docs/SPEC.md`](./docs/SPEC.md) — 完整系統規格書、架構設計與分階段規劃
 - [`docs/ISA_AND_CONTRACTS.md`](./docs/ISA_AND_CONTRACTS.md) — 全核心套件型別契約、指令集 ISA 與資料結構定義
 - [`docs/Q1_GROUND_TRUTH.md`](./docs/Q1_GROUND_TRUTH.md) — 01300 工乙第 1 題官方動作基準、11 大項評分表與 §4 合規規則
 - [`docs/Q2_GROUND_TRUTH.md`](./docs/Q2_GROUND_TRUTH.md) — 01300 工乙第 2 題官方動作基準、7 吋 HMI 規範、9 大項評分表與 §7.3/§7.4 合規規則
+- [`docs/Q3_GROUND_TRUTH.md`](./docs/Q3_GROUND_TRUTH.md) — 01300 工乙第 3 題官方 108 動作基準、FX3U-32MT + SDE-010A2 配線、雙頁 HMI 暫存器與 9 大項（107 次要點）評分表
 - [`docs/AGENT_RULES.md`](./docs/AGENT_RULES.md) — 純核心零 DOM 紀律、編碼規範與稽核標準
 - [`ai-pipeline/README.md`](./ai-pipeline/README.md) — 合成錯題管線實跑統計報表與 Phase 4 LoRA 微調銜接說明
 
@@ -341,7 +343,7 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 | **`packages/core-slicer`** | 跨層 MC 輔點連動切片、循環 STL 防膨脹、NC+ANI 雙重反轉偵測與 64-bit FNV-1a 指紋 | ✅ Passing |
 | **`apps/web` & `tests/integration`** | 障礙避讓／平行分軌／圓弧跳線幾何與 T 字圓點、7" HMI 設計器與分題自動存檔、統一批改計數與全中文診斷、三層解耦整合 | ✅ Passing |
 
-> 目前共 **33 個測試檔、161 項測試 100% 通過**（`CorePurityHits = 0`），且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
+> 目前共 **39 個測試檔、184 項測試 100% 通過**（`CorePurityHits = 0`），且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
 
 ---
 
@@ -353,8 +355,9 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 - [x] **Phase 3 – 3.1**：`core-slicer` 反向靜態切片器、BYOK 跨層 AI 除錯、550+ 筆合成錯題管線、三菱積算計時器 `T250–T255`、課本級 `FX3G/3U` 與 `XPS-AF` 視覺及並行雙步進黃金解
 - [x] **Phase 3.2 – 3.6**：同電位 MST ＋ 單一 `Shared Bus Y` 智慧走線與幾何 T 字圓點、關卡 0 互動教學導覽與工廠實務、`PAUSE` 定格、`NFB` 真實冷重啟、雙層 `QuestionRegistry` 插件架構、三態審核與考生語言批改
 - [x] **Phase 4.1 – 4.3**：獨立選題入口頁（題庫大廳）＋ 分題 `localStorage` 自動存檔 ＋ 完整開放 **01300 第 2 題「兩部抽水機控制（含 7 吋 HMI）」** 5 關卡（`CMP` 四格指令、7 吋 HMI 視覺設計器、傳統／步進雙黃金滿分解、手撥雙球浮球與 1:1 門板）＋ 全站共用擬真電盤器具庫（`VS`/`AS`、`NFB`、`MC+TH`、`BZ`、`EMS`）＋ 關卡 1 障礙避讓／平行分軌／圓弧跳線引擎
-- [ ] **Phase 4.4+**：依序擴充 01300 工業配線乙級 **第 3～6 題**（多段行程教導定位、粉料秤重、自動門、污水池排放）
-- [ ] **Phase 5**：擴大跨題合成錯題語料，完成專屬工業控制除錯小模型 QLoRA 微調與開源權重釋出
+- [x] **Phase 5.1 – 5.2**：按題按關卡 Code Splitting（入口 chunk 僅 ~30 kB）＋ 核心巨檔瘦身與 `docs/CODEBASE_MAP.md` ＋ 正式開放 **01300 第 3 題「多段行程教導運轉定位與顯示控制」** 完整 4 關卡（`FX3U-32MT` 電晶體汲極、`SDE-010A2` 伺服 CN1 四迴路、四端子光電、手搖輪 `C253`、5 格定位指令 `DDRVA/DDRVI/DZRN`、內建雙頁數值 HMI、滾珠螺桿滑台動畫與 9 大項 107 點黑箱批改）
+- [ ] **Phase 5.3+**：依序擴充 01300 工業配線乙級 **第 4～6 題**（粉料秤重、自動門、污水池排放）
+- [ ] **Phase 6**：擴大跨題合成錯題語料，完成專屬工業控制除錯小模型 QLoRA 微調與開源權重釋出
 
 ---
 

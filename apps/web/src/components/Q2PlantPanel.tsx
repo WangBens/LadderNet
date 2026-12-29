@@ -37,7 +37,7 @@ interface Q2PlantPanelProps {
   onAction: (
     action: PhysicalActionType,
     target: string,
-    value?: string | boolean,
+    value?: string | boolean | number,
   ) => void;
 }
 

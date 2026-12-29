@@ -43,6 +43,16 @@ export type Q2ComponentId =
   | 'CB2'
   | 'MC2';
 
+export type Q3ComponentId =
+  | 'DOG'
+  | 'LSL'
+  | 'LSR'
+  | 'MPG'
+  | 'COS1'
+  | 'COS2'
+  | 'EMS'
+  | 'MC1';
+
 export type Q1DeviceKind =
   | 'PB'
   | 'TH'
@@ -54,11 +64,14 @@ export type Q1DeviceKind =
   | 'BZ'
   | 'EMS'
   | 'FLOAT'
-  | 'BREAKER';
+  | 'BREAKER'
+  | 'PHOTO_SENSOR'
+  | 'MPG'
+  | 'COS_3POS';
 
 export interface Q1ComponentCatalogItem {
   id: WiringComponentId;
-  /** 畫布與託盤顯示代號（例：PB1、SR 13-14、MC1-a、PL1、LS1D、CB1） */
+  /** 畫布與託盤顯示代號（例：PB1、SR 13-14、MC1-a、PL1、LS1D、CB1、DOG、MPG） */
   shortLabel: string;
   /** 無劇透元件名稱（不提示該選 NO 或 NC；SR 遠端接點清楚標示為 XPS-AF 遠端符號） */
   title: string;
@@ -72,6 +85,10 @@ export interface Q1ComponentCatalogItem {
   srTerminalPair?: ['13', '14'] | ['23', '24'];
   /** 兩段切換開關底部腳位標籤（預設 ['1', '2']；Q2 COS2 為 ['1缺水', '2允許']） */
   cosPinLabels?: [string, string];
+  /** 三段切換開關兩組獨立接點標籤（例：COS1 為 ['1連', '2定']；COS2 為 ['1×1', '2×100']） */
+  cos3PinLabels?: [string, string];
+  /** MC 線圈電壓域（預設 AC220V；第 3 題 MC1 為 DC24V） */
+  coilVoltage?: 'AC220V' | 'DC24V';
   defaultPos: { x: number; y: number };
   pinIds: string[];
 }
@@ -87,6 +104,24 @@ export const PLC_INPUT_ADDRESSES = [
   'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17',
   'X20', 'X21', 'X22',
 ] as const;
+
+/** 三菱 FX3U-32MT（電晶體汲極輸出，第 3 題）：輸入 16 點 X0–X17 */
+export const FX3U_MT_INPUT_ADDRESSES = [
+  'X0', 'X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7',
+  'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17',
+] as const;
+
+/** 三菱 FX3U-32MT 汲極輸出共用端分組（COM1–COM3 → DC 0V） */
+export const FX3U_MT_COM_GROUPS: ReadonlyArray<{
+  comId: string;
+  comGroup: string;
+  label: string;
+  outputs: ReadonlyArray<string>;
+}> = [
+  { comId: 'plc_com1', comGroup: 'COM1', label: 'COM1', outputs: ['Y0', 'Y1', 'Y2', 'Y3'] },
+  { comId: 'plc_com2', comGroup: 'COM2', label: 'COM2', outputs: ['Y4', 'Y5', 'Y6', 'Y7'] },
+  { comId: 'plc_com3', comGroup: 'COM3', label: 'COM3', outputs: ['Y10', 'Y11', 'Y12', 'Y13'] },
+];
 
 /**
  * Phase 3.1：對齊課本標準三菱 FX3G/3U MR 輸出共用端分組（共 22 格，與上排 +24V/0V/S/S/X0–X22 完全對齊）：

@@ -50,8 +50,7 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     summary:
       '三菱 FX3U-32MT 搭配士林 SDE-010A2 伺服驅動器、DDRVA / DZRN 定位控制、C253 手搖輪寸動、教導記憶（A/B/C/D）與官方 9 大項 107 點黑箱批改。',
     tags: ['FX3U-32MT 定位', 'DDRVA / DZRN', 'C253 手搖輪', '9 大項 107 點批改'],
-    availability: 'ENGINE_READY',
-    statusNote: '核心定位引擎與批改已就緒 · Phase 5.2 開放接線盤與滑台模擬',
+    availability: 'OPEN',
   },
   {
     id: 'q4',

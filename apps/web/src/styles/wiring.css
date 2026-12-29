@@ -2643,3 +2643,146 @@
 .elec-node.kind-breaker.is-tripped {
   filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.5));
 }
+
+
+/* =========================================================================
+ * Phase 5.2：第 3 題 FX3U-32MT 電晶體汲極 PLC、士林 SDE-010A2 伺服驅動器與四端子光電/MPG/COS
+ * ========================================================================= */
+.fx-plc-chassis.is-mt-chassis {
+  border-color: #38bdf8;
+}
+.fx-term-cell.is-x5-reserved {
+  background: rgba(245, 158, 11, 0.12);
+}
+.fx-internal-off-tag.is-reserved {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.55);
+}
+.fx-com-group.is-mt-sink-group {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+.fx-term-cell.term-com.is-dc-com {
+  background: rgba(14, 165, 233, 0.2);
+}
+.fx-com-tag.is-dc {
+  color: #7dd3fc;
+}
+
+.servo-drive-unit-box {
+  width: 444px;
+  border-radius: 8px;
+  border: 2px solid #475569;
+  background: linear-gradient(180deg, #162136 0%, #0d1424 100%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
+  overflow: visible;
+  user-select: none;
+}
+.servo-drive-unit-box.is-wired {
+  border-color: #38bdf8;
+}
+.servo-drive-unit-box.is-ready {
+  border-color: #22c55e;
+  box-shadow: 0 0 18px rgba(34, 197, 94, 0.26), 0 10px 26px rgba(0, 0, 0, 0.58);
+}
+.servo-cn1-top-pins {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  background: #0f172a;
+  border-bottom: 1.5px solid #334155;
+  border-radius: 6px 6px 0 0;
+}
+.servo-cn1-pin-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 3px 6px;
+  border-right: 1px solid #1e293b;
+  font-family: var(--font-mono);
+}
+.servo-cn1-pin-col:last-child {
+  border-right: none;
+}
+.servo-cn1-pin-col.is-on {
+  background: rgba(56, 189, 248, 0.1);
+}
+.servo-cn1-pin-col.is-short {
+  background: rgba(239, 68, 68, 0.28);
+}
+.servo-pin-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: #e0f2fe;
+}
+.servo-pin-no {
+  font-size: 8.5px;
+  color: #94a3b8;
+}
+.servo-pin-role {
+  font-size: 8px;
+  color: #64748b;
+}
+.servo-drive-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.servo-drive-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.servo-drive-brand strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 900;
+  color: #f8fafc;
+  letter-spacing: 0.4px;
+}
+.servo-drive-brand span {
+  font-size: 9.5px;
+  color: #94a3b8;
+}
+.servo-loop-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.servo-badge {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #94a3b8;
+}
+.servo-badge.is-ok {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #bae6fd;
+}
+.servo-badge.is-ready {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #6ee7b7;
+}
+
+.elec-svg-photo {
+  width: 76px;
+  height: 82px;
+}
+.elec-svg-mpg {
+  width: 88px;
+  height: 82px;
+}
+.elec-svg-vcos3 {
+  width: 92px;
+  height: 76px;
+}

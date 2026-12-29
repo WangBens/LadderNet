@@ -1,4 +1,8 @@
-import type { Q1PlantSnapshot, Q2PlantSnapshot } from '@laddernet/core-plant';
+import type {
+  Q1PlantSnapshot,
+  Q2PlantSnapshot,
+  Q3PlantSnapshot,
+} from '@laddernet/core-plant';
 import type { PlcMemory } from '@laddernet/core-plc';
 import {
   analyzeWireColors,
@@ -40,6 +44,8 @@ import {
 import { getQuestionUi } from '../questions/registry.js';
 import type { AddWireResult } from '../store/useWorkspaceStore.js';
 import {
+  FX3U_MT_COM_GROUPS,
+  FX3U_MT_INPUT_ADDRESSES,
   PLC_COM_GROUPS,
   PLC_INPUT_ADDRESSES,
   type PlacedComponentState,
@@ -81,7 +87,7 @@ interface WiringBoardProps {
   hmiPolarityReversed: boolean;
   allowPlcInternalDc24v: boolean;
   plcMemory: PlcMemory | null;
-  plantSnapshot: Q1PlantSnapshot | Q2PlantSnapshot;
+  plantSnapshot: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot;
   onSetActiveWireColor: (color: WireColor) => void;
   onPlaceComponent: (
     id: WiringComponentId,
@@ -111,9 +117,15 @@ const VERTICAL_ALIGN_SNAP_PX = 10;
 type WiringConfirmKind = 'CLEAR' | 'LOAD_GOLDEN' | 'SKIP_TO_STAGE2';
 
 function isQ1Snapshot(
-  snap: Q1PlantSnapshot | Q2PlantSnapshot,
+  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot,
 ): snap is Q1PlantSnapshot {
   return 'safetyRelay' in snap;
+}
+
+function isQ3Snapshot(
+  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot,
+): snap is Q3PlantSnapshot {
+  return 'slide' in snap;
 }
 
 function WiringBoardInner({
@@ -279,6 +291,12 @@ function WiringBoardInner({
     }
   }, [placedById, selectedCompId]);
 
+  const plcModel = questionUi.plcModel ?? 'FX3U_MR';
+  const hasHmiPowerUnit = questionUi.hasHmiPowerUnit ?? questionUi.hasHmi;
+  const hasServoDrive = questionUi.hasServoDrive ?? false;
+  const questionNoLabel =
+    questionId === 'q3' ? '第 3 題' : questionId === 'q2' ? '第 2 題' : '第 1 題';
+
   const pinToNodeIdMap = useMemo(() => {
     const map = new Map<string, string>();
     map.set('pwr_ac_l', 'ac_power_source');
@@ -295,24 +313,44 @@ function WiringBoardInner({
       map.set('xps_23', 'sr_unit');
       map.set('xps_24', 'sr_unit');
     }
-    if (questionUi.hasHmi) {
+    if (hasHmiPowerUnit) {
       map.set('hmi_dc_pos', 'hmi_unit');
       map.set('hmi_dc_gnd', 'hmi_unit');
       map.set('hmi_dc_g', 'hmi_unit');
     }
+    if (hasServoDrive) {
+      map.set('sv_opc', 'servo_drive');
+      map.set('sv_sg', 'servo_drive');
+      map.set('sv_pp', 'servo_drive');
+      map.set('sv_np', 'servo_drive');
+      map.set('sv_son', 'servo_drive');
+      map.set('sv_rdy', 'servo_drive');
+    }
     map.set('plc_ac_l', 'plc_unit');
     map.set('plc_ac_n', 'plc_unit');
     map.set('plc_ac_g', 'plc_unit');
-    map.set('pwr_24v', 'plc_unit');
-    map.set('pwr_0v', 'plc_unit');
     map.set('plc_ss', 'plc_unit');
-    for (const addr of PLC_INPUT_ADDRESSES) {
-      map.set(`plc_${addr.toLowerCase()}`, 'plc_unit');
-    }
-    for (const grp of PLC_COM_GROUPS) {
-      map.set(grp.comId, 'plc_unit');
-      for (const yAddr of grp.outputs) {
-        map.set(`plc_${yAddr.toLowerCase()}`, 'plc_unit');
+    if (plcModel === 'FX3U_32MT') {
+      for (const addr of FX3U_MT_INPUT_ADDRESSES) {
+        map.set(`plc_${addr.toLowerCase()}`, 'plc_unit');
+      }
+      for (const grp of FX3U_MT_COM_GROUPS) {
+        map.set(grp.comId, 'plc_unit');
+        for (const yAddr of grp.outputs) {
+          map.set(`plc_${yAddr.toLowerCase()}`, 'plc_unit');
+        }
+      }
+    } else {
+      map.set('pwr_24v', 'plc_unit');
+      map.set('pwr_0v', 'plc_unit');
+      for (const addr of PLC_INPUT_ADDRESSES) {
+        map.set(`plc_${addr.toLowerCase()}`, 'plc_unit');
+      }
+      for (const grp of PLC_COM_GROUPS) {
+        map.set(grp.comId, 'plc_unit');
+        for (const yAddr of grp.outputs) {
+          map.set(`plc_${yAddr.toLowerCase()}`, 'plc_unit');
+        }
       }
     }
     for (const comp of placedComponents) {
@@ -323,7 +361,14 @@ function WiringBoardInner({
       }
     }
     return map;
-  }, [placedComponents, questionUi.hasSafetyRelay, questionUi.hasHmi, catalogById]);
+  }, [
+    placedComponents,
+    questionUi.hasSafetyRelay,
+    hasHmiPowerUnit,
+    hasServoDrive,
+    plcModel,
+    catalogById,
+  ]);
 
   const getDeviceActive = useCallback(
     (id: WiringComponentId): boolean => {
@@ -371,6 +416,27 @@ function WiringBoardInner({
             return false;
         }
       }
+      if (isQ3Snapshot(plantSnapshot)) {
+        const c = plantSnapshot.controls;
+        const s = plantSnapshot.slide;
+        const l = plantSnapshot.loads;
+        switch (id) {
+          case 'DOG':
+            return s.dogActive;
+          case 'LSL':
+            return s.lslActive;
+          case 'LSR':
+            return s.lsrActive;
+          case 'MPG':
+            return wiringResult.servoChannel?.mpgPowered ?? false;
+          case 'EMS':
+            return c.emsLatched;
+          case 'MC1':
+            return l.MC1;
+          default:
+            return false;
+        }
+      }
       const c = plantSnapshot.controls;
       const l = plantSnapshot.loads;
       switch (id) {
@@ -402,7 +468,7 @@ function WiringBoardInner({
           return false;
       }
     },
-    [plantSnapshot],
+    [plantSnapshot, wiringResult.servoChannel?.mpgPowered],
   );
 
   // 鍵盤快捷鍵：1=藍線、2=黃線、Esc 取消、Delete/Backspace 刪除選中導線或選中現場元件（確認視窗開啟時自動隔離）
@@ -534,10 +600,19 @@ function WiringBoardInner({
 
   const cosPosForCanvas: '1' | '2' = isQ1Snapshot(plantSnapshot)
     ? plantSnapshot.controls.cosPosition
-    : plantSnapshot.controls.cos2Position;
+    : isQ3Snapshot(plantSnapshot)
+      ? '1'
+      : plantSnapshot.controls.cos2Position;
   const safeReadyForCanvas = isQ1Snapshot(plantSnapshot)
     ? plantSnapshot.safetyRelay.safeReady
     : false;
+  const q3Cos1Pos = isQ3Snapshot(plantSnapshot) ? plantSnapshot.controls.cos1Position : '0';
+  const q3Cos2Pos = isQ3Snapshot(plantSnapshot) ? plantSnapshot.controls.cos2Position : '0';
+  const q3ServoReady = isQ3Snapshot(plantSnapshot) ? plantSnapshot.slide.servoReady : false;
+  const q3ServoMainPower = isQ3Snapshot(plantSnapshot) ? plantSnapshot.slide.servoMainPower : false;
+  const servoSig = wiringResult.servoChannel
+    ? `${wiringResult.servoChannel.opcPowered ? 1 : 0}${wiringResult.servoChannel.sgGrounded ? 1 : 0}${wiringResult.servoChannel.sonEnergized ? 1 : 0}${wiringResult.servoChannel.pulseAxis ?? 0}${wiringResult.servoChannel.mpgPowered ? 1 : 0}${Object.entries(wiringResult.servoChannel.sensorModes).map(([k, v]) => `${k}:${v}`).join(';')}`
+    : '';
 
   const stateFingerprint = useMemo(() => {
     const xBits = PLC_INPUT_ADDRESSES.map((k) => (wiringResult.plcInputs[k] ? '1' : '0')).join('');
@@ -547,7 +622,7 @@ function WiringBoardInner({
     const compKey = placedComponents
       .map((c) => `${c.id}:${c.contactType ?? ''}:${getDeviceActive(c.id) ? '1' : '0'}`)
       .join(',');
-    return `${questionId}|${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${hmiDcPowered ? '1' : '0'}|${hmiPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${cosPosForCanvas}|${safeReadyForCanvas ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}`;
+    return `${questionId}|${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${hmiDcPowered ? '1' : '0'}|${hmiPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${cosPosForCanvas}|${q3Cos1Pos}|${q3Cos2Pos}|${q3ServoReady ? '1' : '0'}|${servoSig}|${safeReadyForCanvas ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}`;
   }, [
     questionId,
     wiringResult.plcInputs,
@@ -563,6 +638,10 @@ function WiringBoardInner({
     hmiPolarityReversed,
     allowPlcInternalDc24v,
     cosPosForCanvas,
+    q3Cos1Pos,
+    q3Cos2Pos,
+    q3ServoReady,
+    servoSig,
     safeReadyForCanvas,
     shortNodeIds,
     selectedCompId,
@@ -604,7 +683,7 @@ function WiringBoardInner({
         data: { psuAcPowered, shortNodeIds },
       });
 
-      if (questionUi.hasHmi) {
+      if (hasHmiPowerUnit) {
         fixedNodes.push({
           id: 'hmi_unit',
           type: 'hmiUnit',
@@ -614,6 +693,22 @@ function WiringBoardInner({
           data: {
             hmiDcPowered,
             hmiPolarityReversed,
+            shortNodeIds,
+          },
+        });
+      }
+
+      if (hasServoDrive) {
+        fixedNodes.push({
+          id: 'servo_drive',
+          type: 'servoDrive',
+          position: posMap.get('servo_drive') ?? { x: 245, y: 478 },
+          draggable: false,
+          selectable: false,
+          data: {
+            servoChannel: wiringResult.servoChannel,
+            servoReady: q3ServoReady,
+            servoMainPower: q3ServoMainPower,
             shortNodeIds,
           },
         });
@@ -642,11 +737,23 @@ function WiringBoardInner({
           plcAcPowered,
           allowPlcInternalDc24v,
           plcBannerLabel: questionUi.plcBannerLabel,
+          plcModel,
         },
       });
 
       const devNodes: WiringCanvasNode[] = placedComponents.map((comp) => {
         const nodeId = `dev_${comp.id}`;
+        const spec = catalogById[comp.id];
+        const sensorMode =
+          spec?.kind === 'PHOTO_SENSOR'
+            ? wiringResult.servoChannel?.sensorModes[spec.physicalComponentId]
+            : undefined;
+        const cos3Position =
+          comp.id === 'COS1'
+            ? q3Cos1Pos
+            : comp.id === 'COS2'
+              ? q3Cos2Pos
+              : undefined;
         return {
           id: nodeId,
           type: 'elecSymbol',
@@ -658,6 +765,8 @@ function WiringBoardInner({
             ...(comp.contactType !== undefined ? { contactType: comp.contactType } : {}),
             active: getDeviceActive(comp.id),
             cosPosition: cosPosForCanvas,
+            ...(cos3Position !== undefined ? { cos3Position } : {}),
+            ...(sensorMode !== undefined ? { sensorMode } : {}),
             shortNodeIds,
             onToggleContactType,
             onRemoveComponent,
@@ -670,9 +779,12 @@ function WiringBoardInner({
     [
       questionId,
       questionUi.hasSafetyRelay,
-      questionUi.hasHmi,
+      hasHmiPowerUnit,
+      hasServoDrive,
+      plcModel,
       questionUi.plcBannerLabel,
       wiringResult.plcInputs,
+      wiringResult.servoChannel,
       plcMemory,
       shortNodeIds,
       polarityLabel,
@@ -687,7 +799,12 @@ function WiringBoardInner({
       selectedCompId,
       getDeviceActive,
       cosPosForCanvas,
+      q3Cos1Pos,
+      q3Cos2Pos,
+      q3ServoReady,
+      q3ServoMainPower,
       safeReadyForCanvas,
+      catalogById,
       onToggleContactType,
       onRemoveComponent,
     ],
@@ -1103,7 +1220,7 @@ function WiringBoardInner({
           </div>
 
           <button type="button" className="btn-primary" onClick={handleLoadGoldenClick}>
-            <IconRefresh size={14} /> 載入{questionId === 'q2' ? '第 2 題' : '第 1 題'}示範接線
+            <IconRefresh size={14} /> 載入{questionNoLabel}示範接線
           </button>
           <button
             type="button"
@@ -1321,7 +1438,7 @@ function WiringBoardInner({
           confirmKind === 'CLEAR'
             ? `將移除畫布上全部 ${placedComponents.length} 顆現場元件與 ${netlist.edges.length} 條導線，此操作無法復原。`
             : confirmKind === 'LOAD_GOLDEN'
-              ? `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，載入${questionId === 'q2' ? '第 2 題' : '第 1 題'}示範接線將覆蓋您目前的配線。`
+              ? `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，載入${questionNoLabel}示範接線將覆蓋您目前的配線。`
               : `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，將以標準示範接線覆蓋並直接進入關卡 2（批改結論卡將柔和標註為示範接線）。`
         }
         confirmLabel={

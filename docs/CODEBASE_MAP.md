@@ -1,0 +1,48 @@
+# LadderNet 專案導航地圖（Codebase Map）
+
+> 本文件提供 1 頁式架構索引，協助開發與維護快速定位模組邊界，避免盲讀無關檔案。
+
+## 1. 全站重要架構不變量
+
+- **純核心淨度（`CorePurityHits = 0`）**：`packages/*/src/**/*.ts` 嚴禁 `any`、嚴禁瀏覽器 DOM／時鐘 API（`window`、`document`、`performance`、`setTimeout`、`requestAnimationFrame`、`Date`）。
+- **確定性虛擬步長**：所有無頭批改與前端 `requestAnimationFrame` 累加器統一以固定 `HEADLESS_DT_MS = 20 ms` 推進 `stepClosedLoop()`。
+- **HMI 關卡全局規範**：**全站僅第 2 題依官方規定需繪製 HMI（`hasHmi: true`，5 關卡：`0 動作導覽 | 1 外部接線 → 2 繪製 HMI → 3 撰寫階梯圖 → 4 機台模擬與批改`）；其餘第 1、3、4、5、6 題皆不需繪製 HMI（`hasHmi: false`，維持 4 關卡；有 HMI 之題目統一透過 `builtinHmi` 提供內建觸控介面）。**
+- **嚴格保留使用者接線**：除顯式點擊「載入示範接線」或「套用示範並前進」外，切關卡、載入示範程式或進入關卡 0 絕不覆寫使用者既有 `Netlist`。
+
+---
+
+## 2. Monorepo 套件與目錄總覽
+
+| 層級／路徑 | 職責邊界 | 核心入口與拆分結構 |
+| :--- | :--- | :--- |
+| **`packages/core-wiring`** | 雙電源域（AC 220V + 雙隔離 DC 24V）電路求解、短路／混接偵測、交直流線色審核、伺服 CN1／光電／MPG 求解、I/O 拓樸反推 | `src/solver.ts`（外觀層）→ `solver-power.ts`、`solver-servo.ts`；`src/io-mapping.ts`、`src/types.ts` |
+| **`packages/core-plc`** | 三菱 FX 階梯圖 AST、編譯器、確定性堆疊 VM（含 `STL/RET`、`T250–T255`、雙軸定位 `DDRVI/DDRVA/DZRN`、二補數運算）、12 欄雙向柵格編譯、鍵盤直打解析、零 DOM HMI 橋接器 | `src/vm.ts` → `vm-math.ts`、`vm-axis.ts`；`src/command-parser.ts` → `command-catalog.ts`、`command-format.ts`；`src/ast-to-grid.ts`、`src/grid-to-ast.ts`、`src/hmi.ts` |
+| **`packages/core-plant`** | 各題確定性實體機台物理模型（按鈕、旋鈕、安全電驛、輸送帶、水塔雙泵、滾珠螺桿伺服滑台） | `src/safety-relay.ts`、`src/q1-plant.ts`、`src/q2-plant.ts`、`src/q3-plant.ts`、`src/types.ts` |
+| **`packages/core-grader`** | 無頭黑箱批改引擎、閃爍／反相／數值／滑台時序分析器、官方合規檢查、第 1 關外部接線審核、核心題目註冊表 | `src/runner.ts`、`src/signal-analyzer.ts`、`src/compliance.ts`、`src/question-registry.ts`；`src/wiring-validator.ts` → `validators/{shared,q1-wiring,q2-wiring,q3-wiring}.ts` |
+| **`packages/core-slicer`** | 跨層反向靜態程式切片器、跨層診斷提示與 FNV-1a 快取指紋 | `src/slicer.ts`、`src/hints.ts`、`src/hash.ts` |
+| **`data/questions`** | 各題官方基準資料（`golden-netlist.json`、`golden-ladder*.json`、`golden-hmi.json` / `builtin-hmi.json`、`testbench.json`） | `q1/`、`q2/`、`q3/`，`src/index.ts` 統一純 ES 匯出（`sideEffects: false`） |
+| **`docs`** | 系統契約、每題官方 Ground Truth 與架構規則（Single Source of Truth） | `AGENT_RULES.md`、`SPEC.md`、`ISA_AND_CONTRACTS.md`、`Q1_GROUND_TRUTH.md`、`Q2_GROUND_TRUTH.md`、`Q3_GROUND_TRUTH.md`、`CODEBASE_MAP.md` |
+| **`apps/web/src/questions`** | 按題動態 `import()` 延遲載入之題目 UI 定義（確保題庫大廳首屏零預載） | `types.ts`、`registry.ts`、`q1Definition.ts`、`q2Definition.ts`、`q3Definition.ts` |
+| **`apps/web/src/store`** | Zustand + Immer + Zundo 狀態（接線／階梯圖／Q2 HMI）、元件託盤目錄、分題 `localStorage` 自動存檔 | `useWorkspaceStore.ts`、`useHmiStore.ts`、`gridEditOps.ts`、`wiringCatalog.ts`、`q3WiringCatalog.ts`、`workspacePersistence.ts` |
+| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體與各題機台面板 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx` |
+| **`apps/web/src/utils`** | 正交智慧佈線（MST 共用母線／避障分軌／圓弧跨線）、接線三態審核呈現、批改人話摘要、軟元件實體註解 | `wireGeometry.ts` → `wire-bus.ts`、`wire-avoidance.ts`、`wire-arcs.ts`；`auditPresentation.ts`、`graderPresentation.ts`、`deviceComments.ts` |
+| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`guide.css`、`ai-debug.css` |
+
+---
+
+## 3. 新增第 4～6 題最小異動清單
+
+未來擴充第 4、5、6 題時，僅須依序完成以下清單，無須更動共用核心求解器與既有題目：
+
+### 純核心與題庫層（4 處）
+1. **規格與資產**：新增 `docs/Q<n>_GROUND_TRUTH.md` 與 `data/questions/q<n>/{golden-netlist,golden-ladder-stl,builtin-hmi?,testbench}.json`，並於 `data/questions/src/index.ts` 匯出。
+2. **物理模型**：新增 `packages/core-plant/src/q<n>-plant.ts`，並於 `packages/core-plant/src/{types,index}.ts` 匯出。
+3. **接線審核與核心註冊**：新增 `packages/core-grader/src/validators/q<n>-wiring.ts`，於 `wiring-validator.ts` 派發並於 `packages/core-grader/src/question-registry.ts` 註冊 `QuestionCoreDefinition`。
+4. **無頭測試**：新增 `packages/core-plant/tests/q<n>-plant.test.ts` 與 `packages/core-grader/tests/q<n>-golden.test.ts`（含黃金通關與破壞反例）。
+
+### 前端 UI 層（5 處）
+1. **題目目錄與定義**：新增 `apps/web/src/store/q<n>WiringCatalog.ts`、`apps/web/src/data/q<n>ActionGuideData.ts`、`apps/web/src/data/q<n>KnowledgeBase.ts` 與 `apps/web/src/questions/q<n>Definition.ts`（維持 `hasHmi: false`，有 HMI 則設 `builtinHmi`）。
+2. **延遲載入與大廳**：於 `apps/web/src/questions/registry.ts` 註冊 `import('./q<n>Definition.js')`，並於 `QuestionLobby.tsx` 切換為 `OPEN`。
+3. **接線盤與審核呈現**：若含新常駐硬體，於 `components/wiring/units/` 新增節點並於 `HardwareUnitNodes.tsx` 註冊；於 `auditPresentation.ts` 補齊三態對應。
+4. **機台面板與動畫**：新增 `apps/web/src/components/Q<n>PlantPanel.tsx`（複用 `components/hardware/*` 共用擬真器具）並於 `WorkspaceView.tsx` 與 `ActionGuideView.tsx` 掛載 `React.lazy()`。
+5. **前端測試**：新增 `apps/web/tests/q<n>-action-guide.test.ts` 與 `q<n>-workspace.test.ts`。

@@ -1,7 +1,7 @@
 {
   "nodes": [
-    { "id": "ac_l", "type": "POWER_AC_L" },
-    { "id": "ac_n", "type": "POWER_AC_N" },
+    { "id": "pwr_ac_l", "type": "POWER_AC_L" },
+    { "id": "pwr_ac_n", "type": "POWER_AC_N" },
     { "id": "plc_ac_l", "type": "PLC_AC_L" },
     { "id": "plc_ac_n", "type": "PLC_AC_N" },
     { "id": "plc_ac_g", "type": "PLC_AC_G" },
@@ -91,9 +91,9 @@
     { "id": "mc1_b", "type": "LOAD_PIN", "componentId": "MC1", "pin": "B" }
   ],
   "edges": [
-    { "id": "e_ac_l_plc", "from": "ac_l", "to": "plc_ac_l", "wireColor": "AC_YELLOW" },
+    { "id": "e_ac_l_plc", "from": "pwr_ac_l", "to": "plc_ac_l", "wireColor": "AC_YELLOW" },
     { "id": "e_ac_l_psu", "from": "plc_ac_l", "to": "psu_ac_l", "wireColor": "AC_YELLOW" },
-    { "id": "e_ac_n_plc", "from": "ac_n", "to": "plc_ac_n", "wireColor": "AC_YELLOW" },
+    { "id": "e_ac_n_plc", "from": "pwr_ac_n", "to": "plc_ac_n", "wireColor": "AC_YELLOW" },
     { "id": "e_ac_n_psu", "from": "plc_ac_n", "to": "psu_ac_n", "wireColor": "AC_YELLOW" },
 
     { "id": "e_24v_ss", "from": "psu_dc_pos", "to": "plc_ss", "wireColor": "DC_BLUE" },

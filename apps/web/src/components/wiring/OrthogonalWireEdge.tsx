@@ -221,6 +221,7 @@ const HARDWARE_OBSTACLE_NODE_IDS = new Set([
   'ac_power_source',
   'sr_unit',
   'hmi_unit',
+  'servo_drive',
 ]);
 
 /**

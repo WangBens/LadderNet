@@ -1,5 +1,5 @@
 import type { HmiScreenConfig, PlcMemory } from '@laddernet/core-plc';
-import type { IoMappingReport } from '@laddernet/core-wiring';
+import type { IoMappingReport, ServoWiringStatus } from '@laddernet/core-wiring';
 import {
   IconArrowRight,
   IconCheck,
@@ -13,6 +13,7 @@ interface Stage2SidebarProps {
   plcInputs: Record<string, boolean>;
   plcMemory: PlcMemory | null;
   hmiConfig?: HmiScreenConfig | null;
+  servoChannel?: ServoWiringStatus | null;
   stageNumber?: number;
   nextStageNumber?: number;
   compiledRungCount: number;
@@ -28,6 +29,7 @@ export function Stage2Sidebar({
   plcInputs,
   plcMemory,
   hmiConfig = null,
+  servoChannel = null,
   stageNumber = 2,
   nextStageNumber = 3,
   compiledRungCount,
@@ -90,6 +92,7 @@ export function Stage2Sidebar({
         plcInputs={plcInputs}
         plcMemory={plcMemory}
         hmiConfig={hmiConfig}
+        servoChannel={servoChannel}
       />
     </aside>
   );

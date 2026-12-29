@@ -1,6 +1,10 @@
 import type { FailureReportItem, GradeReport } from '@laddernet/core-grader';
 import type { HmiScreenConfig, LadderProgram, PlcMemory } from '@laddernet/core-plc';
-import type { IoMappingReport, Netlist } from '@laddernet/core-wiring';
+import type {
+  IoMappingReport,
+  Netlist,
+  ServoWiringStatus,
+} from '@laddernet/core-wiring';
 import {
   IconArrowDownRight,
   IconCheck,
@@ -42,6 +46,7 @@ interface GraderPanelProps {
   plcMemory: PlcMemory | null;
   plcInputs: Record<string, boolean>;
   ioMapping: IoMappingReport;
+  servoChannel?: ServoWiringStatus | null;
   canGrade: boolean;
   usedDemoWiring?: boolean;
   usedDemoHmi?: boolean;
@@ -62,6 +67,7 @@ export function GraderPanel({
   plcMemory,
   plcInputs,
   ioMapping,
+  servoChannel = null,
   canGrade,
   usedDemoWiring = false,
   usedDemoHmi = false,
@@ -69,6 +75,7 @@ export function GraderPanel({
 }: GraderPanelProps) {
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const isQ2 = questionId === 'q2';
+  const isQ3 = questionId === 'q3';
   const caseCountLabel = questionUi.functionalCaseCountLabel;
   const complianceClauseLabel = questionUi.complianceClauseLabel;
   const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
@@ -199,11 +206,18 @@ export function GraderPanel({
           plcInputs={plcInputs}
           plcMemory={plcMemory}
           hmiConfig={hmiConfig}
+          servoChannel={servoChannel}
         />
       ) : report === null || candidateSummary === null ? (
         <div className="grader-empty">
           <p>按「交卷批改」1 秒完成全項自動檢核：</p>
-          {isQ2 ? (
+          {isQ3 ? (
+            <ul>
+              <li>{complianceClauseLabel} 合規檢查（LSL/LSR Light-ON NC、DOG Dark-ON、EMS 1b、OPC/SG 與 X5 空置）</li>
+              <li>官方 壹～玖 全部 {caseCountLabel}（送電 5s、寸動換算、DZRN 原點、MPG/SAVE、單步反向、連續循環與 EMS）</li>
+              <li>主要功能 0 容錯 ＋ 次要功能 107 項（門檻 ≤ {questionUi.testbenchSuite.secondaryMaxAllowed} 項）</li>
+            </ul>
+          ) : isQ2 ? (
             <ul>
               <li>{complianceClauseLabel} 合規檢查（TH1/TH2/EMS 常閉 NC 與 7&quot; HMI）</li>
               <li>官方 一～九 全部 {caseCountLabel}（含 COS1 三模式、單雙過載與 §7.4 輸出確認）</li>

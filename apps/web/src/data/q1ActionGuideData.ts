@@ -44,7 +44,7 @@ export interface FactoryWhyCard {
 export interface TutorialPresetAction {
   action: PhysicalActionType;
   target: string;
-  value?: string | boolean;
+  value?: string | boolean | number;
   /** 若設定此值，執行動作後以 20ms 固定步長快轉指定毫秒 */
   advanceMs?: number;
 }

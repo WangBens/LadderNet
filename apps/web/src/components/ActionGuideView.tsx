@@ -2,6 +2,7 @@ import type {
   PhysicalActionType,
   Q1PlantSnapshot,
   Q2PlantSnapshot,
+  Q3PlantSnapshot,
 } from '@laddernet/core-plant';
 import type { PlcMemory } from '@laddernet/core-plc';
 import {
@@ -20,9 +21,18 @@ import {
   IconRotateClockwise,
   IconSparkles,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { TutorialStepSpec } from '../data/q1ActionGuideData.js';
 import type { Q2TutorialStepSpec } from '../data/q2ActionGuideData.js';
+import type { Q3TutorialStepSpec } from '../data/q3ActionGuideData.js';
 import {
   useSimulationLoop,
   type AnyPlantSnapshot,
@@ -33,9 +43,13 @@ import { DeviceWatchBar } from './DeviceWatchBar.js';
 import { PlantPanel, type GuideControlTarget } from './PlantPanel.js';
 import { Q2PlantPanel } from './Q2PlantPanel.js';
 
+const Q3PlantPanel = lazy(() =>
+  import('./Q3PlantPanel.js').then((m) => ({ default: m.Q3PlantPanel })),
+);
+
 type GuideMode = 'tutorial' | 'free';
 type StepPhase = 'AWAIT_ACTION' | 'OBSERVING' | 'STEP_DONE';
-type AnyTutorialStep = TutorialStepSpec | Q2TutorialStepSpec;
+type AnyTutorialStep = TutorialStepSpec | Q2TutorialStepSpec | Q3TutorialStepSpec;
 
 interface ActionGuideViewProps {
   questionId?: string;
@@ -48,11 +62,18 @@ function isQ2Snapshot(snap: AnyPlantSnapshot): snap is Q2PlantSnapshot {
   return 'pumps' in snap;
 }
 
+function isQ3Snapshot(snap: AnyPlantSnapshot): snap is Q3PlantSnapshot {
+  return 'slide' in snap;
+}
+
 function evalStepCompleted(
   step: AnyTutorialStep,
   snap: AnyPlantSnapshot,
   mem: PlcMemory | null,
 ): boolean {
+  if (isQ3Snapshot(snap)) {
+    return (step as Q3TutorialStepSpec).isCompleted(snap, mem);
+  }
   if (isQ2Snapshot(snap)) {
     return (step as Q2TutorialStepSpec).isCompleted(snap, mem);
   }
@@ -66,6 +87,9 @@ function evalActiveRubricRow(
 ): number | null {
   if (!step.getActiveRubricRowIndex) {
     return step.rubricRowIndices[0] ?? null;
+  }
+  if (isQ3Snapshot(snap)) {
+    return (step as Q3TutorialStepSpec).getActiveRubricRowIndex!(snap, mem);
   }
   if (isQ2Snapshot(snap)) {
     return (step as Q2TutorialStepSpec).getActiveRubricRowIndex!(snap, mem);
@@ -85,6 +109,8 @@ export function ActionGuideView({
 }: ActionGuideViewProps) {
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const isQ2 = questionId === 'q2';
+  const isQ3 = questionId === 'q3';
+  const guideHmiConfig = questionUi.goldenHmi ?? questionUi.builtinHmi ?? null;
   const {
     otherDefectRules,
     rubricItems,
@@ -98,7 +124,7 @@ export function ActionGuideView({
     questionUi.goldenLadderStl,
     {
       autoStart: false,
-      hmiConfig: questionUi.goldenHmi ?? null,
+      hmiConfig: guideHmiConfig,
     },
   );
 
@@ -204,10 +230,20 @@ export function ActionGuideView({
 
   // 攔截盤面與 7" HMI 操作：AWAIT_ACTION 下操作發光元件即刻解除暫停並維持 LIVE 運轉
   const handlePanelAction = useCallback(
-    (action: PhysicalActionType, target: string, value?: string | boolean) => {
+    (
+      action: PhysicalActionType,
+      target: string,
+      value?: string | boolean | number,
+    ) => {
       if (mode === 'tutorial' && phase === 'AWAIT_ACTION') {
         const matched =
-          currentStep.isActionTriggered?.(action, target, value) ??
+          (currentStep.isActionTriggered as
+            | ((
+                a: PhysicalActionType,
+                t: string,
+                v?: string | boolean | number,
+              ) => boolean)
+            | undefined)?.(action, target, value) ??
           (currentStep.targetControl !== null &&
             (target === currentStep.targetControl.split('_')[0] ||
               `HMI_${target}` === currentStep.targetControl));
@@ -255,7 +291,7 @@ export function ActionGuideView({
   // 「快轉至本段完成」：以嚴格固定 20ms 步長切片推進至達標
   const handleFastForwardStep = useCallback(() => {
     if (mode !== 'tutorial' || !currentStep.fastForwardMs) return;
-    if (!isQ2Snapshot(sim.plantSnapshot)) {
+    if (!isQ2Snapshot(sim.plantSnapshot) && !isQ3Snapshot(sim.plantSnapshot)) {
       if (sim.plantSnapshot.controls.pb2Pressed) {
         sim.fastForwardMs(160);
         sim.dispatchAction('RELEASE', 'PB2');
@@ -291,7 +327,7 @@ export function ActionGuideView({
       const nextIdx = stepIdx + 1;
       const nextStep = currentUnit.steps[nextIdx]!;
 
-      if (!isQ2) {
+      if (!isQ2 && !isQ3) {
         const q1Snap = sim.plantSnapshot as Q1PlantSnapshot;
         if (nextStep.id === 'u4-s2-double-unlock' && !q1Snap.loads.MC2) {
           sim.resetMachine({ restartRun: true, paused: true });
@@ -324,7 +360,7 @@ export function ActionGuideView({
     } else if (!isLastUnit) {
       initTutorialUnit(unitIdx + 1);
     }
-  }, [isLastStepInUnit, isLastUnit, stepIdx, currentUnit, sim, initTutorialUnit, unitIdx, isQ2]);
+  }, [isLastStepInUnit, isLastUnit, stepIdx, currentUnit, sim, initTutorialUnit, unitIdx, isQ2, isQ3]);
 
   const handleJumpToStep = useCallback(
     (targetStepIdx: number) => {
@@ -461,7 +497,7 @@ export function ActionGuideView({
           </div>
 
           {mode === 'tutorial' && (
-            <div className="guide-unit-tabs" role="tablist" aria-label="五大互動教學單元">
+            <div className="guide-unit-tabs" role="tablist" aria-label="互動教學單元">
               {tutorialUnits.map((unit, idx) => (
                 <button
                   key={unit.id}
@@ -587,12 +623,29 @@ export function ActionGuideView({
           </div>
         )}
 
-        {/* 跨題機台操作盤：Q1 輸送帶門板 vs Q2 雙泵水塔＋7 吋 HMI */}
+        {/* 跨題機台操作盤：Q1 輸送帶門板 vs Q2 雙泵水塔＋HMI vs Q3 滾珠螺桿滑台＋內建雙頁 HMI */}
         <div ref={plantWrapRef} className="guide-plant-wrap">
-          {isQ2 && isQ2Snapshot(sim.plantSnapshot) && questionUi.goldenHmi ? (
+          {isQ3 && isQ3Snapshot(sim.plantSnapshot) && guideHmiConfig ? (
+            <Suspense fallback={<div className="stage-suspense-card">載入第 3 題伺服定位模擬台…</div>}>
+              <Q3PlantPanel
+                snapshot={sim.plantSnapshot}
+                plcMemory={sim.plcMemory}
+                servoChannel={sim.wiringResult.servoChannel}
+                hmiConfig={guideHmiConfig}
+                hmiSnapshot={sim.hmiSnapshot}
+                hmiPowered={sim.hmiPowered}
+                isRunning={sim.isRunning}
+                isPaused={sim.isPaused}
+                highlightedTarget={highlightedTarget}
+                highlightHint={highlightHint}
+                minMomentaryPulseMs={160}
+                onAction={handlePanelAction}
+              />
+            </Suspense>
+          ) : isQ2 && isQ2Snapshot(sim.plantSnapshot) && guideHmiConfig ? (
             <Q2PlantPanel
               snapshot={sim.plantSnapshot}
-              hmiConfig={questionUi.goldenHmi}
+              hmiConfig={guideHmiConfig}
               hmiSnapshot={sim.hmiSnapshot}
               hmiPowered={sim.hmiPowered}
               isRunning={sim.isRunning}
@@ -604,7 +657,7 @@ export function ActionGuideView({
               onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
               onAction={handlePanelAction}
             />
-          ) : !isQ2Snapshot(sim.plantSnapshot) ? (
+          ) : !isQ2Snapshot(sim.plantSnapshot) && !isQ3Snapshot(sim.plantSnapshot) ? (
             <PlantPanel
               snapshot={sim.plantSnapshot}
               isRunning={sim.isRunning}
@@ -622,7 +675,7 @@ export function ActionGuideView({
         <DeviceWatchBar
           devices={questionUi.watchDevices}
           plcMemory={sim.plcMemory}
-          title={isQ2 ? '關鍵計時／計數：' : '積算計時：'}
+          title={isQ3 ? '關鍵計時／手搖輪：' : isQ2 ? '關鍵計時／計數：' : '積算計時：'}
         />
       </section>
 
@@ -702,11 +755,15 @@ export function ActionGuideView({
                       <div className="rubric-focus-op">{row.operation}</div>
                       <div className="rubric-focus-grid">
                         <div>
-                          <span className="rf-lbl">{isQ2 ? '主要抽水機' : '主要馬達'}</span>
+                          <span className="rf-lbl">
+                            {isQ3 ? '主要滑台動作' : isQ2 ? '主要抽水機' : '主要馬達'}
+                          </span>
                           <strong className="rf-motor">{row.primaryMotors}</strong>
                         </div>
                         <div>
-                          <span className="rf-lbl">{isQ2 ? 'HMI 紅燈 / 警報' : '恆亮 ON'}</span>
+                          <span className="rf-lbl">
+                            {isQ3 ? 'HMI 數值 / 狀態' : isQ2 ? 'HMI 紅燈 / 警報' : '恆亮 ON'}
+                          </span>
                           <strong className="rf-on">{row.steadyOn}</strong>
                         </div>
                         <div>
@@ -741,7 +798,9 @@ export function ActionGuideView({
                 <div className="rubric-defect-alert" role="note">
                   <div className="rubric-defect-head">
                     <IconAlertTriangle size={15} />
-                    <strong>考場扣分紅線（{isQ2 ? '七、其他規定' : '二、其他部分'}）</strong>
+                    <strong>
+                      考場扣分紅線（{isQ3 ? '九、其他規定' : isQ2 ? '七、其他規定' : '二、其他部分'}）
+                    </strong>
                   </div>
                   <p>{currentStep.otherDefectWarning}</p>
                 </div>
@@ -791,7 +850,7 @@ export function ActionGuideView({
                 <span className="rubric-acc-left">
                   <IconAlertTriangle size={15} />
                   <strong>
-                    {isQ2 ? '七、其他規定' : '二、其他部分'}（紅線條文 · {otherDefectRules.length} 條）
+                    {isQ3 ? '九、其他規定' : isQ2 ? '七、其他規定' : '二、其他部分'}（紅線條文 · {otherDefectRules.length} 條）
                   </strong>
                 </span>
                 {otherDefectsOpen ? <IconChevronUp size={15} /> : <IconChevronDown size={15} />}
@@ -856,11 +915,15 @@ export function ActionGuideView({
                               <div className="rubric-focus-op">{row.operation}</div>
                               <div className="rubric-focus-grid">
                                 <div>
-                                  <span className="rf-lbl">{isQ2 ? '主要抽水機' : '主要馬達'}</span>
+                                  <span className="rf-lbl">
+                                    {isQ3 ? '主要滑台動作' : isQ2 ? '主要抽水機' : '主要馬達'}
+                                  </span>
                                   <strong className="rf-motor">{row.primaryMotors}</strong>
                                 </div>
                                 <div>
-                                  <span className="rf-lbl">{isQ2 ? 'HMI 紅燈' : '恆亮 ON'}</span>
+                                  <span className="rf-lbl">
+                                    {isQ3 ? 'HMI 顯示' : isQ2 ? 'HMI 紅燈' : '恆亮 ON'}
+                                  </span>
                                   <strong className="rf-on">{row.steadyOn}</strong>
                                 </div>
                                 <div>
