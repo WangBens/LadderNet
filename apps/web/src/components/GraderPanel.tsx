@@ -1,10 +1,5 @@
 import type { FailureReportItem, GradeReport } from '@laddernet/core-grader';
-import type {
-  HmiRuntimeSnapshot,
-  HmiScreenConfig,
-  LadderProgram,
-  PlcMemory,
-} from '@laddernet/core-plc';
+import type { HmiScreenConfig, LadderProgram, PlcMemory } from '@laddernet/core-plc';
 import type { IoMappingReport, Netlist } from '@laddernet/core-wiring';
 import {
   IconArrowDownRight,
@@ -31,13 +26,10 @@ import { IoReferenceTable } from './IoReferenceTable.js';
 
 interface GraderPanelProps {
   questionId: string;
+  stageNumber?: number;
+  hmiConfig?: HmiScreenConfig | null;
   netlist: Netlist;
   program: LadderProgram;
-  hmiConfig?: HmiScreenConfig | null;
-  hmiSnapshot?: HmiRuntimeSnapshot | null;
-  stageNumber?: number;
-  functionalCaseCount?: number;
-  emptyChecklist?: ReadonlyArray<string>;
   report: GradeReport | null;
   isGrading: boolean;
   onRunGrade: () => void;
@@ -52,13 +44,10 @@ type RightTab = 'io' | 'grade';
 
 export function GraderPanel({
   questionId,
+  stageNumber = 3,
+  hmiConfig = null,
   netlist,
   program,
-  hmiConfig = null,
-  hmiSnapshot = null,
-  stageNumber = 3,
-  functionalCaseCount = 11,
-  emptyChecklist,
   report,
   isGrading,
   onRunGrade,
@@ -68,6 +57,8 @@ export function GraderPanel({
   canGrade,
   defaultTab = 'grade',
 }: GraderPanelProps) {
+  const isQ2 = questionId === 'q2';
+  const caseCountLabel = isQ2 ? '9 大項' : '11 大項';
   const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
   // Phase 3.6：11 大項（與 §4 合規項）預設全數摺疊為精簡單行清單，點擊才展開細項
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -130,7 +121,7 @@ export function GraderPanel({
                 : candidateSummary.failedPrimaryCaseCount > 0
                   ? `不合格 · ${candidateSummary.failedPrimaryCaseCount}/${candidateSummary.functionalCaseCount} 項未過`
                   : !candidateSummary.compliancePassed
-                    ? '不合格 · §4 合規未過'
+                    ? '不合格 · 合規項目未過'
                     : `不合格 · 次錯 ${report.secondaryFailed}/${report.secondaryMaxAllowed}`}
             </span>
           ) : (
@@ -155,8 +146,8 @@ export function GraderPanel({
             disabled={isGrading || !canGrade}
             title={
               canGrade
-                ? `以 dt=20ms 無頭加速執行 ${functionalCaseCount} 大項評分`
-                : '請先通過前置審核與階梯圖 F4 轉換'
+                ? `以 dt=20ms 無頭加速執行 ${caseCountLabel}評分`
+                : '請先通過前置接線／HMI 審核與階梯圖 F4 轉換'
             }
           >
             <IconPlayerPlay size={14} />
@@ -174,7 +165,7 @@ export function GraderPanel({
           className={`right-tab ${activeTab === 'grade' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('grade')}
         >
-          <IconClipboardList size={14} /> 黑箱自動批改 ({functionalCaseCount} 大項)
+          <IconClipboardList size={14} /> 黑箱自動批改 ({caseCountLabel})
         </button>
         <button
           type="button"
@@ -183,7 +174,7 @@ export function GraderPanel({
           className={`right-tab ${activeTab === 'io' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('io')}
         >
-          <IconTable size={14} /> {hmiConfig ? '即時 I/O 與 HMI' : '即時 I/O 對照'}
+          <IconTable size={14} /> 即時 I/O{hmiConfig ? '/HMI' : ''} 對照
           <span className="tab-count">{wiredCount}</span>
         </button>
       </div>
@@ -194,28 +185,23 @@ export function GraderPanel({
           plcInputs={plcInputs}
           plcMemory={plcMemory}
           hmiConfig={hmiConfig}
-          hmiSnapshot={hmiSnapshot}
         />
       ) : report === null || candidateSummary === null ? (
         <div className="grader-empty">
           <p>按「交卷批改」1 秒完成全項自動檢核：</p>
-          <ul>
-            {(emptyChecklist ??
-              (hmiConfig
-                ? [
-                    '§7.3 / §7.4 合規與輸出確認保護檢查',
-                    `官方全部 ${functionalCaseCount} 大項動作與 HMI 燈色檢核`,
-                    '主要功能 0 容錯 ＋ 次要功能容錯門檻檢核',
-                  ]
-                : [
-                    '§4 合規檢查（PL 串 MC、EMO 經 SR、TH 為 NC）',
-                    '官方 壹～拾壹 全部 11 大項與安全電驛測試',
-                    '主要功能 0 容錯 ＋ 次要功能 65 項（容許 ≤ 13）',
-                  ])
-            ).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+          {isQ2 ? (
+            <ul>
+              <li>硬體 Fail-Safe NC（TH1/TH2/EMS）與 7&quot; HMI 合規檢查</li>
+              <li>官方 一～九 全部 9 大項（含 COS1 三模式、單雙過載與 §7.4 輸出確認）</li>
+              <li>主要功能 0 容錯 ＋ 次要功能（門檻 ≤ 10 項）</li>
+            </ul>
+          ) : (
+            <ul>
+              <li>§4 合規檢查（PL 串 MC、EMO 經 SR、TH 為 NC）</li>
+              <li>官方 壹～拾壹 全部 11 大項與安全電驛測試</li>
+              <li>主要功能 0 容錯 ＋ 次要功能 65 項（容許 ≤ 13）</li>
+            </ul>
+          )}
         </div>
       ) : (
         <div className="grader-results">

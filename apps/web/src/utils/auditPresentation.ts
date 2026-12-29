@@ -54,48 +54,8 @@ function recordsEqual(
 }
 
 /**
- * Safeguard #1：嚴格依題目回傳各題獨立之常態未動作物理輸入向量（絕不覆蓋 Q1 的 CB2 預設狀態）。
- */
-export function getNormalInputsForQuestion(questionId: string): Record<string, boolean> {
-  if (questionId === 'q2') {
-    return {
-      NFB: true,
-      CB1: false,
-      CB2: false,
-      EMS: false,
-      EMO: false,
-      COS2: true,
-      LS1D: false,
-      LS1U: false,
-      TH1: false,
-      TH2: false,
-      MC1: false,
-      MC2: false,
-    };
-  }
-  return {
-    NFB: true,
-    CB1: false,
-    CB2: true,
-    PB1: false,
-    PB2: false,
-    PB6: false,
-    EMO: false,
-    EMS: false,
-    COS: false,
-    TH1: false,
-    TH2: false,
-    TH3: false,
-    SR: true,
-    MC1: false,
-    MC2: false,
-    MC3: false,
-  };
-}
-
-/**
  * 依據結構化電路求解結果（solveWiring 診斷碼、extractIoMapping 拓樸、analyzeWireColors、
- * runComplianceChecks）將外部接線審核精確分流為 pass / pending / error，
+ * runComplianceChecks）將 10 項外部接線審核精確分流為 pass / pending / error，
  * 避免過度依賴純中文字串比對。
  */
 export function classifyWiringAuditResult(
@@ -108,7 +68,40 @@ export function classifyWiringAuditResult(
   const spec = coreDef.wiringSpec;
   const powerSpec = spec.powerSpec;
 
-  const normalInputs = getNormalInputsForQuestion(auditResult.questionId);
+  // 邊界防呆 #1：嚴格依 questionId 分離各題正常待機輸入向量（絕不覆蓋 Q1 CB2=true）
+  const normalInputs: Record<string, boolean> =
+    auditResult.questionId === 'q2'
+      ? {
+          NFB: true,
+          CB1: false,
+          CB2: false,
+          LS1D: false,
+          LS1U: false,
+          COS2: true,
+          EMS: false,
+          TH1: false,
+          TH2: false,
+          MC1: false,
+          MC2: false,
+        }
+      : {
+          NFB: true,
+          CB1: false,
+          CB2: true,
+          PB1: false,
+          PB2: false,
+          PB6: false,
+          EMO: false,
+          EMS: false,
+          COS: false,
+          TH1: false,
+          TH2: false,
+          TH3: false,
+          SR: true,
+          MC1: false,
+          MC2: false,
+          MC3: false,
+        };
   const actuatedInputs: Record<string, boolean> =
     auditResult.questionId === 'q2'
       ? {
@@ -117,7 +110,6 @@ export function classifyWiringAuditResult(
           LS1U: true,
           COS2: false,
           EMS: true,
-          EMO: true,
           TH1: true,
           TH2: true,
           MC1: true,
@@ -170,11 +162,10 @@ export function classifyWiringAuditResult(
     powerSpec.requiresSrDcPower &&
     liveIoMapping.srDcPowered &&
     !liveIoMapping.srPoweredByPsu;
-  const hmiPolarityViolation =
-    powerSpec.requiresHmiDcPower === true && liveIoMapping.hmiPolarityReversed;
+  const hmiPolarityViolation = liveIoMapping.hmiPolarityReversed;
   const hmiWrongSourceViolation =
-    powerSpec.requiresHmiDcPower === true &&
     powerSpec.requiresExternalPsu &&
+    powerSpec.requiresHmiDcPower === true &&
     liveIoMapping.hmiDcPowered &&
     !liveIoMapping.hmiPoweredByPsu;
   const ssPolarityConflict = liveIoMapping.polarity === 'CONFLICT';
@@ -256,6 +247,7 @@ export function classifyWiringAuditResult(
   let hasLoadStructuralError = false;
   let hasPlDirectDriveError = false;
   let hasSrCutoffStructuralError = false;
+  let hasSeriesBreakerError = false;
 
   if (canProbeOutputs) {
     const loadProbeInputs: Record<string, boolean> = {
@@ -325,39 +317,32 @@ export function classifyWiringAuditResult(
     }
 
     // SR 硬體切斷：SR=OFF 時馬達仍受電 = error；或已接妥的警報燈在 SR=OFF 時被誤切斷 = error
-    const srOffProbe = solveWiring(
-      netlist,
-      { ...normalInputs, SR: false, MC1: false, MC2: false, MC3: false },
-      allYTrue,
-    );
-    const motorsNotCut = spec.motorLoads.some((m) => srOffProbe.plantLoads[m] === true);
-    const wiredAlarmsWronglyCut = spec.alarmLoadsKeepAliveOnSrOff.some((a) => {
-      const isWiredUnderSrOn = (loadDrivers.get(a)?.length ?? 0) > 0;
-      return isWiredUnderSrOn && srOffProbe.plantLoads[a] !== true;
-    });
-    hasSrCutoffStructuralError = motorsNotCut || wiredAlarmsWronglyCut;
-  }
+    if (powerSpec.requiresSrDcPower) {
+      const srOffProbe = solveWiring(
+        netlist,
+        { ...normalInputs, SR: false, MC1: false, MC2: false, MC3: false },
+        allYTrue,
+      );
+      const motorsNotCut = spec.motorLoads.some((m) => srOffProbe.plantLoads[m] === true);
+      const wiredAlarmsWronglyCut = spec.alarmLoadsKeepAliveOnSrOff.some((a) => {
+        const isWiredUnderSrOn = (loadDrivers.get(a)?.length ?? 0) > 0;
+        return isWiredUnderSrOn && srOffProbe.plantLoads[a] !== true;
+      });
+      hasSrCutoffStructuralError = motorsNotCut || wiredAlarmsWronglyCut;
+    }
 
-  let hasSeriesBreakerError = false;
-  if (
-    canProbeOutputs &&
-    spec.seriesBreakerLoads !== undefined &&
-    spec.seriesBreakerLoads.length > 0
-  ) {
-    for (const pair of spec.seriesBreakerLoads) {
-      const closedRes = solveWiring(
-        netlist,
-        { ...normalInputs, [pair.breakerId]: false },
-        allYTrue,
-      );
-      const trippedRes = solveWiring(
-        netlist,
-        { ...normalInputs, [pair.breakerId]: true },
-        allYTrue,
-      );
-      if (closedRes.plantLoads[pair.loadId] === true && trippedRes.plantLoads[pair.loadId] === true) {
-        hasSeriesBreakerError = true;
-        break;
+    // 第 2 題串聯測試斷路器（CB1→MC1 / CB2→MC2）：若斷路器跳開時對應 MC 仍得電屬實質錯誤；未接線屬待辦
+    if (spec.seriesBreakerLoads !== undefined && spec.seriesBreakerLoads.length > 0) {
+      for (const pair of spec.seriesBreakerLoads) {
+        const trippedProbe = solveWiring(
+          netlist,
+          { ...normalInputs, [pair.breakerId]: true },
+          allYTrue,
+        );
+        if (trippedProbe.plantLoads[pair.loadId] === true) {
+          hasSeriesBreakerError = true;
+          break;
+        }
       }
     }
   }
@@ -389,9 +374,6 @@ export function classifyWiringAuditResult(
           hmiPolarityViolation ||
           hmiWrongSourceViolation;
         break;
-      case 'CHECK_SERIES_BREAKER_CUTOFF':
-        isError = hasCriticalDiag || hasSeriesBreakerError;
-        break;
       case 'CHECK_SS_POWER':
         isError = hasCriticalDiag || internalDcViolation || ssPolarityConflict;
         break;
@@ -409,6 +391,9 @@ export function classifyWiringAuditResult(
         break;
       case 'CHECK_SR_MOTOR_CUTOFF':
         isError = hasCriticalDiag || hasSrCutoffStructuralError;
+        break;
+      case 'CHECK_SERIES_BREAKER_CUTOFF':
+        isError = hasCriticalDiag || hasSeriesBreakerError;
         break;
       case 'CHECK_WIRE_COLORS':
         isError = hasCriticalDiag || (netlist.edges.length > 0 && hasColorMismatch);

@@ -1727,43 +1727,30 @@
   white-space: nowrap;
 }
 
-/* Phase 4.2：軟元件中文註解（連動 --gx-row-h: 54px，零遮擋導線） */
+/* Phase 4.2：全站通用「軟元件實體註解」下方緊湊淡字標籤（--gx-row-h: 54px 自動對齊不截字） */
 .gx-dev-comment {
   position: absolute;
-  left: 1px;
-  right: 1px;
-  bottom: 2px;
+  left: 2px;
+  right: 2px;
+  bottom: 1px;
   font-family: var(--font-sans);
   font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1.1;
-  color: #fde68a;
+  font-weight: 700;
+  line-height: 1.15;
   text-align: center;
+  color: #7dd3fc;
+  opacity: 0.88;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
 }
-.gx-tok-comment {
-  font-family: var(--font-sans);
-  font-size: 8.5px;
-  line-height: 1.05;
-  color: #fcd34d;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  margin-top: 1px;
-}
+.gx-sheet.show-comments .gx-contact,
+.gx-sheet.show-comments .gx-coil-single,
 .gx-sheet.show-comments .gx-token-box {
-  height: 44px;
+  transform: translateY(-4px);
 }
-.io-section-title.is-hmi {
-  background: #14283b;
-  color: #67e8f9;
-}
-.io-led-pill.is-hmi-red {
-  background: rgba(239, 68, 68, 0.22);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.55);
+.io-section.is-hmi-section .io-section-title {
+  background: #0f2537;
+  color: #5eead4;
 }

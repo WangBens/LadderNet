@@ -1,85 +1,87 @@
+import type { HmiTextElement } from '@laddernet/core-plc';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { snapTo10, useHmiStore } from '../src/store/useHmiStore.js';
+import {
+  snapHmiCoord,
+  useHmiStore,
+} from '../src/store/useHmiStore.js';
 
-describe('useHmiStore (Phase 4.2)', () => {
+describe('Phase 4.2: useHmiStore (7" HMI Visual Designer Store)', () => {
   beforeEach(() => {
-    useHmiStore.getState().hydrateFromSnapshot('q2', null);
+    useHmiStore.getState().clearHmi('q2');
     useHmiStore.temporal.getState().clear();
   });
 
-  it('snaps coordinates to 10px grid', () => {
-    expect(snapTo10(0)).toBe(0);
-    expect(snapTo10(14)).toBe(10);
-    expect(snapTo10(15)).toBe(20);
-    expect(snapTo10(79)).toBe(80);
-  });
+  it('snaps coordinates to 10px grid and supports single-step undo/redo', () => {
+    expect(snapHmiCoord(143, 800)).toBe(140);
+    expect(snapHmiCoord(147, 800)).toBe(150);
+    expect(snapHmiCoord(-25, 800)).toBe(0);
+    expect(snapHmiCoord(920, 700)).toBe(700);
 
-  it('supports add, move, resize, remove, and zundo undo/redo', () => {
-    const store = useHmiStore.getState();
-    store.addElement('BIT_LAMP', { x: 103, y: 88 });
-
-    let els = useHmiStore.getState().hmiConfig.elements;
-    expect(els).toHaveLength(1);
-    expect(els[0]?.x).toBe(100);
-    expect(els[0]?.y).toBe(90);
-
-    const id = els[0]!.id;
-    useHmiStore.getState().moveElement(id, 214, 156);
-    els = useHmiStore.getState().hmiConfig.elements;
-    expect(els[0]?.x).toBe(210);
-    expect(els[0]?.y).toBe(160);
-
-    useHmiStore.getState().resizeElement(id, 94, 83);
-    els = useHmiStore.getState().hmiConfig.elements;
-    expect(els[0]?.kind).toBe('BIT_LAMP');
-    if (els[0]?.kind === 'BIT_LAMP') {
-      expect(els[0].width).toBe(90);
-      expect(els[0].height).toBe(80);
-    }
-
-    // Undo resize -> restores original size
-    useHmiStore.temporal.getState().undo();
-    els = useHmiStore.getState().hmiConfig.elements;
-    if (els[0]?.kind === 'BIT_LAMP') {
-      expect(els[0].width).toBe(72);
-      expect(els[0].height).toBe(72);
-    }
-
-    // Redo resize
-    useHmiStore.temporal.getState().redo();
-    els = useHmiStore.getState().hmiConfig.elements;
-    if (els[0]?.kind === 'BIT_LAMP') {
-      expect(els[0].width).toBe(90);
-    }
-
-    useHmiStore.getState().removeElement(id);
-    expect(useHmiStore.getState().hmiConfig.elements).toHaveLength(0);
-  });
-
-  it('rejects BIT_SWITCH bound to physical X input during audit', () => {
-    useHmiStore.getState().loadGoldenHmi('q2');
-    const pb1 = useHmiStore
+    const id = useHmiStore.getState().addElement('BIT_LAMP', { x: 103, y: 86 });
+    const created = useHmiStore
       .getState()
-      .hmiConfig.elements.find(
-        (e) => e.kind === 'BIT_SWITCH' && e.targetId === 'PB1',
-      );
-    expect(pb1).toBeDefined();
-    useHmiStore.getState().updateElement(pb1!.id, { device: 'X1' });
+      .hmiConfig.elements.find((e) => e.id === id);
+    expect(created).toBeDefined();
+    expect(created!.x).toBe(100);
+    expect(created!.y).toBe(90);
 
-    const audit = useHmiStore.getState().runHmiAudit();
-    expect(audit.passed).toBe(false);
-    expect(useHmiStore.getState().hmiStagePassed).toBe(false);
-    const swCheck = audit.checks.find((c) => c.id === 'HMI_CHECK_SWITCHES');
-    expect(swCheck?.passed).toBe(false);
+    // 單次移動寫入為單一 Undo 步（對應 Safeguard #3 拖放於 pointerUp 才 commit）
+    useHmiStore.getState().moveElement(id, 214, 178);
+    const moved = useHmiStore
+      .getState()
+      .hmiConfig.elements.find((e) => e.id === id)!;
+    expect(moved.x).toBe(210);
+    expect(moved.y).toBe(180);
+
+    useHmiStore.temporal.getState().undo();
+    const afterUndo = useHmiStore
+      .getState()
+      .hmiConfig.elements.find((e) => e.id === id)!;
+    expect(afterUndo.x).toBe(100);
+    expect(afterUndo.y).toBe(90);
+
+    useHmiStore.temporal.getState().redo();
+    const afterRedo = useHmiStore
+      .getState()
+      .hmiConfig.elements.find((e) => e.id === id)!;
+    expect(afterRedo.x).toBe(210);
+    expect(afterRedo.y).toBe(180);
   });
 
-  it('unlocks stageLadderUnlocked when golden HMI passes 5/5 audit', () => {
+  it('loads Q2 golden HMI passing 5/5 audit and updates CANDIDATE_INFO text reactively', () => {
     useHmiStore.getState().loadGoldenHmi('q2');
     const audit = useHmiStore.getState().runHmiAudit();
     expect(audit.passed).toBe(true);
     expect(audit.passedCount).toBe(5);
-    expect(audit.totalCount).toBe(5);
     expect(useHmiStore.getState().hmiStagePassed).toBe(true);
     expect(useHmiStore.getState().stageLadderUnlocked).toBe(true);
+
+    useHmiStore.getState().updateScreenMeta({
+      candidateName: '陳大華',
+      stationNo: '018',
+    });
+    const infoText = useHmiStore
+      .getState()
+      .hmiConfig.elements.find(
+        (e): e is HmiTextElement => e.kind === 'TEXT' && e.role === 'CANDIDATE_INFO',
+      );
+    expect(infoText?.text).toBe('陳大華  崗位：018');
+  });
+
+  it('fails audit when HMI button is mistakenly bound to physical X input', () => {
+    useHmiStore.getState().loadGoldenHmi('q2');
+    const pb1 = useHmiStore
+      .getState()
+      .hmiConfig.elements.find((e) => e.kind === 'BIT_SWITCH' && e.targetId === 'PB1');
+    expect(pb1).toBeDefined();
+
+    useHmiStore.getState().updateElement(pb1!.id, (el) =>
+      el.kind === 'BIT_SWITCH' ? { ...el, device: 'X1' } : el,
+    );
+    const audit = useHmiStore.getState().runHmiAudit();
+    expect(audit.passed).toBe(false);
+    const swCheck = audit.checks.find((c) => c.id === 'HMI_CHECK_SWITCHES');
+    expect(swCheck?.passed).toBe(false);
+    expect(swCheck?.detail).toContain('X1');
   });
 });

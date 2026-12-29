@@ -35,14 +35,14 @@ export type AnyPlantSnapshot = Q1PlantSnapshot | Q2PlantSnapshot;
 export interface SimulationLoopOptions {
   /** 是否於掛載時自動啟動待機（供獨立「題目動作導覽」沙盒使用） */
   autoStart?: boolean;
-  /** 含 HMI 題目（如第 2 題）傳入目前 HMI 畫面組態 */
+  /** 第 2 題等含人機介面題目傳入 HMI 畫面組態（零 DOM 橋接器即時連動 M 區與燈號） */
   hmiConfig?: HmiScreenConfig | null;
 }
 
 export interface SimulationController {
   /** 模擬工作階段是否處於啟動中（包含活躍運轉與暫停定格） */
   isRunning: boolean;
-  /** 是否處於手動／自動暫停定格狀態（不重置機台，凍結時間、工件／水位與計時器） */
+  /** 是否處於手動／自動暫停定格狀態（不重置機台，凍結時間、物理位移與計時器） */
   isPaused: boolean;
   speedMultiplier: SimSpeedMultiplier;
   setSpeedMultiplier: (speed: SimSpeedMultiplier) => void;
@@ -54,7 +54,7 @@ export interface SimulationController {
   resetMachine: (opts?: { restartRun?: boolean; paused?: boolean }) => void;
   /**
    * 以嚴格固定 20ms 子步長迴圈同步快轉指定毫秒數，
-   * 確保積算計時器、輸送帶物理位移與水塔水位 100% 精準一致（絕不單步傳入大 dt）。
+   * 確保積算計時器 T250–T254 與輸送帶／水塔物理位移 100% 精準一致（絕不單步傳入大 dt）。
    */
   fastForwardMs: (durationMs: number) => {
     plantSnapshot: AnyPlantSnapshot;
@@ -67,9 +67,9 @@ export interface SimulationController {
     value?: string | boolean,
   ) => void;
   plantSnapshot: AnyPlantSnapshot;
+  plcMemory: PlcMemory | null;
   hmiSnapshot: HmiRuntimeSnapshot | null;
   hmiPowered: boolean;
-  plcMemory: PlcMemory | null;
   wiringResult: WiringSolveResult;
   compiledDsl: PlcInstruction[] | null;
   dslText: string;
@@ -79,10 +79,9 @@ export interface SimulationController {
 }
 
 /**
- * 瀏覽器即時閉迴路模擬 Hook（Phase 4.2 多題泛化支援 Q1 / Q2 + HmiRuntimeBridge）：
- * - 外層採用 requestAnimationFrame + performance.now()，固定 20ms 子步長累加器驅動 stepClosedLoop()；
- * - 透過 getQuestionCore(questionId).createPlant() 動態建立對應物理機台，切題時安全重建；
- * - 若傳入 options.hmiConfig，自動掛接 HmiRuntimeBridge 並在每一掃描前後注入／讀取 HMI 狀態。
+ * 跨題通用瀏覽器即時閉迴路模擬 Hook（Phase 4.2 支援 Q1 輸送帶與 Q2 雙泵＋7 吋 HMI）：
+ * - 外層採用 requestAnimationFrame + performance.now()，並以固定 20ms 子步長累加器驅動 stepClosedLoop()；
+ * - 內建 PAUSE / RESUME 定格、1x/2x/4x 倍速、20ms 步長 fastForwardMs() 與零 DOM HmiRuntimeBridge 連動。
  */
 export function useSimulationLoop(
   questionId: string,
@@ -98,14 +97,14 @@ export function useSimulationLoop(
   const [speedMultiplier, setSpeedMultiplier] = useState<SimSpeedMultiplier>(1);
   const [buzzerSoundEnabled, setBuzzerSoundEnabled] = useState(false);
 
-  const plantRef = useRef<PlantModel>(
-    getQuestionCore(questionId).createPlant(),
-  );
-  const plantQuestionIdRef = useRef<string>(questionId);
-  const hmiBridgeRef = useRef<HmiRuntimeBridge | undefined>(
-    hmiConfig !== null ? new HmiRuntimeBridge(hmiConfig) : undefined,
+  const activeQIdRef = useRef<string>(questionId);
+  const plantRef = useRef<PlantModel<AnyPlantSnapshot>>(
+    getQuestionCore(questionId).createPlant() as PlantModel<AnyPlantSnapshot>,
   );
   const vmRef = useRef<PlcVM | null>(null);
+  const hmiBridgeRef = useRef<HmiRuntimeBridge | null>(
+    hmiConfig !== null ? new HmiRuntimeBridge(hmiConfig) : null,
+  );
   const lastOutputsRef = useRef<Record<string, boolean>>({});
   const solverRef = useRef<WiringSolver>(createWiringSolver(netlist));
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -113,15 +112,6 @@ export function useSimulationLoop(
   const gainRef = useRef<GainNode | null>(null);
   const speedRef = useRef<SimSpeedMultiplier>(1);
   speedRef.current = speedMultiplier;
-
-  // 若切換題目，同步重建對應實體機台模型（避免 Q1/Q2 snapshot 型別錯位）
-  if (plantQuestionIdRef.current !== questionId) {
-    plantQuestionIdRef.current = questionId;
-    plantRef.current = getQuestionCore(questionId).createPlant();
-    lastOutputsRef.current = {};
-    hmiBridgeRef.current =
-      hmiConfig !== null ? new HmiRuntimeBridge(hmiConfig) : undefined;
-  }
 
   // 即時編譯階梯圖 AST
   const compileState = useMemo(() => {
@@ -139,73 +129,58 @@ export function useSimulationLoop(
     }
   }, [program]);
 
-  const [plantSnapshot, setPlantSnapshot] = useState<AnyPlantSnapshot>(
-    () => plantRef.current.getSnapshot() as AnyPlantSnapshot,
+  const [plantSnapshot, setPlantSnapshot] = useState<AnyPlantSnapshot>(() =>
+    plantRef.current.getSnapshot(),
   );
   const [plcMemory, setPlcMemory] = useState<PlcMemory | null>(null);
+  const [hmiSnapshot, setHmiSnapshot] = useState<HmiRuntimeSnapshot | null>(() =>
+    hmiBridgeRef.current?.readSnapshot(null) ?? null,
+  );
+  const [hmiPowered, setHmiPowered] = useState<boolean>(false);
   const [wiringResult, setWiringResult] = useState<WiringSolveResult>(() =>
     solverRef.current.solve(plantRef.current.getPhysicalInputs(), {}),
   );
-  const [hmiSnapshot, setHmiSnapshot] = useState<HmiRuntimeSnapshot | null>(
-    () =>
-      hmiBridgeRef.current !== undefined
-        ? hmiBridgeRef.current.readSnapshot(null)
-        : null,
-  );
-  const [hmiPowered, setHmiPowered] = useState<boolean>(false);
 
-  const computeHmiPoweredFromWiring = useCallback(
-    (wr: WiringSolveResult): boolean => {
-      if (hmiConfig === null) return false;
-      const missing = wr.diagnostics.some(
-        (d) => d.code === 'MISSING_HMI_DC_POWER',
-      );
-      return plantRef.current.isMainPowerOn() && !missing && !wr.shortCircuit;
-    },
-    [hmiConfig],
-  );
-
-  // 題目 ID 變更時重置模擬狀態並刷新 snapshot
+  // 切換題目時重建對應 PlantModel 並停止既有模擬
   useEffect(() => {
+    if (activeQIdRef.current === questionId) return;
+    activeQIdRef.current = questionId;
     setIsRunning(false);
     setIsPaused(false);
-    const snap = plantRef.current.getSnapshot() as AnyPlantSnapshot;
-    setPlantSnapshot(snap);
-    const freshSolve = solverRef.current.solve(
+    plantRef.current = getQuestionCore(questionId).createPlant() as PlantModel<AnyPlantSnapshot>;
+    lastOutputsRef.current = {};
+    const freshSnap = plantRef.current.getSnapshot();
+    setPlantSnapshot(freshSnap);
+    const immediate = solverRef.current.solve(
       plantRef.current.getPhysicalInputs(),
       {},
     );
-    setWiringResult(freshSolve);
-    const pwr = computeHmiPoweredFromWiring(freshSolve);
-    setHmiPowered(pwr);
-    if (hmiBridgeRef.current !== undefined) {
-      hmiBridgeRef.current.setPowered(pwr);
-      setHmiSnapshot(hmiBridgeRef.current.readSnapshot(vmRef.current?.getMemorySnapshot() ?? null));
-    } else {
-      setHmiSnapshot(null);
-    }
-  }, [questionId, computeHmiPoweredFromWiring]);
+    setWiringResult(immediate);
+  }, [questionId]);
 
-  // HMI 組態更新時重建 HmiRuntimeBridge
+  // HMI 組態變更時重建 HmiRuntimeBridge 並同步快照
   useEffect(() => {
     if (hmiConfig === null) {
-      hmiBridgeRef.current = undefined;
+      hmiBridgeRef.current = null;
       setHmiSnapshot(null);
       setHmiPowered(false);
       return;
     }
     const bridge = new HmiRuntimeBridge(hmiConfig);
-    const pwr = computeHmiPoweredFromWiring(
-      solverRef.current.solve(
-        plantRef.current.getPhysicalInputs(),
-        lastOutputsRef.current,
-      ),
-    );
-    bridge.setPowered(pwr);
     hmiBridgeRef.current = bridge;
-    setHmiPowered(pwr);
+    const immediate = solverRef.current.solve(
+      plantRef.current.getPhysicalInputs(),
+      lastOutputsRef.current,
+    );
+    const missingHmiPower = immediate.diagnostics.some(
+      (d) => d.code === 'MISSING_HMI_DC_POWER',
+    );
+    const powered =
+      plantRef.current.isMainPowerOn() && !missingHmiPower && !immediate.shortCircuit;
+    bridge.setPowered(powered);
+    setHmiPowered(powered);
     setHmiSnapshot(bridge.readSnapshot(vmRef.current?.getMemorySnapshot() ?? null));
-  }, [hmiConfig, computeHmiPoweredFromWiring]);
+  }, [hmiConfig]);
 
   // Netlist 變更時立即重建編譯求解器並即時檢驗短路／極性／HMI 受電
   useEffect(() => {
@@ -216,10 +191,14 @@ export function useSimulationLoop(
       lastOutputsRef.current,
     );
     setWiringResult(immediate);
-    const pwr = computeHmiPoweredFromWiring(immediate);
-    setHmiPowered(pwr);
-    if (hmiBridgeRef.current !== undefined) {
-      hmiBridgeRef.current.setPowered(pwr);
+    if (hmiBridgeRef.current !== null) {
+      const missingHmi = immediate.diagnostics.some(
+        (d) => d.code === 'MISSING_HMI_DC_POWER',
+      );
+      const powered =
+        plantRef.current.isMainPowerOn() && !missingHmi && !immediate.shortCircuit;
+      hmiBridgeRef.current.setPowered(powered);
+      setHmiPowered(powered);
       setHmiSnapshot(
         hmiBridgeRef.current.readSnapshot(vmRef.current?.getMemorySnapshot() ?? null),
       );
@@ -228,7 +207,7 @@ export function useSimulationLoop(
       setIsRunning(false);
       setIsPaused(false);
     }
-  }, [netlist, computeHmiPoweredFromWiring]);
+  }, [netlist]);
 
   // 程式變更時同步更新 VM（若正在 RUN 則安全切換回 STOP 避免熱置換不一致）
   useEffect(() => {
@@ -242,15 +221,15 @@ export function useSimulationLoop(
     lastOutputsRef.current = {};
     const mem = vmRef.current.getMemorySnapshot();
     setPlcMemory(mem);
-    if (hmiBridgeRef.current !== undefined) {
+    if (hmiBridgeRef.current !== null) {
       setHmiSnapshot(hmiBridgeRef.current.readSnapshot(mem));
     }
   }, [compileState.dsl]);
 
   // 選配 Web Audio API 蜂鳴器音效（暫停定格、停止或卸載時一律立刻靜音）
-  const buzzerActive = Boolean(plantSnapshot.loads.BZ);
   useEffect(() => {
-    const shouldBeep = buzzerSoundEnabled && isRunning && !isPaused && buzzerActive;
+    const shouldBeep =
+      buzzerSoundEnabled && isRunning && !isPaused && plantSnapshot.loads.BZ;
     if (shouldBeep) {
       if (audioCtxRef.current === null && typeof window !== 'undefined') {
         const AudioCtor = window.AudioContext;
@@ -278,7 +257,7 @@ export function useSimulationLoop(
     } else if (gainRef.current !== null) {
       gainRef.current.gain.value = 0;
     }
-  }, [buzzerSoundEnabled, isRunning, isPaused, buzzerActive]);
+  }, [buzzerSoundEnabled, isRunning, isPaused, plantSnapshot.loads.BZ]);
 
   useEffect(() => {
     return () => {
@@ -323,13 +302,13 @@ export function useSimulationLoop(
         const vm = vmRef.current;
         if (vm === null) break;
 
-        const tick = stepClosedLoop<AnyPlantSnapshot>(
-          plantRef.current as PlantModel<AnyPlantSnapshot>,
+        const tick = stepClosedLoop(
+          plantRef.current,
           solverRef.current,
           vm,
           lastOutputsRef.current,
           HEADLESS_DT_MS,
-          hmiBridgeRef.current,
+          hmiBridgeRef.current ?? undefined,
         );
         accumulatorMs -= HEADLESS_DT_MS;
         stepsThisFrame += 1;
@@ -349,15 +328,13 @@ export function useSimulationLoop(
 
       if (latestWiring !== null) {
         setWiringResult(latestWiring);
-        setPlantSnapshot(plantRef.current.getSnapshot() as AnyPlantSnapshot);
+        setPlantSnapshot(plantRef.current.getSnapshot());
         const mem = vmRef.current?.getMemorySnapshot() ?? null;
         if (mem !== null) {
           setPlcMemory(mem);
         }
-        if (hmiBridgeRef.current !== undefined) {
-          if (latestHmiPowered !== undefined) {
-            setHmiPowered(latestHmiPowered);
-          }
+        if (hmiBridgeRef.current !== null) {
+          setHmiPowered(latestHmiPowered ?? hmiBridgeRef.current.isPowered());
           setHmiSnapshot(hmiBridgeRef.current.readSnapshot(mem));
         }
       }
@@ -390,24 +367,23 @@ export function useSimulationLoop(
 
       vmRef.current = new PlcVM(compileState.dsl);
       lastOutputsRef.current = {};
-      if (hmiBridgeRef.current !== undefined) {
-        hmiBridgeRef.current.onPlcColdRestart();
-      }
-      const boot = stepClosedLoop<AnyPlantSnapshot>(
-        plantRef.current as PlantModel<AnyPlantSnapshot>,
+      hmiBridgeRef.current?.onPlcColdRestart();
+
+      const boot = stepClosedLoop(
+        plantRef.current,
         solverRef.current,
         vmRef.current,
         {},
         HEADLESS_DT_MS,
-        hmiBridgeRef.current,
+        hmiBridgeRef.current ?? undefined,
       );
       lastOutputsRef.current = boot.plcOutputs;
-      const mem = vmRef.current.getMemorySnapshot();
       setWiringResult(boot.wiringPost);
       setPlantSnapshot(boot.plantSnapshot);
+      const mem = vmRef.current.getMemorySnapshot();
       setPlcMemory(mem);
-      if (hmiBridgeRef.current !== undefined) {
-        setHmiPowered(Boolean(boot.hmiPowered));
+      if (hmiBridgeRef.current !== null) {
+        setHmiPowered(boot.hmiPowered ?? hmiBridgeRef.current.isPowered());
         setHmiSnapshot(hmiBridgeRef.current.readSnapshot(mem));
       }
       if (!boot.wiringPost.shortCircuit) {
@@ -445,12 +421,7 @@ export function useSimulationLoop(
     setIsPaused(false);
     lastOutputsRef.current = {};
     plantRef.current.stepPhysics({}, 0);
-    setPlantSnapshot(plantRef.current.getSnapshot() as AnyPlantSnapshot);
-    if (hmiBridgeRef.current !== undefined) {
-      hmiBridgeRef.current.setPowered(false);
-      setHmiPowered(false);
-      setHmiSnapshot(hmiBridgeRef.current.readSnapshot(null));
-    }
+    setPlantSnapshot(plantRef.current.getSnapshot());
   }, []);
 
   const resetMachine = useCallback(
@@ -458,28 +429,26 @@ export function useSimulationLoop(
       setIsRunning(false);
       setIsPaused(false);
       plantRef.current.reset();
+      hmiBridgeRef.current?.reset();
       lastOutputsRef.current = {};
-      if (hmiConfig !== null) {
-        hmiBridgeRef.current = new HmiRuntimeBridge(hmiConfig);
-      }
       if (compileState.dsl !== null) {
         vmRef.current = new PlcVM(compileState.dsl);
         if (opts?.restartRun) {
-          const boot = stepClosedLoop<AnyPlantSnapshot>(
-            plantRef.current as PlantModel<AnyPlantSnapshot>,
+          const boot = stepClosedLoop(
+            plantRef.current,
             solverRef.current,
             vmRef.current,
             {},
             HEADLESS_DT_MS,
-            hmiBridgeRef.current,
+            hmiBridgeRef.current ?? undefined,
           );
           lastOutputsRef.current = boot.plcOutputs;
-          const mem = vmRef.current.getMemorySnapshot();
           setWiringResult(boot.wiringPost);
           setPlantSnapshot(boot.plantSnapshot);
+          const mem = vmRef.current.getMemorySnapshot();
           setPlcMemory(mem);
-          if (hmiBridgeRef.current !== undefined) {
-            setHmiPowered(Boolean(boot.hmiPowered));
+          if (hmiBridgeRef.current !== null) {
+            setHmiPowered(boot.hmiPowered ?? hmiBridgeRef.current.isPowered());
             setHmiSnapshot(hmiBridgeRef.current.readSnapshot(mem));
           }
           if (!boot.wiringPost.shortCircuit) {
@@ -490,14 +459,7 @@ export function useSimulationLoop(
         }
         const mem = vmRef.current.getMemorySnapshot();
         setPlcMemory(mem);
-        if (hmiBridgeRef.current !== undefined) {
-          const fresh = solverRef.current.solve(
-            plantRef.current.getPhysicalInputs(),
-            {},
-          );
-          const pwr = computeHmiPoweredFromWiring(fresh);
-          hmiBridgeRef.current.setPowered(pwr);
-          setHmiPowered(pwr);
+        if (hmiBridgeRef.current !== null) {
           setHmiSnapshot(hmiBridgeRef.current.readSnapshot(mem));
         }
       }
@@ -506,18 +468,20 @@ export function useSimulationLoop(
         {},
       );
       setWiringResult(freshSolve);
-      setPlantSnapshot(plantRef.current.getSnapshot() as AnyPlantSnapshot);
+      setPlantSnapshot(plantRef.current.getSnapshot());
     },
-    [compileState.dsl, hmiConfig, computeHmiPoweredFromWiring],
+    [compileState.dsl],
   );
 
   const fastForwardMs = useCallback(
     (durationMs: number) => {
       if (compileState.dsl === null) {
         return {
-          plantSnapshot: plantRef.current.getSnapshot() as AnyPlantSnapshot,
+          plantSnapshot: plantRef.current.getSnapshot(),
           plcMemory: vmRef.current?.getMemorySnapshot() ?? null,
-          hmiSnapshot: hmiBridgeRef.current?.readSnapshot(null) ?? null,
+          hmiSnapshot:
+            hmiBridgeRef.current?.readSnapshot(vmRef.current?.getMemorySnapshot() ?? null) ??
+            null,
         };
       }
       if (vmRef.current === null) {
@@ -526,21 +490,21 @@ export function useSimulationLoop(
       }
       const totalSteps = Math.max(0, Math.round(durationMs / HEADLESS_DT_MS));
       let latestWiring: WiringSolveResult | null = null;
-      let latestHmiPwr: boolean | undefined;
+      let latestHmiPowered: boolean | undefined;
       for (let i = 0; i < totalSteps; i += 1) {
-        const tick = stepClosedLoop<AnyPlantSnapshot>(
-          plantRef.current as PlantModel<AnyPlantSnapshot>,
+        const tick = stepClosedLoop(
+          plantRef.current,
           solverRef.current,
           vmRef.current,
           lastOutputsRef.current,
           HEADLESS_DT_MS,
-          hmiBridgeRef.current,
+          hmiBridgeRef.current ?? undefined,
         );
         latestWiring =
           tick.wiringPre.shortCircuit || !tick.wiringPre.ok
             ? tick.wiringPre
             : tick.wiringPost;
-        latestHmiPwr = tick.hmiPowered;
+        latestHmiPowered = tick.hmiPowered;
         lastOutputsRef.current = tick.plcOutputs;
         if (latestWiring.shortCircuit) {
           setIsRunning(false);
@@ -548,14 +512,16 @@ export function useSimulationLoop(
           break;
         }
       }
-      const nextSnap = plantRef.current.getSnapshot() as AnyPlantSnapshot;
+      const nextSnap = plantRef.current.getSnapshot();
       const nextMem = vmRef.current.getMemorySnapshot();
       const nextHmi = hmiBridgeRef.current?.readSnapshot(nextMem) ?? null;
       if (latestWiring !== null) setWiringResult(latestWiring);
-      if (latestHmiPwr !== undefined) setHmiPowered(latestHmiPwr);
+      if (hmiBridgeRef.current !== null) {
+        setHmiPowered(latestHmiPowered ?? hmiBridgeRef.current.isPowered());
+        setHmiSnapshot(nextHmi);
+      }
       setPlantSnapshot(nextSnap);
       setPlcMemory(nextMem);
-      setHmiSnapshot(nextHmi);
       return { plantSnapshot: nextSnap, plcMemory: nextMem, hmiSnapshot: nextHmi };
     },
     [compileState.dsl],
@@ -563,38 +529,26 @@ export function useSimulationLoop(
 
   const dispatchAction = useCallback(
     (action: PhysicalActionType, target: string, value?: string | boolean) => {
-      // 先嘗試由 HmiRuntimeBridge 處理（PB1 / PB2 / COS1）
       const handledByHmi =
-        hmiBridgeRef.current !== undefined &&
-        hmiBridgeRef.current.applyAction(action, target, value);
-
-      if (handledByHmi) {
-        const mem = vmRef.current?.getMemorySnapshot() ?? null;
-        if (hmiBridgeRef.current !== undefined) {
-          setHmiSnapshot(hmiBridgeRef.current.readSnapshot(mem));
-        }
-        return;
+        hmiBridgeRef.current?.applyAction(action, target, value) ?? false;
+      if (!handledByHmi) {
+        plantRef.current.applyAction(action, target, value);
+        setPlantSnapshot(plantRef.current.getSnapshot());
       }
-
-      plantRef.current.applyAction(action, target, value);
-      setPlantSnapshot(plantRef.current.getSnapshot() as AnyPlantSnapshot);
+      if (hmiBridgeRef.current !== null) {
+        setHmiSnapshot(
+          hmiBridgeRef.current.readSnapshot(vmRef.current?.getMemorySnapshot() ?? null),
+        );
+      }
       if (!isRunning || isPaused) {
         const res = solverRef.current.solve(
           plantRef.current.getPhysicalInputs(),
           lastOutputsRef.current,
         );
         setWiringResult(res);
-        const pwr = computeHmiPoweredFromWiring(res);
-        setHmiPowered(pwr);
-        if (hmiBridgeRef.current !== undefined) {
-          hmiBridgeRef.current.setPowered(pwr);
-          setHmiSnapshot(
-            hmiBridgeRef.current.readSnapshot(vmRef.current?.getMemorySnapshot() ?? null),
-          );
-        }
       }
     },
-    [isRunning, isPaused, computeHmiPoweredFromWiring],
+    [isRunning, isPaused],
   );
 
   return {
@@ -611,9 +565,9 @@ export function useSimulationLoop(
     fastForwardMs,
     dispatchAction,
     plantSnapshot,
+    plcMemory,
     hmiSnapshot,
     hmiPowered,
-    plcMemory,
     wiringResult,
     compiledDsl: compileState.dsl,
     dslText: compileState.text,

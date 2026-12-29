@@ -20,10 +20,12 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
+import { getQuestionUi } from '../../questions/registry.js';
 import type { EditorToolMode, GridCursor } from '../../store/gridEditOps.js';
 import type { StampTool } from './ladderHelpers.js';
 
 interface LadderToolbarProps {
+  questionId?: string;
   readOnly: boolean;
   lockedByRunMode: boolean;
   onStopSimulation?: () => void;
@@ -36,9 +38,6 @@ interface LadderToolbarProps {
   searchOpen: boolean;
   showDslDrawer: boolean;
   showDeviceComments: boolean;
-  hasDeviceComments: boolean;
-  hasTraditionalDemo?: boolean;
-  demoSectionTitle?: string;
   hasProgramContent: boolean;
   onTriggerF4: () => void;
   onSelectToolMode: (mode: EditorToolMode) => void;
@@ -65,6 +64,7 @@ interface LadderToolbarProps {
 type OpenDropdown = 'more' | 'presets' | null;
 
 export function LadderToolbar({
+  questionId = 'q1',
   readOnly,
   lockedByRunMode,
   onStopSimulation,
@@ -75,9 +75,6 @@ export function LadderToolbar({
   searchOpen,
   showDslDrawer,
   showDeviceComments,
-  hasDeviceComments,
-  hasTraditionalDemo = true,
-  demoSectionTitle = '載入示範程式',
   hasProgramContent,
   onTriggerF4,
   onSelectToolMode,
@@ -100,6 +97,7 @@ export function LadderToolbar({
   onToggleDsl,
   onToggleDeviceComments,
 }: LadderToolbarProps) {
+  const questionUi = getQuestionUi(questionId);
   const [openMenu, setOpenMenu] = useState<OpenDropdown>(null);
   const menusRef = useRef<HTMLDivElement | null>(null);
 
@@ -145,16 +143,14 @@ export function LadderToolbar({
           )}
         </div>
         <div className="ladder-tool-group">
-          {hasDeviceComments && (
-            <button
-              type="button"
-              className={`btn-secondary ${showDeviceComments ? 'btn-active' : ''}`}
-              onClick={onToggleDeviceComments}
-              title="顯示／隱藏軟元件中文註解（自動讀取接線與 HMI 綁定）"
-            >
-              <IconTag size={13} /> 註解
-            </button>
-          )}
+          <button
+            type="button"
+            className={`btn-secondary ${showDeviceComments ? 'btn-active' : ''}`}
+            onClick={onToggleDeviceComments}
+            title="切換顯示／隱藏各接點與線圈下方之實體元件中文註解"
+          >
+            <IconTag size={13} /> 註解
+          </button>
           <button
             type="button"
             className={`btn-secondary ${searchOpen ? 'btn-active' : ''}`}
@@ -326,16 +322,14 @@ export function LadderToolbar({
         >
           <IconArrowForwardUp size={14} />
         </button>
-        {hasDeviceComments && (
-          <button
-            type="button"
-            className={`btn-secondary ${showDeviceComments ? 'btn-active' : ''}`}
-            onClick={onToggleDeviceComments}
-            title="顯示／隱藏軟元件中文註解（自動讀取接線與 HMI 綁定）"
-          >
-            <IconTag size={13} /> 註解
-          </button>
-        )}
+        <button
+          type="button"
+          className={`btn-secondary ${showDeviceComments ? 'btn-active' : ''}`}
+          onClick={onToggleDeviceComments}
+          title="切換於階梯圖元件下方顯示實體接線與 HMI 軟元件中文註解"
+        >
+          <IconTag size={13} /> 註解
+        </button>
         <button
           type="button"
           className={`btn-secondary ${searchOpen ? 'btn-active' : ''}`}
@@ -512,8 +506,10 @@ export function LadderToolbar({
           </button>
           {openMenu === 'presets' && (
             <div className="toolbar-dropdown-menu is-right" role="menu" aria-label="示範程式與重置">
-              <div className="dropdown-section-label">{demoSectionTitle}</div>
-              {hasTraditionalDemo && (
+              <div className="dropdown-section-label">
+                載入{questionUi.shortTitle}示範程式
+              </div>
+              {questionUi.hasTraditionalDemo && (
                 <button
                   type="button"
                   role="menuitem"
@@ -540,10 +536,12 @@ export function LadderToolbar({
               >
                 <span>
                   <IconRefresh size={13} />{' '}
-                  {hasTraditionalDemo ? '示範程式（步進 STL）' : '示範程式（步進 STL + CMP）'}
+                  {questionUi.hasTraditionalDemo
+                    ? '示範程式（步進 STL）'
+                    : '示範程式（課本步進 STL ＋ CMP）'}
                 </span>
                 <span className="dropdown-meta">
-                  {hasTraditionalDemo ? '課本雙步進' : '官方黃金解'}
+                  {questionUi.hasTraditionalDemo ? '課本雙步進' : '含輸出確認'}
                 </span>
               </button>
 

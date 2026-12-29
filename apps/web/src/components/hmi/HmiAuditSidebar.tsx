@@ -3,80 +3,108 @@ import {
   IconAlertCircle,
   IconArrowRight,
   IconCheck,
-  IconCircle,
-  IconClipboardCheck,
+  IconCircleDashed,
   IconLock,
+  IconPlayerTrackNext,
+  IconShieldCheck,
 } from '@tabler/icons-react';
 
 interface HmiAuditSidebarProps {
   auditResult: HmiValidationResult | null;
   hmiStagePassed: boolean;
+  elementCount: number;
   onRunAudit: () => void;
-  onEnterLadder: () => void;
+  onEnterLadderStage: () => void;
+  onRequestSkipHmi: () => void;
 }
 
 export function HmiAuditSidebar({
   auditResult,
   hmiStagePassed,
+  elementCount,
   onRunAudit,
-  onEnterLadder,
+  onEnterLadderStage,
+  onRequestSkipHmi,
 }: HmiAuditSidebarProps) {
   return (
-    <div className="hmi-audit-pane">
+    <div className="hmi-audit-section">
       <div className="hmi-audit-head">
-        <strong>HMI 合規審核（5 項）</strong>
-        <button type="button" className="btn-audit-primary hmi-audit-btn" onClick={onRunAudit}>
-          <IconClipboardCheck size={15} /> 審核 HMI 設計
+        <strong>HMI 設計合規審核（5 項）</strong>
+        {auditResult !== null && (
+          <span className={`mini-grade-pill ${auditResult.passed ? 'pass' : 'fail'}`}>
+            {auditResult.passedCount}/{auditResult.totalCount} 通過
+          </span>
+        )}
+      </div>
+
+      <div className="hmi-audit-actions">
+        <button
+          type="button"
+          className="btn-audit-primary"
+          onClick={onRunAudit}
+        >
+          <IconShieldCheck size={15} /> 審核 HMI 設計
+        </button>
+
+        {hmiStagePassed ? (
+          <button
+            type="button"
+            className="btn-enter-stage2"
+            onClick={onEnterLadderStage}
+          >
+            進入關卡 3：撰寫階梯圖 <IconArrowRight size={15} />
+          </button>
+        ) : (
+          <div className="stage2-locked-hint">
+            <IconLock size={12} /> 通過 5 項檢定規範後解鎖關卡 3
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="btn-skip-hmi"
+          onClick={onRequestSkipHmi}
+          title="套用第 2 題標準 7 吋 HMI 範本並直接進入關卡 3 撰寫階梯圖"
+        >
+          <IconPlayerTrackNext size={14} /> 一鍵跳過 HMI（直接練階梯圖）
         </button>
       </div>
 
-      {hmiStagePassed ? (
-        <button type="button" className="btn-enter-stage2 hmi-next-btn" onClick={onEnterLadder}>
-          進入關卡 3：撰寫階梯圖 <IconArrowRight size={15} />
-        </button>
-      ) : (
-        <div className="stage2-locked-hint hmi-lock-hint">
-          <IconLock size={13} /> 通過全部 5 項審核或點工具列「跳過 HMI」即解鎖關卡 3
-        </div>
-      )}
-
       <div className="hmi-audit-list">
         {auditResult === null ? (
-          <div className="audit-guide hmi-guide-note">
-            <p>官方 2-8～2-9 必過清單：</p>
-            <ul>
-              <li>7 顆指示燈（PL1–PL6、EMS）與合法軟元件</li>
-              <li>2 顆按鈕（PB1、PB2）僅限 M 區（禁綁 X）</li>
-              <li>1 顆 COS1 三段切換開關（脈衝或 3-Bit）</li>
-              <li>14 處靜態文字＋姓名／崗位編號必填</li>
-              <li>全頁面「未動作綠／動作或異常紅」配色</li>
-            </ul>
+          <div className="hmi-audit-hint">
+            目前已配置 <strong>{elementCount}</strong> 個元件。完成 7 顆指示燈、2 顆按鈕、1 顆 COS1 與 14 處文字（含姓名／崗位）後點擊「審核 HMI 設計」。
           </div>
         ) : (
           auditResult.checks.map((chk) => {
-            const cls = chk.passed ? 'is-pass' : 'is-error';
+            const isMissingOnly =
+              !chk.passed &&
+              (chk.detail.includes('缺少') ||
+                chk.detail.includes('尚未填寫') ||
+                chk.detail.includes('目前為'));
+            const stateCls = chk.passed
+              ? 'is-pass'
+              : isMissingOnly
+                ? 'is-pending'
+                : 'is-error';
             return (
-              <div key={chk.id} className={`hmi-audit-item ${cls}`}>
-                <div className="hmi-audit-item-top">
-                  <span className="hmi-audit-icon">
+              <div key={chk.id} className={`audit-check-item ${stateCls}`}>
+                <div className="audit-check-head">
+                  <span className={`audit-check-icon ${stateCls}`}>
                     {chk.passed ? (
-                      <IconCheck size={13} />
+                      <IconCheck size={12} />
+                    ) : isMissingOnly ? (
+                      <IconCircleDashed size={12} />
                     ) : (
-                      <IconAlertCircle size={13} />
+                      <IconAlertCircle size={12} />
                     )}
                   </span>
-                  <strong>{chk.title}</strong>
+                  <span className="audit-check-title">{chk.title}</span>
                 </div>
-                {!chk.passed && <p className="hmi-audit-detail">{chk.detail}</p>}
+                {!chk.passed && <p className="audit-check-detail">{chk.detail}</p>}
               </div>
             );
           })
-        )}
-        {auditResult !== null && auditResult.passed && (
-          <div className="hmi-audit-pass-banner">
-            <IconCircle size={0} style={{ display: 'none' }} />
-            ✓ 5/5 項全數合規通過！
-          </div>
         )}
       </div>
     </div>

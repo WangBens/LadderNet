@@ -229,21 +229,15 @@ export function SrContactSymbolSvg({
   );
 }
 
-/** COS 三腳二段切換開關直式符號（寬 96px × 高 76px：上 COM 50%，下左 25%，下右 75%） */
+/** COS 三腳二段切換開關直式符號（寬 96px × 高 76px：上 COM 50%，下左 1[正常] 25%，下右 2[BZ] 75%） */
 export function CosSymbolSvg({
   position = '1',
   label = 'COS',
-  leftLabel = '1',
-  rightLabel = '2',
-  leftSub = '正常',
-  rightSub = 'BZ',
+  pinLabels = ['正常', 'BZ'],
 }: {
   position?: '1' | '2';
   label?: string;
-  leftLabel?: string;
-  rightLabel?: string;
-  leftSub?: string;
-  rightSub?: string;
+  pinLabels?: [string, string];
 }) {
   const stroke = '#e2e8f0';
   const activeArm = '#38bdf8';
@@ -291,16 +285,170 @@ export function CosSymbolSvg({
       <circle cx="72" cy="56.5" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
 
       <text x="14" y="42" textAnchor="middle" fill="#e2e8f0" fontSize="9.5" fontWeight="800" fontFamily="monospace">
-        {leftLabel}
+        1
       </text>
       <text x="11" y="53" textAnchor="middle" fill="#94a3b8" fontSize="8" fontWeight="700">
-        {leftSub}
+        {pinLabels[0]}
       </text>
       <text x="82" y="42" textAnchor="middle" fill="#e2e8f0" fontSize="9.5" fontWeight="800" fontFamily="monospace">
-        {rightLabel}
+        2
       </text>
       <text x="85" y="53" textAnchor="middle" fill="#94a3b8" fontSize="8" fontWeight="700">
-        {rightSub}
+        {pinLabels[1]}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * 水塔雙球連桿浮球開關直式符號（對齊課本 2-7：LS1D 下水位 / LS1U 上水位）：
+ * 寬 48px × 高 76px，上下端點垂直對齊 x=24 = 50%
+ */
+export function FloatSwitchSymbolSvg({
+  label,
+  active = false,
+}: {
+  label: string;
+  active?: boolean;
+}) {
+  const stroke = active ? '#38bdf8' : '#e2e8f0';
+  return (
+    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vswitch" aria-hidden="true">
+      <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
+      <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
+      {/* 課本 2-7 浮球外橢圓框 ＋ 內部垂直常開動觸點與浮球圓 */}
+      <rect
+        x="10"
+        y="18"
+        width="20"
+        height="40"
+        rx="10"
+        fill="#0b1120"
+        stroke={stroke}
+        strokeWidth="1.6"
+      />
+      <line x1="16" y1="27" x2="24" y2="51" stroke={stroke} strokeWidth="2.1" strokeLinecap="round" />
+      <circle cx="24" cy="22" r="3.6" fill="#0b1120" stroke={stroke} strokeWidth="2" />
+      <circle cx="24" cy="54" r="3.6" fill="#0b1120" stroke={stroke} strokeWidth="2" />
+      <circle cx="15" cy="39" r="3" fill={active ? '#38bdf8' : '#1e293b'} stroke={stroke} strokeWidth="1.5" />
+      <text
+        x="32"
+        y="42"
+        textAnchor="start"
+        fill="#7dd3fc"
+        fontSize="10"
+        fontWeight="800"
+        fontFamily="monospace"
+        style={LABEL_HALO_STYLE}
+      >
+        {label}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * EMS 緊急停止按鈕直式蘑菇頭符號（寬 48px × 高 76px，支援 a/b 原地切換，保留已連導線）
+ */
+export function EmsButtonSymbolSvg({
+  contactType,
+  label = 'EMS',
+  active = false,
+}: {
+  contactType: 'NO' | 'NC';
+  label?: string;
+  active?: boolean;
+}) {
+  const stroke = active ? '#f87171' : '#e2e8f0';
+  return (
+    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vswitch" aria-hidden="true">
+      <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
+      <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
+      {/* 蘑菇頭外輪廓 */}
+      <path
+        d="M 9,30 A 8,8 0 0 0 9,46 Z"
+        fill={active ? '#ef4444' : '#7f1d1d'}
+        stroke="#f87171"
+        strokeWidth="1.8"
+      />
+      {contactType === 'NO' ? (
+        <>
+          <line x1="9" y1="38" x2="15" y2="38" stroke={stroke} strokeWidth="2" />
+          <line x1="15" y1="19" x2="15" y2="57" stroke={stroke} strokeWidth="2.3" strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <line x1="9" y1="38" x2="29" y2="38" stroke={stroke} strokeWidth="2" />
+          <line x1="29" y1="19" x2="29" y2="57" stroke={stroke} strokeWidth="2.3" strokeLinecap="round" />
+        </>
+      )}
+      <circle cx="24" cy="21" r="4.1" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
+      <circle cx="24" cy="55" r="4.1" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
+      <text
+        x="32"
+        y="42"
+        textAnchor="start"
+        fill="#fca5a5"
+        fontSize="10.5"
+        fontWeight="800"
+        fontFamily="monospace"
+        style={LABEL_HALO_STYLE}
+      >
+        {label}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * 01300 官方標準 1P 斷路器直式符號（CB1 / CB2 輸出確認測試開關，半圓弧常閉接點）：
+ * 寬 46px × 高 68px，上下端點垂直對齊 x=23 = 50%
+ */
+export function BreakerSymbolSvg({
+  label,
+  tripped = false,
+}: {
+  label: string;
+  tripped?: boolean;
+}) {
+  const stroke = tripped ? '#f87171' : '#facc15';
+  return (
+    <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vaux" aria-hidden="true">
+      <line x1="23" y1="2" x2="23" y2="18" stroke={stroke} strokeWidth="2.2" />
+      <line x1="23" y1="50" x2="23" y2="66" stroke={stroke} strokeWidth="2.2" />
+      {/* 1P 斷路器標準圓弧動臂符號 */}
+      {tripped ? (
+        <path
+          d="M 23,50 L 12,22"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.3"
+          strokeLinecap="round"
+        />
+      ) : (
+        <path
+          d="M 23,18 A 14,16 0 0 1 23,50"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.3"
+          strokeLinecap="round"
+        />
+      )}
+      <circle cx="23" cy="18" r="3.6" fill="#0b1120" stroke={stroke} strokeWidth="2" />
+      <circle cx="23" cy="50" r="3.6" fill="#0b1120" stroke={stroke} strokeWidth="2" />
+      {/* 頂端小斜叉標示斷路器跳脫機能 */}
+      <line x1="19.5" y1="14.5" x2="26.5" y2="21.5" stroke={stroke} strokeWidth="1.6" />
+      <text
+        x="32"
+        y="38"
+        textAnchor="start"
+        fill={tripped ? '#fca5a5' : '#fde047'}
+        fontSize="11"
+        fontWeight="800"
+        fontFamily="monospace"
+        style={LABEL_HALO_STYLE}
+      >
+        {label}
       </text>
     </svg>
   );
@@ -467,143 +615,6 @@ export function BzSymbolSvg({ active = false }: SymbolColorProps) {
         fontFamily="monospace"
       >
         BZ
-      </text>
-    </svg>
-  );
-}
-
-/**
- * 水塔連桿雙球浮球液位開關直式符號（對齊課本 2-7 LS1D / LS1U，寬 48px × 高 76px）
- */
-export function FloatSwitchSymbolSvg({
-  label,
-  active = false,
-}: {
-  label: string;
-  active?: boolean;
-}) {
-  const stroke = active ? '#38bdf8' : '#e2e8f0';
-  return (
-    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vswitch" aria-hidden="true">
-      <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
-      <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
-      {/* 雙球連桿浮球外框 */}
-      <circle cx="24" cy="21" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
-      <circle cx="24" cy="55" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
-      <ellipse cx="14" cy="38" rx="9" ry="18" fill="none" stroke={stroke} strokeWidth="1.6" />
-      <line
-        x1={active ? '24' : '18'}
-        y1="51"
-        x2={active ? '24' : '14'}
-        y2="24"
-        stroke={stroke}
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      <circle cx="14" cy="38" r="3.4" fill={active ? '#38bdf8' : '#0b1120'} stroke={stroke} strokeWidth="1.6" />
-      <text
-        x="31"
-        y="42"
-        textAnchor="start"
-        fill="#7dd3fc"
-        fontSize="10.2"
-        fontWeight="800"
-        fontFamily="monospace"
-        style={LABEL_HALO_STYLE}
-      >
-        {label}
-      </text>
-    </svg>
-  );
-}
-
-/**
- * 緊急停止開關直式紅色蘑菇頭符號（EMS 1b，支援 a/b 接點原地切換，寬 48px × 高 76px）
- */
-export function EmsButtonSymbolSvg({
-  contactType,
-  label = 'EMS',
-  active = false,
-}: {
-  contactType: 'NO' | 'NC';
-  label?: string;
-  active?: boolean;
-}) {
-  const stroke = active ? '#f87171' : '#fca5a5';
-  return (
-    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vswitch" aria-hidden="true">
-      <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
-      <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
-      {/* 紅色蘑菇頭帽蓋 */}
-      <path d="M4,29 A7,9 0 0,0 4,47 Z" fill="#dc2626" stroke="#fecaca" strokeWidth="1.3" />
-      {contactType === 'NO' ? (
-        <>
-          <line x1="5" y1="38" x2="14" y2="38" stroke={stroke} strokeWidth="2" />
-          <line x1="14" y1="19" x2="14" y2="57" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
-        </>
-      ) : (
-        <>
-          <line x1="5" y1="38" x2="29" y2="38" stroke={stroke} strokeWidth="2" />
-          <line x1="29" y1="19" x2="29" y2="57" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
-        </>
-      )}
-      <circle cx="24" cy="21" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
-      <circle cx="24" cy="55" r="4.2" fill="#0b1120" stroke={stroke} strokeWidth="2.1" />
-      <text
-        x={contactType === 'NC' ? '33' : '30'}
-        y="42"
-        textAnchor="start"
-        fill="#fca5a5"
-        fontSize="10.2"
-        fontWeight="800"
-        fontFamily="monospace"
-        style={LABEL_HALO_STYLE}
-      >
-        {label}
-      </text>
-    </svg>
-  );
-}
-
-/**
- * 1P 輸出確認測試斷路器直式半圓弧符號（CB1 / CB2，對齊 01300 官方圖面，寬 46px × 高 68px）
- */
-export function BreakerSymbolSvg({
-  label,
-  tripped = false,
-}: {
-  label: string;
-  tripped?: boolean;
-}) {
-  const stroke = tripped ? '#f87171' : '#facc15';
-  return (
-    <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vbreaker" aria-hidden="true">
-      <line x1="23" y1="2" x2="23" y2="16" stroke={stroke} strokeWidth="2.2" />
-      <line x1="23" y1="52" x2="23" y2="66" stroke={stroke} strokeWidth="2.2" />
-      <circle cx="23" cy="19" r="3.6" fill="#0b1120" stroke={stroke} strokeWidth="2" />
-      <circle cx="23" cy="49" r="3.6" fill="#0b1120" stroke={stroke} strokeWidth="2" />
-      {tripped ? (
-        <line x1="23" y1="45" x2="10" y2="21" stroke="#f87171" strokeWidth="2.3" strokeLinecap="round" />
-      ) : (
-        <path
-          d="M23,22 C11,22 11,46 23,46"
-          fill="none"
-          stroke={stroke}
-          strokeWidth="2.3"
-          strokeLinecap="round"
-        />
-      )}
-      <text
-        x="30"
-        y="37"
-        textAnchor="start"
-        fill={tripped ? '#fca5a5' : '#fde047'}
-        fontSize="11"
-        fontWeight="800"
-        fontFamily="monospace"
-        style={LABEL_HALO_STYLE}
-      >
-        {label}
       </text>
     </svg>
   );

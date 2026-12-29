@@ -14,9 +14,10 @@ const WATER_LEVEL_HIGH_THRESHOLD = 90;
 const WATER_LEVEL_LOW_THRESHOLD = 20;
 /** 單部抽水機注水速率（%/秒）；兼顧即時動畫觀賞性與 10~15 秒測試視窗不提前觸頂 */
 const PUMP_FILL_RATE_PCT_PER_SEC = 2.0;
-const AUTO_DRAIN_IDLE_RATE_PCT_PER_SEC = 4.5;
-const AUTO_DRAIN_RUNNING_OFFSET_PCT_PER_SEC = 0.4;
-const AUTO_DRAIN_MIN_LEVEL_PCT = 5;
+/** 自動用水消耗速率（停泵時 4.5%/s 快速觀察交替啟動；抽水時扣減 0.4%/s 使單泵淨增 +1.6%/s） */
+const AUTO_DRAIN_IDLE_PCT_PER_SEC = 4.5;
+const AUTO_DRAIN_PUMPING_PCT_PER_SEC = 0.4;
+const AUTO_DRAIN_FLOOR_PCT = 5;
 const SINGLE_PUMP_CURRENT_A = 7.8;
 
 function createInitialControls(): Q2ControlInputs {
@@ -285,30 +286,24 @@ export class Q2PlantModel implements PlantModel<Q2PlantSnapshot> {
       }
     }
 
-    // 水塔水位物理積分：預設僅在蓄水池允許抽水（COS2='2'）且泵浦運轉時注水；
-    // 若開啟自動用水消耗（autoDrainEnabled=true），停泵時自動下降、運轉時扣除微幅用水量。
+    // 僅於蓄水池允許抽水（COS2 = '2'）且泵浦運轉時注水；若開啟自動用水消耗則模擬用戶端耗水
     if (dtSec > 0) {
       const runningCount =
         this.controls.cos2Position === '2'
           ? (m1Running ? 1 : 0) + (m2Running ? 1 : 0)
           : 0;
-      let deltaPct = runningCount * PUMP_FILL_RATE_PCT_PER_SEC * dtSec;
-      if (this.controls.autoDrainEnabled === true) {
-        if (runningCount === 0) {
-          if (this.waterLevelPct > AUTO_DRAIN_MIN_LEVEL_PCT) {
-            deltaPct = -AUTO_DRAIN_IDLE_RATE_PCT_PER_SEC * dtSec;
-          }
-        } else {
-          deltaPct -= AUTO_DRAIN_RUNNING_OFFSET_PCT_PER_SEC * dtSec;
-        }
+      const fillDelta = runningCount * PUMP_FILL_RATE_PCT_PER_SEC * dtSec;
+      let drainDelta = 0;
+      if (this.controls.autoDrainEnabled && this.waterLevelPct > AUTO_DRAIN_FLOOR_PCT) {
+        const drainRate =
+          runningCount > 0 ? AUTO_DRAIN_PUMPING_PCT_PER_SEC : AUTO_DRAIN_IDLE_PCT_PER_SEC;
+        drainDelta = drainRate * dtSec;
       }
-      if (deltaPct !== 0) {
-        const nextLevel = this.waterLevelPct + deltaPct;
-        this.waterLevelPct = clampWaterLevel(
-          this.controls.autoDrainEnabled === true && runningCount === 0
-            ? Math.max(AUTO_DRAIN_MIN_LEVEL_PCT, nextLevel)
-            : nextLevel,
-        );
+      const nextLevel = this.waterLevelPct + fillDelta - drainDelta;
+      if (this.controls.autoDrainEnabled && fillDelta === 0 && nextLevel < AUTO_DRAIN_FLOOR_PCT) {
+        this.waterLevelPct = AUTO_DRAIN_FLOOR_PCT;
+      } else {
+        this.waterLevelPct = clampWaterLevel(nextLevel);
       }
     }
   }

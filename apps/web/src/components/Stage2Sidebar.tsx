@@ -15,7 +15,6 @@ interface Stage2SidebarProps {
   hmiConfig?: HmiScreenConfig | null;
   stageNumber?: number;
   nextStageNumber?: number;
-  nextStageLabel?: string;
   compiledRungCount: number;
   dirtyCount: number;
   errorCount: number;
@@ -30,8 +29,7 @@ export function Stage2Sidebar({
   plcMemory,
   hmiConfig = null,
   stageNumber = 2,
-  nextStageNumber = stageNumber + 1,
-  nextStageLabel,
+  nextStageNumber = 3,
   compiledRungCount,
   dirtyCount,
   errorCount,
@@ -39,22 +37,20 @@ export function Stage2Sidebar({
   onConvertF4,
   onEnterStage3,
 }: Stage2SidebarProps) {
-  const readyForNext = ladderStagePassed && dirtyCount === 0 && errorCount === 0;
-  const resolvedNextLabel =
-    nextStageLabel ?? `進入關卡 ${nextStageNumber}：模擬與批改`;
+  const readyForStage3 = ladderStagePassed && dirtyCount === 0 && errorCount === 0;
 
   return (
     <aside className="grader-panel stage2-sidebar">
       <div className="grader-header compact">
         <div className="grader-status-summary">
           <strong className="grader-panel-title">
-            關卡 {stageNumber}：{hmiConfig ? 'I/O 與 HMI 對照' : 'I/O 對照與轉換'}
+            關卡 {stageNumber}：I/O{hmiConfig ? ' 與 HMI' : ''} 對照與轉換
           </strong>
           {errorCount > 0 ? (
             <span className="mini-grade-pill fail">轉換失敗：{errorCount} 處錯誤</span>
           ) : dirtyCount > 0 ? (
             <span className="mini-grade-pill warn">尚有 {dirtyCount} 條階梯未按 F4 轉換</span>
-          ) : readyForNext ? (
+          ) : readyForStage3 ? (
             <span className="mini-grade-pill pass">轉換通過 · 共 {compiledRungCount} 條階梯</span>
           ) : (
             <span className="mini-grade-pill idle">尚未撰寫並轉換階梯圖</span>
@@ -70,15 +66,16 @@ export function Stage2Sidebar({
         </button>
       </div>
 
-      {/* 下一關解鎖引導區 */}
+      {/* 下一關模擬與批改解鎖引導區 */}
       <div className="stage2-gate-box">
-        {readyForNext ? (
+        {readyForStage3 ? (
           <button
             type="button"
             className="btn-enter-stage3"
             onClick={onEnterStage3}
           >
-            <IconPlayerPlay size={15} /> {resolvedNextLabel} <IconArrowRight size={15} />
+            <IconPlayerPlay size={15} /> 進入關卡 {nextStageNumber}：模擬與批改{' '}
+            <IconArrowRight size={15} />
           </button>
         ) : (
           <div className="stage2-locked-hint">
@@ -87,7 +84,7 @@ export function Stage2Sidebar({
         )}
       </div>
 
-      {/* 即時 I/O ＋ HMI 雙對照表 */}
+      {/* 即時 I/O（與 HMI）接線對照表 */}
       <IoReferenceTable
         ioMapping={ioMapping}
         plcInputs={plcInputs}

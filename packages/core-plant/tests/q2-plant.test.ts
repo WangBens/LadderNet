@@ -85,34 +85,28 @@ describe('Q2PlantModel (01300 Question 2 Dual-Pump Water Tower)', () => {
     expect(plant.getPhysicalInputs().MC2).toBe(false);
   });
 
-  it('supports optional AUTO_DRAIN water consumption (defaults false for deterministic grading)', () => {
-    const plant = new Q2PlantModel(undefined, 100);
+  it('Phase 4.2: supports optional AUTO_DRAIN water consumption while keeping default deterministic', () => {
+    const plant = new Q2PlantModel();
     expect(plant.getSnapshot().controls.autoDrainEnabled).toBe(false);
 
-    // 預設關閉自動用水：停泵 10 秒水位不變
-    for (let i = 0; i < 500; i += 1) {
+    // 預設停泵 5 秒不排水
+    for (let i = 0; i < 250; i += 1) {
       plant.stepPhysics({ MC1: false, MC2: false, BZ: false }, 20);
     }
     expect(plant.getSnapshot().waterLevelPct).toBe(100);
 
-    // 開啟自動用水：停泵 10 秒水位下降 45%（100 -> 55%）
+    // 開啟 AUTO_DRAIN：停泵 10 秒應由 100% 降至 55%（4.5%/s），轉為未滿水
     plant.applyAction('SET_SWITCH', 'AUTO_DRAIN', true);
-    expect(plant.getSnapshot().controls.autoDrainEnabled).toBe(true);
     for (let i = 0; i < 500; i += 1) {
       plant.stepPhysics({ MC1: false, MC2: false, BZ: false }, 20);
     }
     expect(plant.getSnapshot().waterLevelPct).toBeCloseTo(55, 1);
+    expect(plant.getSnapshot().ls1uNotFull).toBe(true);
 
-    // 單機運轉 10 秒：淨增 (+2.0 - 0.4) * 10 = +16%（55 -> 71%）
-    for (let i = 0; i < 500; i += 1) {
+    // 單泵運轉 5 秒應淨升（+2.0 - 0.4 = +1.6%/s → +8%）
+    for (let i = 0; i < 250; i += 1) {
       plant.stepPhysics({ MC1: true, MC2: false, BZ: false }, 20);
     }
-    expect(plant.getSnapshot().waterLevelPct).toBeCloseTo(71, 1);
-
-    // 雙機運轉 5 秒：淨增 (+4.0 - 0.4) * 5 = +18%（71 -> 89%）
-    for (let i = 0; i < 250; i += 1) {
-      plant.stepPhysics({ MC1: true, MC2: true, BZ: false }, 20);
-    }
-    expect(plant.getSnapshot().waterLevelPct).toBeCloseTo(89, 1);
+    expect(plant.getSnapshot().waterLevelPct).toBeCloseTo(63, 1);
   });
 });

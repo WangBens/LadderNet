@@ -2556,43 +2556,42 @@
 }
 
 /* =========================================================================
- * Phase 4.2：Q2 常駐 HMI DC 24V 電源座與直式 1P 斷路器符號
+ * Phase 4.2：第 2 題專屬 HMI DC 24V 電源端子座（對齊課本 2-7 左下角）
  * ========================================================================= */
 .hmi-power-unit-box {
-  width: 146px;
-  border-radius: 7px;
-  border: 2px solid #0284c7;
-  background: linear-gradient(180deg, #102033 0%, #091322 100%);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
-  display: flex;
-  flex-direction: column;
+  width: 148px;
+  border-radius: 6px;
+  border: 2px solid #38bdf8;
+  background: linear-gradient(180deg, #132238 0%, #0d172a 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
   overflow: visible;
+  user-select: none;
 }
 .hmi-power-unit-box.is-powered {
-  border-color: #22d3ee;
-  box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
+  border-color: #22c55e;
+  box-shadow: 0 0 16px rgba(34, 197, 94, 0.25), 0 8px 22px rgba(0, 0, 0, 0.55);
 }
 .hmi-power-unit-box.is-reversed {
   border-color: #ef4444;
-  box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.35), 0 8px 22px rgba(0, 0, 0, 0.55);
 }
 .hmi-pwr-top-pins {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  border-bottom: 1px solid #334155;
   background: #0f172a;
-  border-radius: 5px 5px 0 0;
+  border-bottom: 1.5px solid #334155;
+  border-radius: 4px 4px 0 0;
 }
 .hmi-pwr-pin-col {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 2px 4px;
+  gap: 3px;
+  padding: 7px 4px 5px;
   border-right: 1px solid #1e293b;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   color: #cbd5e1;
 }
@@ -2600,19 +2599,20 @@
   border-right: none;
 }
 .hmi-pwr-pin-col.is-short {
-  background: rgba(239, 68, 68, 0.22);
+  background: rgba(239, 68, 68, 0.28);
 }
 .hmi-pwr-body {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 10px 8px;
+  padding: 10px 8px 11px;
 }
 .hmi-pwr-body strong {
   font-family: var(--font-mono);
   font-size: 16px;
-  letter-spacing: 0.8px;
+  font-weight: 900;
+  letter-spacing: 1px;
   color: #f8fafc;
 }
 .hmi-pwr-sub {
@@ -2620,29 +2620,26 @@
   color: #94a3b8;
 }
 .hmi-pwr-led {
-  margin-top: 3px;
+  margin-top: 2px;
   padding: 2px 8px;
   border-radius: 999px;
   font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 800;
-}
-.hmi-pwr-led.is-on {
-  background: rgba(16, 185, 129, 0.22);
-  border: 1px solid #10b981;
-  color: #6ee7b7;
-}
-.hmi-pwr-led.is-off {
-  background: rgba(100, 116, 139, 0.2);
-  border: 1px solid #475569;
+  border: 1px solid #334155;
+  background: #1e293b;
   color: #94a3b8;
 }
-.hmi-pwr-led.is-bad {
-  background: rgba(239, 68, 68, 0.24);
-  border: 1px solid #ef4444;
-  color: #fca5a5;
+.hmi-pwr-led.is-ok {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
 }
-.elec-svg-vbreaker {
-  width: 46px;
-  height: 68px;
+.hmi-pwr-led.is-err {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+.elec-node.kind-breaker.is-tripped {
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.5));
 }

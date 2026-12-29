@@ -9,11 +9,9 @@ import type { PlacedComponentState } from './wiringCatalog.js';
 
 export const WORKSPACE_STORAGE_PREFIX = 'laddernet:workspace:v1:';
 
-/** 相容舊版 Q1 存檔數字欄位（0=導覽, 1=接線, 2=階梯圖, 3=模擬） */
-export type PersistedExamStage = 0 | 1 | 2 | 3;
-
-/** Phase 4.2：語意化關卡鍵值，統一驅動第 1 題 4 關卡與第 2 題 5 關卡 */
 export type StageKey = 'guide' | 'wiring' | 'hmi' | 'ladder' | 'simulate';
+
+export type PersistedExamStage = 0 | 1 | 2 | 3 | 4;
 
 export type QuestionProgressStatus =
   | 'NOT_STARTED'
@@ -34,15 +32,14 @@ export interface PersistedWorkspaceV1 {
   version: 1;
   questionId: string;
   savedAt: number;
-  /** 舊版 Q1 數字關卡欄位（保持向上相容） */
   stage: PersistedExamStage;
-  /** Phase 4.2 語意化關卡鍵值（若缺漏則自動由 stage 推算） */
+  /** Phase 4.2：語意化關卡鍵（向下相容舊版僅含 stage 數字之第一題存檔） */
   stageKey?: StageKey;
   stage2Unlocked: boolean;
   wiringStagePassed: boolean;
   placedComponents: PlacedComponentState[];
   netlist: Netlist;
-  /** Phase 4.2：含 HMI 題目（如第 2 題）之 7 吋人機設計與審核狀態 */
+  /** Phase 4.2：含 HMI 題目（如第 2 題）之 7 吋畫面組態與審核進度 */
   hmiConfig?: HmiScreenConfig;
   hmiStagePassed?: boolean;
   stageLadderUnlocked?: boolean;
@@ -70,50 +67,6 @@ export interface StorageLike {
 
 export function getWorkspaceStorageKey(questionId: string): string {
   return `${WORKSPACE_STORAGE_PREFIX}${questionId}`;
-}
-
-export function legacyStageToKey(stage: PersistedExamStage): StageKey {
-  switch (stage) {
-    case 0:
-      return 'guide';
-    case 1:
-      return 'wiring';
-    case 2:
-      return 'ladder';
-    case 3:
-      return 'simulate';
-  }
-}
-
-export function stageKeyToLegacyStage(
-  stageKey: StageKey,
-): PersistedExamStage {
-  switch (stageKey) {
-    case 'guide':
-      return 0;
-    case 'wiring':
-    case 'hmi':
-      return 1;
-    case 'ladder':
-      return 2;
-    case 'simulate':
-      return 3;
-  }
-}
-
-export function resolveSnapshotStageKey(
-  snapshot: PersistedWorkspaceV1,
-): StageKey {
-  if (
-    snapshot.stageKey === 'guide' ||
-    snapshot.stageKey === 'wiring' ||
-    snapshot.stageKey === 'hmi' ||
-    snapshot.stageKey === 'ladder' ||
-    snapshot.stageKey === 'simulate'
-  ) {
-    return snapshot.stageKey;
-  }
-  return legacyStageToKey(snapshot.stage);
 }
 
 /**
@@ -152,7 +105,13 @@ function isValidPersistedSnapshot(
   if (raw.version !== 1) return false;
   if (raw.questionId !== expectedQuestionId) return false;
   if (typeof raw.savedAt !== 'number' || !Number.isFinite(raw.savedAt)) return false;
-  if (raw.stage !== 0 && raw.stage !== 1 && raw.stage !== 2 && raw.stage !== 3) {
+  if (
+    raw.stage !== 0 &&
+    raw.stage !== 1 &&
+    raw.stage !== 2 &&
+    raw.stage !== 3 &&
+    raw.stage !== 4
+  ) {
     return false;
   }
   if (!Array.isArray(raw.placedComponents)) return false;
@@ -165,12 +124,6 @@ function isValidPersistedSnapshot(
   }
   if (!isRecord(raw.grid) || !Array.isArray(raw.grid.rungs)) return false;
   if (!isRecord(raw.compiledProgram) || !Array.isArray(raw.compiledProgram.rungs)) {
-    return false;
-  }
-  if (
-    raw.hmiConfig !== undefined &&
-    (!isRecord(raw.hmiConfig) || !Array.isArray(raw.hmiConfig.elements))
-  ) {
     return false;
   }
   return true;
@@ -235,7 +188,7 @@ export function clearWorkspaceSnapshot(
 }
 
 /**
- * 依據該題本地自動存檔推算題庫大廳進度徽章（未開始 / 練習中 / 外部接線通過 / HMI 審核通過 / 階梯圖轉換通過 / 術科批改合格）。
+ * 依據該題本地自動存檔推算題庫大廳進度徽章（未開始 / 練習中 / 外部接線通過 / 階梯圖轉換通過 / 術科批改合格）。
  */
 export function getLobbyProgressSummary(
   questionId: string,
@@ -257,9 +210,7 @@ export function getLobbyProgressSummary(
     snap.grid.rungs.some((r) => !isRungGridEmpty(r));
   const hasAnyWiringWork =
     snap.netlist.edges.length > 0 || snap.placedComponents.length > 0;
-  const hasAnyHmiWork =
-    snap.hmiConfig !== undefined && snap.hmiConfig.elements.length > 0;
-  const isHmiQuestion = questionId === 'q2';
+  const hasAnyHmiWork = (snap.hmiConfig?.elements.length ?? 0) > 0;
 
   if (snap.lastGradePassed) {
     const summaryText =
@@ -285,11 +236,11 @@ export function getLobbyProgressSummary(
     };
   }
 
-  if (isHmiQuestion && snap.hmiStagePassed === true) {
+  if (snap.hmiStagePassed === true) {
     return {
       status: 'HMI_PASSED',
       label: 'HMI 審核通過',
-      detail: `已配置 ${snap.hmiConfig?.elements.length ?? 0} 個 HMI 元件 · 可進入關卡 3 寫程式`,
+      detail: `已完成 ${snap.hmiConfig?.elements.length ?? 0} 項 HMI 元件 · 可進入撰寫階梯圖`,
       savedAt: snap.savedAt,
       hasSavedData: true,
     };
@@ -299,9 +250,7 @@ export function getLobbyProgressSummary(
     return {
       status: 'WIRING_PASSED',
       label: '外部接線通過',
-      detail: isHmiQuestion
-        ? `已連 ${snap.netlist.edges.length} 條導線 · 可進入關卡 2 繪製 HMI`
-        : `已連 ${snap.netlist.edges.length} 條導線 · 可於關卡 2 撰寫階梯圖`,
+      detail: `已連 ${snap.netlist.edges.length} 條導線 · 可進入下一關卡`,
       savedAt: snap.savedAt,
       hasSavedData: true,
     };

@@ -24,11 +24,11 @@ interface LadderRungRowProps {
   readOnly: boolean;
   plcPoweredLive: boolean;
   plcMemory: PlcMemory | null;
+  showDeviceComments: boolean;
+  deviceComments?: Record<string, string>;
   isDirty: boolean;
   rungHasError: boolean;
   rungFlow: RungPowerFlow | null;
-  showDeviceComments: boolean;
-  deviceComments: Record<string, string>;
   cursor: GridCursor;
   dragState: DragState | null;
   errorByCellKey: Map<string, GridCompileError>;
@@ -66,11 +66,11 @@ export function LadderRungRow({
   readOnly,
   plcPoweredLive,
   plcMemory,
+  showDeviceComments,
+  deviceComments,
   isDirty,
   rungHasError,
   rungFlow,
-  showDeviceComments,
-  deviceComments,
   cursor,
   dragState,
   errorByCellKey,
@@ -377,29 +377,25 @@ export function LadderRungRow({
                                 <div
                                   className={`gx-token-box span-${span} ${cellLive ? 'is-live' : ''}`}
                                 >
-                                  {rowOutTokens.tokens.map((tok, tokIdx) => {
-                                    const tokComment =
-                                      showDeviceComments && tokIdx >= 1
-                                        ? deviceComments[tok.trim().toUpperCase()]
-                                        : undefined;
-                                    return (
-                                      <span
-                                        key={tokIdx}
-                                        className={`gx-tok-cell ${tokIdx === 0 ? 'is-mnemonic' : 'is-operand'}`}
-                                      >
-                                        <span className="gx-tok-text">{tok}</span>
-                                        {tokIdx === 1 && liveReadout !== null && (
-                                          <span className="gx-tok-live">{liveReadout}</span>
-                                        )}
-                                        {tokComment && (
-                                          <span className="gx-tok-comment" title={tokComment}>
-                                            {tokComment}
-                                          </span>
-                                        )}
-                                      </span>
-                                    );
-                                  })}
+                                  {rowOutTokens.tokens.map((tok, tokIdx) => (
+                                    <span
+                                      key={tokIdx}
+                                      className={`gx-tok-cell ${tokIdx === 0 ? 'is-mnemonic' : 'is-operand'}`}
+                                    >
+                                      <span className="gx-tok-text">{tok}</span>
+                                      {tokIdx === 1 && liveReadout !== null && (
+                                        <span className="gx-tok-live">{liveReadout}</span>
+                                      )}
+                                    </span>
+                                  ))}
                                 </div>
+                                {showDeviceComments &&
+                                  rowOutTokens.tokens[1] &&
+                                  deviceComments?.[rowOutTokens.tokens[1]] && (
+                                    <span className="gx-dev-comment">
+                                      {deviceComments[rowOutTokens.tokens[1]]}
+                                    </span>
+                                  )}
                               </div>,
                             );
                             c = outCol;
@@ -514,49 +510,45 @@ export function LadderRungRow({
 
                               {sym?.kind === 'CONTACT' && (() => {
                                 const g = contactGraphic(sym.node);
-                                const cmt =
-                                  showDeviceComments && 'operand' in sym.node
-                                    ? deviceComments[sym.node.operand.trim().toUpperCase()]
+                                const comment =
+                                  showDeviceComments && sym.node.type !== 'INV'
+                                    ? deviceComments?.[sym.node.operand]
                                     : undefined;
                                 return (
-                                  <div className={`gx-contact ${cellLive ? 'is-live' : ''}`}>
-                                    <span
-                                      className={`gx-lead left ${leftJLive ? 'is-live' : ''}`}
-                                    />
-                                    <div className="gx-contact-core">
-                                      <span className="gx-op">{g.top}</span>
-                                      <span className="gx-sym">{g.sym}</span>
+                                  <>
+                                    <div className={`gx-contact ${cellLive ? 'is-live' : ''}`}>
+                                      <span
+                                        className={`gx-lead left ${leftJLive ? 'is-live' : ''}`}
+                                      />
+                                      <div className="gx-contact-core">
+                                        <span className="gx-op">{g.top}</span>
+                                        <span className="gx-sym">{g.sym}</span>
+                                      </div>
+                                      <span
+                                        className={`gx-lead right ${cellLive ? 'is-live' : ''}`}
+                                      />
                                     </div>
-                                    <span
-                                      className={`gx-lead right ${cellLive ? 'is-live' : ''}`}
-                                    />
-                                    {cmt && (
-                                      <span className="gx-dev-comment" title={cmt}>
-                                        {cmt}
-                                      </span>
-                                    )}
-                                  </div>
+                                    {comment && <span className="gx-dev-comment">{comment}</span>}
+                                  </>
                                 );
                               })()}
 
                               {sym?.kind === 'OUTPUT' && (() => {
                                 const tokMeta = getGridSymbolTokens(sym);
                                 const liveReadout = getOutputLiveReadout(sym.node, plcMemory);
-                                const outCmt =
+                                const comment =
                                   showDeviceComments && sym.node.type === 'COIL_OUT'
-                                    ? deviceComments[sym.node.operand.trim().toUpperCase()]
+                                    ? deviceComments?.[sym.node.operand]
                                     : undefined;
                                 return sym.node.type === 'COIL_OUT' ? (
-                                  <div className={`gx-coil-single ${cellLive ? 'is-live' : ''}`}>
-                                    <span className={`gx-lead left ${leftJLive ? 'is-live' : ''}`} />
-                                    <span className="gx-coil-oval">({sym.node.operand})</span>
-                                    <span className={`gx-lead right ${cellLive ? 'is-live' : ''}`} />
-                                    {outCmt && (
-                                      <span className="gx-dev-comment" title={outCmt}>
-                                        {outCmt}
-                                      </span>
-                                    )}
-                                  </div>
+                                  <>
+                                    <div className={`gx-coil-single ${cellLive ? 'is-live' : ''}`}>
+                                      <span className={`gx-lead left ${leftJLive ? 'is-live' : ''}`} />
+                                      <span className="gx-coil-oval">({sym.node.operand})</span>
+                                      <span className={`gx-lead right ${cellLive ? 'is-live' : ''}`} />
+                                    </div>
+                                    {comment && <span className="gx-dev-comment">{comment}</span>}
+                                  </>
                                 ) : (
                                   <div className={`gx-output ${cellLive ? 'is-live' : ''}`}>
                                     <span className="gx-out-main">

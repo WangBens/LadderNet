@@ -13,42 +13,36 @@ import {
   IconShieldCheck,
 } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
+import { getQuestionUi } from '../questions/registry.js';
 import { classifyWiringAuditResult } from '../utils/auditPresentation.js';
 import { ConfirmModal } from './ConfirmModal.js';
 
 interface WiringAuditPanelProps {
-  questionLabel: string;
-  checkCount: number;
-  hasSafetyRelay: boolean;
-  hasHmi: boolean;
+  questionId: string;
   auditResult: WiringStageValidationResult | null;
   netlist: Netlist;
   hasExistingWork: boolean;
   liveIoMapping: IoMappingReport;
   wiringStagePassed: boolean;
   allowPlcInternalDc24v: boolean;
-  nextStageLabel?: string;
   onRunAudit: () => void;
   onEnterStage2: () => void;
   onSkipWiringToStage2: () => void;
 }
 
 export function WiringAuditPanel({
-  questionLabel,
-  checkCount,
-  hasSafetyRelay,
-  hasHmi,
+  questionId,
   auditResult,
   netlist,
   hasExistingWork,
   liveIoMapping,
   wiringStagePassed,
   allowPlcInternalDc24v,
-  nextStageLabel = '進入關卡 2：撰寫階梯圖',
   onRunAudit,
   onEnterStage2,
   onSkipWiringToStage2,
 }: WiringAuditPanelProps) {
+  const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const wiredInputCount = liveIoMapping.inputs.filter((i) => i.wired).length;
   const wiredOutputCount = liveIoMapping.outputs.filter((o) => o.wired).length;
   const internalDcViolation = !allowPlcInternalDc24v && liveIoMapping.usesPlcInternalDc24v;
@@ -105,7 +99,9 @@ export function WiringAuditPanel({
       <div className="audit-header">
         <div>
           <h2>外部接線審核</h2>
-          <p className="grader-sub">01300 {questionLabel} · {checkCount} 項外部配線檢核</p>
+          <p className="grader-sub">
+            {questionUi.code} · {questionUi.stageWiringCheckCount} 項外部配線檢核
+          </p>
         </div>
       </div>
 
@@ -135,7 +131,7 @@ export function WiringAuditPanel({
                 : '尚未接 AC L / N'}
           </strong>
         </div>
-        {hasSafetyRelay && (
+        {questionUi.hasSafetyRelay ? (
           <div className="audit-summary-row">
             <span>安全電驛 XPS-AF</span>
             <strong
@@ -154,29 +150,26 @@ export function WiringAuditPanel({
                   : '待由外掛 PSU 供電'}
             </strong>
           </div>
-        )}
-        {hasHmi && (
+        ) : questionUi.hasHmi ? (
           <div className="audit-summary-row">
-            <span>HMI 24V 電源</span>
+            <span>人機介面 HMI</span>
             <strong
               className={
                 liveIoMapping.hmiPolarityReversed
                   ? 'is-bad'
-                  : liveIoMapping.hmiDcPowered && liveIoMapping.hmiPoweredByPsu
+                  : liveIoMapping.hmiPoweredByPsu
                     ? 'is-ok'
                     : 'is-muted'
               }
             >
               {liveIoMapping.hmiPolarityReversed
                 ? '24V/0V 極性反接！'
-                : liveIoMapping.hmiDcPowered && liveIoMapping.hmiPoweredByPsu
-                  ? '外掛 PSU 供電正常'
-                  : liveIoMapping.hmiDcPowered
-                    ? '誤接 PLC 內部 24V'
-                    : '待由外掛 PSU 供電'}
+                : liveIoMapping.hmiPoweredByPsu
+                  ? '外掛 PSU 24V 正常'
+                  : '待由外掛 PSU 供電'}
             </strong>
           </div>
-        )}
+        ) : null}
         <div className="audit-summary-row">
           <span>DC 輸入極性</span>
           <strong
@@ -212,7 +205,9 @@ export function WiringAuditPanel({
 
         {wiringStagePassed ? (
           <button type="button" className="btn-enter-stage2" onClick={onEnterStage2}>
-            <IconShieldCheck size={17} /> {nextStageLabel} <IconArrowRight size={16} />
+            <IconShieldCheck size={17} />{' '}
+            {questionUi.hasHmi ? '進入關卡 2：繪製 HMI' : '進入關卡 2：撰寫階梯圖'}{' '}
+            <IconArrowRight size={16} />
           </button>
         ) : (
           <>
@@ -220,12 +215,19 @@ export function WiringAuditPanel({
               type="button"
               className="btn-skip-wiring-side"
               onClick={handleSkipClick}
-              title="一鍵套用課本標準接線並直接進入下一關"
+              title={
+                questionUi.hasHmi
+                  ? '一鍵套用標準接線並直接進入關卡 2 繪製 7 吋 HMI'
+                  : '一鍵套用課本標準接線並直接進入關卡 2 練習階梯圖'
+              }
             >
-              <IconPlayerTrackNext size={16} /> 一鍵跳過接線（專練後續）
+              <IconPlayerTrackNext size={16} />{' '}
+              {questionUi.hasHmi
+                ? '一鍵跳過接線（進入 HMI / 程式）'
+                : '一鍵跳過接線（專練 PLC 程式）'}
             </button>
             <div className="stage2-locked-hint">
-              <IconLock size={14} /> 通過全部 {checkCount} 項審核或點上方跳過即解鎖關卡 2
+              <IconLock size={14} /> 通過全部 {questionUi.stageWiringCheckCount} 項審核或點上方跳過即解鎖關卡 2
             </div>
           </>
         )}
@@ -236,19 +238,19 @@ export function WiringAuditPanel({
         {presentation === null ? (
           <div className="audit-guide">
             <p>完成配線後按「審核外部接線」，4 大必過重點：</p>
-            {hasHmi ? (
+            {questionUi.hasHmi ? (
               <ul>
                 <li>
-                  <strong>交流黃線 (2)</strong>：接 <code>AC 220V</code> 至 PLC、PSU 與 <code>C0–C2</code>（<code>BZ</code>、<code>CB1→MC1</code>、<code>CB2→MC2</code>）。
+                  <strong>交流黃線 (2)</strong>：<code>AC 220V</code> 接 PLC、PSU 與 <code>C0–C2</code>（<code>BZ</code>、<code>CB1→MC1</code>、<code>CB2→MC2</code>）。
                 </li>
                 <li>
-                  <strong>直流藍線 (1)</strong>：外掛 <code>PSU 24V/0V</code> 獨立供電 <code>HMI</code>；PLC 內部 24V 供外部輸入。
+                  <strong>HMI 獨立供電</strong>：外掛 <code>DC 24V POWER</code> 以藍線獨立供電 <code>HMI 24V/0V</code>，切勿與 PLC 內部 24V 並聯。
                 </li>
                 <li>
-                  <strong>Fail-Safe NC (§7.3)</strong>：<code>TH1</code>、<code>TH2</code> 與 <code>EMS</code> 皆必接常閉 <code>b</code> 接點。
+                  <strong>Fail-Safe NC (§7.3)</strong>：<code>TH1</code>、<code>TH2</code> 與 <code>EMS</code> 皆須選用常閉 <code>b</code> 接點。
                 </li>
                 <li>
-                  <strong>輸出確認 (§7.4)</strong>：<code>CB1/CB2</code> 串接線圈前，<code>MC1-a/MC2-a</code> 接回 PLC 輸入端。
+                  <strong>輸出確認 (§7.4)</strong>：<code>MC1-a</code>/<code>MC2-a</code> 接回 PLC 輸入，<code>CB1</code>/<code>CB2</code> 串接於線圈前。
                 </li>
               </ul>
             ) : (
@@ -268,7 +270,7 @@ export function WiringAuditPanel({
               </ul>
             )}
             <p className="audit-tip">
-              也可按「載入{questionLabel}示範接線」檢視標準課本接法。
+              也可按「載入{questionId === 'q2' ? '第 2 題' : '第 1 題'}示範接線」檢視標準課本接法。
             </p>
           </div>
         ) : (
@@ -348,7 +350,11 @@ export function WiringAuditPanel({
       <ConfirmModal
         open={skipConfirmOpen}
         title="確認跳過接線並以標準接線進入關卡 2？"
-        message="畫布目前已有您擺放的元件或導線，跳過接線將以標準課本接線覆蓋並直接進入關卡 2 撰寫階梯圖。"
+        message={
+          questionUi.hasHmi
+            ? '畫布目前已有您擺放的元件或導線，跳過接線將以標準課本接線覆蓋並直接進入關卡 2 繪製 7 吋 HMI。'
+            : '畫布目前已有您擺放的元件或導線，跳過接線將以標準課本接線覆蓋並直接進入關卡 2 撰寫階梯圖。'
+        }
         confirmLabel="確認覆蓋並跳過"
         danger={false}
         onConfirm={() => {

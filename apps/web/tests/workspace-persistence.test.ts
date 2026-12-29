@@ -6,7 +6,6 @@ import {
   getLobbyProgressSummary,
   getWorkspaceStorageKey,
   loadWorkspaceSnapshot,
-  resolveSnapshotStageKey,
   saveWorkspaceSnapshot,
   type PersistedWorkspaceV1,
   type StorageLike,
@@ -169,16 +168,13 @@ describe('Phase 4.1: Per-Question localStorage Workspace Persistence', () => {
     expect(passedSummary.detail).toContain('157/157');
   });
 
-  it('persists Q2 hmiConfig/hmiStagePassed/stageKey, derives HMI_PASSED, and stays compatible with legacy Q1 snapshots (Phase 4.2)', () => {
+  it('persists Q2 hmiConfig, hmiStagePassed, stageKey & HMI_PASSED Lobby badge independently from Q1', () => {
     const storage = createMemoryStorage();
 
-    // Legacy Q1 snapshot without stageKey resolves cleanly via numeric stage
-    const legacyQ1 = makeSnapshot({ questionId: 'q1', stage: 2 });
-    delete legacyQ1.stageKey;
-    expect(resolveSnapshotStageKey(legacyQ1)).toBe('ladder');
-    saveWorkspaceSnapshot(legacyQ1, storage);
+    // 寫入 Q1 舊格式（無 stageKey / hmiConfig）確保向下相容
+    saveWorkspaceSnapshot(makeSnapshot({ questionId: 'q1', wiringStagePassed: true }), storage);
 
-    // Q2 snapshot with HMI config & HMI_PASSED status
+    // 寫入 Q2 含 HMI 進度
     const q2Snap = makeSnapshot({
       questionId: 'q2',
       stage: 2,
@@ -191,18 +187,21 @@ describe('Phase 4.1: Per-Question localStorage Workspace Persistence', () => {
     });
     expect(saveWorkspaceSnapshot(q2Snap, storage)).toBe(true);
 
-    const loadedQ2 = loadWorkspaceSnapshot('q2', storage);
-    expect(loadedQ2?.stageKey).toBe('hmi');
-    expect(loadedQ2?.hmiStagePassed).toBe(true);
-    expect(loadedQ2?.stageLadderUnlocked).toBe(true);
-    expect(loadedQ2?.hmiConfig?.elements.length).toBe(q2GoldenHmi.elements.length);
+    const restoredQ2 = loadWorkspaceSnapshot('q2', storage);
+    expect(restoredQ2).not.toBeNull();
+    expect(restoredQ2!.stageKey).toBe('hmi');
+    expect(restoredQ2!.hmiStagePassed).toBe(true);
+    expect(restoredQ2!.stageLadderUnlocked).toBe(true);
+    expect(restoredQ2!.hmiConfig?.elements.length).toBe(q2GoldenHmi.elements.length);
 
     const q2Lobby = getLobbyProgressSummary('q2', storage);
     expect(q2Lobby.status).toBe('HMI_PASSED');
+    expect(q2Lobby.label).toBe('HMI 審核通過');
 
-    // Q1 stays isolated
-    const loadedQ1 = loadWorkspaceSnapshot('q1', storage);
-    expect(loadedQ1?.hmiConfig).toBeUndefined();
-    expect(loadedQ1?.stage).toBe(2);
+    // 確認 Q1 存檔絲毫不受污染
+    const q1Lobby = getLobbyProgressSummary('q1', storage);
+    expect(q1Lobby.status).toBe('WIRING_PASSED');
+    const restoredQ1 = loadWorkspaceSnapshot('q1', storage);
+    expect(restoredQ1!.hmiConfig).toBeUndefined();
   });
 });

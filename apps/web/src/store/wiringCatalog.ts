@@ -4,6 +4,8 @@ import type { WiringNode } from '@laddernet/core-wiring';
  * 第 1 題上方託盤 20 顆現場 X/Y 與安全電驛遠端接點元件
  * （4 座大型盤內主體 AC 220V、DC 24V POWER、Safety Relay XPS-AF、FX 3G/3U MR PLC 常駐畫布）。
  */
+export type WiringComponentId = string;
+
 export type Q1ComponentId =
   | 'PB1'
   | 'PB2'
@@ -26,24 +28,36 @@ export type Q1ComponentId =
   | 'PL4'
   | 'PL5';
 
-/** 跨題泛化現場元件 ID（Q1 沿用 Q1ComponentId，Q2 新增 LS1D/LS1U/COS2/EMS/CB1/CB2 等） */
-export type WiringComponentId = string;
+export type Q2ComponentId =
+  | 'LS1D'
+  | 'LS1U'
+  | 'COS2'
+  | 'EMS'
+  | 'MC1_AUX'
+  | 'MC2_AUX'
+  | 'TH1'
+  | 'TH2'
+  | 'BZ'
+  | 'CB1'
+  | 'MC1'
+  | 'CB2'
+  | 'MC2';
 
 export type Q1DeviceKind =
   | 'PB'
   | 'TH'
   | 'COS'
-  | 'EMS'
-  | 'FLOAT'
-  | 'BREAKER'
   | 'SR_CONTACT'
   | 'MC_COIL'
   | 'MC_AUX'
   | 'PL'
-  | 'BZ';
+  | 'BZ'
+  | 'EMS'
+  | 'FLOAT'
+  | 'BREAKER';
 
-export interface Q1ComponentCatalogItem<TId extends string = string> {
-  id: TId;
+export interface Q1ComponentCatalogItem {
+  id: WiringComponentId;
   /** 畫布與託盤顯示代號（例：PB1、SR 13-14、MC1-a、PL1、LS1D、CB1） */
   shortLabel: string;
   /** 無劇透元件名稱（不提示該選 NO 或 NC；SR 遠端接點清楚標示為 XPS-AF 遠端符號） */
@@ -56,14 +70,14 @@ export interface Q1ComponentCatalogItem<TId extends string = string> {
   goldenContactType?: 'NO' | 'NC';
   /** 安全電驛遠端接點端子編號（13/14 或 23/24） */
   srTerminalPair?: ['13', '14'] | ['23', '24'];
-  /** 3 腳切換開關左右下腳文字（預設 ['1', '2']；Q2 COS2 為 ['1 缺水', '2 允許']） */
+  /** 兩段切換開關底部腳位標籤（預設 ['1', '2']；Q2 COS2 為 ['1缺水', '2允許']） */
   cosPinLabels?: [string, string];
   defaultPos: { x: number; y: number };
   pinIds: string[];
 }
 
-export interface PlacedComponentState<TId extends string = string> {
-  id: TId;
+export interface PlacedComponentState {
+  id: WiringComponentId;
   position: { x: number; y: number };
   contactType?: 'NO' | 'NC';
 }
@@ -377,10 +391,11 @@ export function createPlcAndPowerBaseNodes(): WiringNode[] {
 }
 
 export function createNodesForComponent(
-  id: Q1ComponentId,
+  id: WiringComponentId,
   contactTypeOverride?: 'NO' | 'NC',
 ): WiringNode[] {
-  const item = Q1_COMPONENT_BY_ID[id];
+  const item = (Q1_COMPONENT_BY_ID as Record<string, Q1ComponentCatalogItem>)[id];
+  if (!item) return [];
   if (item.kind === 'PB' || item.kind === 'TH') {
     const cType = contactTypeOverride ?? item.goldenContactType ?? 'NO';
     const prefix = item.physicalComponentId.toLowerCase();
@@ -460,32 +475,17 @@ export function createNodesForComponent(
   ];
 }
 
-// =========================================================================
-// Phase 4.2：01300 乙級第一站第二題「兩部抽水機控制」專屬 13 顆直式現場元件目錄
-// （對齊課本 Page 2-7，PLC 本體同位於 { x: 130, y: 245 }，不含安全電驛 XPS-AF）
-// =========================================================================
-
-export type Q2ComponentId =
-  | 'LS1D'
-  | 'LS1U'
-  | 'COS2'
-  | 'EMS'
-  | 'MC1_AUX'
-  | 'MC2_AUX'
-  | 'TH1'
-  | 'TH2'
-  | 'BZ'
-  | 'CB1'
-  | 'MC1'
-  | 'CB2'
-  | 'MC2';
-
-export const Q2_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem<Q2ComponentId>> = [
-  // === 輸入端直式元件（DC 24V 藍線，對齊 X1=423, X2=473, X3=523, X6=673, X11=823, X12=873, X13=923, X14=973） ===
+/**
+ * 工乙 01300 第二題「兩部抽水機控制（含 HMI）」13 顆直式現場電氣符號目錄（對齊課本 2-7 接線圖）：
+ * - PLC 主體定位與第一題完全一致（X1=423, X2=473, X3=523, X6=673, X11=823, X12=873, X13=923, X14=973；Y0=271, Y1=375, Y2=479）
+ * - 左下角常駐 HMI (DC 24V / 0V / G) 電源座取代第一題安全電驛 XPS-AF
+ */
+export const Q2_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
+  // === 輸入端直式現場元件（DC 藍線，由 PLC 內部 +24V/0V 供電） ===
   {
     id: 'LS1D',
     shortLabel: 'LS1D',
-    title: '水塔下水位浮球（LS1D）',
+    title: 'LS1D 水塔下水位浮球',
     zone: 'input',
     kind: 'FLOAT',
     physicalComponentId: 'LS1D',
@@ -496,7 +496,7 @@ export const Q2_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem<Q2Compon
   {
     id: 'LS1U',
     shortLabel: 'LS1U',
-    title: '水塔上水位浮球（LS1U）',
+    title: 'LS1U 水塔上水位浮球',
     zone: 'input',
     kind: 'FLOAT',
     physicalComponentId: 'LS1U',
@@ -507,121 +507,119 @@ export const Q2_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem<Q2Compon
   {
     id: 'COS2',
     shortLabel: 'COS2',
-    title: '蓄水池浮球切換開關（COS2）',
+    title: 'COS2 蓄水池浮球切換開關',
     zone: 'input',
     kind: 'COS',
     physicalComponentId: 'COS2',
-    cosPinLabels: ['1 缺水', '2 允許'],
+    cosPinLabels: ['1缺水', '2允許'],
     defaultPos: { x: 500, y: 74 },
-    pinIds: ['cos2_com', 'cos2_1_nc', 'cos2_2_no'],
+    pinIds: ['cos2_com', 'cos2_1', 'cos2_2'],
   },
   {
     id: 'EMS',
     shortLabel: 'EMS',
-    title: '緊急停止按鈕（EMS 1b）',
+    title: 'EMS 緊急停止開關（a / b 自選）',
     zone: 'input',
     kind: 'EMS',
     physicalComponentId: 'EMS',
     goldenContactType: 'NC',
     defaultPos: { x: 649, y: 74 },
-    pinIds: ['ems_a', 'ems_b'],
+    pinIds: ['ems_sw_a', 'ems_sw_b'],
   },
   {
     id: 'MC1_AUX',
     shortLabel: 'MC1-a',
-    title: '#1 接觸器輸出確認輔點（MC1-a）',
+    title: 'MC1 輸出確認常開輔點',
     zone: 'input',
     kind: 'MC_AUX',
     physicalComponentId: 'MC1',
-    goldenContactType: 'NO',
     defaultPos: { x: 799, y: 74 },
-    pinIds: ['mc1_fb_a', 'mc1_fb_b'],
+    pinIds: ['mc1_no0_a', 'mc1_no0_b'],
   },
   {
     id: 'MC2_AUX',
     shortLabel: 'MC2-a',
-    title: '#2 接觸器輸出確認輔點（MC2-a）',
+    title: 'MC2 輸出確認常開輔點',
     zone: 'input',
     kind: 'MC_AUX',
     physicalComponentId: 'MC2',
-    goldenContactType: 'NO',
     defaultPos: { x: 849, y: 74 },
-    pinIds: ['mc2_fb_a', 'mc2_fb_b'],
+    pinIds: ['mc2_no0_a', 'mc2_no0_b'],
   },
   {
     id: 'TH1',
     shortLabel: 'TH1',
-    title: '#1 積熱電驛（TH1）',
+    title: 'TH1 #1 積熱電驛（a / b 自選）',
     zone: 'input',
     kind: 'TH',
     physicalComponentId: 'TH1',
     goldenContactType: 'NC',
     defaultPos: { x: 899, y: 74 },
-    pinIds: ['th1_a', 'th1_b'],
+    pinIds: ['th1_sw_a', 'th1_sw_b'],
   },
   {
     id: 'TH2',
     shortLabel: 'TH2',
-    title: '#2 積熱電驛（TH2）',
+    title: 'TH2 #2 積熱電驛（a / b 自選）',
     zone: 'input',
     kind: 'TH',
     physicalComponentId: 'TH2',
     goldenContactType: 'NC',
     defaultPos: { x: 949, y: 74 },
-    pinIds: ['th2_a', 'th2_b'],
+    pinIds: ['th2_sw_a', 'th2_sw_b'],
   },
 
-  // === 輸出端直式元件（AC 220V 黃線，對齊 C0/Y0=271, C1/Y1=375, C2/Y2=479） ===
+  // === 輸出端直式現場元件（AC 黃線：BZ、CB1→MC1、CB2→MC2） ===
   {
     id: 'BZ',
     shortLabel: 'BZ',
-    title: '過載警報蜂鳴器（BZ）',
+    title: 'BZ 過載警報蜂鳴器',
     zone: 'output',
     kind: 'BZ',
     physicalComponentId: 'BZ',
-    defaultPos: { x: 243, y: 552 },
+    defaultPos: { x: 243, y: 562 },
     pinIds: ['bz_a', 'bz_b'],
   },
   {
     id: 'CB1',
     shortLabel: 'CB1',
-    title: '輸出確認測試斷路器（CB1）',
+    title: 'CB1 #1 輸出確認測試斷路器（1P NC）',
     zone: 'output',
     kind: 'BREAKER',
     physicalComponentId: 'CB1',
     goldenContactType: 'NC',
-    defaultPos: { x: 352, y: 452 },
+    defaultPos: { x: 352, y: 454 },
     pinIds: ['cb1_a', 'cb1_b'],
   },
   {
     id: 'MC1',
     shortLabel: 'MC1',
-    title: '#1 抽水機接觸器線圈（MC1）',
+    title: 'MC1 #1 抽水機電磁接觸器線圈',
     zone: 'output',
     kind: 'MC_COIL',
     physicalComponentId: 'MC1',
-    defaultPos: { x: 352, y: 552 },
+    defaultPos: { x: 352, y: 562 },
     pinIds: ['mc1_a', 'mc1_b'],
   },
   {
     id: 'CB2',
     shortLabel: 'CB2',
-    title: '輸出確認測試斷路器（CB2）',
+    title: 'CB2 #2 輸出確認測試斷路器（1P NC）',
     zone: 'output',
     kind: 'BREAKER',
     physicalComponentId: 'CB2',
     goldenContactType: 'NC',
-    defaultPos: { x: 456, y: 452 },
+    defaultPos: { x: 456, y: 454 },
     pinIds: ['cb2_a', 'cb2_b'],
   },
   {
     id: 'MC2',
     shortLabel: 'MC2',
-    title: '#2 抽水機接觸器線圈（MC2）',
+    title: 'MC2 #2 抽水機電磁接觸器線圈',
     zone: 'output',
     kind: 'MC_COIL',
     physicalComponentId: 'MC2',
-    defaultPos: { x: 456, y: 552 },
+    defaultPos: { x: 456, y: 562 },
     pinIds: ['mc2_a', 'mc2_b'],
   },
 ];
@@ -634,14 +632,19 @@ export function createQ2DefaultPlacedComponents(): PlacedComponentState[] {
   return Q2_COMPONENT_CATALOG.map((item) => ({
     id: item.id,
     position: { ...item.defaultPos },
-    ...(item.goldenContactType !== undefined
+    ...(item.goldenContactType !== undefined &&
+    (item.kind === 'PB' || item.kind === 'TH' || item.kind === 'EMS')
       ? { contactType: item.goldenContactType }
       : {}),
   }));
 }
 
 /**
- * 建立第 2 題 4 座常駐盤內主體基礎節點（AC 220V、DC 24V POWER、FX3G/3U MR PLC、HMI 24V/0V/G；無 XPS-AF）。
+ * 建立第 2 題 4 座常駐盤內主體之基礎節點：
+ * 1. AC 220V (R1/L, T1/N)
+ * 2. 外掛 DC 24V POWER (L/N/G/24V/0V) — 獨立供電給 HMI
+ * 3. 人機介面 HMI 電源座 (24V / 0V / G) — 取代第一題安全電驛 XPS-AF
+ * 4. 三菱 FX 3G/3U MR PLC 本體（L/N/G、內部 +24V/0V、S/S、X0–X22、C0–C5 / Y0–Y17）
  */
 export function createQ2BaseNodes(): WiringNode[] {
   const nodes: WiringNode[] = [
@@ -661,6 +664,7 @@ export function createQ2BaseNodes(): WiringNode[] {
     { id: 'plc_ac_g', type: 'PLC_AC_G' },
     { id: 'plc_ss', type: 'PLC_SS' },
   ];
+
   for (const addr of PLC_INPUT_ADDRESSES) {
     nodes.push({ id: `plc_${addr.toLowerCase()}`, type: 'PLC_IN', address: addr });
   }
@@ -678,15 +682,15 @@ export function createQ2BaseNodes(): WiringNode[] {
   return nodes;
 }
 
-export function createNodesForQ2Component(
-  id: string,
+export function createQ2NodesForComponent(
+  id: WiringComponentId,
   contactTypeOverride?: 'NO' | 'NC',
 ): WiringNode[] {
   const item = Q2_COMPONENT_BY_ID[id];
   if (!item) return [];
 
-  if (item.kind === 'TH' || item.kind === 'EMS' || item.kind === 'FLOAT' || item.kind === 'BREAKER') {
-    const cType = contactTypeOverride ?? item.goldenContactType ?? 'NO';
+  if (item.kind === 'TH' || item.kind === 'EMS' || item.kind === 'PB') {
+    const cType = contactTypeOverride ?? item.goldenContactType ?? 'NC';
     return [
       {
         id: item.pinIds[0]!,
@@ -701,6 +705,26 @@ export function createNodesForQ2Component(
         type: 'CONTACT_PIN',
         componentId: item.physicalComponentId,
         contactType: cType,
+        contactIndex: 0,
+        pin: 'B',
+      },
+    ];
+  }
+  if (item.kind === 'FLOAT') {
+    return [
+      {
+        id: item.pinIds[0]!,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: 'NO',
+        contactIndex: 0,
+        pin: 'A',
+      },
+      {
+        id: item.pinIds[1]!,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: 'NO',
         contactIndex: 0,
         pin: 'B',
       },
@@ -733,7 +757,27 @@ export function createNodesForQ2Component(
       },
     ];
   }
-  // MC_COIL / BZ / PL
+  if (item.kind === 'BREAKER') {
+    return [
+      {
+        id: item.pinIds[0]!,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: 'NC',
+        contactIndex: 0,
+        pin: 'A',
+      },
+      {
+        id: item.pinIds[1]!,
+        type: 'CONTACT_PIN',
+        componentId: item.physicalComponentId,
+        contactType: 'NC',
+        contactIndex: 0,
+        pin: 'B',
+      },
+    ];
+  }
+  // MC_COIL / BZ
   return [
     { id: item.pinIds[0]!, type: 'LOAD_PIN', componentId: item.physicalComponentId, pin: 'A' },
     { id: item.pinIds[1]!, type: 'LOAD_PIN', componentId: item.physicalComponentId, pin: 'B' },

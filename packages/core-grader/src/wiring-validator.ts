@@ -76,45 +76,67 @@ export function validateWiringStage(
     }
   }
 
-  const normalInputs: Record<string, boolean> = {
-    NFB: true,
-    CB1: false,
-    CB2: false,
-    PB1: false,
-    PB2: false,
-    PB6: false,
-    EMO: false,
-    EMS: false,
-    COS: false,
-    COS2: true,
-    LS1D: false,
-    LS1U: false,
-    TH1: false,
-    TH2: false,
-    TH3: false,
-    SR: true,
-    MC1: false,
-    MC2: false,
-    MC3: false,
-  };
+  // 依題號嚴格分離正常待機輸入向量，確保與各題 PlantModel 100% 一致（Q1 CB2=true / Q2 CB2=false）
+  const normalInputs: Record<string, boolean> =
+    questionId === 'q2'
+      ? {
+          NFB: true,
+          CB1: false,
+          CB2: false,
+          LS1D: false,
+          LS1U: false,
+          COS2: true,
+          EMS: false,
+          TH1: false,
+          TH2: false,
+          MC1: false,
+          MC2: false,
+        }
+      : {
+          NFB: true,
+          CB1: false,
+          CB2: true,
+          PB1: false,
+          PB2: false,
+          PB6: false,
+          EMO: false,
+          EMS: false,
+          COS: false,
+          TH1: false,
+          TH2: false,
+          TH3: false,
+          SR: true,
+          MC1: false,
+          MC2: false,
+          MC3: false,
+        };
 
-  const actuatedInputs: Record<string, boolean> = {
-    ...normalInputs,
-    PB1: true,
-    PB2: true,
-    COS: true,
-    COS2: false,
-    LS1D: true,
-    LS1U: true,
-    EMS: true,
-    TH1: true,
-    TH2: true,
-    TH3: true,
-    SR: true,
-    MC1: true,
-    MC2: true,
-    MC3: true,
-  };
+  const actuatedInputs: Record<string, boolean> =
+    questionId === 'q2'
+      ? {
+          ...normalInputs,
+          LS1D: true,
+          LS1U: true,
+          COS2: false,
+          EMS: true,
+          TH1: true,
+          TH2: true,
+          MC1: true,
+          MC2: true,
+        }
+      : {
+          ...normalInputs,
+          PB1: true,
+          PB2: true,
+          COS: true,
+          TH1: true,
+          TH2: true,
+          TH3: true,
+          SR: true,
+          MC1: true,
+          MC2: true,
+          MC3: true,
+        };
 
   // === 項目 1：無交直流短路、混接、DC 電源衝突與極性／位址衝突 ===
   const idleSolve = solveWiring(netlist, normalInputs, {});

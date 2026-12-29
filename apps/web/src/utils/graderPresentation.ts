@@ -39,34 +39,38 @@ export interface CandidateGradeSummary {
 }
 
 const COMPONENT_LABELS: Record<string, string> = {
-  MC1: 'MC1（#1 馬達接觸器）',
-  MC2: 'MC2（#2 馬達接觸器）',
+  MC1: 'MC1（#1 馬達電磁接觸器）',
+  MC2: 'MC2（#2 馬達電磁接觸器）',
   MC3: 'MC3（M3 第三段馬達）',
-  PL1: 'PL1（運轉指示燈）',
-  PL2: 'PL2（運轉指示燈）',
-  PL3: 'PL3（運轉／過載指示燈）',
-  PL4: 'PL4（電源／過載指示燈）',
+  PL1: 'PL1（#1 運轉指示燈）',
+  PL2: 'PL2（#2 運轉指示燈）',
+  PL3: 'PL3（M3 運轉／#1 過載指示燈）',
+  PL4: 'PL4（電源／#2 過載指示燈）',
   PL5: 'PL5（過載／蓄水池指示燈）',
   PL6: 'PL6（水塔水位指示燈）',
   BZ: 'BZ（過載警報蜂鳴器）',
   PB6: 'PB6（緊急停止／安全電驛）',
-  EMS: 'EMS（緊急停止按鈕）',
-  CB1: 'CB1（MC1 串聯測試斷路器）',
-  CB2: 'CB2（MC2 串聯測試斷路器）',
+  EMS: 'EMS（緊急停止開關／指示燈）',
+  COS1: 'COS1（HMI 三段模式切換）',
   COS2: 'COS2（蓄水池浮球開關）',
   LS1D: 'LS1D（水塔下水位浮球）',
   LS1U: 'LS1U（水塔上水位浮球）',
-  TH1: 'TH1（M1 積熱電驛）',
-  TH2: 'TH2（M2 積熱電驛）',
+  CB1: 'CB1（MC1 串接斷路器）',
+  CB2: 'CB2（MC2 串接斷路器）',
+  TH1: 'TH1（#1 積熱電驛）',
+  TH2: 'TH2（#2 積熱電驛）',
   TH3: 'TH3（M3 積熱電驛）',
   SR: 'SR（安全電驛模組）',
+  HMI: 'HMI（7 吋人機介面組態）',
 };
 
 export function isComplianceCase(c: CaseGradeResult): boolean {
   return (
+    c.caseId === '合規' ||
+    c.caseId === 'HMI' ||
     c.caseId === 'COMPLIANCE' ||
     c.caseId === 'CASE_COMPLIANCE' ||
-    c.caseName.includes('§4')
+    c.caseName.includes('合規')
   );
 }
 
@@ -82,7 +86,8 @@ export function getCandidateComponentLabel(componentId: string): string {
 export function summarizeGradeForCandidate(
   report: GradeReport,
 ): CandidateGradeSummary {
-  const complianceCase = report.caseResults.find(isComplianceCase) ?? null;
+  const complianceCases = report.caseResults.filter(isComplianceCase);
+  const complianceCase = complianceCases.find((c) => !c.passed) ?? complianceCases[0] ?? null;
   const functionalCases = report.caseResults.filter((c) => !isComplianceCase(c));
 
   const functionalCaseCount = functionalCases.length;
@@ -90,7 +95,7 @@ export function summarizeGradeForCandidate(
     (c) => c.primaryFailed > 0,
   ).length;
   const passedFunctionalCaseCount = functionalCases.filter((c) => c.passed).length;
-  const compliancePassed = complianceCase === null || complianceCase.passed;
+  const compliancePassed = complianceCases.every((c) => c.passed);
 
   const secondaryOverBy = Math.max(
     0,

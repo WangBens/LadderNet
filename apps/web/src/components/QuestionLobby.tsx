@@ -39,8 +39,8 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     stationLabel: '01300 乙級第一站 · 第二題',
     title: '兩部抽水機控制（含 HMI）',
     summary:
-      '7 吋人機介面設計與 14 處文字配色規範、COS1 三模式（CMP 比較指令）、水塔雙球液位控制、單／雙過載警報與 §7.4 輸出確認鎖定。',
-    tags: ['7 吋 HMI', 'CMP 比較指令', '水塔雙球液位', '§7.4 輸出確認'],
+      '7 吋人機介面繪圖與操作、COS1 三模式（CMP 比較指令）、水塔雙球液位控制、單／雙過載警報與 §7.4 輸出確認鎖定。',
+    tags: ['7 吋 HMI 設計器', 'CMP 比較指令', '水塔雙球液位', '§7.4 輸出確認'],
     availability: 'OPEN',
   },
   {

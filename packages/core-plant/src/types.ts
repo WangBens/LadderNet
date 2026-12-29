@@ -84,8 +84,8 @@ export interface Q2ControlInputs {
   forceMc1Closed: boolean;
   /** §7.4(1) 故障注入：模擬 MC2 接點熔著或手動押入（PLC 未輸出卻吸合） */
   forceMc2Closed: boolean;
-  /** 選填：前端即時模擬「自動用水消耗」開關（預設 false，確保無頭批改 100% 確定性） */
-  autoDrainEnabled?: boolean;
+  /** 選配互動功能：水塔自動用水消耗（預設 false，確保無頭批改 100% 確定性） */
+  autoDrainEnabled: boolean;
 }
 
 export interface Q2LoadsState {

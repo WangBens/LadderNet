@@ -48,14 +48,40 @@ import {
   type PlacedComponentState,
   type WiringComponentId,
 } from './wiringCatalog.js';
-import {
-  legacyStageToKey,
-  resolveSnapshotStageKey,
-  stageKeyToLegacyStage,
-  type PersistedGradeSummary,
-  type PersistedWorkspaceV1,
-  type StageKey,
+import type {
+  PersistedGradeSummary,
+  PersistedWorkspaceV1,
+  StageKey,
 } from './workspacePersistence.js';
+
+export type { StageKey };
+
+export function stageKeyToNum(key: StageKey, hasHmi: boolean): ExamStage {
+  switch (key) {
+    case 'guide':
+      return 0;
+    case 'wiring':
+      return 1;
+    case 'hmi':
+      return hasHmi ? 2 : 1;
+    case 'ladder':
+      return hasHmi ? 3 : 2;
+    case 'simulate':
+      return hasHmi ? 4 : 3;
+  }
+}
+
+export function numToStageKey(num: ExamStage, hasHmi: boolean): StageKey {
+  if (num === 0) return 'guide';
+  if (num === 1) return 'wiring';
+  if (hasHmi) {
+    if (num === 2) return 'hmi';
+    if (num === 3) return 'ladder';
+    return 'simulate';
+  }
+  if (num === 2) return 'ladder';
+  return 'simulate';
+}
 
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -488,7 +514,7 @@ export const useLadderStore = create<LadderStoreState>()(
   ),
 );
 
-export type ExamStage = 0 | 1 | 2 | 3;
+export type ExamStage = 0 | 1 | 2 | 3 | 4;
 
 export type AddWireResult =
   | { ok: true }
@@ -496,9 +522,9 @@ export type AddWireResult =
 
 interface WiringStoreState {
   activeQuestionId: string;
-  /** Phase 4.2：語意化關卡鍵值（統一驅動第 1 題 4 關卡與第 2 題 5 關卡） */
+  /** 語意化關卡鍵（guide / wiring / hmi / ladder / simulate），跨 4 關卡與 5 關卡題目統一運作 */
   stageKey: StageKey;
-  /** 舊版數字鏡像欄位（維持既有測試相容） */
+  /** 與 stageKey 同步之顯示關卡編號（保留舊測試相容性） */
   stage: ExamStage;
   /** 是否曾通過關卡 1 審核（解鎖第 1 題關卡 2 階梯圖 / 第 2 題關卡 2 HMI） */
   stage2Unlocked: boolean;
@@ -544,15 +570,6 @@ interface WiringStoreState {
   importNetlist: (netlist: Netlist) => void;
 }
 
-function isContactTypeEditable(kind: string): boolean {
-  return kind === 'PB' || kind === 'TH' || kind === 'EMS';
-}
-
-function assignStage(state: WiringStoreState, nextKey: StageKey): void {
-  state.stageKey = nextKey;
-  state.stage = stageKeyToLegacyStage(nextKey);
-}
-
 function syncAuditAfterMutation(state: WiringStoreState): void {
   if (state.wiringStagePassed || state.wiringAuditResult !== null) {
     const res = validateWiringStage(cloneJson(state.netlist), state.activeQuestionId);
@@ -579,7 +596,8 @@ export const useWiringStore = create<WiringStoreState>()(
       set((state) => {
         const qDef = getQuestionUi(questionId);
         state.activeQuestionId = qDef.questionId;
-        assignStage(state, 'wiring');
+        state.stageKey = 'wiring';
+        state.stage = 1;
         state.stage2Unlocked = false;
         state.wiringStagePassed = false;
         state.wiringAuditResult = null;
@@ -594,7 +612,8 @@ export const useWiringStore = create<WiringStoreState>()(
         const qDef = getQuestionUi(questionId);
         state.activeQuestionId = qDef.questionId;
         if (snapshot === null) {
-          assignStage(state, 'wiring');
+          state.stageKey = 'wiring';
+          state.stage = 1;
           state.stage2Unlocked = false;
           state.wiringStagePassed = false;
           state.wiringAuditResult = null;
@@ -625,21 +644,27 @@ export const useWiringStore = create<WiringStoreState>()(
           state.wiringStagePassed = false;
         }
 
-        const resolvedKey = resolveSnapshotStageKey(snapshot);
-        const hmiUnlocked = state.stage2Unlocked;
-        const ladderUnlocked = qDef.hasHmi
-          ? Boolean(snapshot.stageLadderUnlocked) || Boolean(snapshot.hmiStagePassed)
-          : state.stage2Unlocked;
-
-        let safeKey: StageKey = resolvedKey;
-        if (resolvedKey === 'simulate' && !snapshot.stage3Unlocked) {
-          safeKey = ladderUnlocked ? 'ladder' : hmiUnlocked && qDef.hasHmi ? 'hmi' : 'wiring';
-        } else if (resolvedKey === 'ladder' && !ladderUnlocked) {
-          safeKey = hmiUnlocked && qDef.hasHmi ? 'hmi' : 'wiring';
-        } else if (resolvedKey === 'hmi' && (!qDef.hasHmi || !hmiUnlocked)) {
+        const rawKey: StageKey =
+          snapshot.stageKey ?? numToStageKey(snapshot.stage, qDef.hasHmi);
+        const hmiUnlocked = !qDef.hasHmi || Boolean(snapshot.stageLadderUnlocked);
+        let safeKey: StageKey = rawKey;
+        if (safeKey === 'hmi' && (!qDef.hasHmi || !state.stage2Unlocked)) {
           safeKey = 'wiring';
+        } else if (
+          safeKey === 'ladder' &&
+          (!state.stage2Unlocked || (qDef.hasHmi && !hmiUnlocked))
+        ) {
+          safeKey = state.stage2Unlocked && qDef.hasHmi ? 'hmi' : 'wiring';
+        } else if (safeKey === 'simulate' && !snapshot.stage3Unlocked) {
+          safeKey =
+            state.stage2Unlocked && hmiUnlocked
+              ? 'ladder'
+              : state.stage2Unlocked && qDef.hasHmi
+                ? 'hmi'
+                : 'wiring';
         }
-        assignStage(state, safeKey);
+        state.stageKey = safeKey;
+        state.stage = stageKeyToNum(safeKey, qDef.hasHmi);
       }),
 
     recordGradeResult: (passed, summary) =>
@@ -650,22 +675,22 @@ export const useWiringStore = create<WiringStoreState>()(
 
     setStage: (target) =>
       set((state) => {
-        const nextKey: StageKey =
-          typeof target === 'number' ? legacyStageToKey(target) : target;
         const qDef = getQuestionUi(state.activeQuestionId);
-        if (nextKey === 'guide' || nextKey === 'wiring') {
-          assignStage(state, nextKey);
+        const nextKey: StageKey =
+          typeof target === 'number' ? numToStageKey(target, qDef.hasHmi) : target;
+        if (nextKey === 'guide') {
+          state.stageKey = 'guide';
+          state.stage = 0;
           return;
         }
-        if (nextKey === 'hmi') {
-          if (!qDef.hasHmi || (!state.stage2Unlocked && !state.wiringStagePassed)) return;
-          assignStage(state, 'hmi');
+        if (nextKey === 'hmi' && (!qDef.hasHmi || (!state.stage2Unlocked && !state.wiringStagePassed))) {
           return;
         }
-        if (nextKey === 'ladder' && !qDef.hasHmi && !state.stage2Unlocked && !state.wiringStagePassed) {
+        if (nextKey === 'ladder' && !state.stage2Unlocked && !state.wiringStagePassed) {
           return;
         }
-        assignStage(state, nextKey);
+        state.stageKey = nextKey;
+        state.stage = stageKeyToNum(nextKey, qDef.hasHmi);
       }),
 
     setActiveWireColor: (color) =>
@@ -678,12 +703,13 @@ export const useWiringStore = create<WiringStoreState>()(
         const catalog = getQuestionUi(state.activeQuestionId).wiringCatalog;
         const spec = catalog.byId[id];
         if (!spec) return;
+        const supportsAb = spec.kind === 'PB' || spec.kind === 'TH' || spec.kind === 'EMS';
         const existing = state.placedComponents.find((c) => c.id === id);
         if (existing) {
           // 若已置於畫布且使用者從託盤改點另一種 a/b 接點符號，原地更新型態保留導線
           if (
             contactTypeOverride !== undefined &&
-            isContactTypeEditable(spec.kind) &&
+            supportsAb &&
             existing.contactType !== contactTypeOverride
           ) {
             existing.contactType = contactTypeOverride;
@@ -700,7 +726,7 @@ export const useWiringStore = create<WiringStoreState>()(
           return;
         }
         const nextPos = pos ?? { ...spec.defaultPos };
-        const resolvedContactType = isContactTypeEditable(spec.kind)
+        const resolvedContactType = supportsAb
           ? (contactTypeOverride ?? spec.goldenContactType ?? 'NO')
           : undefined;
         state.placedComponents.push({
@@ -742,7 +768,13 @@ export const useWiringStore = create<WiringStoreState>()(
       set((state) => {
         const comp = state.placedComponents.find((c) => c.id === id);
         const spec = getQuestionUi(state.activeQuestionId).wiringCatalog.byId[id];
-        if (!comp || !spec || !isContactTypeEditable(spec.kind)) return;
+        if (
+          !comp ||
+          !spec ||
+          (spec.kind !== 'PB' && spec.kind !== 'TH' && spec.kind !== 'EMS')
+        ) {
+          return;
+        }
         const nextType: 'NO' | 'NC' = comp.contactType === 'NC' ? 'NO' : 'NC';
         comp.contactType = nextType;
         for (const node of state.netlist.nodes) {
@@ -855,7 +887,9 @@ export const useWiringStore = create<WiringStoreState>()(
         state.wiringStagePassed = audit.passed;
         if (audit.passed) {
           state.stage2Unlocked = true;
-          assignStage(state, qDef.hasHmi ? 'hmi' : 'ladder');
+          const nextKey: StageKey = qDef.hasHmi ? 'hmi' : 'ladder';
+          state.stageKey = nextKey;
+          state.stage = stageKeyToNum(nextKey, qDef.hasHmi);
         }
       }),
 
@@ -867,7 +901,8 @@ export const useWiringStore = create<WiringStoreState>()(
         state.wiringStagePassed = false;
         state.lastGradePassed = false;
         state.lastGradeSummary = null;
-        assignStage(state, 'wiring');
+        state.stageKey = 'wiring';
+        state.stage = 1;
       }),
 
     importNetlist: (netlist) =>
