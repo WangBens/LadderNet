@@ -1,0 +1,974 @@
+{
+  "rungs": [
+    {
+      "rungIndex": 0,
+      "comment": "TH1(X13) 與 TH2(X14) 均正常時 M34=ON（NC Fail-Safe 接法）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X13" },
+          { "type": "CONTACT_NO", "operand": "X14" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M34" } }
+      ]
+    },
+    {
+      "rungIndex": 1,
+      "comment": "擷取上一掃描週期馬達運轉狀態 M35（供過載判斷避免同週期先斷開漏抓）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "Y1" },
+          { "type": "CONTACT_NO", "operand": "Y2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M35" } }
+      ]
+    },
+    {
+      "rungIndex": 2,
+      "comment": "§7.4(2)：電動機未運轉（!Y & !MC輔點）時其對應 TH 跳脫（LDF）→ 故障鎖定 M300",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          {
+            "type": "PARALLEL",
+            "children": [
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_PULSE_DOWN", "operand": "X13" },
+                  { "type": "CONTACT_NC", "operand": "Y1" },
+                  { "type": "CONTACT_NC", "operand": "X11" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_PULSE_DOWN", "operand": "X14" },
+                  { "type": "CONTACT_NC", "operand": "Y2" },
+                  { "type": "CONTACT_NC", "operand": "X12" }
+                ]
+              }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M300" } }
+      ]
+    },
+    {
+      "rungIndex": 3,
+      "comment": "§7.4(1)：PLC Y1/Y2 與 MC1(X11)/MC2(X12) 輔點狀態不同步達 2.0s（T99 K20）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          {
+            "type": "PARALLEL",
+            "children": [
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "Y1" },
+                  { "type": "CONTACT_NC", "operand": "X11" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NC", "operand": "Y1" },
+                  { "type": "CONTACT_NO", "operand": "X11" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "Y2" },
+                  { "type": "CONTACT_NC", "operand": "X12" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NC", "operand": "Y2" },
+                  { "type": "CONTACT_NO", "operand": "X12" }
+                ]
+              }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T99", "preset": 20 } }
+      ]
+    },
+    {
+      "rungIndex": 4,
+      "comment": "輸出確認超時 T99 → 故障鎖定 M300（全負載 OFF、所有 HMI 指示燈亮綠燈）",
+      "condition": { "type": "CONTACT_NO", "operand": "T99" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M300" } }
+      ]
+    },
+    {
+      "rungIndex": 5,
+      "comment": "§7.2：開機(M8002)或解除 EMS(LDP X6) 時若有 TH 未復歸(!M34) → 閃爍鎖定 M200",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M8002" },
+              { "type": "CONTACT_PULSE_UP", "operand": "X6" }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M34" },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M200" } }
+      ]
+    },
+    {
+      "rungIndex": 6,
+      "comment": "§7.2 復歸：全部 TH 均復歸（M34）或進入故障鎖定 M300 時解除 M200",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M34" },
+          { "type": "CONTACT_NO", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M200" } }
+      ]
+    },
+    {
+      "rungIndex": 7,
+      "comment": "HMI COS1 脈衝模式相容：M3 計數 C0 K3（不覆寫 M101/M100/M102）",
+      "condition": { "type": "CONTACT_PULSE_UP", "operand": "M3" },
+      "outputs": [
+        { "output": { "type": "COIL_CNT", "operand": "C0", "preset": 3 } }
+      ]
+    },
+    {
+      "rungIndex": 8,
+      "comment": "C0 計滿 3 自動歸零循環",
+      "condition": { "type": "CONTACT_NO", "operand": "C0" },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "C0" } }
+      ]
+    },
+    {
+      "rungIndex": 9,
+      "comment": "CMP K1 C0 M10：M10(自動)、M11(手動)、M12(緊急)",
+      "condition": { "type": "CONTACT_NO", "operand": "M8000" },
+      "outputs": [
+        { "output": { "type": "COIL_CMP", "s1": "K1", "s2": "C0", "dest": "M10" } }
+      ]
+    },
+    {
+      "rungIndex": 10,
+      "comment": "偵測 3-Bit 直綁 HMI 訊號（M101 / M100 / M102 任一為 ON 時 M99=ON）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M101" },
+          { "type": "CONTACT_NO", "operand": "M100" },
+          { "type": "CONTACT_NO", "operand": "M102" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M99" } }
+      ]
+    },
+    {
+      "rungIndex": 11,
+      "comment": "自動交替模式 M111：優先讀取 3-Bit 直綁 M101，否則退回脈衝比較結果 M10",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M101" },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M99" },
+              { "type": "CONTACT_NO", "operand": "M10" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M111" } }
+      ]
+    },
+    {
+      "rungIndex": 12,
+      "comment": "手動交替模式 M110：優先讀取 3-Bit 直綁 M100，否則退回脈衝比較結果 M11",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M100" },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M99" },
+              { "type": "CONTACT_NO", "operand": "M11" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M110" } }
+      ]
+    },
+    {
+      "rungIndex": 13,
+      "comment": "緊急抽水模式 M112：優先讀取 3-Bit 直綁 M102，否則退回脈衝比較結果 M12",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M102" },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M99" },
+              { "type": "CONTACT_NO", "operand": "M12" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M112" } }
+      ]
+    },
+    {
+      "rungIndex": 14,
+      "comment": "單機過載警報記憶 M51：運轉中發生單機 TH 跳脫時置位",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M35" },
+          { "type": "CONTACT_NC", "operand": "M34" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X13" },
+              { "type": "CONTACT_NO", "operand": "X14" }
+            ]
+          },
+          { "type": "CONTACT_NO", "operand": "X6" },
+          { "type": "CONTACT_NC", "operand": "M200" },
+          { "type": "CONTACT_NC", "operand": "M300" },
+          { "type": "CONTACT_NC", "operand": "M52" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M51" } }
+      ]
+    },
+    {
+      "rungIndex": 15,
+      "comment": "單機過載 10 秒自動停響計時器 T101 K100（未按 PB1 消音且未升級雙機過載）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M51" },
+          { "type": "CONTACT_NC", "operand": "M54" },
+          { "type": "CONTACT_NC", "operand": "M52" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T101", "preset": 100 } }
+      ]
+    },
+    {
+      "rungIndex": 16,
+      "comment": "單機過載按 PB1(M1) 提前消音記憶 M54",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M51" },
+          { "type": "CONTACT_NO", "operand": "M1" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M54" } }
+      ]
+    },
+    {
+      "rungIndex": 17,
+      "comment": "雙機過載記憶 M52：運轉中或單機過載後 TH1+TH2 均跳脫 → 全停且 BZ 1Hz 持續斷續響",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M35" },
+              { "type": "CONTACT_NO", "operand": "M51" }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "X13" },
+          { "type": "CONTACT_NC", "operand": "X14" },
+          { "type": "CONTACT_NO", "operand": "X6" },
+          { "type": "CONTACT_NC", "operand": "M200" },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M52" } }
+      ]
+    },
+    {
+      "rungIndex": 18,
+      "comment": "雙機過載按 PB1(M1) 消音記憶 M53（仍保持停機至 TH1+TH2 全復歸）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M52" },
+          { "type": "CONTACT_NO", "operand": "M1" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M53" } }
+      ]
+    },
+    {
+      "rungIndex": 19,
+      "comment": "全部 TH 復歸(M34)、急停(!X6) 或故障鎖定(M300) 時清除過載警報記憶 M51~M54",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M34" },
+          { "type": "CONTACT_NC", "operand": "X6" },
+          { "type": "CONTACT_NO", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "M51", "end": "M54" } }
+      ]
+    },
+    {
+      "rungIndex": 20,
+      "comment": "允許抽水總條件 M40（無故障鎖定、無§7.2閃爍、無EMS、蓄水池有水、非雙機過載且至少一機正常）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "M300" },
+          { "type": "CONTACT_NC", "operand": "M200" },
+          { "type": "CONTACT_NO", "operand": "X6" },
+          { "type": "CONTACT_NC", "operand": "X3" },
+          { "type": "CONTACT_NC", "operand": "M52" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X13" },
+              { "type": "CONTACT_NO", "operand": "X14" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M40" } }
+      ]
+    },
+    {
+      "rungIndex": 21,
+      "comment": "HMI PL6 水塔缺水記憶 Y16：滿水(!X2) 或故障鎖定(M300) 復位亮綠",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X2" },
+          { "type": "CONTACT_NO", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "Y16" } }
+      ]
+    },
+    {
+      "rungIndex": 22,
+      "comment": "HMI PL6 水塔缺水記憶 Y16：下水位缺水(X1) 且未故障鎖定時置位亮紅",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X1" },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "Y16" } }
+      ]
+    },
+    {
+      "rungIndex": 23,
+      "comment": "失能(!M40) 或切換 COS1 模式時立即清除各模式運轉記憶（M21/M22/M31/M32/M41）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "M40" },
+          { "type": "CONTACT_PULSE_UP", "operand": "M111" },
+          { "type": "CONTACT_PULSE_UP", "operand": "M110" },
+          { "type": "CONTACT_PULSE_UP", "operand": "M112" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M21" } },
+        { "output": { "type": "COIL_RST", "operand": "M22" } },
+        { "output": { "type": "COIL_RST", "operand": "M31" } },
+        { "output": { "type": "COIL_RST", "operand": "M32" } },
+        { "output": { "type": "COIL_RST", "operand": "M41" } }
+      ]
+    },
+    {
+      "rungIndex": 24,
+      "comment": "切入自動/手動模式或急停解除時重設交替旗標 M20/M30 回 #1 優先",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_PULSE_UP", "operand": "M111" },
+          { "type": "CONTACT_PULSE_UP", "operand": "M110" },
+          { "type": "CONTACT_NC", "operand": "X6" },
+          { "type": "CONTACT_NO", "operand": "M52" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M20" } },
+        { "output": { "type": "COIL_RST", "operand": "M30" } }
+      ]
+    },
+    {
+      "rungIndex": 25,
+      "comment": "自動交替：水塔缺水(X1/Y16) 啟動 #1（M20=0 且 TH1 正常，或 M20=1 但 TH2 跳脫改由 #1 代打）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M40" },
+          { "type": "CONTACT_NO", "operand": "M111" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X1" },
+              { "type": "CONTACT_NO", "operand": "Y16" }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M21" },
+          { "type": "CONTACT_NC", "operand": "M22" },
+          { "type": "CONTACT_NO", "operand": "X13" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M20" },
+              { "type": "CONTACT_NC", "operand": "X14" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M21" } }
+      ]
+    },
+    {
+      "rungIndex": 26,
+      "comment": "自動交替：水塔缺水(X1/Y16) 啟動 #2（M20=1 且 TH2 正常，或 M20=0 但 TH1 跳脫改由 #2 代打）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M40" },
+          { "type": "CONTACT_NO", "operand": "M111" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X1" },
+              { "type": "CONTACT_NO", "operand": "Y16" }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M21" },
+          { "type": "CONTACT_NC", "operand": "M22" },
+          { "type": "CONTACT_NO", "operand": "X14" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M20" },
+              { "type": "CONTACT_NC", "operand": "X13" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M22" } }
+      ]
+    },
+    {
+      "rungIndex": 27,
+      "comment": "自動交替：#1 運轉至滿水(!X2) 停止並切換輪值旗標 M20=1（下次換 #2）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_NC", "operand": "X2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M21" } },
+        { "output": { "type": "COIL_SET", "operand": "M20" } }
+      ]
+    },
+    {
+      "rungIndex": 28,
+      "comment": "自動交替：#2 運轉至滿水(!X2) 停止並清除輪值旗標 M20=0（下次換 #1）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M22" },
+          { "type": "CONTACT_NC", "operand": "X2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M22" } },
+        { "output": { "type": "COIL_RST", "operand": "M20" } }
+      ]
+    },
+    {
+      "rungIndex": 29,
+      "comment": "自動交替過載即刻換機：#1 運轉中 TH1 跳脫 → 切斷 #1 並立即投入 #2",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_NC", "operand": "X13" },
+          { "type": "CONTACT_NO", "operand": "X14" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M21" } },
+        { "output": { "type": "COIL_SET", "operand": "M22" } }
+      ]
+    },
+    {
+      "rungIndex": 30,
+      "comment": "自動交替過載即刻換機：#2 運轉中 TH2 跳脫 → 切斷 #2 並立即投入 #1",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M22" },
+          { "type": "CONTACT_NC", "operand": "X14" },
+          { "type": "CONTACT_NO", "operand": "X13" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M22" } },
+        { "output": { "type": "COIL_SET", "operand": "M21" } }
+      ]
+    },
+    {
+      "rungIndex": 31,
+      "comment": "手動交替：擷取 PB2(M2) 放開下降緣脈波 M29 及更新前運轉快照 M38/M39（防同掃描啟停衝突）",
+      "condition": { "type": "CONTACT_PULSE_DOWN", "operand": "M2" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M29" } }
+      ]
+    },
+    {
+      "rungIndex": 32,
+      "comment": "手動 #1 運轉快照 M38",
+      "condition": { "type": "CONTACT_NO", "operand": "M31" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M38" } }
+      ]
+    },
+    {
+      "rungIndex": 33,
+      "comment": "手動 #2 運轉快照 M39",
+      "condition": { "type": "CONTACT_NO", "operand": "M32" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M39" } }
+      ]
+    },
+    {
+      "rungIndex": 34,
+      "comment": "手動交替：#1 運轉中按放 PB2(M29) 或水滿(!X2) → 停止 #1 並切輪值 M30=1",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M38" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M29" },
+              { "type": "CONTACT_NC", "operand": "X2" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M31" } },
+        { "output": { "type": "COIL_SET", "operand": "M30" } }
+      ]
+    },
+    {
+      "rungIndex": 35,
+      "comment": "手動交替：#2 運轉中按放 PB2(M29) 或水滿(!X2) → 停止 #2 並清輪值 M30=0",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M39" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M29" },
+              { "type": "CONTACT_NC", "operand": "X2" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M32" } },
+        { "output": { "type": "COIL_RST", "operand": "M30" } }
+      ]
+    },
+    {
+      "rungIndex": 36,
+      "comment": "手動交替：待機按放 PB2(M29) 且水塔未滿(X2) → 啟動 #1（TH1 正常且輪 #1 或 TH2 跳脫代打）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M40" },
+          { "type": "CONTACT_NO", "operand": "M110" },
+          { "type": "CONTACT_NO", "operand": "M29" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NC", "operand": "M38" },
+          { "type": "CONTACT_NC", "operand": "M39" },
+          { "type": "CONTACT_NO", "operand": "X13" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M30" },
+              { "type": "CONTACT_NC", "operand": "X14" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M31" } }
+      ]
+    },
+    {
+      "rungIndex": 37,
+      "comment": "手動交替：待機按放 PB2(M29) 且水塔未滿(X2) → 啟動 #2（TH2 正常且輪 #2 或 TH1 跳脫代打）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M40" },
+          { "type": "CONTACT_NO", "operand": "M110" },
+          { "type": "CONTACT_NO", "operand": "M29" },
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NC", "operand": "M38" },
+          { "type": "CONTACT_NC", "operand": "M39" },
+          { "type": "CONTACT_NO", "operand": "X14" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M30" },
+              { "type": "CONTACT_NC", "operand": "X13" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M32" } }
+      ]
+    },
+    {
+      "rungIndex": 38,
+      "comment": "手動交替過載換機：#1 運轉中 TH1 跳脫 → 切斷 #1 並改由 #2 接手",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M31" },
+          { "type": "CONTACT_NC", "operand": "X13" },
+          { "type": "CONTACT_NO", "operand": "X14" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M31" } },
+        { "output": { "type": "COIL_SET", "operand": "M32" } }
+      ]
+    },
+    {
+      "rungIndex": 39,
+      "comment": "手動交替過載換機：#2 運轉中 TH2 跳脫 → 切斷 #2 並改由 #1 接手",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M32" },
+          { "type": "CONTACT_NC", "operand": "X14" },
+          { "type": "CONTACT_NO", "operand": "X13" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M32" } },
+        { "output": { "type": "COIL_SET", "operand": "M31" } }
+      ]
+    },
+    {
+      "rungIndex": 40,
+      "comment": "緊急抽水（M112）：水塔缺水(X1/Y16) 啟動雙機同步抽水記憶 M41",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M40" },
+          { "type": "CONTACT_NO", "operand": "M112" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X1" },
+              { "type": "CONTACT_NO", "operand": "Y16" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M41" } }
+      ]
+    },
+    {
+      "rungIndex": 41,
+      "comment": "緊急抽水：水塔滿水(!X2) 時雙機同時停止",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M41" },
+          { "type": "CONTACT_NC", "operand": "X2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M41" } }
+      ]
+    },
+    {
+      "rungIndex": 42,
+      "comment": "輸出 #1 抽水機線圈 Y1 (MC1)",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M40" },
+          { "type": "CONTACT_NO", "operand": "X13" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M111" },
+                  { "type": "CONTACT_NO", "operand": "M21" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M110" },
+                  { "type": "CONTACT_NO", "operand": "M31" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M112" },
+                  { "type": "CONTACT_NO", "operand": "M41" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 43,
+      "comment": "輸出 #2 抽水機線圈 Y2 (MC2)",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M40" },
+          { "type": "CONTACT_NO", "operand": "X14" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M111" },
+                  { "type": "CONTACT_NO", "operand": "M22" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M110" },
+                  { "type": "CONTACT_NO", "operand": "M32" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M112" },
+                  { "type": "CONTACT_NO", "operand": "M41" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 44,
+      "comment": "過載警報蜂鳴器 Y0 (BZ)：單機過載 1Hz 響 10s 自動停；雙機過載 1Hz 持續響至 PB1",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "M300" },
+          { "type": "CONTACT_NC", "operand": "M200" },
+          { "type": "CONTACT_NO", "operand": "X6" },
+          { "type": "CONTACT_NO", "operand": "M8013" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M51" },
+                  { "type": "CONTACT_NC", "operand": "M54" },
+                  { "type": "CONTACT_NC", "operand": "T101" },
+                  { "type": "CONTACT_NC", "operand": "M52" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M52" },
+                  { "type": "CONTACT_NC", "operand": "M53" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y0" } }
+      ]
+    },
+    {
+      "rungIndex": 45,
+      "comment": "HMI PL1 (#1 運轉 Y11)",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "Y1" },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y11" } }
+      ]
+    },
+    {
+      "rungIndex": 46,
+      "comment": "HMI PL2 (#2 運轉 Y12)",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "Y2" },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y12" } }
+      ]
+    },
+    {
+      "rungIndex": 47,
+      "comment": "HMI PL3 (#1 過載 Y13)：一般過載恆紅、§7.2 未復歸(M200) 1Hz 閃爍紅、§7.4(M300) 全綠",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X13" },
+          { "type": "CONTACT_NC", "operand": "M300" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M200" },
+              { "type": "CONTACT_NO", "operand": "M8013" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y13" } }
+      ]
+    },
+    {
+      "rungIndex": 48,
+      "comment": "HMI PL4 (#2 過載 Y14)：一般過載恆紅、§7.2 未復歸(M200) 1Hz 閃爍紅、§7.4(M300) 全綠",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X14" },
+          { "type": "CONTACT_NC", "operand": "M300" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M200" },
+              { "type": "CONTACT_NO", "operand": "M8013" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y14" } }
+      ]
+    },
+    {
+      "rungIndex": 49,
+      "comment": "HMI PL5 (蓄水池 Y15)：缺水亮紅、允許抽月亮綠（§7.4 全綠）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X3" },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y15" } }
+      ]
+    },
+    {
+      "rungIndex": 50,
+      "comment": "HMI EMS 急停指示燈 Y17（§7.4 全綠）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X6" },
+          { "type": "CONTACT_NC", "operand": "M300" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y17" } }
+      ]
+    }
+  ]
+}

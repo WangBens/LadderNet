@@ -1,4 +1,4 @@
-import { runTestbench, validateWiringStage } from '@laddernet/core-grader';
+import { runTestbench, validateWiringStage, type GradeReport } from '@laddernet/core-grader';
 import { extractIoMapping, type Netlist } from '@laddernet/core-wiring';
 import {
   q1GoldenLadderStl,
@@ -8,7 +8,11 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createEmptyExamNetlist } from '../src/store/useWorkspaceStore.js';
 import { classifyWiringAuditResult } from '../src/utils/auditPresentation.js';
-import { summarizeGradeForCandidate } from '../src/utils/graderPresentation.js';
+import {
+  getCandidateComponentLabel,
+  summarizeGradeForCandidate,
+  translateFailCode,
+} from '../src/utils/graderPresentation.js';
 
 function cloneJson<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
@@ -108,5 +112,93 @@ describe('Phase 3.6: candidate-friendly grader summary & Top-2 priority fixes', 
     expect(summary.priorityFixes).toHaveLength(2);
     expect(summary.priorityFixes[0]!.primaryHits).toBeGreaterThan(0);
     expect(summary.prioritySummaryLine).toContain('建議先修好');
+  });
+
+  it('Phase 4.3: keeps unified counting consistent when a case fails ONLY secondary assertions & translates all fail codes', () => {
+    const mockReport: GradeReport = {
+      questionId: 'q2',
+      passed: true,
+      primaryPassed: 40,
+      primaryTotal: 40,
+      primaryFailed: 0,
+      secondaryPassed: 19,
+      secondaryTotal: 20,
+      secondaryFailed: 1,
+      secondaryMaxAllowed: 10,
+      elapsedWallMs: 120,
+      simulatedVirtualMs: 42000,
+      caseResults: [
+        {
+          caseId: 'HMI',
+          caseName: 'HMI 合規檢核',
+          passed: true,
+          primaryTotal: 5,
+          primaryFailed: 0,
+          secondaryTotal: 0,
+          secondaryFailed: 0,
+          failures: [],
+        },
+        {
+          caseId: '一',
+          caseName: '一、初始與自動交替抽水',
+          passed: true,
+          primaryTotal: 20,
+          primaryFailed: 0,
+          secondaryTotal: 10,
+          secondaryFailed: 0,
+          failures: [],
+        },
+        {
+          caseId: '二',
+          caseName: '二、過載與警報檢核',
+          passed: false,
+          primaryTotal: 15,
+          primaryFailed: 0,
+          secondaryTotal: 10,
+          secondaryFailed: 1,
+          failures: [
+            {
+              caseId: '二',
+              caseName: '二、過載與警報檢核',
+              tier: 'SECONDARY',
+              failCode: 'ERR_Q2_SINGLE_OL_BZ_10S_AUTOSTOP',
+              failedComponent: 'BZ',
+              timeMs: 12000,
+              expected: 'OFF',
+              actual: 'ON',
+              errorMsg: '單機過載 BZ 逾 10 秒未自動停響',
+            },
+          ],
+        },
+      ],
+    };
+
+    const summary = summarizeGradeForCandidate(mockReport);
+    expect(summary.functionalCaseCount).toBe(2);
+    expect(summary.fullyPassedFunctionalCount).toBe(1);
+    expect(summary.primaryFailedCaseCount).toBe(0);
+    expect(summary.secondaryOnlyFailedCaseCount).toBe(1);
+    expect(
+      summary.fullyPassedFunctionalCount +
+        summary.primaryFailedCaseCount +
+        summary.secondaryOnlyFailedCaseCount,
+    ).toBe(summary.functionalCaseCount);
+    expect(summary.primaryHeadline).toContain('1 大項含次要扣分');
+    expect(summary.primaryHeadline).not.toContain('全數達成');
+
+    // 所有內部錯誤碼與 FORCE_MC2 皆須轉譯為繁體中文，絕不裸露 ERR_* / MISSING_*
+    const codes = [
+      'ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC',
+      'ERR_Q1_SR_CB1_REDUNDANCY',
+      'ERR_HMI_SWITCHES',
+      'MISSING_HMI_DC_POWER',
+      'ERR_UNKNOWN_FUTURE_CODE',
+    ];
+    for (const c of codes) {
+      const zh = translateFailCode(c);
+      expect(zh).not.toMatch(/^(ERR_|MISSING_)/);
+      expect(zh.length).toBeGreaterThan(2);
+    }
+    expect(getCandidateComponentLabel('FORCE_MC2')).toContain('強制吸合異常');
   });
 });

@@ -217,17 +217,17 @@ export function WiringAuditPanel({
               onClick={handleSkipClick}
               title={
                 questionUi.hasHmi
-                  ? '一鍵套用標準接線並直接進入關卡 2 繪製 7 吋 HMI'
-                  : '一鍵套用課本標準接線並直接進入關卡 2 練習階梯圖'
+                  ? '套用標準接線並直接進入關卡 2 繪製 7 吋 HMI'
+                  : '套用課本標準接線並直接進入關卡 2 練習階梯圖'
               }
             >
               <IconPlayerTrackNext size={16} />{' '}
               {questionUi.hasHmi
-                ? '一鍵跳過接線（進入 HMI / 程式）'
-                : '一鍵跳過接線（專練 PLC 程式）'}
+                ? '套用示範並前進（進入關卡 2 HMI）'
+                : '套用示範並前進（進入關卡 2 階梯圖）'}
             </button>
             <div className="stage2-locked-hint">
-              <IconLock size={14} /> 通過全部 {questionUi.stageWiringCheckCount} 項審核或點上方跳過即解鎖關卡 2
+              <IconLock size={14} /> 通過全部 {questionUi.stageWiringCheckCount} 項審核或點上方「套用示範並前進」即解鎖關卡 2
             </div>
           </>
         )}
@@ -349,13 +349,13 @@ export function WiringAuditPanel({
 
       <ConfirmModal
         open={skipConfirmOpen}
-        title="確認跳過接線並以標準接線進入關卡 2？"
+        title="確認套用示範並前進關卡 2？"
         message={
           questionUi.hasHmi
-            ? '畫布目前已有您擺放的元件或導線，跳過接線將以標準課本接線覆蓋並直接進入關卡 2 繪製 7 吋 HMI。'
-            : '畫布目前已有您擺放的元件或導線，跳過接線將以標準課本接線覆蓋並直接進入關卡 2 撰寫階梯圖。'
+            ? '畫布目前已有您擺放的元件或導線，將以標準課本接線覆蓋並直接進入關卡 2 繪製 7 吋 HMI（批改結論卡將柔和標註為示範接線）。'
+            : '畫布目前已有您擺放的元件或導線，將以標準課本接線覆蓋並直接進入關卡 2 撰寫階梯圖（批改結論卡將柔和標註為示範接線）。'
         }
-        confirmLabel="確認覆蓋並跳過"
+        confirmLabel="套用示範並前進"
         danger={false}
         onConfirm={() => {
           setSkipConfirmOpen(false);

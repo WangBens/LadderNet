@@ -24,6 +24,7 @@ import {
   IconPlugConnected,
   IconRotateClockwise,
   IconTopologyStar3,
+  IconX,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionGuideView } from './components/ActionGuideView.js';
@@ -74,6 +75,8 @@ export function App() {
   const [simulateView, setSimulateView] = useState<SimulateViewMode>('plant');
   const [simulateSyncIssue, setSimulateSyncIssue] =
     useState<SimulateSyncIssue | null>(null);
+  const [storageWarnVisible, setStorageWarnVisible] = useState(false);
+  const storageWarnShownRef = useRef(false);
   const hydratedQuestionRef = useRef<string | null>(null);
   const saveTimerRef = useRef<number | null>(null);
 
@@ -81,6 +84,7 @@ export function App() {
   const stageKey = useWiringStore((s) => s.stageKey);
   const stage2Unlocked = useWiringStore((s) => s.stage2Unlocked);
   const wiringStagePassed = useWiringStore((s) => s.wiringStagePassed);
+  const usedDemoWiring = useWiringStore((s) => s.usedDemoWiring);
   const wiringAuditResult = useWiringStore((s) => s.wiringAuditResult);
   const activeWireColor = useWiringStore((s) => s.activeWireColor);
   const placedComponents = useWiringStore((s) => s.placedComponents);
@@ -111,6 +115,7 @@ export function App() {
 
   const hmiConfig = useHmiStore((s) => s.hmiConfig);
   const hmiStagePassed = useHmiStore((s) => s.hmiStagePassed);
+  const usedDemoHmi = useHmiStore((s) => s.usedDemoHmi);
   const stageLadderUnlocked = useHmiStore((s) => s.stageLadderUnlocked);
   const runHmiAudit = useHmiStore((s) => s.runHmiAudit);
   const hydrateHmi = useHmiStore((s) => s.hydrateFromSnapshot);
@@ -170,6 +175,7 @@ export function App() {
       stageKey: wiring.stageKey,
       stage2Unlocked: wiring.stage2Unlocked,
       wiringStagePassed: wiring.wiringStagePassed,
+      usedDemoWiring: wiring.usedDemoWiring,
       placedComponents: wiring.placedComponents,
       netlist: wiring.netlist,
       grid: ladder.grid,
@@ -185,10 +191,15 @@ export function App() {
             hmiConfig: hmi.hmiConfig,
             hmiStagePassed: hmi.hmiStagePassed,
             stageLadderUnlocked: hmi.stageLadderUnlocked,
+            usedDemoHmi: hmi.usedDemoHmi,
           }
         : {}),
     };
-    saveWorkspaceSnapshot(snapshot);
+    const ok = saveWorkspaceSnapshot(snapshot);
+    if (!ok && !storageWarnShownRef.current) {
+      storageWarnShownRef.current = true;
+      setStorageWarnVisible(true);
+    }
   }, [cancelPendingSave]);
 
   // 邊界防呆 #2：切換題目前先 flush 尚未寫入之防抖存檔，再同步還原三套 Store 並清空雙 zundo 歷史
@@ -241,10 +252,12 @@ export function App() {
     stageKey,
     stage2Unlocked,
     wiringStagePassed,
+    usedDemoWiring,
     placedComponents,
     netlist,
     hmiConfig,
     hmiStagePassed,
+    usedDemoHmi,
     stageLadderUnlocked,
     grid,
     compiledProgram,
@@ -497,7 +510,7 @@ export function App() {
               {wiringStagePassed ? <IconCheck size={12} /> : '1'}
             </span>
             <IconPlugConnected size={14} />
-            <span>1 外部接線</span>
+            <span>外部接線</span>
           </button>
 
           {questionUi.hasHmi && (
@@ -524,7 +537,7 @@ export function App() {
                   )}
                 </span>
                 <IconDeviceTablet size={14} />
-                <span>2 繪製 HMI</span>
+                <span>繪製 HMI</span>
               </button>
             </>
           )}
@@ -554,7 +567,7 @@ export function App() {
               )}
             </span>
             <IconTopologyStar3 size={14} />
-            <span>{ladderStageNumber} 階梯圖</span>
+            <span>階梯圖</span>
           </button>
 
           <IconChevronRight size={14} className="stepper-arrow" />
@@ -580,7 +593,7 @@ export function App() {
               )}
             </span>
             <IconDeviceDesktopAnalytics size={14} />
-            <span>{simulateStageNumber} 模擬與批改</span>
+            <span>模擬與批改</span>
           </button>
         </nav>
 
@@ -688,6 +701,23 @@ export function App() {
           )}
         </div>
       </header>
+
+      {storageWarnVisible && (
+        <div className="storage-warn-banner" role="status" aria-live="polite">
+          <IconAlertTriangle size={15} />
+          <span>
+            本機瀏覽器無法寫入自動存檔（無痕模式或空間已滿），目前練習進度僅保留於本分頁。
+          </span>
+          <button
+            type="button"
+            className="storage-warn-close"
+            onClick={() => setStorageWarnVisible(false)}
+            aria-label="關閉存檔提示"
+          >
+            <IconX size={14} />
+          </button>
+        </div>
+      )}
 
       {stageKey !== 'guide' && sim.wiringResult.shortCircuit && (
         <div className="short-circuit-banner" role="alert">
@@ -932,6 +962,8 @@ export function App() {
             plcInputs={sim.wiringResult.plcInputs}
             ioMapping={ioMapping}
             canGrade={canRunOrGrade}
+            usedDemoWiring={usedDemoWiring}
+            usedDemoHmi={usedDemoHmi}
             defaultTab="grade"
           />
         </main>

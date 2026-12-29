@@ -184,6 +184,9 @@ import {
   arePinsInSameNet,
   computeSharedBusPaths,
   rebalanceSameColorNetMst,
+  routeAllOrthogonalWires,
+  segmentIntersectsObstacle,
+  type ObstacleRect,
   type PinAnchor,
   type Point2D,
   type SimpleWireEdge,
@@ -303,5 +306,115 @@ describe('Phase 3.6: same-net detection, MST shortest-path & Shared Bus Y routin
     expect(r.points[1]!.x).toBe(473);
     expect(r.points[0]!.y).toBe(152);
     expect(r.points[1]!.y).toBe(245);
+  });
+});
+
+describe('Phase 4.3: obstacle avoidance, different-net track separation & bridge arcs', () => {
+  it('routes wires cleanly around PLC hardware obstacle instead of crossing through its body (Figure 7 bottom)', () => {
+    const plcObs: ObstacleRect = {
+      id: 'plc_unit',
+      x: 134,
+      y: 249,
+      width: 940,
+      height: 155,
+    };
+    const anchors = new Map<string, PinAnchor>([
+      // 位於 PLC 上排左側的端點直接連到 PLC 下排元件（若走直線會貫穿 PLC 本體）
+      ['top_pin', { x: 240, y: 245, side: 'top' }],
+      ['bot_load', { x: 240, y: 460, side: 'top' }],
+    ]);
+    const edges: SimpleWireEdge[] = [
+      { id: 'e_around_plc', from: 'top_pin', to: 'bot_load', wireColor: 'AC_YELLOW' },
+    ];
+
+    const layout = routeAllOrthogonalWires(edges, anchors, [plcObs]);
+    const routed = layout.paths.get('e_around_plc');
+    expect(routed).toBeDefined();
+    expect(routed!.points.length).toBeGreaterThan(2);
+
+    // 確認沒有任何一段貫穿 PLC 外殼內部
+    for (let i = 0; i < routed!.points.length - 1; i += 1) {
+      expect(
+        segmentIntersectsObstacle(routed!.points[i]!, routed!.points[i + 1]!, plcObs),
+      ).toBe(false);
+    }
+    // 應繞行至 PLC 左側外圍走廊（x <= 125）
+    expect(routed!.points.some((p) => p.x <= 125)).toBe(true);
+  });
+
+  it('separates overlapping parallel segments from DIFFERENT nets by >= 8px while keeping same-net bus collinear', () => {
+    const anchors = new Map<string, PinAnchor>([
+      // Net A (藍線)：top 2 端點在 y=100 -> 預設水平段 y=78
+      ['a1', { x: 200, y: 100, side: 'top' }],
+      ['a2', { x: 420, y: 100, side: 'top' }],
+      // Net B (黃線)：top 2 端點同樣在 y=100 -> 預設水平段亦在 y=78 且 X 區間重疊
+      ['b1', { x: 260, y: 100, side: 'top' }],
+      ['b2', { x: 500, y: 100, side: 'top' }],
+    ]);
+    const edges: SimpleWireEdge[] = [
+      { id: 'eA', from: 'a1', to: 'a2', wireColor: 'DC_BLUE' },
+      { id: 'eB', from: 'b1', to: 'b2', wireColor: 'AC_YELLOW' },
+    ];
+
+    const layout = routeAllOrthogonalWires(edges, anchors, []);
+    const pA = layout.paths.get('eA')!.points;
+    const pB = layout.paths.get('eB')!.points;
+
+    const getHorizY = (pts: Point2D[]): number => {
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        if (Math.abs(pts[i]!.y - pts[i + 1]!.y) < 0.5 && Math.abs(pts[i]!.x - pts[i + 1]!.x) > 10) {
+          return pts[i]!.y;
+        }
+      }
+      return -999;
+    };
+
+    const yA = getHorizY(pA);
+    const yB = getHorizY(pB);
+    expect(Math.abs(yA - yB)).toBeGreaterThanOrEqual(8);
+  });
+
+  it('draws semicircular bridge arc (SVG A command) on different-net orthogonal crossing with zero false T-dot (Figure 7 top)', () => {
+    const anchors = new Map<string, PinAnchor>([
+      // Net 1：水平母線 y=428 (x=200..600)
+      ['c0', { x: 200, y: 406, side: 'bottom' }],
+      ['c4', { x: 600, y: 406, side: 'bottom' }],
+      // Net 2：垂直直連線 x=400 (y=360..480) 十字穿越 Net 1
+      ['y2', { x: 400, y: 360, side: 'bottom' }],
+      ['mc2', { x: 400, y: 480, side: 'top' }],
+    ]);
+    const edges: SimpleWireEdge[] = [
+      { id: 'e_bus', from: 'c0', to: 'c4', wireColor: 'AC_YELLOW' },
+      { id: 'e_cross', from: 'y2', to: 'mc2', wireColor: 'AC_YELLOW' },
+    ];
+
+    const layout = routeAllOrthogonalWires(edges, anchors, []);
+    const crossPath = layout.paths.get('e_cross')!;
+    const busPath = layout.paths.get('e_bus')!;
+
+    // 垂直穿越線必須包含半圓弧跨線指令 `A 6 6 0 0 1`
+    expect(crossPath.svgPath).toMatch(/A 6 6 0 0 [01] 400 /);
+    // 水平線維持筆直不畫圓弧
+    expect(busPath.svgPath).not.toContain(' A ');
+    // 異電位十字交叉點嚴格不畫實心 T 字圓點
+    expect(layout.junctions.dots).toHaveLength(0);
+  });
+
+  it('preserves solid T-junction dots and emits NO bridge arc for same-net 3-way branch', () => {
+    const anchors = new Map<string, PinAnchor>([
+      ['p1', { x: 200, y: 100, side: 'top' }],
+      ['p2', { x: 320, y: 100, side: 'top' }],
+      ['p3', { x: 440, y: 100, side: 'top' }],
+    ]);
+    const edges: SimpleWireEdge[] = [
+      { id: 'e1', from: 'p1', to: 'p2', wireColor: 'DC_BLUE' },
+      { id: 'e2', from: 'p2', to: 'p3', wireColor: 'DC_BLUE' },
+    ];
+
+    const layout = routeAllOrthogonalWires(edges, anchors, []);
+    expect(layout.junctions.dots).toHaveLength(1);
+    expect(Math.round(layout.junctions.dots[0]!.x)).toBe(320);
+    expect(layout.paths.get('e1')!.svgPath).not.toContain(' A ');
+    expect(layout.paths.get('e2')!.svgPath).not.toContain(' A ');
   });
 });

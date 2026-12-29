@@ -341,25 +341,37 @@ export function WaterTankSvg({
           <line x1="12" y1={towerYTop + towerH * 0.1} x2="172" y2={towerYTop + towerH * 0.1} stroke="#94a3b8" strokeDasharray="4 3" strokeWidth="1" />
           <line x1="12" y1={towerYTop + towerH * 0.8} x2="172" y2={towerYTop + towerH * 0.8} stroke="#f59e0b" strokeDasharray="4 3" strokeWidth="1" />
 
-          {/* 雙球連桿式浮球開關 */}
+          {/* 雙球連桿式浮球開關（支援直接點擊水塔內浮球同步切換高／中／低水位） */}
           <rect x="130" y="20" width="22" height="10" rx="2" fill="#475569" stroke="#cbd5e1" strokeWidth="1.2" />
           <line x1="141" y1="30" x2="141" y2={lowerBallY + 8} stroke="#e2e8f0" strokeWidth="2.2" />
-          <circle
-            cx="141"
-            cy={upperBallY}
-            r="7.5"
-            fill={ls1uEmpty ? '#f59e0b' : '#22c55e'}
-            stroke="#ffffff"
-            strokeWidth="1.5"
-          />
-          <circle
-            cx="141"
-            cy={lowerBallY}
-            r="7.5"
-            fill={ls1dEmpty ? '#ef4444' : '#22c55e'}
-            stroke="#ffffff"
-            strokeWidth="1.5"
-          />
+          <g
+            style={{ cursor: 'pointer' }}
+            onClick={() => onAction('SET_SWITCH', 'WATER_LEVEL', ls1uEmpty ? 'HIGH' : 'MID')}
+          >
+            <title>點擊撥動上水位浮球 LS1U（切換滿水 / 中水位）</title>
+            <circle
+              cx="141"
+              cy={upperBallY}
+              r="8.5"
+              fill={ls1uEmpty ? '#f59e0b' : '#22c55e'}
+              stroke="#ffffff"
+              strokeWidth="1.6"
+            />
+          </g>
+          <g
+            style={{ cursor: 'pointer' }}
+            onClick={() => onAction('SET_SWITCH', 'WATER_LEVEL', ls1dEmpty ? 'MID' : 'LOW')}
+          >
+            <title>點擊撥動下水位浮球 LS1D（切換缺水 / 中水位）</title>
+            <circle
+              cx="141"
+              cy={lowerBallY}
+              r="8.5"
+              fill={ls1dEmpty ? '#ef4444' : '#22c55e'}
+              stroke="#ffffff"
+              strokeWidth="1.6"
+            />
+          </g>
 
           {/* 右側即時浮球接點狀態 */}
           <g transform="translate(182, 34)">

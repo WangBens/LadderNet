@@ -54,6 +54,20 @@ export interface RoutedWirePath {
   labelY: number;
 }
 
+/** 畫布大型硬體外殼障礙區（PLC / PSU / AC / XPS-AF / HMI Power） */
+export interface ObstacleRect {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface RoutedWiringLayout {
+  paths: Map<string, RoutedWirePath>;
+  junctions: JunctionComputationResult;
+}
+
 export interface GeometricJunctionDot {
   x: number;
   y: number;
@@ -933,4 +947,634 @@ export function computeOrthogonalJunctionDots(
   }
 
   return { dots: allDots, pinsCoveredByBusDot };
+}
+
+/* ============================================================================
+ * Phase 4.3：關卡 1 走線引擎三大升級（避障繞行 ＋ 異電位平行分軌 ＋ 十字圓弧跨線）
+ * ============================================================================ */
+
+const OBSTACLE_CORRIDOR_PAD = 14;
+const EXIT_STUB_LEN = 14;
+const PARALLEL_LANE_PITCH = 9;
+const PARALLEL_CLUSTER_TOL = 3;
+const BRIDGE_ARC_RADIUS = 6;
+const BRIDGE_CLEARANCE_PX = 8;
+
+function pinExitPoint(anchor: PinAnchor, stub = EXIT_STUB_LEN): Point2D {
+  switch (anchor.side) {
+    case 'top':
+      return { x: anchor.x, y: anchor.y - stub };
+    case 'bottom':
+      return { x: anchor.x, y: anchor.y + stub };
+    case 'left':
+      return { x: anchor.x - stub, y: anchor.y };
+    case 'right':
+      return { x: anchor.x + stub, y: anchor.y };
+  }
+}
+
+/** 嚴格判定正交線段 (a -> b) 是否穿越障礙矩形內部（僅切過邊界不計為穿越） */
+export function segmentIntersectsObstacle(
+  a: Point2D,
+  b: Point2D,
+  obs: ObstacleRect,
+  inset = 1,
+): boolean {
+  const rx1 = obs.x + inset;
+  const ry1 = obs.y + inset;
+  const rx2 = obs.x + obs.width - inset;
+  const ry2 = obs.y + obs.height - inset;
+  if (rx2 <= rx1 || ry2 <= ry1) return false;
+
+  if (Math.abs(a.y - b.y) <= COORD_EPS) {
+    const y = (a.y + b.y) / 2;
+    if (y <= ry1 || y >= ry2) return false;
+    const x1 = Math.min(a.x, b.x);
+    const x2 = Math.max(a.x, b.x);
+    return x2 > rx1 && x1 < rx2;
+  }
+  if (Math.abs(a.x - b.x) <= COORD_EPS) {
+    const x = (a.x + b.x) / 2;
+    if (x <= rx1 || x >= rx2) return false;
+    const y1 = Math.min(a.y, b.y);
+    const y2 = Math.max(a.y, b.y);
+    return y2 > ry1 && y1 < ry2;
+  }
+  return false;
+}
+
+function polylineIntersectsAnyObstacle(
+  pts: ReadonlyArray<Point2D>,
+  obstacles: ReadonlyArray<ObstacleRect>,
+): boolean {
+  if (obstacles.length === 0) return false;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    for (const obs of obstacles) {
+      if (segmentIntersectsObstacle(a, b, obs)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function routeOrthogonalFallback(a: PinAnchor, b: PinAnchor): Point2D[] {
+  const sa = pinExitPoint(a);
+  const sb = pinExitPoint(b);
+  const isAVert = a.side === 'top' || a.side === 'bottom';
+  const isBVert = b.side === 'top' || b.side === 'bottom';
+
+  if (isAVert && !isBVert) {
+    return simplifyCollinearPoints([a, sa, { x: sb.x, y: sa.y }, sb, b]);
+  }
+  if (!isAVert && isBVert) {
+    return simplifyCollinearPoints([a, sa, { x: sa.x, y: sb.y }, sb, b]);
+  }
+  if (!isAVert && !isBVert) {
+    const midX = Math.round(((sa.x + sb.x) / 2) * 10) / 10;
+    return simplifyCollinearPoints([a, sa, { x: midX, y: sa.y }, { x: midX, y: sb.y }, sb, b]);
+  }
+  const midY = Math.round(((sa.y + sb.y) / 2) * 10) / 10;
+  return simplifyCollinearPoints([a, sa, { x: sa.x, y: midY }, { x: sb.x, y: midY }, sb, b]);
+}
+
+function uniqueSortedCoords(vals: number[]): number[] {
+  const sorted = [...vals].sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const v of sorted) {
+    const r = Math.round(v * 10) / 10;
+    if (out.length === 0 || Math.abs(r - out[out.length - 1]!) > 1.0) {
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+/**
+ * 基於大型硬體障礙區外圍走廊之確定性正交避障最短路徑（Dijkstra：曼哈頓長度 ＋ 轉彎懲罰）。
+ * 保證導線自端子垂直延伸出線段後沿外圍安全走廊繞行，絕不貫穿 PLC 或電源供應器外殼內部。
+ */
+function routeAvoidingObstacles(
+  a: PinAnchor,
+  b: PinAnchor,
+  obstacles: ReadonlyArray<ObstacleRect>,
+): Point2D[] {
+  const start = pinExitPoint(a);
+  const goal = pinExitPoint(b);
+
+  const xsRaw: number[] = [start.x, goal.x];
+  const ysRaw: number[] = [start.y, goal.y];
+  for (const obs of obstacles) {
+    xsRaw.push(obs.x - OBSTACLE_CORRIDOR_PAD, obs.x + obs.width + OBSTACLE_CORRIDOR_PAD);
+    ysRaw.push(obs.y - OBSTACLE_CORRIDOR_PAD, obs.y + obs.height + OBSTACLE_CORRIDOR_PAD);
+  }
+  const xs = uniqueSortedCoords(xsRaw);
+  const ys = uniqueSortedCoords(ysRaw);
+
+  const findNearestIdx = (arr: number[], target: number): number => {
+    let bestIdx = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < arr.length; i += 1) {
+      const d = Math.abs(arr[i]! - target);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
+  const sxi = findNearestIdx(xs, start.x);
+  const syi = findNearestIdx(ys, start.y);
+  const gxi = findNearestIdx(xs, goal.x);
+  const gyi = findNearestIdx(ys, goal.y);
+
+  const cols = xs.length;
+  const rows = ys.length;
+  // state = ((yi * cols + xi) << 1) | dir (0 = came horizontally, 1 = came vertically)
+  const totalStates = cols * rows * 2;
+  const dist = new Float64Array(totalStates);
+  dist.fill(Number.POSITIVE_INFINITY);
+  const prevState = new Int32Array(totalStates);
+  prevState.fill(-1);
+  const visited = new Uint8Array(totalStates);
+
+  const encode = (xi: number, yi: number, dir: number): number =>
+    ((yi * cols + xi) << 1) | dir;
+
+  const initDir = a.side === 'left' || a.side === 'right' ? 0 : 1;
+  const s0 = encode(sxi, syi, initDir);
+  const s1 = encode(sxi, syi, 1 - initDir);
+  dist[s0] = 0;
+  dist[s1] = 8;
+
+  const open: number[] = [s0, s1];
+  const BEND_PENALTY = 26;
+
+  const isEdgeBlocked = (p1: Point2D, p2: Point2D): boolean => {
+    for (const obs of obstacles) {
+      if (segmentIntersectsObstacle(p1, p2, obs, 0.5)) return true;
+    }
+    return false;
+  };
+
+  let goalBestState = -1;
+  let goalBestDist = Number.POSITIVE_INFINITY;
+
+  while (open.length > 0) {
+    // 取出目前最小 cost 狀態（節點總數 ≤ 300，線性掃描零額外堆積配置）
+    let bestPos = 0;
+    let bestCost = dist[open[0]!]!;
+    for (let i = 1; i < open.length; i += 1) {
+      const c = dist[open[i]!]!;
+      if (c < bestCost) {
+        bestCost = c;
+        bestPos = i;
+      }
+    }
+    const cur = open[bestPos]!;
+    open[bestPos] = open[open.length - 1]!;
+    open.pop();
+
+    if (visited[cur]) continue;
+    visited[cur] = 1;
+    if (bestCost >= goalBestDist) continue;
+
+    const dir = cur & 1;
+    const cell = cur >> 1;
+    const xi = cell % cols;
+    const yi = Math.floor(cell / cols);
+
+    if (xi === gxi && yi === gyi) {
+      if (bestCost < goalBestDist) {
+        goalBestDist = bestCost;
+        goalBestState = cur;
+      }
+      continue;
+    }
+
+    const curPt: Point2D = { x: xs[xi]!, y: ys[yi]! };
+    const neighbors: Array<{ nxi: number; nyi: number; ndir: number }> = [];
+    if (xi > 0) neighbors.push({ nxi: xi - 1, nyi: yi, ndir: 0 });
+    if (xi + 1 < cols) neighbors.push({ nxi: xi + 1, nyi: yi, ndir: 0 });
+    if (yi > 0) neighbors.push({ nxi: xi, nyi: yi - 1, ndir: 1 });
+    if (yi + 1 < rows) neighbors.push({ nxi: xi, nyi: yi + 1, ndir: 1 });
+
+    for (const nb of neighbors) {
+      const nxtPt: Point2D = { x: xs[nb.nxi]!, y: ys[nb.nyi]! };
+      if (isEdgeBlocked(curPt, nxtPt)) continue;
+
+      const stepLen = Math.abs(nxtPt.x - curPt.x) + Math.abs(nxtPt.y - curPt.y);
+      const bend = nb.ndir === dir ? 0 : BEND_PENALTY;
+      const candCost = bestCost + stepLen + bend;
+      const nxtState = encode(nb.nxi, nb.nyi, nb.ndir);
+      if (candCost < dist[nxtState]!) {
+        dist[nxtState] = candCost;
+        prevState[nxtState] = cur;
+        open.push(nxtState);
+      }
+    }
+  }
+
+  if (goalBestState < 0) {
+    return routeOrthogonalFallback(a, b);
+  }
+
+  const gridPts: Point2D[] = [];
+  let trace = goalBestState;
+  while (trace >= 0) {
+    const cell = trace >> 1;
+    const xi = cell % cols;
+    const yi = Math.floor(cell / cols);
+    gridPts.push({ x: xs[xi]!, y: ys[yi]! });
+    trace = prevState[trace]!;
+  }
+  gridPts.reverse();
+
+  return simplifyCollinearPoints([a, start, ...gridPts, goal, b]);
+}
+
+function buildNetIdByEdge(edges: ReadonlyArray<SimpleWireEdge>): Map<string, string> {
+  const parent = edges.map((_, i) => i);
+  const find = (i: number): number => {
+    let cur = i;
+    while (parent[cur] !== cur) {
+      parent[cur] = parent[parent[cur]!]!;
+      cur = parent[cur]!;
+    }
+    return cur;
+  };
+  const unite = (a: number, b: number): void => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[ra] = rb;
+  };
+  const firstByPin = new Map<string, number>();
+  for (let i = 0; i < edges.length; i += 1) {
+    const e = edges[i]!;
+    for (const pin of [e.from, e.to]) {
+      const prev = firstByPin.get(pin);
+      if (prev === undefined) firstByPin.set(pin, i);
+      else unite(prev, i);
+    }
+  }
+  const map = new Map<string, string>();
+  for (let i = 0; i < edges.length; i += 1) {
+    map.set(edges[i]!.id, `net_${find(i)}`);
+  }
+  return map;
+}
+
+interface TrackSegRef {
+  edgeId: string;
+  netId: string;
+  segIdx: number;
+  coord: number;
+  spanMin: number;
+  spanMax: number;
+}
+
+function spansOverlap(a1: number, a2: number, b1: number, b2: number): boolean {
+  return Math.min(a2, b2) - Math.max(a1, b1) > 2.0;
+}
+
+/**
+ * 異電位平行線段防重疊分軌（固定 9px 間隔，保持同電位母線完全共線、絕不推進障礙區內部）。
+ */
+function separateDifferentNetParallelTracks(
+  polyByEdge: Map<string, Point2D[]>,
+  netIdByEdge: ReadonlyMap<string, string>,
+  obstacles: ReadonlyArray<ObstacleRect>,
+): void {
+  const applyAxisPass = (axis: 'H' | 'V'): void => {
+    const segs: TrackSegRef[] = [];
+    for (const [edgeId, pts] of polyByEdge.entries()) {
+      const netId = netIdByEdge.get(edgeId) ?? edgeId;
+      // 僅對內段（首尾端點皆非鎖死接腳）平移，確保螺絲端點不動且同電位短支線不被破壞
+      for (let i = 1; i < pts.length - 2; i += 1) {
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        if (axis === 'H' && Math.abs(a.y - b.y) <= COORD_EPS && Math.abs(a.x - b.x) > 4) {
+          segs.push({
+            edgeId,
+            netId,
+            segIdx: i,
+            coord: (a.y + b.y) / 2,
+            spanMin: Math.min(a.x, b.x),
+            spanMax: Math.max(a.x, b.x),
+          });
+        } else if (axis === 'V' && Math.abs(a.x - b.x) <= COORD_EPS && Math.abs(a.y - b.y) > 4) {
+          segs.push({
+            edgeId,
+            netId,
+            segIdx: i,
+            coord: (a.x + b.x) / 2,
+            spanMin: Math.min(a.y, b.y),
+            spanMax: Math.max(a.y, b.y),
+          });
+        }
+      }
+    }
+
+    if (segs.length < 2) return;
+    segs.sort((a, b) => a.coord - b.coord);
+
+    // 依座標聚類（±3px）
+    const clusters: TrackSegRef[][] = [];
+    for (const s of segs) {
+      const last = clusters[clusters.length - 1];
+      if (last && Math.abs(s.coord - last[0]!.coord) <= PARALLEL_CLUSTER_TOL) {
+        last.push(s);
+      } else {
+        clusters.push([s]);
+      }
+    }
+
+    const candidateOffsets = [
+      PARALLEL_LANE_PITCH,
+      -PARALLEL_LANE_PITCH,
+      PARALLEL_LANE_PITCH * 2,
+      -PARALLEL_LANE_PITCH * 2,
+      PARALLEL_LANE_PITCH * 3,
+      -PARALLEL_LANE_PITCH * 3,
+    ];
+
+    for (const cluster of clusters) {
+      // 依 netId 分組並算出每個 net 的段數與跨距（多邊主母線優先佔 0 軌）
+      const byNet = new Map<string, TrackSegRef[]>();
+      for (const seg of cluster) {
+        const list = byNet.get(seg.netId) ?? [];
+        list.push(seg);
+        byNet.set(seg.netId, list);
+      }
+      if (byNet.size < 2) continue;
+
+      const netEntries = Array.from(byNet.entries()).sort((a, b) => {
+        if (b[1].length !== a[1].length) return b[1].length - a[1].length;
+        return a[0].localeCompare(b[0]);
+      });
+
+      const placedLanes: Array<{ coord: number; segs: TrackSegRef[] }> = [];
+      for (const [, netSegs] of netEntries) {
+        const baseCoord = netSegs[0]!.coord;
+        const conflictsWithPlaced = (testCoord: number): boolean => {
+          for (const pl of placedLanes) {
+            if (Math.abs(pl.coord - testCoord) >= PARALLEL_LANE_PITCH - 1.5) continue;
+            for (const s1 of netSegs) {
+              for (const s2 of pl.segs) {
+                if (spansOverlap(s1.spanMin, s1.spanMax, s2.spanMin, s2.spanMax)) {
+                  return true;
+                }
+              }
+            }
+          }
+          return false;
+        };
+
+        const hitsObstacle = (testCoord: number): boolean => {
+          for (const s of netSegs) {
+            const p1 =
+              axis === 'H' ? { x: s.spanMin, y: testCoord } : { x: testCoord, y: s.spanMin };
+            const p2 =
+              axis === 'H' ? { x: s.spanMax, y: testCoord } : { x: testCoord, y: s.spanMax };
+            for (const obs of obstacles) {
+              if (segmentIntersectsObstacle(p1, p2, obs)) return true;
+            }
+          }
+          return false;
+        };
+
+        let chosenCoord = baseCoord;
+        if (conflictsWithPlaced(baseCoord)) {
+          for (const off of candidateOffsets) {
+            const cand = Math.round((baseCoord + off) * 10) / 10;
+            if (!conflictsWithPlaced(cand) && !hitsObstacle(cand)) {
+              chosenCoord = cand;
+              break;
+            }
+          }
+        }
+
+        placedLanes.push({ coord: chosenCoord, segs: netSegs });
+        if (Math.abs(chosenCoord - baseCoord) > 0.2) {
+          for (const s of netSegs) {
+            const pts = polyByEdge.get(s.edgeId);
+            if (!pts) continue;
+            const pA = pts[s.segIdx];
+            const pB = pts[s.segIdx + 1];
+            if (!pA || !pB) continue;
+            if (axis === 'H') {
+              pA.y = chosenCoord;
+              pB.y = chosenCoord;
+            } else {
+              pA.x = chosenCoord;
+              pB.x = chosenCoord;
+            }
+          }
+        }
+      }
+    }
+  };
+
+  applyAxisPass('H');
+  applyAxisPass('V');
+
+  for (const [edgeId, pts] of polyByEdge.entries()) {
+    polyByEdge.set(edgeId, simplifyCollinearPoints(pts));
+  }
+}
+
+/**
+ * 將純折線加上垂直穿越異電位水平線時之半圓弧跨線（圖 7 上半）：
+ * - 圓弧統一向右微凸（下行 `A r r 0 0 1`、上行 `A r r 0 0 0`），半徑預設 6px；
+ * - 邊界防呆 #2：距離轉角或同電位 T 字實心圓點 < 8px 時自動略過，相鄰交叉過近時自動縮小半徑防擠壓。
+ */
+function buildSvgPathWithBridgeArcs(
+  pts: ReadonlyArray<Point2D>,
+  edgeNetId: string,
+  allHorizSegs: ReadonlyArray<{ netId: string; y: number; x1: number; x2: number }>,
+  junctionDots: ReadonlyArray<GeometricJunctionDot>,
+): string {
+  if (pts.length === 0) return '';
+  let d = `M ${pts[0]!.x} ${pts[0]!.y}`;
+
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    const isVertical =
+      Math.abs(a.x - b.x) <= COORD_EPS && Math.abs(b.y - a.y) > BRIDGE_CLEARANCE_PX * 2;
+
+    if (!isVertical) {
+      d += ` L ${b.x} ${b.y}`;
+      continue;
+    }
+
+    const vx = (a.x + b.x) / 2;
+    const minY = Math.min(a.y, b.y);
+    const maxY = Math.max(a.y, b.y);
+
+    // 收集此垂直線段所有嚴格異電位十字交叉之 Y 座標
+    const rawCrossYs: number[] = [];
+    for (const h of allHorizSegs) {
+      if (h.netId === edgeNetId) continue;
+      if (vx < h.x1 + 3 || vx > h.x2 - 3) continue;
+      if (h.y < minY + BRIDGE_CLEARANCE_PX || h.y > maxY - BRIDGE_CLEARANCE_PX) continue;
+      // 避開鄰近任何 T 字實心圓點（< 8px 略過圓弧避免撞疊）
+      const nearDot = junctionDots.some(
+        (dot) => Math.hypot(dot.x - vx, dot.y - h.y) < BRIDGE_CLEARANCE_PX,
+      );
+      if (nearDot) continue;
+      rawCrossYs.push(Math.round(h.y * 10) / 10);
+    }
+
+    if (rawCrossYs.length === 0) {
+      d += ` L ${b.x} ${b.y}`;
+      continue;
+    }
+
+    // 去重並按行進方向排序
+    const goingDown = b.y > a.y;
+    rawCrossYs.sort((u, v) => (goingDown ? u - v : v - u));
+    const crossYs: number[] = [];
+    for (const cy of rawCrossYs) {
+      if (crossYs.length === 0 || Math.abs(cy - crossYs[crossYs.length - 1]!) > 2.0) {
+        crossYs.push(cy);
+      }
+    }
+
+    for (let k = 0; k < crossYs.length; k += 1) {
+      const cy = crossYs[k]!;
+      const distStart = Math.abs(cy - a.y);
+      const distEnd = Math.abs(b.y - cy);
+      const distPrev = k > 0 ? Math.abs(cy - crossYs[k - 1]!) / 2 - 1 : Number.POSITIVE_INFINITY;
+      const distNext =
+        k + 1 < crossYs.length
+          ? Math.abs(crossYs[k + 1]! - cy) / 2 - 1
+          : Number.POSITIVE_INFINITY;
+      const safeR = Math.min(
+        BRIDGE_ARC_RADIUS,
+        distStart - 2,
+        distEnd - 2,
+        distPrev,
+        distNext,
+      );
+      if (safeR < 3) continue;
+      const r = Math.round(safeR * 10) / 10;
+      if (goingDown) {
+        const yBefore = Math.round((cy - r) * 10) / 10;
+        const yAfter = Math.round((cy + r) * 10) / 10;
+        d += ` L ${vx} ${yBefore} A ${r} ${r} 0 0 1 ${vx} ${yAfter}`;
+      } else {
+        const yBefore = Math.round((cy + r) * 10) / 10;
+        const yAfter = Math.round((cy - r) * 10) / 10;
+        d += ` L ${vx} ${yBefore} A ${r} ${r} 0 0 0 ${vx} ${yAfter}`;
+      }
+    }
+    d += ` L ${b.x} ${b.y}`;
+  }
+
+  return d;
+}
+
+/**
+ * Phase 4.3 關卡 1 統一正交走線管線：
+ * 1. 共用單一母線（Shared Bus Y）＋ 2 端點直連；
+ * 2. 障礙物避障重繞（繞開 PLC / PSU / AC / XPS-AF / HMI 外殼，保持端子出線留白）；
+ * 3. 異電位平行線段 9px 自動分軌（同電位維持共線）；
+ * 4. 計算同電位幾何 T 字實心圓點，並為異電位十字交叉垂直線繪製 6px 半圓弧跨線。
+ */
+export function routeAllOrthogonalWires(
+  edges: ReadonlyArray<SimpleWireEdge>,
+  pinPoints: ReadonlyMap<string, PinAnchor>,
+  obstacles: ReadonlyArray<ObstacleRect> = [],
+): RoutedWiringLayout {
+  const paths = new Map<string, RoutedWirePath>();
+  if (edges.length === 0) {
+    return {
+      paths,
+      junctions: { dots: [], pinsCoveredByBusDot: new Set() },
+    };
+  }
+
+  // Stage 1：Shared Bus Y 基礎路徑 ＋ 補齊其餘 2 端點側向正交折線
+  const baseShared = computeSharedBusPaths(edges, pinPoints);
+  const polyByEdge = new Map<string, Point2D[]>();
+
+  for (const e of edges) {
+    const a = pinPoints.get(e.from);
+    const b = pinPoints.get(e.to);
+    if (!a || !b) continue;
+
+    const existing = baseShared.get(e.id);
+    let pts: Point2D[] =
+      existing !== undefined
+        ? existing.points.map((p) => ({ ...p }))
+        : routeOrthogonalFallback(a, b);
+
+    // Stage A：若折線貫穿任一硬體外殼內部，改採外圍走廊正交避障最短路徑
+    if (obstacles.length > 0 && polylineIntersectsAnyObstacle(pts, obstacles)) {
+      pts = routeAvoidingObstacles(a, b, obstacles);
+    }
+
+    polyByEdge.set(e.id, pts);
+  }
+
+  // Stage B：異電位平行線段 9px 自動分軌防重疊
+  const netIdByEdge = buildNetIdByEdge(edges);
+  separateDifferentNetParallelTracks(polyByEdge, netIdByEdge, obstacles);
+
+  // Stage C1：以乾淨純折線計算同電位幾何 T 字實心圓點（零受圓弧干擾）
+  const junctionInputs: OrthogonalEdgeInput[] = [];
+  const allHorizSegs: Array<{ netId: string; y: number; x1: number; x2: number }> = [];
+
+  for (const e of edges) {
+    const pts = polyByEdge.get(e.id);
+    if (!pts || pts.length < 2) continue;
+    const netId = netIdByEdge.get(e.id) ?? e.id;
+    junctionInputs.push({
+      id: e.id,
+      fromPin: e.from,
+      toPin: e.to,
+      wireColor: e.wireColor === 'AC_YELLOW' ? 'AC_YELLOW' : 'DC_BLUE',
+      points: pts,
+    });
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const p1 = pts[i]!;
+      const p2 = pts[i + 1]!;
+      if (Math.abs(p1.y - p2.y) <= COORD_EPS && Math.abs(p1.x - p2.x) >= MIN_SEG_LEN) {
+        allHorizSegs.push({
+          netId,
+          y: (p1.y + p2.y) / 2,
+          x1: Math.min(p1.x, p2.x),
+          x2: Math.max(p1.x, p2.x),
+        });
+      }
+    }
+  }
+
+  const junctions = computeOrthogonalJunctionDots(junctionInputs);
+
+  // Stage C2：為垂直穿越異電位水平線之線段繪製 6px 圓弧跨線，保留精準中點標籤座標
+  for (const e of edges) {
+    const pts = polyByEdge.get(e.id);
+    if (!pts || pts.length < 2) continue;
+    const netId = netIdByEdge.get(e.id) ?? e.id;
+    const svgPath = buildSvgPathWithBridgeArcs(
+      pts,
+      netId,
+      allHorizSegs,
+      junctions.dots,
+    );
+    const mid = computePathMidpoint(pts);
+    paths.set(e.id, {
+      svgPath,
+      points: pts,
+      labelX: mid.x,
+      labelY: mid.y,
+    });
+  }
+
+  return { paths, junctions };
 }

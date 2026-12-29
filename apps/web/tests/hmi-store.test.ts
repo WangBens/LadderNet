@@ -84,4 +84,26 @@ describe('Phase 4.2: useHmiStore (7" HMI Visual Designer Store)', () => {
     expect(swCheck?.passed).toBe(false);
     expect(swCheck?.detail).toContain('X1');
   });
+
+  it('Phase 4.3 Safeguard #4: tracks usedDemoHmi and resets it ONLY on clearHmi()', () => {
+    expect(useHmiStore.getState().usedDemoHmi).toBe(false);
+
+    // 載入示範 HMI 後標記 usedDemoHmi = true
+    useHmiStore.getState().loadGoldenHmi('q2');
+    expect(useHmiStore.getState().usedDemoHmi).toBe(true);
+
+    // 微調元件位置或新增／移除元件不可洗掉 usedDemoHmi
+    const first = useHmiStore.getState().hmiConfig.elements[0]!;
+    useHmiStore.getState().moveElement(first.id, first.x + 10, first.y + 10);
+    useHmiStore.getState().addElement('TEXT', { x: 20, y: 20 });
+    expect(useHmiStore.getState().usedDemoHmi).toBe(true);
+
+    // 唯有清空畫布 clearHmi() 才會重置回 false
+    useHmiStore.getState().clearHmi('q2');
+    expect(useHmiStore.getState().usedDemoHmi).toBe(false);
+
+    // 套用示範並前進同樣標記為 true
+    useHmiStore.getState().skipHmiAndEnterLadder('q2');
+    expect(useHmiStore.getState().usedDemoHmi).toBe(true);
+  });
 });

@@ -37,12 +37,16 @@ export interface PersistedWorkspaceV1 {
   stageKey?: StageKey;
   stage2Unlocked: boolean;
   wiringStagePassed: boolean;
+  /** Phase 4.3：是否使用示範／套用示範接線（僅於清空重接時重置） */
+  usedDemoWiring?: boolean;
   placedComponents: PlacedComponentState[];
   netlist: Netlist;
   /** Phase 4.2：含 HMI 題目（如第 2 題）之 7 吋畫面組態與審核進度 */
   hmiConfig?: HmiScreenConfig;
   hmiStagePassed?: boolean;
   stageLadderUnlocked?: boolean;
+  /** Phase 4.3：是否使用示範／套用示範 HMI（僅於清空畫布時重置） */
+  usedDemoHmi?: boolean;
   grid: LadderGridProgram;
   compiledProgram: LadderProgram;
   stage3Unlocked: boolean;

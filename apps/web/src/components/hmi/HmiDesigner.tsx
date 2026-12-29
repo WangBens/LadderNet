@@ -54,6 +54,22 @@ interface DragPreviewState {
 
 type PendingConfirmAction = 'LOAD_GOLDEN' | 'SKIP_HMI' | 'CLEAR' | null;
 
+/** 將 HMI 元件轉換為考生易讀的中文名稱，絕不裸露內部時間戳記 ID */
+function describeHmiElement(el: HmiElement): string {
+  switch (el.kind) {
+    case 'BIT_LAMP':
+      return `${el.label || el.targetId} 指示燈`;
+    case 'BIT_SWITCH':
+      return `${el.label || el.targetId} 按鈕`;
+    case 'SELECTOR_3POS':
+      return `${el.label || el.targetId} 三段切換開關`;
+    case 'TEXT': {
+      const snippet = el.text.trim().slice(0, 12);
+      return snippet ? `「${snippet}」文字` : '文字標籤';
+    }
+  }
+}
+
 /** 官方課本 2-9 描圖參考虛線框（僅視覺參考，pointer-events: none） */
 const PAGE_2_9_GUIDE_ZONES: ReadonlyArray<{
   label: string;
@@ -324,9 +340,9 @@ export function HmiDesigner({
               type="button"
               className="btn-secondary"
               onClick={() => requestAction('SKIP_HMI')}
-              title="套用標準 HMI 並直接進入關卡 3 撰寫階梯圖"
+              title="套用標準 7 吋 HMI 並直接進入關卡 3 撰寫階梯圖"
             >
-              <IconPlayerTrackNext size={14} /> 跳過 HMI 進寫程式
+              <IconPlayerTrackNext size={14} /> 套用示範並前進 →
             </button>
             <button
               type="button"
@@ -517,8 +533,8 @@ export function HmiDesigner({
                           <button
                             type="button"
                             className="hmi-item-del-btn"
-                            title="刪除此元件 (Delete)"
-                            aria-label={`刪除元件 ${el.id}`}
+                            title={`刪除 ${describeHmiElement(el)} (Delete)`}
+                            aria-label={`刪除 ${describeHmiElement(el)}`}
                             onPointerDown={(e) => e.stopPropagation()}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -572,21 +588,21 @@ export function HmiDesigner({
           confirmAction === 'CLEAR'
             ? '清空目前 HMI 畫布？'
             : confirmAction === 'SKIP_HMI'
-              ? '套用標準 HMI 並進入關卡 3？'
+              ? '確認套用示範 HMI 並前進關卡 3？'
               : '載入第 2 題示範 HMI？'
         }
         message={
           confirmAction === 'CLEAR'
             ? '將會清空畫布上的所有 HMI 元件與設定（可用 Ctrl+Z 復原）。確定清空嗎？'
             : confirmAction === 'SKIP_HMI'
-              ? '目前畫布已有元件，套用標準 7 吋 HMI 範本將會覆蓋現有配置並直接解鎖關卡 3 階梯圖。確定繼續嗎？'
+              ? '目前畫布已有元件，套用標準 7 吋 HMI 範本將會覆蓋現有配置並直接解鎖關卡 3 階梯圖（批改結論卡將柔和標註為示範 HMI）。確定繼續嗎？'
               : '目前畫布已有元件，載入示範 HMI 將覆蓋現有配置（可用 Ctrl+Z 復原）。確定繼續嗎？'
         }
         confirmLabel={
           confirmAction === 'CLEAR'
             ? '確定清空'
             : confirmAction === 'SKIP_HMI'
-              ? '套用並進入關卡 3'
+              ? '套用示範並前進'
               : '確定覆蓋載入'
         }
         danger={confirmAction === 'CLEAR'}

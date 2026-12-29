@@ -12,9 +12,8 @@ import {
 import { IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef } from 'react';
 import {
-  computeOrthogonalJunctionDots,
-  computeSharedBusPaths,
-  type OrthogonalEdgeInput,
+  routeAllOrthogonalWires,
+  type ObstacleRect,
   type PinAnchor,
   type PinSide,
   type RoutedWirePath,
@@ -215,9 +214,52 @@ interface WireJunctionOverlayProps {
   snapGuideYRange: [number, number] | null;
 }
 
+/** 畫布上須列為導線繞行障礙區之大型硬體外殼節點 ID */
+const HARDWARE_OBSTACLE_NODE_IDS = new Set([
+  'plc_unit',
+  'psu_unit',
+  'ac_power_source',
+  'sr_unit',
+  'hmi_unit',
+]);
+
 /**
- * Phase 3.2 + 3.6 共用母線同步器 ＋ 幾何 T 字交點實心圓點疊層 ＋ 垂直微磁吸導引線：
- * - 與 OrthogonalWireEdge 共用完全同一份 computeSharedBusPaths() 折線結果，確保拖動或增刪線後母線與圓點 100% 即時對齊。
+ * 邊界防呆 #2：自 React Flow nodeLookup 即時擷取常駐硬體外殼矩形，
+ * 內縮 4px 排除最外緣螺絲端子列，確保既有課本示範接線進出端點工整不繞遠路。
+ */
+function collectObstacleRects(
+  nodeLookup: Map<
+    string,
+    {
+      internals: {
+        positionAbsolute: { x: number; y: number };
+      };
+      measured?: { width?: number; height?: number };
+    }
+  >,
+): ObstacleRect[] {
+  const rects: ObstacleRect[] = [];
+  for (const id of HARDWARE_OBSTACLE_NODE_IDS) {
+    const n = nodeLookup.get(id);
+    if (!n) continue;
+    const w = n.measured?.width ?? 0;
+    const h = n.measured?.height ?? 0;
+    if (w < 24 || h < 24) continue;
+    const pos = n.internals.positionAbsolute;
+    rects.push({
+      id,
+      x: pos.x + 4,
+      y: pos.y + 4,
+      width: Math.max(16, w - 8),
+      height: Math.max(16, h - 8),
+    });
+  }
+  return rects;
+}
+
+/**
+ * Phase 3.2 + 3.6 + 4.3 避障分軌圓弧同步器 ＋ 幾何 T 字交點實心圓點疊層 ＋ 垂直微磁吸導引線：
+ * - 與 OrthogonalWireEdge 共用完全同一份 routeAllOrthogonalWires() 結果（避障 → 異電位 9px 分軌 → 十字 6px 圓弧跨線）。
  * - pointer-events: none，絕不干擾底層導線或端子互動。
  */
 export function WireJunctionOverlay({
@@ -232,8 +274,10 @@ export function WireJunctionOverlay({
     let sig = '';
     s.nodeLookup.forEach((n, id) => {
       const p = n.internals.positionAbsolute;
+      const w = Math.round(n.measured?.width ?? 0);
+      const h = Math.round(n.measured?.height ?? 0);
       const hCount = n.internals.handleBounds?.source?.length ?? 0;
-      sig += `${id}:${Math.round(p.x * 2)},${Math.round(p.y * 2)},${hCount};`;
+      sig += `${id}:${Math.round(p.x * 2)},${Math.round(p.y * 2)},${w}x${h},${hCount};`;
     });
     return sig;
   });
@@ -241,56 +285,11 @@ export function WireJunctionOverlay({
 
   const computed = useMemo(() => {
     const pinAnchors = collectLivePinAnchors(nodeLookup, pinToNodeIdMap);
-    const sharedPaths = computeSharedBusPaths(netlistEdges, pinAnchors);
-
-    const inputs: OrthogonalEdgeInput[] = [];
-    for (const wire of netlistEdges) {
-      const routed = sharedPaths.get(wire.id);
-      if (routed !== undefined) {
-        inputs.push({
-          id: wire.id,
-          fromPin: wire.from,
-          toPin: wire.to,
-          wireColor: wire.wireColor === 'AC_YELLOW' ? 'AC_YELLOW' : 'DC_BLUE',
-          points: routed.points,
-        });
-        continue;
-      }
-
-      const src = pinAnchors.get(wire.from);
-      const tgt = pinAnchors.get(wire.to);
-      if (!src || !tgt) continue;
-
-      const sideToPos = (s: PinSide): Position =>
-        s === 'top'
-          ? Position.Top
-          : s === 'bottom'
-            ? Position.Bottom
-            : s === 'left'
-              ? Position.Left
-              : Position.Right;
-
-      const [svgPath] = getSmoothStepPath({
-        sourceX: src.x,
-        sourceY: src.y,
-        sourcePosition: sideToPos(src.side),
-        targetX: tgt.x,
-        targetY: tgt.y,
-        targetPosition: sideToPos(tgt.side),
-        borderRadius: 0,
-      });
-      inputs.push({
-        id: wire.id,
-        fromPin: wire.from,
-        toPin: wire.to,
-        wireColor: wire.wireColor === 'AC_YELLOW' ? 'AC_YELLOW' : 'DC_BLUE',
-        svgPath,
-      });
-    }
-
+    const obstacles = collectObstacleRects(nodeLookup);
+    const layout = routeAllOrthogonalWires(netlistEdges, pinAnchors, obstacles);
     return {
-      sharedPaths,
-      junctions: computeOrthogonalJunctionDots(inputs),
+      sharedPaths: layout.paths,
+      junctions: layout.junctions,
     };
   }, [netlistEdges, pinToNodeIdMap, layoutSig, nodeLookup]);
 

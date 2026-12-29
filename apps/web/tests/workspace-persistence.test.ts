@@ -1,6 +1,7 @@
 import { createBlankGridProgram, DEFAULT_GRID_COLS } from '@laddernet/core-plc';
 import { q2GoldenHmi } from '@laddernet/questions';
 import { describe, expect, it } from 'vitest';
+import { useWiringStore } from '../src/store/useWorkspaceStore.js';
 import {
   clearWorkspaceSnapshot,
   getLobbyProgressSummary,
@@ -203,5 +204,39 @@ describe('Phase 4.1: Per-Question localStorage Workspace Persistence', () => {
     expect(q1Lobby.status).toBe('WIRING_PASSED');
     const restoredQ1 = loadWorkspaceSnapshot('q1', storage);
     expect(restoredQ1!.hmiConfig).toBeUndefined();
+  });
+
+  it('Phase 4.3 Safeguard #4: tracks & persists usedDemoWiring and resets it ONLY on clearWires()', () => {
+    const storage = createMemoryStorage();
+    useWiringStore.getState().setActiveQuestion('q1');
+    expect(useWiringStore.getState().usedDemoWiring).toBe(false);
+
+    useWiringStore.getState().loadGoldenWiring();
+    expect(useWiringStore.getState().usedDemoWiring).toBe(true);
+
+    // 刪除一條示範導線不可洗掉 usedDemoWiring
+    const firstEdge = useWiringStore.getState().netlist.edges[0]!;
+    useWiringStore.getState().removeWire(firstEdge.id);
+    expect(useWiringStore.getState().usedDemoWiring).toBe(true);
+
+    // 寫入並還原快照須保留 usedDemoWiring 與 usedDemoHmi
+    const snap = makeSnapshot({
+      questionId: 'q2',
+      usedDemoWiring: true,
+      usedDemoHmi: true,
+      hmiConfig: q2GoldenHmi,
+    });
+    saveWorkspaceSnapshot(snap, storage);
+    const restored = loadWorkspaceSnapshot('q2', storage);
+    expect(restored?.usedDemoWiring).toBe(true);
+    expect(restored?.usedDemoHmi).toBe(true);
+
+    // 唯有清空重接 clearWires() 才會重置回 false
+    useWiringStore.getState().clearWires();
+    expect(useWiringStore.getState().usedDemoWiring).toBe(false);
+
+    // 套用示範並前進同樣標記為 true
+    useWiringStore.getState().skipWiringAndEnterStage2();
+    expect(useWiringStore.getState().usedDemoWiring).toBe(true);
   });
 });

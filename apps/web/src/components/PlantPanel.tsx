@@ -11,6 +11,17 @@ import {
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ConveyorSvg } from './ConveyorSvg.js';
+import { ContactorThermalStack } from './hardware/ContactorThermalStack.js';
+import { MoldedCaseBreaker } from './hardware/MoldedCaseBreaker.js';
+import {
+  EmergencyStopButton,
+  PanelBuzzer,
+  type BuzzerVisualMode,
+} from './hardware/PanelControls.js';
+import {
+  RotaryMeterSwitch,
+  type RotaryMeterOption,
+} from './hardware/RotaryMeterSwitch.js';
 
 export type GuideControlTarget =
   | 'VS'
@@ -61,18 +72,12 @@ const LAMP_ITEMS: ReadonlyArray<{
   { id: 'PL5', nameplate: '過載指示', tone: 'ovl', tooltip: '積熱電驛過載指示燈（白＋警示光暈）' },
 ];
 
-const VS_OPTIONS: ReadonlyArray<{
-  value: VoltmeterSelector;
-  angleDeg: number;
-  label: string;
-}> = [
-  { value: 'OFF', angleDeg: -56, label: 'OFF' },
-  { value: 'VRS', angleDeg: -19, label: 'VRS' },
-  { value: 'VST', angleDeg: 19, label: 'VST' },
-  { value: 'VTR', angleDeg: 56, label: 'VTR' },
+const VS_OPTIONS: ReadonlyArray<RotaryMeterOption<VoltmeterSelector>> = [
+  { value: 'VRS', angleDeg: -45, label: 'VRS' },
+  { value: 'VST', angleDeg: 0, label: 'VST' },
+  { value: 'VTR', angleDeg: 45, label: 'VTR' },
+  { value: 'OFF', angleDeg: 90, label: '切' },
 ];
-
-type BuzzerVisualMode = 'SILENT' | 'STEADY' | 'INTERMITTENT';
 
 /**
  * 考題 1:1 擬真控制箱操作門板（60mm / 100mm 官方對齊比例）＋ 盤內 DIN 鋁軌器具板。
@@ -214,17 +219,6 @@ export function PlantPanel({
   // 模擬 AC 0–300V 電壓表指針角度（0V = -56deg，300V = +56deg）
   const clampedV = Math.max(0, Math.min(300, snapshot.voltageReadoutV));
   const vmNeedleAngle = -56 + (clampedV / 300) * 112;
-
-  const activeVsIndex = Math.max(
-    0,
-    VS_OPTIONS.findIndex((opt) => opt.value === controls.vsPosition),
-  );
-  const activeVsOpt = VS_OPTIONS[activeVsIndex] ?? VS_OPTIONS[0]!;
-  const cycleVsSwitch = () => {
-    const next = VS_OPTIONS[(activeVsIndex + 1) % VS_OPTIONS.length]!;
-    onAction('SET_SWITCH', 'VS', next.value);
-  };
-
   const cosAngleDeg = controls.cosPosition === '1' ? -40 : 40;
 
   return (
@@ -321,42 +315,17 @@ export function PlantPanel({
               </div>
             </div>
 
-            {/* VS 電壓切換旋鈕（OFF / VRS / VST / VTR） */}
-            <div className={`hw-vs-assembly ${isTarget('VS') ? 'hw-guide-target-ring' : ''}`}>
-              {renderCallout('VS')}
-              <span className="hw-nameplate-top">電壓切換</span>
-              <div className="hw-vs-body">
-                <div className="vs-positions-arc" role="radiogroup" aria-label="VS 電壓切換開關">
-                  {VS_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className={`vs-pos-pill ${controls.vsPosition === opt.value ? 'is-selected' : ''}`}
-                      onClick={() => onAction('SET_SWITCH', 'VS', opt.value)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="hw-rotary-knob is-vs"
-                  onClick={cycleVsSwitch}
-                  title={`VS 電壓切換旋鈕（目前：${controls.vsPosition}，點擊循環切換）`}
-                  aria-label={`VS 旋鈕，目前 ${controls.vsPosition}`}
-                >
-                  <span className="knob-bezel">
-                    <span
-                      className="knob-handle"
-                      style={{ transform: `rotate(${activeVsOpt.angleDeg}deg)` }}
-                    >
-                      <span className="knob-pointer" />
-                    </span>
-                  </span>
-                </button>
-                <span className="hw-vs-code">VS</span>
-              </div>
-            </div>
+            {/* VS 電壓切換旋鈕（擬真方形拉絲銘牌 ＋ 立體梅花形旋鈕） */}
+            <RotaryMeterSwitch
+              plateTitle="交流電壓計"
+              code="VS"
+              value={controls.vsPosition}
+              options={VS_OPTIONS}
+              onChange={(next) => onAction('SET_SWITCH', 'VS', next)}
+              highlighted={isTarget('VS')}
+              callout={renderCallout('VS')}
+              compact
+            />
           </div>
 
           {/* 中排（60mm 等距 6 孔）：PL1 | PL2 | PL3 | PL4 | PL5 | BZ */}
@@ -377,38 +346,14 @@ export function PlantPanel({
               );
             })}
 
-            {/* BZ 過載／急停警報蜂鳴器 */}
-            <div className="door-slot" title="過載恆響 / EMO 1Hz 斷續響警報蜂鳴器">
-              <span className="hw-nameplate-top">過載警報</span>
-              <div
-                className={`hw-shield ${loads.BZ ? 'is-bz-active' : ''}`}
-                data-bz-mode={bzVisualMode}
-              >
-                <span className="hw-shield-code">BZ</span>
-                <div
-                  className={[
-                    'hw-buzzer-grille',
-                    loads.BZ ? 'is-sounding' : '',
-                    bzVisualMode === 'INTERMITTENT' ? 'is-pulse' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                >
-                  <span className="bz-wave wave-1" aria-hidden="true" />
-                  <span className="bz-wave wave-2" aria-hidden="true" />
-                  <span className="bz-louver-ring" aria-hidden="true" />
-                  <span className="bz-cross-h" aria-hidden="true" />
-                  <span className="bz-cross-v" aria-hidden="true" />
-                </div>
-              </div>
-              <span className={`bz-mode-chip mode-${bzVisualMode.toLowerCase()}`}>
-                {bzVisualMode === 'INTERMITTENT'
-                  ? '1Hz 斷續'
-                  : bzVisualMode === 'STEADY'
-                    ? '恆響'
-                    : '靜音'}
-              </span>
-            </div>
+            {/* BZ 過載／急停警報蜂鳴器（全站共用擬真百葉孔外觀） */}
+            <PanelBuzzer
+              sounding={loads.BZ}
+              mode={bzVisualMode}
+              nameplate="過載警報"
+              code="BZ"
+              tooltip="過載恆響 / EMO 1Hz 斷續響警報蜂鳴器"
+            />
           </div>
 
           {/* 下排（100mm 等距 4 孔）：COS | PB1 | PB2 | PB6 */}
@@ -505,52 +450,24 @@ export function PlantPanel({
               <span className="hw-sub-state">{controls.pb2Pressed ? '按下中' : '啟動/恢復'}</span>
             </div>
 
-            {/* PB6 緊急停止 */}
-            <div className={`door-slot ${isTarget('PB6') ? 'hw-guide-target-ring' : ''}`}>
-              {renderCallout('PB6')}
-              <span className="hw-nameplate-top">緊急停止</span>
-              <div className={`hw-shield is-control-shield ${controls.emoLatched ? 'is-emo-latched-frame' : ''}`}>
-                <span className="hw-shield-code">PB6</span>
-                <button
-                  type="button"
-                  className={`hw-emo-base ${controls.emoLatched ? 'is-latched' : ''}`}
-                  onClick={() =>
-                    onAction(controls.emoLatched ? 'RELEASE' : 'PRESS', 'PB6')
-                  }
-                  title="PB6 (EMO 2b) 自鎖式緊急停止：點擊壓下栓鎖，再點擊順時針旋開彈起"
-                  aria-label="PB6 緊急停止開關"
-                  aria-pressed={controls.emoLatched}
-                >
-                  <span className="hw-emo-mushroom">
-                    <svg viewBox="0 0 36 36" className="emo-arrows-svg" aria-hidden="true">
-                      <path
-                        d="M 10 18 A 8 8 0 0 1 25 14"
-                        fill="none"
-                        stroke="rgba(255,255,255,0.88)"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                      />
-                      <polygon points="26.5,11 26.8,16.5 22,14.8" fill="rgba(255,255,255,0.9)" />
-                      <path
-                        d="M 26 19 A 8 8 0 0 1 11 22"
-                        fill="none"
-                        stroke="rgba(255,255,255,0.88)"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                      />
-                      <polygon points="9.5,25 9.2,19.5 14,21.2" fill="rgba(255,255,255,0.9)" />
-                    </svg>
-                  </span>
-                </button>
-              </div>
-              <span className={`hw-sub-state ${controls.emoLatched ? 'is-danger-text' : ''}`}>
-                {controls.emoLatched ? '已栓鎖·點旋開' : 'EMO 2b 復歸'}
-              </span>
-            </div>
+            {/* PB6 緊急停止（全站共用黃底紅凸面蘑菇頭外觀） */}
+            <EmergencyStopButton
+              code="PB6"
+              nameplate="緊急停止"
+              subLabelNormal="EMO 2b 復歸"
+              subLabelLatched="已栓鎖·點旋開"
+              latched={controls.emoLatched}
+              onToggle={() =>
+                onAction(controls.emoLatched ? 'RELEASE' : 'PRESS', 'PB6')
+              }
+              highlighted={isTarget('PB6')}
+              callout={renderCallout('PB6')}
+              title="PB6 (EMO 2b) 自鎖式緊急停止：點擊壓下栓鎖，再點擊順時針旋開彈起"
+            />
           </div>
         </section>
 
-        {/* === 右區：盤內 DIN 鋁軌器具板（上軌：NFB / CB1 / CB2 / SR；下軌：MC1–MC3 + TH1–TH3） === */}
+        {/* === 右區：盤內 DIN 鋁軌器具板（上軌：TECO NFB / CB1 / CB2 / SR；下軌：士林 S-P16 MC1–3 直掛 TH1–3） === */}
         <section
           className="din-apparatus-panel"
           aria-label="盤內 DIN 鋁軌器具測試板"
@@ -571,28 +488,19 @@ export function PlantPanel({
             </span>
           </header>
 
-          {/* 上層 DIN 鋁軌：NFB / CB1 / CB2 撥桿斷路器 ＋ 安全電驛模組 SR */}
+          {/* 上層 DIN 鋁軌：TECO 3P NFB / CB1 / CB2 ＋ 安全電驛模組 SR */}
           <div className="din-rail-row">
             <span className="din-rail-bar" aria-hidden="true" />
 
-            {/* NFB 3P 主斷路器 */}
-            <button
-              type="button"
-              className={`din-breaker is-3p ${controls.nfbOn ? 'is-on' : 'is-off'} ${isTarget('NFB') ? 'hw-guide-target-ring' : ''}`}
-              onClick={() => onAction('SET_SWITCH', 'NFB', !controls.nfbOn)}
-              title="NFB 3P 50A 無熔線斷路器（正常應為 ON）"
-              aria-label={`NFB 主斷路器：${controls.nfbOn ? 'ON' : 'OFF'}`}
-            >
-              {renderCallout('NFB')}
-              <span className="din-dev-code">NFB</span>
-              <span className="din-dev-spec">3P 50A</span>
-              <span className={`breaker-flag ${controls.nfbOn ? 'flag-on' : 'flag-off'}`}>
-                {controls.nfbOn ? 'I ON' : 'O OFF'}
-              </span>
-              <span className="breaker-lever-slot">
-                <span className="breaker-lever" />
-              </span>
-            </button>
+            <MoldedCaseBreaker
+              code="NFB"
+              ratingText="3P 50AF 50AT"
+              isOn={controls.nfbOn}
+              onToggle={() => onAction('SET_SWITCH', 'NFB', !controls.nfbOn)}
+              highlighted={isTarget('NFB')}
+              callout={renderCallout('NFB')}
+              title="NFB 3P 50AF 50AT 無熔線斷路器（正常應為 ON）"
+            />
 
             {/* CB1 1P（並接 EMO CH1：正常 OFF） */}
             <button
@@ -663,8 +571,8 @@ export function PlantPanel({
             </div>
           </div>
 
-          {/* 下層 DIN 鋁軌：MC1+TH1 / MC2+TH2 / MC3+TH3 */}
-          <div className="din-rail-row is-lower-rail">
+          {/* 下層 DIN 鋁軌：士林 S-P16 MC1+TH1(15A) / MC2+TH2(9A) / MC3+TH3(9A) 一體直掛組合 */}
+          <div className="din-rail-row is-lower-rail is-mcth-3col">
             <span className="din-rail-bar" aria-hidden="true" />
 
             {(
@@ -674,7 +582,8 @@ export function PlantPanel({
                   th: 'TH1',
                   testTarget: 'TH1_TEST' as GuideControlTarget,
                   resetTarget: 'TH1_RESET' as GuideControlTarget,
-                  motor: 'M1 15A',
+                  motor: 'M1',
+                  amps: 15,
                   energized: loads.MC1,
                   tripped: controls.th1Tripped,
                 },
@@ -683,7 +592,8 @@ export function PlantPanel({
                   th: 'TH2',
                   testTarget: 'TH2_TEST' as GuideControlTarget,
                   resetTarget: 'TH2_RESET' as GuideControlTarget,
-                  motor: 'M2 9A',
+                  motor: 'M2',
+                  amps: 9,
                   energized: loads.MC2,
                   tripped: controls.th2Tripped,
                 },
@@ -692,65 +602,29 @@ export function PlantPanel({
                   th: 'TH3',
                   testTarget: 'TH3_TEST' as GuideControlTarget,
                   resetTarget: 'TH3_RESET' as GuideControlTarget,
-                  motor: 'M3 9A',
+                  motor: 'M3',
+                  amps: 9,
                   energized: loads.MC3,
                   tripped: controls.th3Tripped,
                 },
               ] as const
             ).map((unit) => (
-              <div
+              <ContactorThermalStack
                 key={unit.th}
-                className={[
-                  'din-mcth-stack',
-                  unit.energized ? 'is-mc-active' : '',
-                  unit.tripped ? 'is-th-tripped' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              >
-                <div className="din-mc-top">
-                  <div className="din-mc-title-row">
-                    <span className="din-dev-code">{unit.mc}</span>
-                    <span className="din-dev-spec">{unit.motor}</span>
-                  </div>
-                  <div
-                    className={`mc-armature-window ${unit.energized ? 'is-pulled-in' : ''}`}
-                    title={`${unit.mc} 機械吸合狀態：${unit.energized ? '吸合 ON' : '釋放 OFF'}`}
-                  >
-                    <span className="armature-bar" />
-                    <span className="armature-txt">{unit.energized ? '吸合 ON' : 'OFF'}</span>
-                  </div>
-                </div>
-
-                <div className="din-th-bottom">
-                  <div className="din-th-head">
-                    <span className="din-th-code">{unit.th}</span>
-                    <span className={`th-trip-flag ${unit.tripped ? 'is-tripped' : ''}`}>
-                      {unit.tripped ? 'TRIP' : 'OK'}
-                    </span>
-                  </div>
-                  <div className="din-th-controls">
-                    <button
-                      type="button"
-                      className={`hw-th-btn is-test ${unit.tripped ? 'is-active' : ''} ${isTarget(unit.testTarget) ? 'hw-guide-target-ring is-compact-ring' : ''}`}
-                      onClick={() => onAction('TRIP', unit.th)}
-                      title={`模擬 ${unit.th} 過載跳脫 (TEST)`}
-                    >
-                      {renderCallout(unit.testTarget)}
-                      TEST
-                    </button>
-                    <button
-                      type="button"
-                      className={`hw-th-btn is-reset ${!unit.tripped ? 'is-active' : ''} ${isTarget(unit.resetTarget) ? 'hw-guide-target-ring is-compact-ring' : ''}`}
-                      onClick={() => onAction('RESET', unit.th)}
-                      title={`復歸 ${unit.th} (RESET)`}
-                    >
-                      {renderCallout(unit.resetTarget)}
-                      RESET
-                    </button>
-                  </div>
-                </div>
-              </div>
+                mcCode={unit.mc}
+                thCode={unit.th}
+                ratedAmps={unit.amps}
+                motorTag={unit.motor}
+                energized={unit.energized}
+                tripped={unit.tripped}
+                onTripTh={() => onAction('TRIP', unit.th)}
+                onResetTh={() => onAction('RESET', unit.th)}
+                testHighlighted={isTarget(unit.testTarget)}
+                testCallout={renderCallout(unit.testTarget)}
+                resetHighlighted={isTarget(unit.resetTarget)}
+                resetCallout={renderCallout(unit.resetTarget)}
+                compact
+              />
             ))}
           </div>
         </section>

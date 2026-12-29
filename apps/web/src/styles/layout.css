@@ -229,6 +229,36 @@
   flex-shrink: 0;
 }
 
+.storage-warn-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.storage-warn-close {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.storage-warn-close:hover {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
 /* === Workbench Grid === */
 .workbench-layout {
   display: grid;

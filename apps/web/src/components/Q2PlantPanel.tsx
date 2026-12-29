@@ -7,6 +7,18 @@ import type {
 import type { HmiRuntimeSnapshot, HmiScreenConfig } from '@laddernet/core-plc';
 import { IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
+import { ContactorThermalStack } from './hardware/ContactorThermalStack.js';
+import { DualFloatRodSwitch } from './hardware/DualFloatRodSwitch.js';
+import { MoldedCaseBreaker } from './hardware/MoldedCaseBreaker.js';
+import {
+  EmergencyStopButton,
+  PanelBuzzer,
+  type BuzzerVisualMode,
+} from './hardware/PanelControls.js';
+import {
+  RotaryMeterSwitch,
+  type RotaryMeterOption,
+} from './hardware/RotaryMeterSwitch.js';
 import { HmiLiveScreen } from './hmi/HmiLiveScreen.js';
 import { WaterTankSvg } from './WaterTankSvg.js';
 
@@ -29,35 +41,31 @@ interface Q2PlantPanelProps {
   ) => void;
 }
 
-const VS_OPTIONS: ReadonlyArray<{
-  value: VoltmeterSelector;
-  angleDeg: number;
-  label: string;
-}> = [
-  { value: 'OFF', angleDeg: -56, label: 'OFF' },
-  { value: 'VRS', angleDeg: -19, label: 'VRS' },
-  { value: 'VST', angleDeg: 19, label: 'VST' },
-  { value: 'VTR', angleDeg: 56, label: 'VTR' },
+const VS_OPTIONS: ReadonlyArray<RotaryMeterOption<VoltmeterSelector>> = [
+  { value: 'VRS', angleDeg: -45, label: 'VRS' },
+  { value: 'VST', angleDeg: 0, label: 'VST' },
+  { value: 'VTR', angleDeg: 45, label: 'VTR' },
+  { value: 'OFF', angleDeg: 90, label: '切' },
 ];
 
-const AS_OPTIONS: ReadonlyArray<{
-  value: AmmeterSelector;
-  angleDeg: number;
-  label: string;
-}> = [
-  { value: 'OFF', angleDeg: -56, label: 'OFF' },
-  { value: 'R', angleDeg: -19, label: 'R' },
-  { value: 'S', angleDeg: 19, label: 'S' },
-  { value: 'T', angleDeg: 56, label: 'T' },
+const AS_OPTIONS: ReadonlyArray<RotaryMeterOption<AmmeterSelector>> = [
+  { value: 'R', angleDeg: -45, label: 'R' },
+  { value: 'S', angleDeg: 0, label: 'S' },
+  { value: 'T', angleDeg: 45, label: 'T' },
+  { value: 'OFF', angleDeg: 90, label: '切' },
 ];
-
-type BuzzerVisualMode = 'SILENT' | 'STEADY' | 'INTERMITTENT';
 
 /**
- * 01300 第二題「兩部抽水機控制」1:1 擬真機台操作盤：
+ * 01300 第二題「兩部抽水機控制」1:1 擬真機台操作盤（Phase 4.3 對齊圖 1–6 官方配置）：
  * - 上方：滿幅蓄水池／雙泵／高架水塔動畫與水位控制列；
- * - 下左：控制箱門板（VM/VS 電壓表、AM/AS 25/5A 電流表、內嵌 7 吋觸控 HMI、實體 BZ / EMS / COS2）；
- * - 下右：盤內 DIN 鋁軌（NFB、CB1/CB2 輸出確認測試開關、MC1+TH1 與 MC2+TH2 含強制吸合異常模擬）。
+ * - 下左（控制箱門板 1:1 配置）：
+ *   - 上排：VM（左）、AM（中）、可手撥水塔水位開關 DualFloatRodSwitch（右上）
+ *   - 次排（45×45 線槽下）：VS（VM 正下）、AS（AM 正下）
+ *   - 中央：7" 全彩 HMI（對齊中軸）
+ *   - 底排（150mm 等距對稱）：BZ（左）、蓄水池水位開關 COS2（中）、EMS（右）
+ * - 下右（盤內 DIN 鋁軌）：
+ *   - 上軌：TECO 3P NFB (50AF 20AT)、CB1 (MC1 串接)、CB2 (MC2 串接)
+ *   - 下軌：2 組士林 S-P16 電磁接觸器（含啟動小燈＋強制吸合）直掛 TH1 / TH2 (9A)
  */
 export function Q2PlantPanel({
   snapshot,
@@ -119,27 +127,13 @@ export function Q2PlantPanel({
   const clampedA = Math.max(0, Math.min(25, snapshot.currentReadoutA));
   const amNeedleAngle = -56 + (clampedA / 25) * 112;
 
-  const activeVsIdx = Math.max(
-    0,
-    VS_OPTIONS.findIndex((o) => o.value === controls.vsPosition),
-  );
-  const activeVs = VS_OPTIONS[activeVsIdx] ?? VS_OPTIONS[0]!;
-  const cycleVs = () => {
-    const next = VS_OPTIONS[(activeVsIdx + 1) % VS_OPTIONS.length]!;
-    onAction('SET_SWITCH', 'VS', next.value);
-  };
-
-  const activeAsIdx = Math.max(
-    0,
-    AS_OPTIONS.findIndex((o) => o.value === controls.asPosition),
-  );
-  const activeAs = AS_OPTIONS[activeAsIdx] ?? AS_OPTIONS[0]!;
-  const cycleAs = () => {
-    const next = AS_OPTIONS[(activeAsIdx + 1) % AS_OPTIONS.length]!;
-    onAction('SET_SWITCH', 'AS', next.value);
-  };
-
   const cos2AngleDeg = controls.cos2Position === '1' ? -40 : 40;
+  const floatCallout =
+    highlightedTarget === 'WATER_HIGH' ||
+    highlightedTarget === 'WATER_MID' ||
+    highlightedTarget === 'WATER_LOW'
+      ? renderCallout(highlightedTarget)
+      : null;
 
   return (
     <div className={`plant-panel is-q2-panel ${isPaused ? 'is-sim-paused' : ''}`}>
@@ -151,12 +145,12 @@ export function Q2PlantPanel({
         onAction={onAction}
       />
 
-      {/* 下方雙欄 1:1 實體盤面：左控制箱門板（含 7" HMI）、右盤內 DIN 鋁軌 */}
+      {/* 下方雙欄 1:1 實體盤面：左控制箱門板、右盤內 DIN 鋁軌 */}
       <div className="plant-hardware-bay is-q2-bay">
-        {/* === 左區：控制箱門板（VM/VS ＋ AM/AS ＋ 7" HMI ＋ BZ / EMS / COS2） === */}
+        {/* === 左區：1:1 官方配置控制箱門板（圖 2） === */}
         <section
           className="control-door-panel is-q2-door"
-          aria-label="01300 第二題控制箱門板與 7 吋人機介面"
+          aria-label="01300 第二題控制箱門板（1:1 官方配置）"
         >
           <span className="enclosure-screw tl" aria-hidden="true" />
           <span className="enclosure-screw tr" aria-hidden="true" />
@@ -165,7 +159,7 @@ export function Q2PlantPanel({
 
           <header className="door-plate-header">
             <div className="door-title-group">
-              <span className="door-plate-title">操作門板（含 7&quot; HMI）</span>
+              <span className="door-plate-title">操作門板（1:1 配置）</span>
               {!isRunning ? (
                 <span className="tag-warn">STOP 待機</span>
               ) : isPaused ? (
@@ -185,78 +179,78 @@ export function Q2PlantPanel({
             </div>
           </header>
 
-          {/* 門板上列：AC 電壓表 VM/VS ＋ AC 電流表 AM/AS (25/5A) */}
-          <div className="q2-meter-row">
-            {/* VM + VS */}
-            <div className="q2-meter-pair">
-              <div className="q2-mini-meter">
-                <svg viewBox="0 0 110 72" className="q2-meter-svg" aria-hidden="true">
-                  <rect x="3" y="3" width="104" height="66" rx="5" fill="#f8fafc" stroke="#334155" strokeWidth="2" />
-                  <path d="M 16 52 A 40 40 0 0 1 94 52" fill="none" stroke="#94a3b8" strokeWidth="2.5" />
-                  <text x="16" y="45" fill="#475569" fontSize="8" fontWeight="700">0</text>
-                  <text x="55" y="18" textAnchor="middle" fill="#0f172a" fontSize="8.5" fontWeight="800">AC V</text>
-                  <text x="94" y="45" textAnchor="end" fill="#475569" fontSize="8" fontWeight="700">300</text>
-                  <g transform={`translate(55, 58) rotate(${vmNeedleAngle})`}>
-                    <line x1="0" y1="2" x2="0" y2="-38" stroke="#dc2626" strokeWidth="2" strokeLinecap="round" />
+          {/* 門板上區（圖 2）：左 VM+VS ｜ 中 AM+AS（中軸對齊）｜ 右 可手撥雙球浮球組 */}
+          <div className="q2-door-top-grid">
+            {/* 左欄：VM 上 + VS 下 */}
+            <div className="q2-meter-col">
+              <div className="q2-square-meter" title={`交流電壓表 VM：${Math.round(clampedV)}V AC`}>
+                <svg viewBox="0 0 110 68" className="q2-meter-svg" aria-hidden="true">
+                  <rect x="3" y="3" width="104" height="62" rx="5" fill="#e2e8f0" stroke="#334155" strokeWidth="2" />
+                  <path d="M 16 50 A 40 40 0 0 1 94 50" fill="none" stroke="#64748b" strokeWidth="2" />
+                  <text x="16" y="43" fill="#334155" fontSize="8" fontWeight="700">0</text>
+                  <text x="55" y="18" textAnchor="middle" fill="#0f172a" fontSize="8.5" fontWeight="800">VM AC V</text>
+                  <text x="94" y="43" textAnchor="end" fill="#334155" fontSize="8" fontWeight="700">300</text>
+                  <g transform={`translate(55, 55) rotate(${vmNeedleAngle})`}>
+                    <line x1="0" y1="2" x2="0" y2="-36" stroke="#dc2626" strokeWidth="2" strokeLinecap="round" />
                   </g>
-                  <circle cx="55" cy="58" r="4" fill="#1e293b" />
+                  <circle cx="55" cy="55" r="3.8" fill="#1e293b" />
                 </svg>
-                <span className="q2-meter-readout">{Math.round(clampedV)} V</span>
+                <span className="q2-meter-digital">{Math.round(clampedV)} V</span>
               </div>
-
-              <div className={`q2-selector-col ${isTarget('VS') ? 'hw-guide-target-ring' : ''}`}>
-                {renderCallout('VS')}
-                <button
-                  type="button"
-                  className="q2-mini-rotary"
-                  onClick={cycleVs}
-                  title="切換電壓相別 VS（OFF / VRS / VST / VTR）"
-                >
-                  <span
-                    className="q2-rotary-bar"
-                    style={{ transform: `rotate(${activeVs.angleDeg}deg)` }}
-                  />
-                </button>
-                <span className="q2-sel-tag">VS: {activeVs.label}</span>
-              </div>
+              <RotaryMeterSwitch
+                plateTitle="交流電壓計"
+                code="VS"
+                value={controls.vsPosition}
+                options={VS_OPTIONS}
+                onChange={(next) => onAction('SET_SWITCH', 'VS', next)}
+                highlighted={isTarget('VS')}
+                callout={renderCallout('VS')}
+                compact
+              />
             </div>
 
-            {/* AM + AS */}
-            <div className="q2-meter-pair">
-              <div className="q2-mini-meter">
-                <svg viewBox="0 0 110 72" className="q2-meter-svg" aria-hidden="true">
-                  <rect x="3" y="3" width="104" height="66" rx="5" fill="#f8fafc" stroke="#334155" strokeWidth="2" />
-                  <path d="M 16 52 A 40 40 0 0 1 94 52" fill="none" stroke="#94a3b8" strokeWidth="2.5" />
-                  <text x="16" y="45" fill="#475569" fontSize="8" fontWeight="700">0</text>
-                  <text x="55" y="18" textAnchor="middle" fill="#0f172a" fontSize="8.5" fontWeight="800">25/5A</text>
-                  <text x="94" y="45" textAnchor="end" fill="#475569" fontSize="8" fontWeight="700">25</text>
-                  <g transform={`translate(55, 58) rotate(${amNeedleAngle})`}>
-                    <line x1="0" y1="2" x2="0" y2="-38" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" />
+            {/* 中欄：AM 上 + AS 下（中軸對齊 7" HMI 與 COS2） */}
+            <div className="q2-meter-col">
+              <div className="q2-square-meter" title={`交流電流表 AM (25/5A)：${clampedA.toFixed(1)} A`}>
+                <svg viewBox="0 0 110 68" className="q2-meter-svg" aria-hidden="true">
+                  <rect x="3" y="3" width="104" height="62" rx="5" fill="#e2e8f0" stroke="#334155" strokeWidth="2" />
+                  <path d="M 16 50 A 40 40 0 0 1 94 50" fill="none" stroke="#64748b" strokeWidth="2" />
+                  <text x="16" y="43" fill="#334155" fontSize="8" fontWeight="700">0</text>
+                  <text x="55" y="18" textAnchor="middle" fill="#0f172a" fontSize="8.5" fontWeight="800">AM 25/5A</text>
+                  <text x="94" y="43" textAnchor="end" fill="#334155" fontSize="8" fontWeight="700">25</text>
+                  <g transform={`translate(55, 55) rotate(${amNeedleAngle})`}>
+                    <line x1="0" y1="2" x2="0" y2="-36" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" />
                   </g>
-                  <circle cx="55" cy="58" r="4" fill="#1e293b" />
+                  <circle cx="55" cy="55" r="3.8" fill="#1e293b" />
                 </svg>
-                <span className="q2-meter-readout">{clampedA.toFixed(1)} A</span>
+                <span className="q2-meter-digital">{clampedA.toFixed(1)} A</span>
               </div>
+              <RotaryMeterSwitch
+                plateTitle="交流電流計"
+                code="AS"
+                value={controls.asPosition}
+                options={AS_OPTIONS}
+                onChange={(next) => onAction('SET_SWITCH', 'AS', next)}
+                highlighted={isTarget('AS')}
+                callout={renderCallout('AS')}
+                compact
+              />
+            </div>
 
-              <div className={`q2-selector-col ${isTarget('AS') ? 'hw-guide-target-ring' : ''}`}>
-                {renderCallout('AS')}
-                <button
-                  type="button"
-                  className="q2-mini-rotary"
-                  onClick={cycleAs}
-                  title="切換電流相別 AS（OFF / R / S / T）"
-                >
-                  <span
-                    className="q2-rotary-bar"
-                    style={{ transform: `rotate(${activeAs.angleDeg}deg)` }}
-                  />
-                </button>
-                <span className="q2-sel-tag">AS: {activeAs.label}</span>
-              </div>
+            {/* 右欄：可手撥雙球連桿水塔水位開關（對齊圖 1、圖 2 右上） */}
+            <div className="q2-float-col">
+              <DualFloatRodSwitch
+                waterLevelPct={snapshot.waterLevelPct}
+                ls1uNotFull={snapshot.ls1uNotFull}
+                ls1dLow={snapshot.ls1dLow}
+                onSelectLevel={(preset) => onAction('SET_SWITCH', 'WATER_LEVEL', preset)}
+                highlightedTarget={highlightedTarget}
+                callout={floatCallout}
+              />
             </div>
           </div>
 
-          {/* 門板中央：等比縮放 7 吋即時觸控 HMI 螢幕（直接執行考生關卡 2 設計！） */}
+          {/* 門板中央：7 吋全彩即時觸控 HMI（中軸對齊，等比縮放零裁切） */}
           <div className="q2-hmi-bay">
             <HmiLiveScreen
               config={hmiConfig}
@@ -270,219 +264,190 @@ export function Q2PlantPanel({
             />
           </div>
 
-          {/* 門板下列：外部實體 BZ、EMS（1b 蘑菇急停）與 COS2（蓄水池浮球） */}
-          <div className="q2-door-bottom-strip">
-            {/* 實體 BZ */}
-            <div className={`q2-door-dev ${loads.BZ ? 'is-bz-on' : ''}`}>
-              <div className={`q2-bz-housing ${loads.BZ ? 'is-on' : ''}`}>
-                <span className="q2-bz-grille" />
-                <span className="q2-bz-lbl">BZ</span>
-              </div>
-              <div className="q2-dev-meta">
-                <strong>過載警報 BZ</strong>
-                <span className={loads.BZ ? 'is-alert-txt' : ''}>
-                  {bzVisualMode === 'INTERMITTENT'
-                    ? '1Hz 斷續響'
-                    : loads.BZ
-                      ? '鳴響中'
-                      : '靜音'}
-                </span>
-              </div>
-            </div>
+          {/* 門板底排（圖 2 對稱 150mm）：左 BZ ｜ 中 蓄水池水位開關 COS2 ｜ 右 EMS */}
+          <div className="q2-door-bottom-row" aria-label="底排 BZ、蓄水池水位開關與 EMS（對稱 150mm）">
+            <PanelBuzzer
+              sounding={loads.BZ}
+              mode={bzVisualMode}
+              nameplate="過載警報"
+              code="BZ"
+              tooltip="單機過載 1Hz 響 10 秒自動停；雙機過載 1Hz 持續響至 PB1"
+            />
 
-            {/* 實體 EMS 1b 急停蘑菇按鈕 */}
-            <div className={`q2-door-dev ${isTarget('EMS') ? 'hw-guide-target-ring' : ''}`}>
-              {renderCallout('EMS')}
-              <button
-                type="button"
-                className={`q2-ems-mushroom ${controls.emsLatched ? 'is-latched' : ''}`}
-                onClick={() =>
-                  onAction('SET_SWITCH', 'EMS', !controls.emsLatched)
-                }
-                title={
-                  controls.emsLatched
-                    ? 'EMS 已栓鎖（點擊旋轉解除栓鎖）'
-                    : '點擊按下緊急停止 EMS（1b 自鎖）'
-                }
-              >
-                <span>EMS</span>
-              </button>
-              <div className="q2-dev-meta">
-                <strong>緊急停止 EMS</strong>
-                <span className={controls.emsLatched ? 'is-alert-txt' : ''}>
-                  {controls.emsLatched ? '已按下栓鎖' : '正常未動作'}
-                </span>
-              </div>
-            </div>
-
-            {/* 實體 COS2 蓄水池浮球 2 段開關 */}
-            <div className={`q2-door-dev ${isTarget('COS2') ? 'hw-guide-target-ring' : ''}`}>
+            {/* 中央：蓄水池水位開關 COS2（與 AM / AS / HMI 同中軸） */}
+            <div className={`door-slot ${isTarget('COS2') ? 'hw-guide-target-ring' : ''}`}>
               {renderCallout('COS2')}
-              <button
-                type="button"
-                className="q2-cos2-knob"
-                onClick={() =>
-                  onAction(
-                    'SET_SWITCH',
-                    'COS2',
-                    controls.cos2Position === '2' ? '1' : '2',
-                  )
-                }
-                title="切換蓄水池浮球開關 COS2（1 缺水 / 2 允許抽水）"
-              >
-                <span
-                  className="q2-rotary-bar"
-                  style={{ transform: `rotate(${cos2AngleDeg}deg)` }}
-                />
-              </button>
-              <div className="q2-dev-meta">
-                <strong>蓄水池 COS2</strong>
-                <span className={controls.cos2Position === '1' ? 'is-alert-txt' : 'is-ok-txt'}>
-                  {controls.cos2Position === '1' ? '1：缺水' : '2：允許抽水'}
-                </span>
+              <span className="hw-nameplate-top">蓄水池水位開關</span>
+              <div className="hw-shield is-control-shield">
+                <div className="cos-top-marks">
+                  <button
+                    type="button"
+                    className={`cos-mark-btn ${controls.cos2Position === '1' ? 'is-selected' : ''}`}
+                    onClick={() => onAction('SET_SWITCH', 'COS2', '1')}
+                    title="COS2 切至 1（蓄水池缺水）"
+                  >
+                    1
+                  </button>
+                  <span className="hw-shield-code">COS2</span>
+                  <button
+                    type="button"
+                    className={`cos-mark-btn ${controls.cos2Position === '2' ? 'is-selected' : ''}`}
+                    onClick={() => onAction('SET_SWITCH', 'COS2', '2')}
+                    title="COS2 切至 2（允許抽水）"
+                  >
+                    2
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="hw-rotary-knob is-cos"
+                  onClick={() =>
+                    onAction(
+                      'SET_SWITCH',
+                      'COS2',
+                      controls.cos2Position === '2' ? '1' : '2',
+                    )
+                  }
+                  title={`蓄水池水位開關 COS2（目前：${controls.cos2Position === '1' ? '1 缺水' : '2 允許抽水'}，點擊旋轉切換）`}
+                  aria-label={`COS2 蓄水池開關，目前位置 ${controls.cos2Position}`}
+                >
+                  <span className="knob-bezel">
+                    <span
+                      className="knob-handle"
+                      style={{ transform: `rotate(${cos2AngleDeg}deg)` }}
+                    >
+                      <span className="knob-pointer" />
+                    </span>
+                  </span>
+                </button>
               </div>
+              <span
+                className={`hw-sub-state ${controls.cos2Position === '1' ? 'is-danger-text' : ''}`}
+              >
+                {controls.cos2Position === '1' ? '1 缺水' : '2 允許抽水'}
+              </span>
             </div>
+
+            <EmergencyStopButton
+              code="EMS"
+              nameplate="緊急停止"
+              subLabelNormal="EMS 1b 復歸"
+              subLabelLatched="已栓鎖·點旋開"
+              latched={controls.emsLatched}
+              onToggle={() => onAction('SET_SWITCH', 'EMS', !controls.emsLatched)}
+              highlighted={isTarget('EMS')}
+              callout={renderCallout('EMS')}
+              title="EMS (1b) 自鎖式緊急停止：點擊壓下栓鎖，再點擊順時針旋開解除"
+            />
           </div>
         </section>
 
-        {/* === 右區：盤內 DIN 鋁軌器具板（NFB ＋ CB1/CB2 ＋ MC1/TH1 ＋ MC2/TH2） === */}
+        {/* === 右區：盤內 DIN 鋁軌器具板（上軌 TECO NFB + CB1/CB2；下軌 2 組士林 S-P16 MC+TH 並排） === */}
         <section
-          className="din-rail-panel is-q2-din"
+          className="din-apparatus-panel is-q2-din"
           aria-label="01300 第二題盤內 DIN 鋁軌測試器具"
         >
-          <header className="din-plate-header">
-            <span className="din-plate-title">盤內 DIN 鋁軌測試</span>
-            <span className="din-plate-sub">§7.4 輸出確認 ／ 過載</span>
+          <header className="door-plate-header">
+            <span className="door-plate-title">盤內 DIN 鋁軌</span>
+            <span className="din-plate-sub">§7.4 輸出確認 ／ 過載測試</span>
           </header>
 
-          {/* 上排：NFB ＋ CB1 ＋ CB2 */}
-          <div className="q2-din-breaker-row">
-            <div className={`q2-din-breaker ${isTarget('NFB') ? 'hw-guide-target-ring' : ''}`}>
-              {renderCallout('NFB')}
-              <span className="din-dev-code">NFB</span>
-              <span className="din-dev-desc">主電源 3P</span>
-              <button
-                type="button"
-                className={`breaker-toggle-btn ${controls.nfbOn ? 'is-on' : 'is-off'}`}
-                onClick={() => onAction('SET_SWITCH', 'NFB', !controls.nfbOn)}
-              >
-                {controls.nfbOn ? 'ON' : 'OFF'}
-              </button>
-            </div>
+          {/* 上層 DIN 鋁軌：TECO 3P NFB (50AF 20AT) ＋ CB1 ＋ CB2 */}
+          <div className="din-rail-row is-q2-top-rail">
+            <span className="din-rail-bar" aria-hidden="true" />
 
-            <div className={`q2-din-breaker ${isTarget('CB1') ? 'hw-guide-target-ring' : ''}`}>
+            <MoldedCaseBreaker
+              code="NFB"
+              ratingText="3P 50AF 20AT"
+              isOn={controls.nfbOn}
+              onToggle={() => onAction('SET_SWITCH', 'NFB', !controls.nfbOn)}
+              highlighted={isTarget('NFB')}
+              callout={renderCallout('NFB')}
+              title="NFB 3P 50AF 20AT 主電源斷路器（OFF → ON 觸發 PLC 冷重啟解除 §7.4 鎖定）"
+            />
+
+            <button
+              type="button"
+              className={`din-breaker is-1p ${controls.cb1On ? 'is-on' : 'is-off is-fault-state'} ${isTarget('CB1') ? 'hw-guide-target-ring' : ''}`}
+              onClick={() => onAction('SET_SWITCH', 'CB1', !controls.cb1On)}
+              title="CB1（串接 MC1 線圈）：切 OFF 模擬 PLC 有輸出但 MC1 未吸合（§7.4(1)）"
+              aria-label={`CB1 斷路器：${controls.cb1On ? 'ON' : '切斷'}`}
+            >
               {renderCallout('CB1')}
               <span className="din-dev-code">CB1</span>
-              <span className="din-dev-desc">MC1 串接</span>
-              <button
-                type="button"
-                className={`breaker-toggle-btn ${controls.cb1On ? 'is-on' : 'is-off'}`}
-                onClick={() => onAction('SET_SWITCH', 'CB1', !controls.cb1On)}
-                title="切斷 CB1 可模擬「PLC 有輸出但 MC1 未吸合」（§7.4(1)）"
-              >
-                {controls.cb1On ? 'ON' : '切斷'}
-              </button>
-            </div>
+              <span className="din-dev-spec">MC1 串接</span>
+              <span className={`breaker-flag ${controls.cb1On ? 'flag-on' : 'flag-off'}`}>
+                {controls.cb1On ? 'I ON' : 'O 切斷'}
+              </span>
+              <span className="breaker-lever-slot">
+                <span className="breaker-lever" />
+              </span>
+            </button>
 
-            <div className={`q2-din-breaker ${isTarget('CB2') ? 'hw-guide-target-ring' : ''}`}>
+            <button
+              type="button"
+              className={`din-breaker is-1p ${controls.cb2On ? 'is-on' : 'is-off is-fault-state'} ${isTarget('CB2') ? 'hw-guide-target-ring' : ''}`}
+              onClick={() => onAction('SET_SWITCH', 'CB2', !controls.cb2On)}
+              title="CB2（串接 MC2 線圈）：切 OFF 模擬 PLC 有輸出但 MC2 未吸合（§7.4(1)）"
+              aria-label={`CB2 斷路器：${controls.cb2On ? 'ON' : '切斷'}`}
+            >
               {renderCallout('CB2')}
               <span className="din-dev-code">CB2</span>
-              <span className="din-dev-desc">MC2 串接</span>
-              <button
-                type="button"
-                className={`breaker-toggle-btn ${controls.cb2On ? 'is-on' : 'is-off'}`}
-                onClick={() => onAction('SET_SWITCH', 'CB2', !controls.cb2On)}
-                title="切斷 CB2 可模擬「PLC 有輸出但 MC2 未吸合」（§7.4(1)）"
-              >
-                {controls.cb2On ? 'ON' : '切斷'}
-              </button>
-            </div>
+              <span className="din-dev-spec">MC2 串接</span>
+              <span className={`breaker-flag ${controls.cb2On ? 'flag-on' : 'flag-off'}`}>
+                {controls.cb2On ? 'I ON' : 'O 切斷'}
+              </span>
+              <span className="breaker-lever-slot">
+                <span className="breaker-lever" />
+              </span>
+            </button>
           </div>
 
-          {/* 下排：MC1+TH1 與 MC2+TH2（含 TEST / RESET 與 §7.4 強制吸合模擬） */}
-          <div className="q2-din-mc-grid">
-            {(
-              [
-                {
-                  mc: 'MC1',
-                  th: 'TH1',
-                  label: '#1 抽水機',
-                  energized: loads.MC1,
-                  tripped: controls.th1Tripped,
-                  forced: controls.forceMc1Closed,
-                  forceTarget: 'FORCE_MC1',
-                  testTarget: 'TH1_TEST',
-                  resetTarget: 'TH1_RESET',
-                },
-                {
-                  mc: 'MC2',
-                  th: 'TH2',
-                  label: '#2 抽水機',
-                  energized: loads.MC2,
-                  tripped: controls.th2Tripped,
-                  forced: controls.forceMc2Closed,
-                  forceTarget: 'FORCE_MC2',
-                  testTarget: 'TH2_TEST',
-                  resetTarget: 'TH2_RESET',
-                },
-              ] as const
-            ).map((unit) => (
-              <div
-                key={unit.mc}
-                className={`q2-mc-card ${unit.energized ? 'is-energized' : ''} ${unit.tripped ? 'is-tripped' : ''}`}
-              >
-                <div className="q2-mc-head">
-                  <strong>
-                    {unit.mc} / {unit.th}
-                  </strong>
-                  <span>{unit.label}</span>
-                </div>
+          {/* 下層 DIN 鋁軌：2 組士林 S-P16 電磁接觸器直掛 TH1 / TH2 (9A) 並排配置 */}
+          <div className="din-rail-row is-lower-rail is-mcth-2col">
+            <span className="din-rail-bar" aria-hidden="true" />
 
-                <div className="q2-mc-window">
-                  <span className={`q2-mc-dot ${unit.energized ? 'on' : ''}`} />
-                  <span>{unit.energized ? '電磁接觸器 吸合' : '電磁接觸器 釋放'}</span>
-                </div>
+            <ContactorThermalStack
+              mcCode="MC1"
+              thCode="TH1"
+              ratedAmps={9}
+              motorTag="#1 泵"
+              energized={loads.MC1}
+              tripped={controls.th1Tripped}
+              forceClosed={controls.forceMc1Closed}
+              onToggleForceClosed={() =>
+                onAction('SET_SWITCH', 'FORCE_MC1', !controls.forceMc1Closed)
+              }
+              onTripTh={() => onAction('TRIP', 'TH1')}
+              onResetTh={() => onAction('RESET', 'TH1')}
+              testHighlighted={isTarget('TH1_TEST')}
+              testCallout={renderCallout('TH1_TEST')}
+              resetHighlighted={isTarget('TH1_RESET')}
+              resetCallout={renderCallout('TH1_RESET')}
+              forceHighlighted={isTarget('FORCE_MC1')}
+              forceCallout={renderCallout('FORCE_MC1')}
+            />
 
-                <div className="q2-th-btn-row">
-                  <div className={`q2-th-slot ${isTarget(unit.testTarget) ? 'hw-guide-target-ring' : ''}`}>
-                    {renderCallout(unit.testTarget)}
-                    <button
-                      type="button"
-                      className={`th-test-btn ${unit.tripped ? 'is-tripped' : ''}`}
-                      onClick={() => onAction('TRIP', unit.th)}
-                      disabled={unit.tripped}
-                    >
-                      TEST 跳脫
-                    </button>
-                  </div>
-                  <div className={`q2-th-slot ${isTarget(unit.resetTarget) ? 'hw-guide-target-ring' : ''}`}>
-                    {renderCallout(unit.resetTarget)}
-                    <button
-                      type="button"
-                      className="th-reset-btn"
-                      onClick={() => onAction('RESET', unit.th)}
-                      disabled={!unit.tripped}
-                    >
-                      RESET 復歸
-                    </button>
-                  </div>
-                </div>
-
-                <div className={`q2-force-slot ${isTarget(unit.forceTarget) ? 'hw-guide-target-ring' : ''}`}>
-                  {renderCallout(unit.forceTarget)}
-                  <button
-                    type="button"
-                    className={`q2-force-mc-btn ${unit.forced ? 'is-active' : ''}`}
-                    onClick={() =>
-                      onAction('SET_SWITCH', unit.forceTarget, !unit.forced)
-                    }
-                    title="模擬「PLC 未輸出但 MC 意外黏著／強制吸合」，觸發 §7.4(1) 輸出確認故障鎖定"
-                  >
-                    {unit.forced ? '✓ 強制吸合中（點此放開）' : '⚡ 強制吸合 (§7.4 測試)'}
-                  </button>
-                </div>
-              </div>
-            ))}
+            <ContactorThermalStack
+              mcCode="MC2"
+              thCode="TH2"
+              ratedAmps={9}
+              motorTag="#2 泵"
+              energized={loads.MC2}
+              tripped={controls.th2Tripped}
+              forceClosed={controls.forceMc2Closed}
+              onToggleForceClosed={() =>
+                onAction('SET_SWITCH', 'FORCE_MC2', !controls.forceMc2Closed)
+              }
+              onTripTh={() => onAction('TRIP', 'TH2')}
+              onResetTh={() => onAction('RESET', 'TH2')}
+              testHighlighted={isTarget('TH2_TEST')}
+              testCallout={renderCallout('TH2_TEST')}
+              resetHighlighted={isTarget('TH2_RESET')}
+              resetCallout={renderCallout('TH2_RESET')}
+              forceHighlighted={isTarget('FORCE_MC2')}
+              forceCallout={renderCallout('FORCE_MC2')}
+            />
           </div>
         </section>
       </div>

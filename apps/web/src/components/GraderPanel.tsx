@@ -17,8 +17,10 @@ import {
 } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getCandidateComponentLabel,
   isComplianceCase,
   summarizeGradeForCandidate,
+  translateFailCode,
   type PriorityFixSuggestion,
 } from '../utils/graderPresentation.js';
 import { AiDebugModal } from './AiDebugModal.js';
@@ -37,6 +39,8 @@ interface GraderPanelProps {
   plcInputs: Record<string, boolean>;
   ioMapping: IoMappingReport;
   canGrade: boolean;
+  usedDemoWiring?: boolean;
+  usedDemoHmi?: boolean;
   defaultTab?: 'io' | 'grade';
 }
 
@@ -55,6 +59,8 @@ export function GraderPanel({
   plcInputs,
   ioMapping,
   canGrade,
+  usedDemoWiring = false,
+  usedDemoHmi = false,
   defaultTab = 'grade',
 }: GraderPanelProps) {
   const isQ2 = questionId === 'q2';
@@ -117,9 +123,11 @@ export function GraderPanel({
           {candidateSummary !== null && report !== null ? (
             <span className={`mini-grade-pill ${report.passed ? 'pass' : 'fail'}`}>
               {report.passed
-                ? `合格 · ${candidateSummary.functionalCaseCount} 大項通過`
+                ? candidateSummary.secondaryOnlyFailedCaseCount === 0
+                  ? `合格 · ${candidateSummary.fullyPassedFunctionalCount}/${candidateSummary.functionalCaseCount} 大項全過`
+                  : `合格 · 主全過（${candidateSummary.secondaryOnlyFailedCaseCount} 項含次錯）`
                 : candidateSummary.failedPrimaryCaseCount > 0
-                  ? `不合格 · ${candidateSummary.failedPrimaryCaseCount}/${candidateSummary.functionalCaseCount} 項未過`
+                  ? `不合格 · ${candidateSummary.failedPrimaryCaseCount}/${candidateSummary.functionalCaseCount} 項主要未過`
                   : !candidateSummary.compliancePassed
                     ? '不合格 · 合規項目未過'
                     : `不合格 · 次錯 ${report.secondaryFailed}/${report.secondaryMaxAllowed}`}
@@ -235,6 +243,18 @@ export function GraderPanel({
               </div>
             </div>
 
+            {(usedDemoWiring || (isQ2 && usedDemoHmi)) && (
+              <div className="grade-demo-note">
+                註：
+                {usedDemoWiring && isQ2 && usedDemoHmi
+                  ? '外部接線與 7 吋 HMI 為套用示範'
+                  : usedDemoWiring
+                    ? '外部接線為套用示範'
+                    : '7 吋 HMI 設計為套用示範'}
+                （供練習與參考）
+              </div>
+            )}
+
             <div className="grade-meta-footnote">
               檢核耗時 {Math.round(report.elapsedWallMs)} ms · 模擬{' '}
               {(report.simulatedVirtualMs / 1000).toFixed(1)}s · 內部斷言參考：主{' '}
@@ -297,8 +317,11 @@ export function GraderPanel({
           <div className="case-list-heading">
             <span>各測項檢核結果（點擊展開細節）</span>
             <span className="case-list-counter">
-              通過 {candidateSummary.passedFunctionalCaseCount}/
+              完全通過 {candidateSummary.fullyPassedFunctionalCount}/
               {candidateSummary.functionalCaseCount} 項
+              {candidateSummary.secondaryOnlyFailedCaseCount > 0
+                ? `（另 ${candidateSummary.secondaryOnlyFailedCaseCount} 項僅次錯）`
+                : ''}
             </span>
           </div>
 
@@ -361,8 +384,12 @@ export function GraderPanel({
                                 <span className={`tier-pill ${f.tier.toLowerCase()}`}>
                                   {f.tier === 'PRIMARY' ? '主要（0容錯）' : '次要'}
                                 </span>
-                                <code>{f.failCode}</code>
-                                <span className="failure-comp">元件：{f.failedComponent}</span>
+                                <span className="failure-code-zh">
+                                  {translateFailCode(f.failCode)}
+                                </span>
+                                <span className="failure-comp">
+                                  元件：{getCandidateComponentLabel(f.failedComponent)}
+                                </span>
                                 <span className="failure-t">
                                   t={(f.timeMs / 1000).toFixed(2)}s
                                 </span>

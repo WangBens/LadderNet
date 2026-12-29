@@ -530,6 +530,8 @@ interface WiringStoreState {
   stage2Unlocked: boolean;
   /** 目前外部接線即時審核狀態 */
   wiringStagePassed: boolean;
+  /** Phase 4.3：是否透過載入示範或「套用示範並前進」套用標準接線（僅於清空重接重置） */
+  usedDemoWiring: boolean;
   wiringAuditResult: WiringStageValidationResult | null;
   /** 目前選取之畫線顏色（直流藍線 / 交流黃線） */
   activeWireColor: WireColor;
@@ -585,6 +587,7 @@ export const useWiringStore = create<WiringStoreState>()(
     stage: 1,
     stage2Unlocked: false,
     wiringStagePassed: false,
+    usedDemoWiring: false,
     wiringAuditResult: null,
     activeWireColor: 'DC_BLUE',
     placedComponents: [],
@@ -600,6 +603,7 @@ export const useWiringStore = create<WiringStoreState>()(
         state.stage = 1;
         state.stage2Unlocked = false;
         state.wiringStagePassed = false;
+        state.usedDemoWiring = false;
         state.wiringAuditResult = null;
         state.placedComponents = [];
         state.netlist = createEmptyExamNetlist(qDef.questionId);
@@ -616,6 +620,7 @@ export const useWiringStore = create<WiringStoreState>()(
           state.stage = 1;
           state.stage2Unlocked = false;
           state.wiringStagePassed = false;
+          state.usedDemoWiring = false;
           state.wiringAuditResult = null;
           state.placedComponents = [];
           state.netlist = createEmptyExamNetlist(qDef.questionId);
@@ -627,6 +632,7 @@ export const useWiringStore = create<WiringStoreState>()(
         state.placedComponents = cloneJson(snapshot.placedComponents);
         state.netlist = restoredNetlist;
         state.stage2Unlocked = Boolean(snapshot.stage2Unlocked);
+        state.usedDemoWiring = Boolean(snapshot.usedDemoWiring);
         state.lastGradePassed = Boolean(snapshot.lastGradePassed);
         state.lastGradeSummary = snapshot.lastGradeSummary
           ? { ...snapshot.lastGradeSummary }
@@ -872,6 +878,7 @@ export const useWiringStore = create<WiringStoreState>()(
         const qDef = getQuestionUi(state.activeQuestionId);
         state.placedComponents = qDef.wiringCatalog.createDefaultPlacedComponents();
         state.netlist = createGoldenDemoNetlist(state.activeQuestionId);
+        state.usedDemoWiring = true;
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
       }),
@@ -883,6 +890,7 @@ export const useWiringStore = create<WiringStoreState>()(
         const audit = validateWiringStage(cloneJson(golden), state.activeQuestionId);
         state.placedComponents = qDef.wiringCatalog.createDefaultPlacedComponents();
         state.netlist = golden;
+        state.usedDemoWiring = true;
         state.wiringAuditResult = audit;
         state.wiringStagePassed = audit.passed;
         if (audit.passed) {
@@ -897,6 +905,7 @@ export const useWiringStore = create<WiringStoreState>()(
       set((state) => {
         state.placedComponents = [];
         state.netlist = createEmptyExamNetlist(state.activeQuestionId);
+        state.usedDemoWiring = false;
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
         state.lastGradePassed = false;

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { LadderProgram } from '@laddernet/core-plc';
+import type { HmiScreenConfig, LadderProgram } from '@laddernet/core-plc';
 import { validateHmiConfig } from '@laddernet/core-plc';
 import type { Netlist } from '@laddernet/core-wiring';
 import {
   q2GoldenHmi,
+  q2GoldenLadder,
   q2GoldenLadderStl,
   q2GoldenNetlist,
   q2TestbenchSuite,
@@ -42,6 +43,52 @@ describe('01300 Question 2 (兩部抽水機控制) Golden Assets & Negative Muta
     expect(report.secondaryFailed).toBe(0);
     expect(report.primaryTotal).toBeGreaterThan(20);
     expect(report.secondaryTotal).toBeGreaterThan(20);
+  });
+
+  it('Phase 4.3: traditional non-STL q2GoldenLadder passes 9/9 with BOTH 3-Bit Direct HMI and Pulse-Counter HMI (Safeguard #1)', () => {
+    // 確認傳統解完全不含 STL / RET 且絕不對 M101/M100/M102 輸出線圈
+    expect(q2GoldenLadder.rungs.every((r) => r.stlState === undefined && r.isRet !== true)).toBe(true);
+    for (const rung of q2GoldenLadder.rungs) {
+      for (const branch of rung.outputs) {
+        if ('operand' in branch.output) {
+          expect(['M101', 'M100', 'M102']).not.toContain(branch.output.operand);
+        }
+      }
+    }
+
+    // 1. 搭配 3-Bit 直綁 COS1 HMI（M101 / M100 / M102）
+    const directHmi: HmiScreenConfig = {
+      ...JSON.parse(JSON.stringify(q2GoldenHmi)),
+      elements: q2GoldenHmi.elements.map((el) =>
+        el.kind === 'SELECTOR_3POS'
+          ? {
+              ...el,
+              binding: {
+                mode: 'THREE_BIT_DIRECT' as const,
+                devices: { '1': 'M101', '0': 'M100', '2': 'M102' },
+              },
+            }
+          : el,
+      ),
+    };
+    expect(validateHmiConfig(directHmi, 'q2').passed).toBe(true);
+
+    const directReport = runTestbench(q2GoldenNetlist, q2GoldenLadder, q2TestbenchSuite, {
+      hmiConfig: directHmi,
+    });
+    expect(directReport.failures, JSON.stringify(directReport.failures, null, 2)).toEqual([]);
+    expect(directReport.passed).toBe(true);
+    expect(directReport.primaryFailed).toBe(0);
+    expect(directReport.secondaryFailed).toBe(0);
+
+    // 2. 搭配預設脈衝式 COS1 HMI（M3 -> C0 -> CMP）亦 100% 等價通過
+    const pulseReport = runTestbench(q2GoldenNetlist, q2GoldenLadder, q2TestbenchSuite, {
+      hmiConfig: q2GoldenHmi,
+    });
+    expect(pulseReport.failures, JSON.stringify(pulseReport.failures, null, 2)).toEqual([]);
+    expect(pulseReport.passed).toBe(true);
+    expect(pulseReport.primaryFailed).toBe(0);
+    expect(pulseReport.secondaryFailed).toBe(0);
   });
 
   it('catches mutation: double-overload BZ mistakenly auto-stops at 10s (must stay 1Hz until PB1)', () => {

@@ -1,5 +1,6 @@
 import {
   q2GoldenHmi,
+  q2GoldenLadder,
   q2GoldenLadderStl,
   q2GoldenNetlist,
   q2TestbenchSuite,
@@ -29,10 +30,10 @@ export const Q2_UI_DEFINITION: QuestionUiDefinition = {
   hasSafetyRelay: false,
   hasHmi: true,
   stageWiringCheckCount: 9,
-  hasTraditionalDemo: false,
+  hasTraditionalDemo: true,
   goldenNetlist: q2GoldenNetlist,
   goldenHmi: q2GoldenHmi,
-  goldenLadder: q2GoldenLadderStl,
+  goldenLadder: q2GoldenLadder,
   goldenLadderStl: q2GoldenLadderStl,
   testbenchSuite: q2TestbenchSuite,
   watchDevices: [

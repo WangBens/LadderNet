@@ -170,6 +170,8 @@ interface HmiStoreState {
   selectedElementId: string | null;
   hmiAuditResult: HmiValidationResult | null;
   hmiStagePassed: boolean;
+  /** Phase 4.3：是否透過載入示範或「套用示範並前進」套用標準 HMI（僅於清空畫布重置） */
+  usedDemoHmi: boolean;
   /** 曾通過關卡 2 HMI 5/5 合規審核（解鎖關卡 3 階梯圖） */
   stageLadderUnlocked: boolean;
   showReferenceOverlay: boolean;
@@ -211,6 +213,7 @@ export const useHmiStore = create<HmiStoreState>()(
       selectedElementId: null,
       hmiAuditResult: null,
       hmiStagePassed: false,
+      usedDemoHmi: false,
       stageLadderUnlocked: false,
       showReferenceOverlay: true,
 
@@ -319,6 +322,7 @@ export const useHmiStore = create<HmiStoreState>()(
             ? cloneJson(qDef.goldenHmi)
             : createBlankHmiConfig(qId);
           state.selectedElementId = null;
+          state.usedDemoHmi = true;
           state.hmiAuditResult = null;
           state.hmiStagePassed = false;
         }),
@@ -333,6 +337,7 @@ export const useHmiStore = create<HmiStoreState>()(
         set((state) => {
           state.hmiConfig = golden;
           state.selectedElementId = null;
+          state.usedDemoHmi = true;
           state.hmiAuditResult = res;
           state.hmiStagePassed = res.passed;
           if (res.passed) {
@@ -347,6 +352,7 @@ export const useHmiStore = create<HmiStoreState>()(
           const qId = questionId ?? state.hmiConfig.questionId;
           state.hmiConfig = createBlankHmiConfig(qId);
           state.selectedElementId = null;
+          state.usedDemoHmi = false;
           state.hmiAuditResult = null;
           state.hmiStagePassed = false;
         }),
@@ -356,6 +362,7 @@ export const useHmiStore = create<HmiStoreState>()(
           state.selectedElementId = null;
           if (snapshot === null || snapshot.hmiConfig === undefined) {
             state.hmiConfig = createBlankHmiConfig(questionId);
+            state.usedDemoHmi = false;
             state.hmiAuditResult = null;
             state.hmiStagePassed = false;
             state.stageLadderUnlocked = false;
@@ -363,6 +370,7 @@ export const useHmiStore = create<HmiStoreState>()(
           }
           const restored = cloneJson(snapshot.hmiConfig);
           state.hmiConfig = restored;
+          state.usedDemoHmi = Boolean(snapshot.usedDemoHmi);
           state.stageLadderUnlocked = Boolean(snapshot.stageLadderUnlocked);
           if (snapshot.hmiStagePassed) {
             const audit = validateHmiConfig(cloneJson(restored), questionId);

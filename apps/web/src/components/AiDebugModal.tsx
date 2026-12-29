@@ -25,6 +25,10 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { getQuestionUi } from '../questions/registry.js';
 import {
+  getCandidateComponentLabel,
+  translateFailCode,
+} from '../utils/graderPresentation.js';
+import {
   AiClientError,
   buildCrossLayerDebugMessages,
   clearAiByokKeyOnly,
@@ -396,7 +400,8 @@ export function AiDebugModal({
                 <section className="ai-card">
                   <div className="ai-card-head">
                     <strong>
-                      <IconAlertTriangle size={14} /> 1. 批改失敗日誌（{failure.failCode}）
+                      <IconAlertTriangle size={14} /> 1. 批改失敗日誌（
+                      {translateFailCode(failure.failCode)}）
                     </strong>
                     <span className={`tier-pill ${failure.tier.toLowerCase()}`}>
                       {failure.tier === 'PRIMARY' ? '主要 0 容錯' : '次要功能'}
@@ -408,7 +413,7 @@ export function AiDebugModal({
                       測項：<strong>{failure.caseName}</strong>
                     </span>
                     <span>
-                      異常元件：<code>{failure.failedComponent}</code>
+                      異常元件：<strong>{getCandidateComponentLabel(failure.failedComponent)}</strong>
                     </span>
                     <span>
                       反查輸出：

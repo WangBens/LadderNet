@@ -66,7 +66,7 @@ export function HmiAuditSidebar({
           onClick={onRequestSkipHmi}
           title="套用第 2 題標準 7 吋 HMI 範本並直接進入關卡 3 撰寫階梯圖"
         >
-          <IconPlayerTrackNext size={14} /> 一鍵跳過 HMI（直接練階梯圖）
+          <IconPlayerTrackNext size={14} /> 套用示範並前進（進入關卡 3）
         </button>
       </div>
 

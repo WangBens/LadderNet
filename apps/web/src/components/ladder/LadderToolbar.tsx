@@ -536,12 +536,12 @@ export function LadderToolbar({
               >
                 <span>
                   <IconRefresh size={13} />{' '}
-                  {questionUi.hasTraditionalDemo
-                    ? '示範程式（步進 STL）'
-                    : '示範程式（課本步進 STL ＋ CMP）'}
+                  {questionId === 'q2'
+                    ? '示範程式（課本步進 STL ＋ CMP）'
+                    : '示範程式（步進 STL）'}
                 </span>
                 <span className="dropdown-meta">
-                  {questionUi.hasTraditionalDemo ? '課本雙步進' : '含輸出確認'}
+                  {questionId === 'q2' ? '含輸出確認' : '課本雙步進'}
                 </span>
               </button>
 

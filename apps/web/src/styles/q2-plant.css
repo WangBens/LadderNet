@@ -1,12 +1,12 @@
 /* =========================================================================
- * Phase 4.2：第 2 題「兩部抽水機控制」蓄水池／雙泵／高架水塔 ＋ 門板 7" HMI 樣式
+ * Phase 4.3：第 2 題「兩部抽水機控制」滿幅水塔 ＋ 1:1 官方配置門板 ＋ DIN 鋁軌
  * ========================================================================= */
 
 .water-tank-stage {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 4px 8px;
   border-radius: 10px;
   background: #0c1424;
   border: 1px solid #24334b;
@@ -14,7 +14,7 @@
 
 .water-tank-svg {
   width: 100%;
-  height: clamp(138px, 16vh, 164px);
+  height: clamp(96px, 12.2vh, 136px);
   display: block;
 }
 
@@ -31,9 +31,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: 7px;
   background: #0a101d;
   border: 1px solid #1e293b;
@@ -42,12 +42,12 @@
 .water-presets {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
 }
 
 .water-bar-lbl {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #94a3b8;
 }
@@ -58,12 +58,12 @@
 }
 
 .water-preset-btn {
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 3px 9px;
+  border-radius: 5px;
   border: 1px solid #334155;
   background: #141e33;
   color: #cbd5e1;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
 }
 .water-preset-btn:hover {
@@ -89,16 +89,16 @@
 .water-slider-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 11.5px;
   color: #94a3b8;
 }
 .water-slider-wrap input[type="range"] {
-  width: 112px;
+  width: 100px;
   accent-color: #38bdf8;
 }
 .water-pct-num {
-  min-width: 38px;
+  min-width: 34px;
   font-family: var(--font-mono);
   font-weight: 800;
   color: #7dd3fc;
@@ -107,13 +107,13 @@
 .water-drain-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 6px;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 5px;
   border: 1px solid #334155;
   background: #141e33;
   color: #cbd5e1;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
 }
 .water-drain-btn.is-active {
@@ -122,10 +122,10 @@
   color: #7dd3fc;
 }
 
-/* 第 2 題雙欄盤面（確保 1440×900 視窗門板＋DIN 鋁軌完整呈現無裁切） */
+/* 第 2 題雙欄盤面（左 1:1 門板，右 盤內 DIN 鋁軌；1440×900 完整單屏不裁切） */
 .plant-hardware-bay.is-q2-bay {
   display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(270px, 0.92fr);
+  grid-template-columns: minmax(0, 1.24fr) minmax(300px, 0.96fr);
   gap: 10px;
   align-items: stretch;
 }
@@ -133,364 +133,125 @@
 .control-door-panel.is-q2-door {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 5px;
+  padding: 6px 9px;
 }
 
-.q2-meter-row {
+/* 圖 2 上區 3 欄：VM+VS ｜ AM+AS（中軸對齊）｜ 可手撥雙球浮球組 */
+.q2-door-top-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.q2-meter-pair {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+  align-items: start;
+  padding: 3px 5px 4px;
   border-radius: 7px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid #334155;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid #2b3a50;
 }
 
-.q2-mini-meter {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.q2-meter-svg {
-  width: 74px;
-  height: 48px;
-  display: block;
-}
-
-.q2-meter-readout {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 800;
-  color: #f8fafc;
-  white-space: nowrap;
-}
-
-.q2-selector-col {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 4px;
-  border-radius: 6px;
-}
-
-.q2-mini-rotary,
-.q2-cos2-knob {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 2px solid #94a3b8;
-  background: radial-gradient(circle at 35% 30%, #475569, #0f172a);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
-}
-.q2-cos2-knob {
-  width: 42px;
-  height: 42px;
-}
-
-.q2-rotary-bar {
-  width: 6px;
-  height: 22px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #f8fafc 0%, #94a3b8 32%, #1e293b 100%);
-  transition: transform 150ms ease;
-}
-
-.q2-sel-tag {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #bae6fd;
-}
-
-.q2-hmi-bay {
-  width: 100%;
-  max-width: 430px;
-  margin: 0 auto;
-}
-
-.q2-door-bottom-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.q2-door-dev {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px;
-  border-radius: 7px;
-  background: rgba(15, 23, 42, 0.78);
-  border: 1px solid #334155;
-}
-.q2-door-dev.is-bz-on {
-  border-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.14);
-}
-
-.q2-bz-housing {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 2px solid #64748b;
-  background: radial-gradient(circle, #1e293b 0%, #090e1a 100%);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  position: relative;
-}
-.q2-bz-housing.is-on {
-  border-color: #fbbf24;
-  background: radial-gradient(circle, #f59e0b 0%, #92400e 100%);
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.8);
-}
-.q2-bz-lbl {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 900;
-  color: #f8fafc;
-}
-
-.q2-ems-mushroom {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 3px solid #fde047;
-  background: radial-gradient(circle at 35% 30%, #f87171 0%, #dc2626 60%, #7f1d1d 100%);
-  color: #ffffff;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 900;
-  flex-shrink: 0;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
-  transition: transform 90ms ease;
-}
-.q2-ems-mushroom.is-latched {
-  transform: scale(0.92);
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.7), 0 0 14px rgba(239, 68, 68, 0.8);
-}
-
-.q2-dev-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.q2-dev-meta strong {
-  font-size: 12px;
-  color: #f8fafc;
-  white-space: nowrap;
-}
-.q2-dev-meta span {
-  font-size: 11px;
-  color: #94a3b8;
-  font-weight: 700;
-}
-.q2-dev-meta .is-alert-txt {
-  color: #fca5a5;
-}
-.q2-dev-meta .is-ok-txt {
-  color: #6ee7b7;
-}
-
-/* 第 2 題盤內 DIN 鋁軌 */
-.din-rail-panel.is-q2-din {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px;
-}
-
-.q2-din-breaker-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.q2-din-breaker {
-  position: relative;
+.q2-meter-col {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 8px 6px;
-  border-radius: 7px;
+}
+
+.q2-square-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 5px;
   background: #0f172a;
   border: 1px solid #334155;
 }
-.din-dev-code {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  font-weight: 900;
-  color: #f8fafc;
-}
-.din-dev-desc {
-  font-size: 10.5px;
-  color: #94a3b8;
+
+.q2-meter-svg {
+  width: 68px;
+  height: 38px;
+  display: block;
 }
 
-.breaker-toggle-btn {
-  width: 100%;
-  padding: 5px 6px;
-  border-radius: 5px;
+.q2-meter-digital {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 800;
-  border: 1px solid;
-}
-.breaker-toggle-btn.is-on {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.22);
-  color: #6ee7b7;
-}
-.breaker-toggle-btn.is-off {
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.22);
-  color: #fecaca;
+  color: #38bdf8;
+  line-height: 1;
 }
 
-.q2-din-mc-grid {
+.q2-float-col {
   display: flex;
-  flex-direction: column;
-  gap: 9px;
-  flex: 1;
+  align-items: stretch;
+  justify-content: center;
 }
 
-.q2-mc-card {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 9px 10px;
-  border-radius: 8px;
-  background: #0f172a;
-  border: 1.5px solid #334155;
-}
-.q2-mc-card.is-energized {
-  border-color: #22d3ee;
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.22);
-}
-.q2-mc-card.is-tripped {
-  border-color: #ef4444;
-  background: rgba(127, 29, 29, 0.16);
+/* 中央 7 吋全彩 HMI（嚴格居中對齊 AM / AS / COS2 中軸） */
+.q2-hmi-bay {
+  width: 100%;
+  max-width: 312px;
+  margin: 0 auto;
 }
 
-.q2-mc-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-}
-.q2-mc-head strong {
-  font-family: var(--font-mono);
-  color: #f8fafc;
-}
-.q2-mc-head span {
-  color: #94a3b8;
-  font-weight: 700;
-}
-
-.q2-mc-window {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 8px;
-  border-radius: 5px;
-  background: #090f1d;
-  border: 1px solid #1e293b;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #cbd5e1;
-}
-.q2-mc-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #334155;
-}
-.q2-mc-dot.on {
-  background: #22d3ee;
-  box-shadow: 0 0 8px #22d3ee;
-}
-
-.q2-th-btn-row {
+/* 底排 3 欄等距對稱（150mm）：左 BZ ｜ 中 蓄水池 COS2 ｜ 右 EMS */
+.q2-door-bottom-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-}
-.q2-th-slot,
-.q2-force-slot {
-  position: relative;
-  border-radius: 6px;
-}
-.q2-th-slot button {
-  width: 100%;
-  padding: 5px 6px;
-  border-radius: 5px;
-  font-size: 11.5px;
-  font-weight: 800;
-}
-.q2-mc-card .th-test-btn {
-  border: 1px solid #dc2626;
-  background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%);
-  color: #fef2f2;
-}
-.q2-mc-card .th-test-btn:hover:not(:disabled) {
-  background: #dc2626;
-}
-.q2-mc-card .th-test-btn:disabled,
-.q2-mc-card .th-test-btn.is-tripped {
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.25);
-  color: #fca5a5;
-  opacity: 0.9;
-}
-.q2-mc-card .th-reset-btn {
-  border: 1px solid #0284c7;
-  background: linear-gradient(180deg, #0369a1 0%, #075985 100%);
-  color: #f0f9ff;
-}
-.q2-mc-card .th-reset-btn:hover:not(:disabled) {
-  background: #0284c7;
-}
-.q2-mc-card .th-reset-btn:disabled {
-  border-color: #334155;
-  background: #1e293b;
-  color: #64748b;
-  opacity: 0.7;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+  justify-items: center;
+  padding-top: 2px;
 }
 
-.q2-force-mc-btn {
-  width: 100%;
-  padding: 5px 8px;
-  border-radius: 5px;
-  border: 1px dashed #64748b;
-  background: rgba(30, 41, 59, 0.65);
-  color: #cbd5e1;
-  font-size: 11.5px;
+/* 右側盤內 DIN 鋁軌（上軌 NFB+CB1+CB2，下軌 2 組 MC+TH 並排） */
+.din-apparatus-panel.is-q2-din {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.din-plate-sub {
+  font-size: 11px;
   font-weight: 700;
+  color: #94a3b8;
 }
-.q2-force-mc-btn:hover {
-  border-color: #f59e0b;
-  color: #fde68a;
+.din-rail-row.is-q2-top-rail {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: 8px;
+  align-items: stretch;
 }
-.q2-force-mc-btn.is-active {
-  border-style: solid;
-  border-color: #f97316;
-  background: rgba(249, 115, 22, 0.25);
-  color: #fed7aa;
+.din-rail-row.is-mcth-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.din-rail-row.is-mcth-3col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: start;
+}
+
+/* 緊湊 Q1 3 欄 MC+TH 微調確保 1440×900 單屏零右緣裁切 */
+.hw-mcth-unit.is-compact .mc-front-faceplate {
+  padding: 2.5px 3px;
+}
+.hw-mcth-unit.is-compact .mc-face-center {
+  grid-template-columns: 1fr 28px 0.85fr;
+  gap: 2px;
+}
+.hw-mcth-unit.is-compact .mc-plunger-well {
+  height: 32px;
+}
+.hw-mcth-unit.is-compact .th-body-controls {
+  gap: 2px;
+  padding: 3px 3px;
+}
+.hw-mcth-unit.is-compact .th-blue-reset-btn,
+.hw-mcth-unit.is-compact .th-trip-slot-btn,
+.hw-mcth-unit.is-compact .th-rca-dial-btn {
+  min-width: 22px;
+  min-height: 28px;
 }

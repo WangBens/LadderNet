@@ -46,6 +46,7 @@ import {
   type WiringComponentId,
 } from '../store/wiringCatalog.js';
 import type { Point2D, RoutedWirePath } from '../utils/wireGeometry.js';
+import { translateFailCode } from '../utils/graderPresentation.js';
 import { ConfirmModal } from './ConfirmModal.js';
 import { ComponentTray } from './wiring/ComponentTray.js';
 import { WIRING_NODE_TYPES } from './wiring/HardwareUnitNodes.js';
@@ -1114,8 +1115,7 @@ function WiringBoardInner({
                 : '自動套用標準接線並直接進入關卡 2 練習階梯圖程式'
             }
           >
-            <IconPlayerTrackNext size={14} />{' '}
-            {questionUi.hasHmi ? '跳過接線（專練後續）→' : '跳過接線（專練程式）→'}
+            <IconPlayerTrackNext size={14} /> 套用示範並前進 →
           </button>
           <button
             type="button"
@@ -1186,7 +1186,8 @@ function WiringBoardInner({
         {wiringResult.diagnostics.length > 0 && (
           <div className="wiring-diag-pill">
             <IconAlertOctagon size={14} />
-            {wiringResult.diagnostics[0]?.code}: {wiringResult.diagnostics[0]?.message}
+            {translateFailCode(wiringResult.diagnostics[0]?.code ?? '')}：
+            {wiringResult.diagnostics[0]?.message}
           </div>
         )}
       </div>
@@ -1314,21 +1315,21 @@ function WiringBoardInner({
             ? '確認清空外部接線？'
             : confirmKind === 'LOAD_GOLDEN'
               ? '確認載入示範接線並覆蓋目前進度？'
-              : '確認跳過接線並以標準接線進入關卡 2？'
+              : '確認套用示範接線並前進關卡 2？'
         }
         message={
           confirmKind === 'CLEAR'
             ? `將移除畫布上全部 ${placedComponents.length} 顆現場元件與 ${netlist.edges.length} 條導線，此操作無法復原。`
             : confirmKind === 'LOAD_GOLDEN'
               ? `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，載入${questionId === 'q2' ? '第 2 題' : '第 1 題'}示範接線將覆蓋您目前的配線。`
-              : `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，跳過接線將以標準接線覆蓋並直接進入關卡 2。`
+              : `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，將以標準示範接線覆蓋並直接進入關卡 2（批改結論卡將柔和標註為示範接線）。`
         }
         confirmLabel={
           confirmKind === 'CLEAR'
             ? '確認清空重接'
             : confirmKind === 'LOAD_GOLDEN'
               ? '確認覆蓋載入'
-              : '確認覆蓋並跳過'
+              : '套用示範並前進'
         }
         danger={confirmKind === 'CLEAR'}
         onConfirm={handleConfirmAction}

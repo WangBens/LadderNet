@@ -17,13 +17,19 @@ export interface PriorityFixSuggestion {
 
 export interface CandidateGradeSummary {
   passed: boolean;
-  /** 不含 §4 硬體合規之官方功能測項總數（第 1 題為 11 大項） */
+  /** 不含硬體／HMI 合規之官方功能測項總數（第 1 題 11 大項、第 2 題 9 大項） */
   functionalCaseCount: number;
   /** 主要功能有錯誤的功能測項數 */
   failedPrimaryCaseCount: number;
-  /** 全部完全通過的功能測項數 */
+  /** 主要功能有錯誤的功能測項數（別名） */
+  primaryFailedCaseCount: number;
+  /** 主要通過但含次要扣分的功能測項數 */
+  secondaryOnlyFailedCaseCount: number;
+  /** 全部完全通過的功能測項數（主、次皆 0 錯） */
   passedFunctionalCaseCount: number;
-  /** §4 硬體與接線合規是否通過 */
+  /** 全部完全通過的功能測項數（別名） */
+  fullyPassedFunctionalCount: number;
+  /** 硬體與 HMI 合規是否通過 */
   compliancePassed: boolean;
   complianceCaseId: string | null;
   /** 主要功能人話結論 */
@@ -62,7 +68,145 @@ const COMPONENT_LABELS: Record<string, string> = {
   TH3: 'TH3（M3 積熱電驛）',
   SR: 'SR（安全電驛模組）',
   HMI: 'HMI（7 吋人機介面組態）',
+  FORCE_MC1: 'MC1 強制吸合異常（輸出確認）',
+  FORCE_MC2: 'MC2 強制吸合異常（輸出確認）',
+  PLC: 'PLC 主機',
+  SYSTEM: '系統整體狀態',
 };
+
+const FAIL_CODE_LABELS: Record<string, string> = {
+  // 接線與供電診斷
+  SHORT_CIRCUIT: '直流電源短路',
+  AC_SHORT_CIRCUIT: '交流電源短路',
+  AC_DC_MIXED: '交直流迴路混接',
+  DC_SOURCE_CONFLICT: '雙直流電源並聯衝突',
+  WIRE_COLOR_MISMATCH: '交直流線色錯誤',
+  MISSING_PLC_AC_POWER: 'PLC 尚未接 AC 電源',
+  MISSING_PSU_AC_POWER: '外掛 PSU 尚未接 AC 電源',
+  MISSING_SR_DC_POWER: '安全電驛尚未接 DC 24V',
+  MISSING_HMI_DC_POWER: 'HMI 尚未接外掛 DC 24V',
+  MISSING_SS_POWER: 'PLC 共用端 S/S 尚未供電',
+
+  // 編譯與硬體合規
+  ERR_COMPILE_FAILED: '階梯圖編譯失敗',
+  ERR_PRIMARY_MISMATCH: '主要控制動作不符',
+  ERR_SECONDARY_MISMATCH: '次要指示燈／警報不符',
+  ERR_PL_DIRECT_PLC_DRIVE: '運轉燈未串接 MC 輔助接點',
+  ERR_EMO_DIRECT_TO_PLC: '緊急停止未經安全電驛切斷',
+  ERR_TH_NOT_FAILSAFE_NC: '保護開關未採常閉 (NC) 接法',
+
+  // HMI 合規
+  ERR_HMI_LAMPS: 'HMI 指示燈配置不符',
+  ERR_HMI_SWITCHES: 'HMI 按鈕配置不符',
+  ERR_HMI_COS1: 'HMI 三段開關 COS1 設定不符',
+  ERR_HMI_TEXTS: 'HMI 文字標籤配置不符',
+  ERR_HMI_META: 'HMI 標題／姓名崗位未填妥',
+
+  // 第 1 題官方 11 大項
+  ERR_Q1_POWER_STANDBY: '送電待機狀態不符',
+  ERR_Q1_COS_BZ_TEST_ON: 'COS 切換測試 BZ 未響',
+  ERR_Q1_COS_BZ_TEST_OFF: 'COS 切回原位 BZ 未停',
+  ERR_Q1_START_STAGE1: '順序啟動第 1 段（M1）不符',
+  ERR_Q1_START_STAGE2_EARLY: 'M2 提前於 5 秒前啟動',
+  ERR_Q1_START_STAGE2: '順序啟動第 2 段（M1+M2）不符',
+  ERR_Q1_START_STAGE3: '順序啟動第 3 段（全速運轉）不符',
+  ERR_Q1_STOP_STAGE1: '按 PB1 停機第 1 段（停 M1）不符',
+  ERR_Q1_STOP_STAGE2: '停機清料第 2 段（10 秒後停 M2）不符',
+  ERR_Q1_STOP_STAGE3: '停機清料第 3 段（15 秒後停 M3）不符',
+  ERR_Q1_STOP_STAGE4: '清料結束回到待機狀態不符',
+  ERR_Q1_IDLE_PB1_S1: '待機按 PB1 清料第 1 段不符',
+  ERR_Q1_IDLE_PB1_S2: '待機按 PB1 清料第 2 段不符',
+  ERR_Q1_IDLE_PB1_S3: '待機按 PB1 清料第 3 段不符',
+  ERR_Q1_IDLE_PB1_S4: '待機按 PB1 清料結束狀態不符',
+  ERR_Q1_MIDSTART_PB1_S1: '啟動中途按 PB1 清料第 1 段不符',
+  ERR_Q1_MIDSTART_PB1_S2: '啟動中途按 PB1 清料第 2 段不符',
+  ERR_Q1_MIDSTART_PB1_S3: '啟動中途按 PB1 清料第 3 段不符',
+  ERR_Q1_MIDSTART_PB1_S4: '啟動中途按 PB1 清料結束狀態不符',
+  ERR_Q1_EMO_STOP_BZ: '急停切斷馬達與 BZ 1Hz 警報不符',
+  ERR_Q1_EMO_RELEASE_HOLD: '急停釋放尚未按 PB2 應維持待機',
+  ERR_Q1_EMO_RESUME_M1M2: '急停解除再按 PB2 恢復運轉不符',
+  ERR_Q1_EMO_REMAINING_TIME: '急停解除後剩餘積算計時延續不符',
+  ERR_Q1_M1_ONLY_TH1_STOP: 'M1 單轉時 TH1 跳脫停機不符',
+  ERR_Q1_M1_COS2_SILENCE: 'TH1 跳脫後切 COS 位置 2 消音不符',
+  ERR_Q1_M1_COS2_REMIND: 'TH1 復歸後 COS 仍在位置 2 提醒不符',
+  ERR_Q1_M1M2_TH1_M2_ONLY: 'M1+M2 運轉時 TH1 跳脫 M2 清料不符',
+  ERR_Q1_M1M2_TH1_M3_EARLY_JOIN: 'M1+M2 時 TH1 跳脫 M3 提前投入不符',
+  ERR_Q1_M1M2_TH1_M3_CLEAR: 'M1+M2 時 TH1 跳脫 M3 續跑清料不符',
+  ERR_Q1_M1M2_TH1_STOP: 'M1+M2 時 TH1 跳脫清料結束不符',
+  ERR_Q1_M1M2_TH2_STOP: 'M1+M2 運轉時 TH2 跳脫停機不符',
+  ERR_Q1_M2M3_TH2_M3: 'M2+M3 運轉時 TH2 跳脫 M3 清料不符',
+  ERR_Q1_M2M3_TH2_STOP: 'M2+M3 運轉時 TH2 跳脫清料結束不符',
+  ERR_Q1_M2M3_TH3_STOP: 'M2+M3 運轉時 TH3 跳脫即時停機不符',
+  ERR_Q1_M2M3_COS2_SILENCE: '過載後切 COS 位置 2 消音不符',
+  ERR_Q1_M2M3_COS2_REMIND: '過載復歸後 COS 仍在位置 2 提醒不符',
+  ERR_Q1_FULL_TH1_M2M3: '全速時 TH1 跳脫 M2+M3 清料不符',
+  ERR_Q1_FULL_TH1_M3: '全速時 TH1 跳脫 10 秒後 M3 清料不符',
+  ERR_Q1_FULL_TH1_STOP: '全速時 TH1 跳脫清料結束不符',
+  ERR_Q1_FULL_TH1_RESET: '全速時 TH1 復歸後燈號狀態不符',
+  ERR_Q1_FULL_TH2_M3: '全速時 TH2 跳脫 M3 清料不符',
+  ERR_Q1_FULL_TH2_STOP: '全速時 TH2 跳脫清料結束不符',
+  ERR_Q1_FULL_TH3_STOP: '全速時 TH3 跳脫即時全停不符',
+  ERR_Q1_FULL_TH3_RESET: '全速時 TH3 復歸後狀態不符',
+  ERR_Q1_TH3_LOCK_PB2: '過載未復歸前按 PB2 應禁止啟動',
+  ERR_Q1_TH3_LOCK_PB1: '過載未復歸前按 PB1 應禁止清料',
+  ERR_Q1_COS2_SILENCE: '切 COS 位置 2 警報消音不符',
+  ERR_Q1_COS2_RESET_REMINDER: '復歸後 COS 未切回位置 1 提醒不符',
+  ERR_Q1_COS1_RECOVER: 'COS 切回位置 1 後恢復待機不符',
+  ERR_Q1_DUAL_UNLOCK_STAGE1: '雙重異常僅排除一項時應維持鎖定',
+  ERR_Q1_DUAL_UNLOCK_STAGE2: '雙重異常解除流程狀態不符',
+  ERR_Q1_DUAL_UNLOCK_DONE: '雙重異常完全排除後恢復運轉不符',
+  ERR_Q1_SR_CB1_REDUNDANCY: '安全電驛 CB1 通道斷路備援切斷不符',
+  ERR_Q1_SR_CB1_LATCH: '安全電驛 CB1 故障鎖定不符',
+  ERR_Q1_SR_CB1_RECOVER: '安全電驛 CB1 故障排除復歸不符',
+  ERR_Q1_SR_CB1_RESTART: '安全電驛 CB1 復歸後再啟動不符',
+  ERR_Q1_SR_CB2_STARTUP_CHECK: '安全電驛 CB2 啟動自我檢查不符',
+  ERR_Q1_SR_CB2_RECOVER: '安全電驛 CB2 故障排除復歸不符',
+  ERR_Q1_SR_CB2_RESTART: '安全電驛 CB2 復歸後再啟動不符',
+
+  // 第 2 題官方 9 大項
+  ERR_Q2_INIT_STATE: '送電待機初始狀態不符',
+  ERR_Q2_AUTO_PUMP1_START: '自動交替 #1 抽水機啟動不符',
+  ERR_Q2_AUTO_PUMP1_FULL_STOP: '自動模式水塔滿水停機不符',
+  ERR_Q2_AUTO_ALT_PUMP2: '自動交替切換至 #2 抽水機不符',
+  ERR_Q2_AUTO_ALT_BACK_PUMP1: '自動交替切回 #1 抽水機不符',
+  ERR_Q2_MANUAL_START_PUMP1: '手動交替按 PB2 啟動 #1 不符',
+  ERR_Q2_MANUAL_STOP_PUMP1: '手動模式放開 PB2 停機不符',
+  ERR_Q2_MANUAL_ALT_PUMP2: '手動交替再次按 PB2 換 #2 不符',
+  ERR_Q2_MANUAL_FULL_STOP: '手動模式水塔滿水停止抽水不符',
+  ERR_Q2_EMERGENCY_DUAL_START: '緊急抽水雙機同時運轉不符',
+  ERR_Q2_EMERGENCY_DUAL_STOP: '緊急抽水水塔滿水雙機停機不符',
+  ERR_Q2_RESERVOIR_EMPTY_STOP: '蓄水池缺水保護停機不符',
+  ERR_Q2_RESERVOIR_RESUME: '蓄水池恢復允許抽水狀態不符',
+  ERR_Q2_SINGLE_OL_SWAP_AND_BZ: '單機過載自動換機與 BZ 1Hz 警報不符',
+  ERR_Q2_SINGLE_OL_BZ_10S_AUTOSTOP: '單機過載 BZ 10 秒自動停響不符',
+  ERR_Q2_SINGLE_OL_RESET: '單機過載 TH 復歸後狀態不符',
+  ERR_Q2_DOUBLE_OL_STOP_AND_BZ_1HZ: '雙機過載全停與 BZ 1Hz 斷續警報不符',
+  ERR_Q2_DOUBLE_OL_BZ_NO_AUTOSTOP: '雙機過載 BZ 不可於 10 秒自動停響',
+  ERR_Q2_DOUBLE_OL_PB1_SILENCE: '雙機過載按 PB1 無法消音',
+  ERR_Q2_TH_UNRESET_FLASH: 'TH 未復歸仍應維持過載燈 1Hz 閃爍',
+  ERR_Q2_TH_RESET_RECOVER: '雙機 TH 復歸後恢復待機不符',
+  ERR_Q2_EMS_STOP: '按 EMS 緊急停止切斷與 HMI 紅燈不符',
+  ERR_Q2_OUTPUT_CONFIRM_CB1: '輸出確認異常（CB1 斷開 MC1 未吸合）未鎖定',
+  ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC: '輸出確認異常（MC 意外吸合）未鎖定',
+  ERR_Q2_FAULT_LOCK_NO_OP: '輸出確認故障鎖定期間應禁止操作',
+  ERR_Q2_NFB_REBOOT_RECOVER: '故障排除後 NFB 重新送電復歸不符',
+  ERR_Q2_UNRUNNING_TH_LOCK: '未運轉機組 TH 跳脫異常未鎖定',
+  ERR_Q2_UNRUNNING_TH_STAYS_LOCKED: '未運轉 TH 故障鎖定期間不應自行解除',
+  ERR_Q2_UNRUNNING_TH_NFB_RECOVER: '未運轉 TH 異常排除後 NFB 重送電復歸不符',
+};
+
+/**
+ * 將所有內部錯誤碼與硬體診斷碼轉譯為考生可直接閱讀的繁體中文說明，絕不裸露 ERR_* / MISSING_* 原始代碼。
+ */
+export function translateFailCode(failCode: string): string {
+  const exact = FAIL_CODE_LABELS[failCode];
+  if (exact !== undefined) return exact;
+  if (failCode.startsWith('ERR_HMI_')) return 'HMI 畫面合規檢核未過';
+  if (failCode.startsWith('ERR_Q1_')) return '第 1 題時序動作檢核未過';
+  if (failCode.startsWith('ERR_Q2_')) return '第 2 題控制動作檢核未過';
+  if (failCode.startsWith('MISSING_')) return '外部供電或必要接線尚未接妥';
+  return '檢核項目未通過';
+}
 
 export function isComplianceCase(c: CaseGradeResult): boolean {
   return (
@@ -80,19 +224,23 @@ export function getCandidateComponentLabel(componentId: string): string {
 
 /**
  * 將底層 GradeReport 轉譯為考生友善的術科評定摘要：
- * - 先給結論（合格 / 不合格），以評分規則人話說明主要功能（11 大項 0 容錯）與次要功能（門檻 ≤ 13 項）
+ * - 先給結論（合格 / 不合格），統一主次項口徑（fullyPassed + primaryFailed + secondaryOnlyFailed === functionalCaseCount）
  * - 自動統計影響最多評分點（PRIMARY 優先加權）的前 2 個優先修復元件，供一鍵展開與銜接 AI 跨層除錯
  */
 export function summarizeGradeForCandidate(
   report: GradeReport,
 ): CandidateGradeSummary {
   const complianceCases = report.caseResults.filter(isComplianceCase);
-  const complianceCase = complianceCases.find((c) => !c.passed) ?? complianceCases[0] ?? null;
+  const complianceCase =
+    complianceCases.find((c) => !c.passed) ?? complianceCases[0] ?? null;
   const functionalCases = report.caseResults.filter((c) => !isComplianceCase(c));
 
   const functionalCaseCount = functionalCases.length;
   const failedPrimaryCaseCount = functionalCases.filter(
     (c) => c.primaryFailed > 0,
+  ).length;
+  const secondaryOnlyFailedCaseCount = functionalCases.filter(
+    (c) => c.primaryFailed === 0 && !c.passed,
   ).length;
   const passedFunctionalCaseCount = functionalCases.filter((c) => c.passed).length;
   const compliancePassed = complianceCases.every((c) => c.passed);
@@ -105,11 +253,15 @@ export function summarizeGradeForCandidate(
 
   let primaryHeadline: string;
   if (report.primaryFailed === 0 && compliancePassed) {
-    primaryHeadline = `主要功能：全部通過（${functionalCaseCount} 大項全達成，0 錯誤）`;
+    if (secondaryOnlyFailedCaseCount === 0) {
+      primaryHeadline = `主要功能：全部通過（${functionalCaseCount} 大項全數達成，0 錯誤）`;
+    } else {
+      primaryHeadline = `主要功能：全部通過（0 項主要錯誤；另有 ${secondaryOnlyFailedCaseCount} 大項含次要扣分）`;
+    }
   } else if (!compliancePassed && failedPrimaryCaseCount === 0) {
-    primaryHeadline = '主要功能：§4 硬體／接線合規未通過（0 容錯）';
+    primaryHeadline = '主要功能：硬體／HMI 合規項目未通過（0 容錯）';
   } else if (!compliancePassed) {
-    primaryHeadline = `主要功能：未通過（${functionalCaseCount} 大項中 ${failedPrimaryCaseCount} 項未達成，另含 §4 合規違規，0 容錯）`;
+    primaryHeadline = `主要功能：未通過（${functionalCaseCount} 大項中 ${failedPrimaryCaseCount} 項未達成，另含合規違規，0 容錯）`;
   } else {
     primaryHeadline = `主要功能：未通過（${functionalCaseCount} 大項中 ${failedPrimaryCaseCount} 項未達成，0 容錯）`;
   }
@@ -191,7 +343,10 @@ export function summarizeGradeForCandidate(
     passed: report.passed,
     functionalCaseCount,
     failedPrimaryCaseCount,
+    primaryFailedCaseCount: failedPrimaryCaseCount,
+    secondaryOnlyFailedCaseCount,
     passedFunctionalCaseCount,
+    fullyPassedFunctionalCount: passedFunctionalCaseCount,
     compliancePassed,
     complianceCaseId: complianceCase?.caseId ?? null,
     primaryHeadline,
