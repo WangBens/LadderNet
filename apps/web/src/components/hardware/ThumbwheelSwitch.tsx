@@ -16,15 +16,9 @@ const DIGIT_META = [
   { place: 1, label: '10⁻¹' },
 ] as const;
 
-const QUICK_SETPOINTS = [
-  { label: '65.0', val: 650 },
-  { label: '100.0', val: 1000 },
-  { label: '150.0', val: 1500 },
-] as const;
-
 /**
- * 第 4 題擬真 4 位數 BCD 指撥開關（DSW：百 / 十 / 個 / 小數一位，0.1 kg 解析度）：
- * 撥動單一輪碼即刻觸發 SET_DSW，附常用測試設定值快捷鈕。
+ * 第 4 題擬真 4 位數 BCD 指撥開關（Phase 6.2.2 純立體撥碼輪版）：
+ * - 移除快捷鍵列，僅保留 4 位放大立體數字輪與上下 ▲/▼ 步進鍵，撥動即刻觸發 SET_DSW。
  */
 export function ThumbwheelSwitch({
   value,
@@ -63,7 +57,7 @@ export function ThumbwheelSwitch({
     >
       {callout}
       <div className="hw-dsw-head">
-        <span className="hw-dsw-title">指撥 DSW</span>
+        <span className="hw-dsw-title">指撥設定 DSW</span>
         <span
           className={`hw-dsw-readout ${inExamRange ? 'is-in-range' : 'is-warn'}`}
           title="官方測驗建議設定範圍 65.0～150.9 kg"
@@ -99,21 +93,6 @@ export function ThumbwheelSwitch({
               ▼
             </button>
           </div>
-        ))}
-      </div>
-
-      <div className="hw-dsw-presets" role="group" aria-label="常用設定值快捷鍵">
-        {QUICK_SETPOINTS.map((p) => (
-          <button
-            key={p.val}
-            type="button"
-            className={`hw-dsw-preset-btn ${clamped === p.val ? 'is-active' : ''}`}
-            disabled={disabled}
-            onClick={() => onChange(p.val)}
-            title={`快速設定指撥為 ${p.label} kg`}
-          >
-            {p.label}
-          </button>
         ))}
       </div>
     </div>

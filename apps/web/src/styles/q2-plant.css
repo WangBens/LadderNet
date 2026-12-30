@@ -1,8 +1,8 @@
 /* =========================================================================
- * Phase 6.2.1：第 2 題「兩部抽水機控制」空間重排
- * - 寬扁滿幅水塔 SVG（viewBox 1040×148，消滅左右黑邊）＋ 26px 緊湊水位測試列
- * - 下方 66:34 雙欄：左門板「三欄橫排夾擊放大 7" HMI」＋ 緊湊底列 BZ/COS2/EMS；
- *   右盤內 DIN 鋁軌緊湊排布 NFB+CB1+CB2 與直立雙鈕 MC1+TH1 / MC2+TH2 不壓扁
+ * Phase 6.2.2：第 2 題「兩部抽水機控制」飽滿視覺比例精修
+ * - 放大水塔動畫（viewBox 1000×156，零左右黑邊，高度提升更飽滿）
+ * - 下方 68:32 雙欄：左門板全面放大 VM+VS / AM+AS、7" HMI、雙球浮球與底排 BZ/COS2/EMS；
+ *   右盤內 DIN 鋁軌收緊上下留白，維持立體 NFB 撥桿與直立雙鈕 MC+TH 零壓扁
  * ========================================================================= */
 
 .plant-panel.is-q2-panel,
@@ -14,7 +14,6 @@
   padding: 4px 8px 4px;
 }
 
-/* 捲動吸頂微狀態條（單屏無捲動時由 IntersectionObserver 自動隱藏不佔空間） */
 .q2-water-sentinel {
   width: 100%;
   flex: 0 0 auto;
@@ -71,20 +70,20 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 3px 6px;
+  padding: 3px 5px;
   border-radius: 8px;
   background: #0c1424;
   border: 1px solid #24334b;
 }
 
-/* 寬扁滿幅水塔 SVG（1040×148）：水平撐滿不留左右黑邊 */
+/* 飽滿放大版水塔 SVG（viewBox 1000×156，高比例滿幅展開） */
 .water-tank-svg {
   width: 100%;
-  height: clamp(114px, 16vh, 146px);
+  height: clamp(134px, 19.5vh, 174px);
   display: block;
 }
 .stage-0-guide-layout .water-tank-svg {
-  height: clamp(98px, 14vh, 128px);
+  height: clamp(112px, 16.5vh, 148px);
 }
 
 @keyframes q2PipeDash {
@@ -103,7 +102,7 @@
   justify-content: space-between;
   gap: 6px;
   flex-wrap: nowrap;
-  min-height: 26px;
+  min-height: 25px;
   padding: 2px 7px;
   border-radius: 5px;
   background: #0a101d;
@@ -199,13 +198,13 @@
   color: #7dd3fc;
 }
 
-/* 第 2 題單屏 66:34 雙欄盤面（左三欄橫排門板，右緊湊盤內 DIN 鋁軌） */
+/* 第 2 題單屏 68:32 雙欄盤面（左飽滿操作門板，右緊湊盤內 DIN 鋁軌） */
 .plant-hardware-bay.is-q2-bay,
 .stage-0-guide-layout .plant-hardware-bay.is-q2-bay {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 66fr) minmax(308px, 34fr);
+  grid-template-columns: minmax(0, 68fr) minmax(294px, 32fr);
   gap: 8px;
   align-items: stretch;
 }
@@ -215,20 +214,20 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 5px;
-  padding: 6px 9px 6px;
+  gap: 6px;
+  padding: 6px 9px 7px;
   min-height: 0;
 }
 
-/* 上區三欄橫排夾擊放大 7" HMI：左 VM+VS/AM+AS（120px）｜ 中 HMI（吃滿剩餘寬高）｜ 右 雙球浮球（116px） */
+/* 上區三欄飽滿橫排：左放大 VM+VS/AM+AS（148px）｜ 中放大 7" HMI ｜ 右放大雙球浮球（138px） */
 .q2-door-main-trio {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) 116px;
-  gap: 8px;
+  grid-template-columns: 148px minmax(0, 1fr) 138px;
+  gap: 10px;
   align-items: center;
-  padding: 4px 6px;
+  padding: 6px 8px;
   border-radius: 7px;
   background: rgba(15, 23, 42, 0.56);
   border: 1px solid #2b3a50;
@@ -238,15 +237,15 @@
   display: flex;
   flex-direction: column;
   justify-content: space-evenly;
-  gap: 6px;
+  gap: 8px;
   height: 100%;
   min-height: 0;
 }
 
 .q2-meter-pair {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 4px;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 5px;
   align-items: center;
 }
 
@@ -254,22 +253,22 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  padding: 2px 3px;
-  border-radius: 5px;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 6px;
   background: #0f172a;
   border: 1px solid #334155;
 }
 
 .q2-meter-svg {
-  width: 48px;
-  height: 28px;
+  width: 60px;
+  height: 36px;
   display: block;
 }
 
 .q2-meter-digital {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 800;
   color: #38bdf8;
   line-height: 1.05;
@@ -277,25 +276,25 @@
 }
 
 .is-q2-door .hw-cam-bezel {
-  width: 56px;
-  height: 54px;
-  padding: 2px;
+  width: 68px;
+  height: 66px;
+  padding: 3px;
 }
 .is-q2-door .hw-cam-plate-title {
-  font-size: 7px;
+  font-size: 8px;
 }
 .is-q2-door .hw-cam-mark {
-  font-size: 7px;
+  font-size: 8px;
 }
 .is-q2-door .hw-cam-knob-btn {
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
 }
 
 /* 中欄 7" 全彩 HMI：盡可能吃滿中欄寬高並保等比不裁切 */
 .q2-hmi-bay {
   width: 100%;
-  max-width: min(100%, 490px);
+  max-width: min(100%, 496px);
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -306,7 +305,7 @@
   width: 100%;
 }
 
-/* 右欄：垂直擺放雙球連桿浮球開關 */
+/* 右欄：放大垂直雙球連桿浮球開關 */
 .q2-float-col {
   display: flex;
   align-items: center;
@@ -314,56 +313,70 @@
   height: 100%;
   min-height: 0;
 }
-.is-q2-door .hw-float-rod-unit {
+.is-q2-door .hw-dual-float {
   width: 100%;
-  padding: 4px 5px;
+  padding: 5px 6px;
+  gap: 4px;
 }
 .is-q2-door .hw-float-svg {
-  width: 98px;
-  height: 122px;
+  width: 118px;
+  height: 146px;
 }
 
-/* 底列（~72px）：精簡均勻橫排 BZ · COS2 · EMS */
+/* 底列：放大 BZ · COS2 · EMS 消除空曠黑底 */
 .q2-door-bottom-row {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   justify-items: center;
-  padding: 2px 12px 0;
+  padding: 3px 16px 0;
 }
 .q2-door-bottom-row .door-slot {
   flex: none;
   max-width: none;
   width: 100%;
-  gap: 2px;
+  gap: 3px;
 }
 .q2-door-bottom-row .cos-top-marks {
-  min-width: 78px;
-  gap: 5px;
+  min-width: 84px;
+  gap: 6px;
+}
+.q2-door-bottom-row .hw-shield {
+  max-width: 92px;
+  padding: 4px 6px 6px;
+  gap: 4px;
 }
 .q2-door-bottom-row .hw-shield-code {
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 .q2-door-bottom-row .hw-nameplate-top,
 .q2-door-bottom-row .hw-sub-state {
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
-.q2-door-bottom-row .hw-shield {
-  padding: 2px 4px 4px;
-  gap: 2px;
+.q2-door-bottom-row .hw-buzzer-grille {
+  width: 42px;
+  height: 42px;
+}
+.q2-door-bottom-row .hw-rotary-knob.is-cos .knob-bezel {
+  width: 42px;
+  height: 42px;
+}
+.q2-door-bottom-row .hw-emo-base {
+  width: 48px;
+  height: 48px;
 }
 
-/* 右側盤內 DIN 鋁軌（約 34% 寬，緊湊無多餘空隙且維持立體 NFB 與直立雙鈕 MC+TH 不壓扁） */
+/* 右側盤內 DIN 鋁軌（約 32% 寬，緊湊對齊消除空隙，維持立體 NFB 與直立雙鈕 MC+TH 不壓扁） */
 .din-apparatus-panel.is-q2-din,
 .stage-0-guide-layout .din-apparatus-panel.is-q2-din {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 5px;
+  justify-content: flex-start;
+  gap: 7px;
   padding: 6px 8px 6px;
   min-height: 0;
   overflow: visible;
@@ -396,13 +409,13 @@
   align-items: start;
 }
 
-/* 緊湊 34% 欄寬下確保 MC1/MC2 絲印（Shihlin / 21NC / 22NC）零裁切 */
+/* 確保 MC1/MC2 右側絲印（Shihlin / 21NC / 22NC）零裁切 */
 .is-q2-din .mc-face-center {
-  grid-template-columns: minmax(0, 0.86fr) 30px minmax(0, 1.06fr);
+  grid-template-columns: minmax(0, 0.86fr) 28px minmax(0, 1.08fr);
   gap: 2px;
 }
 .is-q2-din .mc-right-aux {
-  font-size: 6.5px;
+  font-size: 6.2px;
 }
 .is-q2-din .mccb-body {
   padding: 4px 5px;
@@ -412,7 +425,7 @@
   height: 44px;
 }
 .is-q2-din .mc-front-faceplate {
-  padding: 4px 5px;
+  padding: 4px 4px;
   gap: 2px;
 }
 .is-q2-din .mc-plunger-well {
@@ -428,7 +441,8 @@
 .is-q2-din .hw-th-copper-legs {
   height: 6px;
 }
-.is-q2-din .th-header {
+.is-q2-din .th-header,
+.is-q2-din .th-head-strip {
   padding: 2px 5px;
 }
 .is-q2-din .th-body-controls.is-two-btn {
@@ -441,62 +455,92 @@
   padding: 2px 3px;
 }
 
-/* 較矮視口（1536×743 與 1280×800）：嚴格 0px 垂直捲動且 HMI 維持大幅放大 */
+/* 較矮視口（1536×743 / 1280×800）：仍大幅保留動畫與操作件飽滿尺寸，同時嚴格 0px 捲動 */
 @media (max-height: 820px) {
   .water-tank-svg {
-    height: 112px;
+    height: 126px;
   }
   .stage-0-guide-layout .water-tank-svg {
-    height: 92px;
+    height: 102px;
   }
   .q2-door-main-trio {
-    grid-template-columns: 114px minmax(0, 1fr) 108px;
-    gap: 6px;
-    padding: 3px 5px;
+    grid-template-columns: 136px minmax(0, 1fr) 124px;
+    gap: 8px;
+    padding: 4px 6px;
+  }
+  .q2-meter-pair {
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 4px;
+  }
+  .q2-meter-svg {
+    width: 54px;
+    height: 31px;
+  }
+  .is-q2-door .hw-cam-bezel {
+    width: 60px;
+    height: 58px;
+    padding: 2px;
+  }
+  .is-q2-door .hw-cam-knob-btn {
+    width: 26px;
+    height: 26px;
   }
   .q2-hmi-bay {
-    max-width: min(100%, 440px);
+    max-width: min(100%, 446px);
   }
   .stage-0-guide-layout .q2-hmi-bay {
-    max-width: min(100%, 380px);
+    max-width: min(100%, 386px);
   }
   .is-q2-door .hw-float-svg {
-    width: 88px;
-    height: 106px;
+    width: 106px;
+    height: 122px;
   }
   .stage-0-guide-layout .is-q2-door .hw-float-svg {
-    width: 82px;
-    height: 94px;
+    width: 96px;
+    height: 102px;
+  }
+  .q2-door-bottom-row .hw-shield {
+    max-width: 84px;
+    padding: 3px 4px 4px;
+  }
+  .q2-door-bottom-row .hw-buzzer-grille,
+  .q2-door-bottom-row .hw-rotary-knob.is-cos .knob-bezel {
+    width: 36px;
+    height: 36px;
+  }
+  .q2-door-bottom-row .hw-emo-base {
+    width: 42px;
+    height: 42px;
   }
   .q2-door-bottom-row .hw-nameplate-top,
   .q2-door-bottom-row .hw-sub-state {
-    font-size: 9.5px;
+    font-size: 10px;
   }
   .is-q2-din .mccb-screw-row {
     padding: 1.5px 5px;
   }
   .is-q2-din .mccb-lever-well {
-    height: 38px;
+    height: 36px;
   }
   .stage-0-guide-layout .is-q2-din .mccb-lever-well {
-    height: 32px;
+    height: 30px;
   }
-  .is-q2-din .mc-screw-bar {
-    padding: 1.5px 4px;
+  .is-q2-din .mc-screw-strip {
+    padding: 2px 4px;
   }
   .is-q2-din .mc-plunger-well {
-    height: 32px;
+    height: 30px;
   }
   .stage-0-guide-layout .is-q2-din .mc-plunger-well {
-    height: 28px;
+    height: 26px;
   }
   .is-q2-din .th-trip-big-btn,
   .is-q2-din .th-reset-big-btn {
-    min-height: 30px;
+    min-height: 28px;
   }
   .stage-0-guide-layout .is-q2-din .th-trip-big-btn,
   .stage-0-guide-layout .is-q2-din .th-reset-big-btn {
-    min-height: 26px;
+    min-height: 24px;
   }
   .stage-0-guide-layout .is-q2-din .th-btn-sub {
     display: none;

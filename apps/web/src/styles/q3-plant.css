@@ -1,8 +1,8 @@
 /* =========================================================================
- * Phase 6.2.1：01300 第三題空間重排
- * - 上方寬扁滿幅滑台 SVG（viewBox 1060×138，消滅兩側黑邊，單行 20px 狀態頂列）
- * - 下方 70:30 雙欄：左門板取消 HMI 底排改採「左大幅放大 7" HMI ＋ 右 2×2 控制欄（COS1/COS2 + MPG/EMS）」；
- *   右盤內（30%）並排立體 NFB + 獨立 MC1（確保 Shihlin/21NC/22NC 零裁切）＋ 下排 SDE-010A2
+ * Phase 6.2.2：01300 第三題視覺比例精修
+ * - 放大上方滑台動畫（viewBox 1000×146，緊裁左右邊距並提高垂直高度）
+ * - 下方 73:27 雙欄：大幅縮小右側 SDE-010A2 狀態卡（緊湊不浪費空間，維持 MC1 絲印零裁切）；
+ *   左門板內同時擁有大尺寸圖三 7" HMI 與顯著放大之 2×2 操作件（COS1 / COS2 / 純旋轉 MPG / EMS）
  * ========================================================================= */
 
 .plant-panel.is-q3-panel,
@@ -24,8 +24,8 @@
 .q3-slide-stage {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 3px 8px 4px;
+  gap: 2px;
+  padding: 3px 6px 4px;
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -108,23 +108,23 @@
   font-weight: 700;
 }
 
-/* 寬扁滿幅滑台 SVG（1060×138）：水平撐滿不留左右黑邊 */
+/* 飽滿放大滑台 SVG（viewBox 1000×146，高比例滿幅展開） */
 .q3-slide-svg {
   width: 100%;
-  height: clamp(106px, 15vh, 138px);
+  height: clamp(128px, 18.5vh, 166px);
   display: block;
 }
 .stage-0-guide-layout .q3-slide-svg {
-  height: clamp(92px, 13vh, 122px);
+  height: clamp(106px, 15.5vh, 140px);
 }
 
-/* 下方 70:30 雙欄：左大幅放大門板與 7" HMI，右緊湊盤內器具與 SDE-010A2 */
+/* 下方 73:27 雙欄：左門板大空間給 HMI ＋ 放大 2×2 控制件；右盤內緊湊 27% */
 .plant-hardware-bay.is-q3-bay,
 .stage-0-guide-layout .plant-hardware-bay.is-q3-bay {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 70fr) minmax(248px, 30fr);
+  grid-template-columns: minmax(0, 73fr) minmax(242px, 27fr);
   gap: 8px;
   align-items: stretch;
 }
@@ -146,19 +146,19 @@
   padding-bottom: 3px;
 }
 
-/* 門板內左右並排：左區圖三 7" HMI 吃滿垂直高度（約 520–600px 寬）＋ 右區 2×2 控制欄（176px） */
+/* 門板內左右並排：左大尺寸圖三 7" HMI ＋ 右顯著放大 2×2 操作區（234px 寬） */
 .q3-door-body-split {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 178px;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 234px;
+  gap: 10px;
   align-items: center;
 }
 
 .q3-hmi-bay {
   width: 100%;
-  max-width: min(100%, 620px);
+  max-width: min(100%, 580px);
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -169,17 +169,17 @@
   width: 100%;
 }
 
-/* 右側 2×2 控制欄：上排 COS1 / COS2，下排純旋轉 MPG / EMS */
+/* 右側顯著放大 2×2 控制區（COS1 / COS2 / 純旋轉 MPG / EMS），消除上下行大段空白 */
 .q3-door-controls-2x2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: auto auto;
-  gap: 6px;
+  gap: 10px 8px;
   align-items: center;
   justify-items: center;
+  align-content: center;
   height: 100%;
-  align-content: space-evenly;
-  padding: 5px 5px;
+  padding: 8px 8px;
   border-radius: 7px;
   background: rgba(11, 17, 32, 0.56);
   border: 1px solid #26354f;
@@ -188,56 +188,56 @@
   flex: none;
   max-width: none;
   width: 100%;
-  gap: 2px;
+  gap: 3px;
 }
 .q3-door-controls-2x2 .hw-nameplate-top,
 .q3-door-controls-2x2 .hw-sub-state {
-  font-size: 9.5px;
-  line-height: 1.15;
+  font-size: 11px;
+  line-height: 1.2;
 }
 .q3-door-controls-2x2 .hw-shield {
-  max-width: 72px;
-  padding: 2px 3px 4px;
-  gap: 2px;
+  max-width: 98px;
+  padding: 4px 5px 6px;
+  gap: 4px;
 }
 .q3-door-controls-2x2 .hw-rotary-knob.is-cos .knob-bezel {
-  width: 34px;
-  height: 34px;
+  width: 46px;
+  height: 46px;
 }
-.q3-door-controls-2x2 .hw-ems-box {
-  width: 48px;
-  height: 48px;
+.q3-door-controls-2x2 .hw-emo-base {
+  width: 54px;
+  height: 54px;
 }
-.q3-door-controls-2x2 .hw-ems-mushroom {
-  width: 32px;
-  height: 32px;
+.q3-door-controls-2x2 .hw-emo-dome {
+  width: 38px;
+  height: 38px;
 }
 
 .cos3-top-marks {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
+  gap: 3px;
   width: 100%;
   margin-bottom: 1px;
 }
 .cos3-top-marks .cos-mark-btn {
   width: auto;
-  height: 15px;
-  font-size: 9.5px;
+  height: 18px;
+  font-size: 10.5px;
   padding: 0;
   text-align: center;
 }
 
-/* 純旋轉電子手搖輪 MPG（緊湊嵌入 2×2 格內） */
+/* 顯著放大純旋轉電子手搖輪 MPG */
 .mpg-handwheel-unit {
   position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 3px 3px;
-  border-radius: 6px;
+  gap: 4px;
+  padding: 5px 5px;
+  border-radius: 7px;
   background: var(--bg);
   border: 1px solid var(--border-strong);
 }
@@ -249,13 +249,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
 }
 .mpg-step-badge {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 700;
-  padding: 0.5px 3px;
+  padding: 1px 5px;
   border-radius: 3px;
   background: rgba(56, 189, 248, 0.14);
   border: 1px solid rgba(56, 189, 248, 0.35);
@@ -263,14 +263,14 @@
   white-space: nowrap;
 }
 .mpg-dial-bezel {
-  width: 56px;
-  height: 56px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #475569 0%, #1e293b 65%, #0f172a 100%);
-  border: 2px solid #64748b;
+  border: 2.5px solid #64748b;
   box-shadow:
     inset 0 2px 4px rgba(255, 255, 255, 0.14),
-    0 2px 6px rgba(0, 0, 0, 0.45);
+    0 3px 8px rgba(0, 0, 0, 0.45);
   display: grid;
   place-items: center;
   cursor: grab;
@@ -282,8 +282,8 @@
 }
 .mpg-dial-rotor {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   background: repeating-conic-gradient(
     from 0deg,
@@ -296,28 +296,28 @@
 }
 .mpg-dial-mark {
   position: absolute;
-  top: 3px;
-  width: 2.5px;
-  height: 7px;
+  top: 4px;
+  width: 3px;
+  height: 9px;
   border-radius: 2px;
   background: #38bdf8;
 }
 .mpg-dial-handle-peg {
   position: absolute;
-  bottom: 4px;
-  width: 10px;
-  height: 10px;
+  bottom: 5px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #f1f5f9 0%, #94a3b8 65%, #475569 100%);
   border: 1.5px solid #0f172a;
 }
 .mpg-dial-center {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 800;
   color: #e2e8f0;
   background: #0f172a;
-  padding: 0.5px 3px;
+  padding: 1px 4px;
   border-radius: 3px;
   border: 1px solid #475569;
 }
@@ -325,13 +325,13 @@
   display: none;
 }
 
-/* 右側盤內 DIN 鋁軌與士林 SDE-010A2 面板（30% 寬，精準確保 MC1 右側絲印零裁切） */
+/* 右側盤內 DIN 鋁軌（27% 緊湊欄寬，大幅壓縮 SDE-010A2 空白、確保 MC1 絲印零裁切） */
 .din-apparatus-panel.is-q3-din,
 .stage-0-guide-layout .din-apparatus-panel.is-q3-din {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 5px;
+  justify-content: flex-start;
+  gap: 8px;
   padding: 6px 7px;
   min-height: 0;
   border: 1.5px solid var(--border-strong);
@@ -340,13 +340,13 @@
 .din-rail-row.is-q3-top-rail {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: minmax(82px, 0.82fr) minmax(134px, 1.18fr);
+  grid-template-columns: minmax(78px, 0.8fr) minmax(134px, 1.2fr);
   gap: 5px;
   align-items: start;
 }
 .is-q3-din .hw-mccb {
-  min-width: 78px;
-  max-width: 112px;
+  min-width: 76px;
+  max-width: 108px;
 }
 .is-q3-din .mccb-body {
   padding: 3px 4px 4px;
@@ -387,12 +387,11 @@
   letter-spacing: -0.3px;
 }
 
+/* 精簡緊湊版士林 SDE-010A2 狀態卡（移除 flex 撐高造成的整段空黑區） */
 .sde-drive-panel {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 5px;
   padding: 6px 8px;
   border-radius: var(--radius-md);
@@ -413,15 +412,15 @@
 }
 .sde-drive-head strong {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   color: #f8fafc;
   white-space: nowrap;
 }
 .sde-pwr-pill {
-  padding: 1.5px 6px;
+  padding: 1px 6px;
   border-radius: 4px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
@@ -437,36 +436,36 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: var(--radius-sm);
   background: #06090f;
   border: 1px solid var(--border-strong);
 }
 .sde-7seg-val {
   font-family: var(--font-mono);
-  font-size: 17px;
+  font-size: 15.5px;
   font-weight: 900;
   letter-spacing: 1px;
   color: #fb7185;
 }
 .sde-7seg-sub {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   color: #7dd3fc;
 }
 .sde-led-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 4px;
+  gap: 3px;
 }
 .sde-led-chip {
-  padding: 3px 5px;
+  padding: 2.5px 4px;
   border-radius: 4px;
   background: var(--bg);
   border: 1px solid var(--border);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: #64748b;
   text-align: center;
@@ -486,9 +485,9 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding-top: 4px;
+  padding-top: 3px;
   border-top: 1px solid var(--border);
-  font-size: 10px;
+  font-size: 9.5px;
   color: #94a3b8;
 }
 .sde-param-footer strong {
@@ -496,44 +495,60 @@
 }
 .sde-pa-list {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   color: #cbd5e1;
 }
 
-/* 較矮視口（1536×743 / 1280×800）：嚴格 0px 垂直捲動，同時讓圖三 7" HMI 保持大幅放大 */
+/* 較矮視口（1536×743 / 1280×800）：仍維持大滑台、大 HMI、放大 2×2 控制件與 0px 捲動 */
 @media (max-height: 820px) {
   .q3-slide-svg {
-    height: 102px;
+    height: 118px;
   }
   .stage-0-guide-layout .q3-slide-svg {
-    height: 88px;
+    height: 98px;
   }
   .q3-door-body-split {
-    grid-template-columns: minmax(0, 1fr) 168px;
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) 218px;
+    gap: 8px;
   }
   .q3-hmi-bay {
-    max-width: min(100%, 580px);
+    max-width: min(100%, 546px);
   }
   .stage-0-guide-layout .q3-hmi-bay {
-    max-width: min(100%, 510px);
+    max-width: min(100%, 478px);
   }
-  .mpg-dial-bezel {
+  .q3-door-controls-2x2 {
+    gap: 7px 6px;
+    padding: 5px 6px;
+  }
+  .q3-door-controls-2x2 .hw-shield {
+    max-width: 90px;
+    padding: 3px 4px 5px;
+  }
+  .q3-door-controls-2x2 .hw-rotary-knob.is-cos .knob-bezel {
+    width: 40px;
+    height: 40px;
+  }
+  .q3-door-controls-2x2 .hw-emo-base {
     width: 48px;
     height: 48px;
   }
+  .mpg-dial-bezel {
+    width: 64px;
+    height: 64px;
+  }
   .mpg-dial-rotor {
-    width: 38px;
-    height: 38px;
+    width: 52px;
+    height: 52px;
   }
   .is-q3-din .mccb-lever-well {
-    height: 38px;
+    height: 36px;
   }
   .stage-0-guide-layout .is-q3-din .mccb-lever-well {
-    height: 32px;
+    height: 30px;
   }
   .sde-7seg-val {
-    font-size: 15px;
+    font-size: 14px;
   }
 }
 

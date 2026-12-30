@@ -1,8 +1,12 @@
 /* =========================================================================
- * Phase 6.2.1：01300 第四題「粉料秤重控制系統」空間重排
- * - 寬扁滿幅四段秤重 SVG（viewBox 1060×148，消滅兩側黑邊，徹底解決 LS-G 重疊）
- * - 下方 68:32 雙欄：左門板放大圖 4-7 7" HMI（佔上區 ~60%）＋ 右整合 PL1–3/BZ + DSW + VR；
- *   右盤內頂排 NFB + FBs-1HLC5，下排對稱雙欄「左 MC1 + TH 15A（僅保護 M1）」vs「右 MC2 + 斷電 3s/10s」
+ * Phase 6.2.2：01300 第四題「粉料秤重控制系統」全面擬真重排
+ * - 上方飽滿寬幅四段秤重 SVG（viewBox 1000×156，零黑邊、零標籤重疊）
+ * - 下方 72:28 雙欄：
+ *   * 左門板：左半大尺寸圖 4-7 7" HMI 吃滿高度；右半 4 列整齊立體工業元件
+ *     (1) 30φ 菲涅耳金屬環 PL1–3 + BZ (2) 純 4 位指撥 DSW + 純多圈旋轉 VR
+ *     (3) 5 顆立體旋轉開關 COS1–COS5 (4) 30φ 金屬環押扣 PB1–3 + 蘑菇頭 PB4
+ *   * 右盤內（~28% 寬）：移除 FBs-1HLC5 卡片；頂排 NFB + 斷電 3s/10s；
+ *     底排對稱雙欄「左 MC1 + TH 15A（僅保護 M1）」vs「右獨立 MC2」
  * ========================================================================= */
 
 .plant-panel.is-q4-panel,
@@ -21,7 +25,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 3px 8px 4px;
+  padding: 3px 6px 4px;
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -77,14 +81,14 @@
   flex-wrap: nowrap;
 }
 
-/* 寬扁滿幅秤重 SVG（1060×148）：水平撐滿不留左右黑邊 */
+/* 飽滿放大版秤重 SVG（viewBox 1000×156，高比例滿幅展開） */
 .q4-weigh-svg {
   width: 100%;
-  height: clamp(106px, 15vh, 140px);
+  height: clamp(124px, 18vh, 162px);
   display: block;
 }
 .stage-0-guide-layout .q4-weigh-svg {
-  height: clamp(92px, 13vh, 124px);
+  height: clamp(104px, 15vh, 138px);
 }
 
 @keyframes q4FlowDash {
@@ -96,13 +100,13 @@
   animation: q4FlowDash 0.65s linear infinite;
 }
 
-/* 下方 68:32 雙欄盤面（左放大操作門板、右對稱盤內 DIN 鋁軌與稱重模組） */
+/* 下方 72:28 雙欄盤面（左大門板、右精簡盤內器具） */
 .plant-hardware-bay.is-q4-bay,
 .stage-0-guide-layout .plant-hardware-bay.is-q4-bay {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 68fr) minmax(268px, 32fr);
+  grid-template-columns: minmax(0, 72fr) minmax(252px, 28fr);
   gap: 8px;
   align-items: stretch;
 }
@@ -111,29 +115,28 @@
 .stage-0-guide-layout .control-door-panel.is-q4-door {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 5px;
-  padding: 6px 9px 6px;
+  gap: 4px;
+  padding: 5px 8px 6px;
   min-height: 0;
   background: #172030;
   border: 1.5px solid var(--border-strong);
   box-shadow: none;
 }
 
-/* 左門板上區：左側 ~60% 大幅放大圖 4-7 7" HMI ｜ 右側 ~40% PL1–3/BZ + DSW + VR */
-.q4-door-upper-grid {
+/* 門板雙半區：左大尺寸圖 4-7 7" HMI ｜ 右 4 列整齊立體實體元件 */
+.q4-door-main-split {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.48fr) minmax(216px, 1fr);
+  grid-template-columns: minmax(0, 0.96fr) minmax(356px, 1.18fr);
   gap: 8px;
-  align-items: center;
+  align-items: stretch;
 }
 
 .q4-hmi-bay {
   width: 100%;
-  max-width: min(100%, 468px);
-  margin: 0 auto;
+  max-width: min(100%, 440px);
+  margin: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -143,98 +146,114 @@
   width: 100%;
 }
 
-.q4-door-right-deck {
+/* 右半區 4 列整齊立體元件網格 */
+.q4-door-controls-stack {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 5px;
-  min-width: 0;
-  height: 100%;
-}
-
-/* PL1–PL3 指示燈與 BZ 精簡列 */
-.q4-lamps-bz-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   gap: 4px;
-  align-items: center;
+  min-width: 0;
+  min-height: 0;
   padding: 4px 6px;
   border-radius: 7px;
-  background: rgba(11, 17, 32, 0.72);
-  border: 1px solid #26354e;
-}
-.q4-lamp-slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.q4-lamp-title {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: #cbd5e1;
-  white-space: nowrap;
-}
-.q4-pilot-lens {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 900;
-  border: 2px solid #475569;
-  color: #94a3b8;
-  background: #111827;
-  transition: 120ms ease;
-}
-.q4-pilot-lens.tone-green.is-lit {
-  background: radial-gradient(circle at 35% 32%, #86efac 0%, #22c55e 60%, #15803d 100%);
-  border-color: #bbf7d0;
-  color: #052e16;
-  box-shadow: 0 0 12px rgba(34, 197, 94, 0.65);
-}
-.q4-pilot-lens.tone-amber.is-lit {
-  background: radial-gradient(circle at 35% 32%, #fde68a 0%, #f59e0b 60%, #b45309 100%);
-  border-color: #fef3c7;
-  color: #451a03;
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.65);
-}
-.q4-pilot-lens.tone-red.is-lit {
-  background: radial-gradient(circle at 35% 32%, #fca5a5 0%, #ef4444 60%, #b91c1c 100%);
-  border-color: #fecaca;
-  color: #ffffff;
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.72);
-}
-.q4-bz-compact-wrap .door-slot {
-  max-width: none;
-  padding: 0;
-  gap: 1px;
-}
-.q4-bz-compact-wrap .hw-nameplate-top,
-.q4-bz-compact-wrap .bz-mode-chip {
-  font-size: 9px;
+  background: rgba(11, 17, 32, 0.52);
+  border: 1px solid #26354f;
 }
 
-/* 指撥開關 DSW ＋ 荷重元 VR 並排 */
-.q4-dsw-vr-row {
-  flex: 1 1 0;
-  min-height: 0;
+.q4-door-controls-stack .door-slot {
+  flex: none;
+  max-width: none;
+  width: 100%;
+  gap: 1.5px;
+}
+.q4-door-controls-stack .hw-nameplate-top {
+  font-size: 9.5px;
+  line-height: 1.1;
+}
+.q4-door-controls-stack .hw-sub-state {
+  font-size: 9px;
+  line-height: 1.1;
+}
+.q4-door-controls-stack .hw-shield {
+  width: 100%;
+  max-width: 68px;
+  padding: 2px 3px 4px;
+  gap: 2px;
+}
+.q4-door-controls-stack .hw-shield-code {
+  font-size: 9px;
+}
+.q4-door-controls-stack .hw-sub-state.is-ok-text {
+  color: #6ee7b7;
+}
+.q4-door-controls-stack .hw-sub-state.is-danger-text {
+  color: #fca5a5;
+}
+
+/* 第 1 列：30φ 菲涅耳燈 PL1–3 ＋ BZ（對齊 Q1 外觀） */
+.q4-row-lamps {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  align-items: start;
+  justify-items: center;
+}
+.q4-row-lamps .hw-dome-lamp,
+.q4-row-lamps .hw-buzzer-grille {
+  width: 30px;
+  height: 30px;
+}
+.q4-row-lamps .bz-louver-ring {
+  width: 16px;
+  height: 16px;
+}
+.q4-row-lamps .bz-mode-chip {
+  font-size: 8.5px;
+  padding: 0 5px;
+}
+
+/* Q4 專屬 30φ 菲涅耳指示燈光色（PL1 綠 / PL2 琥珀黃 / PL3 警示紅） */
+.hw-dome-lamp.tone-q4-green.is-lit {
+  border-color: #bbf7d0;
+  background: radial-gradient(circle at 40% 36%, #ecfdf5 0%, #4ade80 48%, #15803d 100%);
+  box-shadow:
+    0 0 10px #4ade80,
+    0 0 20px rgba(34, 197, 94, 0.8),
+    inset 0 0 6px #ffffff;
+}
+.hw-dome-lamp.tone-q4-amber.is-lit {
+  border-color: #fef3c7;
+  background: radial-gradient(circle at 40% 36%, #fffbeb 0%, #fbbf24 50%, #b45309 100%);
+  box-shadow:
+    0 0 10px #fbbf24,
+    0 0 20px rgba(245, 158, 11, 0.8),
+    inset 0 0 6px #ffffff;
+}
+.hw-dome-lamp.tone-q4-red.is-lit {
+  border-color: #fecaca;
+  background: radial-gradient(circle at 42% 38%, #fef2f2 0%, #f87171 45%, #b91c1c 100%);
+  box-shadow:
+    0 0 10px #f87171,
+    0 0 22px rgba(239, 68, 68, 0.88),
+    inset 0 0 6px #ffffff;
+}
+
+/* 第 2 列：數值輸入（純 4 位立體指撥 DSW ＋ 純旋轉荷重元 VR） */
+.q4-row-numeric {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
+  gap: 6px;
   align-items: stretch;
 }
 
-/* 4 位 BCD 指撥開關元件 */
+/* 放大純 4 位 BCD 指撥開關（移除快捷列後字體與撥輪更清晰） */
 .hw-dsw-unit {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 3px;
-  padding: 4px 5px;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 7px;
   border-radius: 7px;
   background: #0c1322;
   border: 1px solid #334155;
@@ -244,17 +263,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 3px;
+  gap: 4px;
 }
 .hw-dsw-title {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 800;
   color: #cbd5e1;
   white-space: nowrap;
 }
 .hw-dsw-readout {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 900;
   color: #6ee7b7;
   white-space: nowrap;
@@ -265,23 +284,23 @@
 .hw-dsw-wheels {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2.5px;
+  gap: 4px;
 }
 .hw-dsw-wheel-col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 1.5px;
 }
 .hw-dsw-step-btn {
   width: 100%;
   padding: 0;
-  height: 14px;
+  height: 16px;
   border-radius: 3px;
   border: 1px solid #334155;
   background: #172136;
   color: #cbd5e1;
-  font-size: 8px;
+  font-size: 9px;
   line-height: 1;
 }
 .hw-dsw-step-btn:hover:not(:disabled) {
@@ -291,67 +310,42 @@
 .hw-dsw-drum {
   position: relative;
   width: 100%;
-  height: 22px;
-  border-radius: 3px;
+  height: 28px;
+  border-radius: 4px;
   background: linear-gradient(180deg, #06090f 0%, #1e293b 50%, #06090f 100%);
-  border: 1px solid #475569;
+  border: 1.5px solid #475569;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7);
   display: grid;
   place-items: center;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 15.5px;
   font-weight: 900;
   color: #f8fafc;
 }
 .hw-dsw-drum.has-dot-after::after {
   content: ".";
   position: absolute;
-  right: -3px;
+  right: -3.5px;
   bottom: -2px;
   color: #38bdf8;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 900;
   z-index: 2;
 }
-.hw-dsw-presets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-}
-.hw-dsw-preset-btn {
-  padding: 1.5px 1px;
-  border-radius: 3px;
-  border: 1px solid #334155;
-  background: #141e33;
-  color: #94a3b8;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 700;
-}
-.hw-dsw-preset-btn:hover:not(:disabled),
-.hw-dsw-preset-btn.is-active {
-  border-color: #38bdf8;
-  background: rgba(14, 165, 233, 0.22);
-  color: #e0f2fe;
-}
 
-/* 荷重元 VR 多圈精密電位計 */
-.hw-vr-unit {
+/* 純多圈旋轉輪盤荷重元 VR（移除滑桿與快捷鈕，下方直接顯示數值） */
+.hw-vr-unit.is-pure-dial {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: center;
   gap: 3px;
-  padding: 4px 5px;
+  padding: 4px 6px;
   border-radius: 7px;
   background: #0c1322;
   border: 1px solid #334155;
   min-width: 0;
-}
-.hw-vr-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px;
 }
 .hw-vr-title {
   font-size: 10px;
@@ -359,26 +353,16 @@
   color: #cbd5e1;
   white-space: nowrap;
 }
-.hw-vr-readout {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 800;
-  color: #7dd3fc;
-  white-space: nowrap;
-}
-.hw-vr-body {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex: 1;
-}
 .hw-vr-dial {
-  width: 42px;
-  height: 42px;
+  width: 58px;
+  height: 58px;
   flex-shrink: 0;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #475569 0%, #1e293b 65%, #0f172a 100%);
-  border: 2px solid #64748b;
+  border: 2.5px solid #64748b;
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.14),
+    0 3px 8px rgba(0, 0, 0, 0.5);
   display: grid;
   place-items: center;
   cursor: grab;
@@ -390,227 +374,160 @@
 }
 .hw-vr-rotor {
   position: relative;
-  width: 30px;
-  height: 30px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
-  background: #0f172a;
+  background: repeating-conic-gradient(
+    from 0deg,
+    #334155 0deg 8deg,
+    #1e293b 8deg 16deg
+  );
   border: 1.5px solid #94a3b8;
   display: grid;
   place-items: center;
 }
 .hw-vr-pointer {
   position: absolute;
-  top: 2px;
-  width: 2.5px;
-  height: 7px;
+  top: 3px;
+  width: 3px;
+  height: 10px;
   border-radius: 2px;
   background: #38bdf8;
 }
 .hw-vr-hub {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 900;
   color: #e2e8f0;
+  background: #0f172a;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid #475569;
 }
-.hw-vr-controls {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+.hw-vr-readout-bar {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
 }
-.hw-vr-controls input[type="range"] {
-  width: 100%;
-  margin: 0;
-  accent-color: #38bdf8;
+.hw-vr-kg {
+  font-size: 11px;
+  font-weight: 900;
+  color: #7dd3fc;
 }
-.hw-vr-quick-row {
+.hw-vr-turns {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+/* 第 3 列：5 顆立體旋轉開關 COS1–COS5 */
+.q4-row-rotaries {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  align-items: start;
+  justify-items: center;
+}
+.q4-row-rotaries .hw-shield {
+  max-width: 72px;
+}
+.q4-row-rotaries .cos-top-marks {
+  gap: 1.5px;
+  padding: 0 1px;
+}
+.q4-row-rotaries .cos-mark-btn {
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+}
+.q4-row-rotaries .cos3-top-marks {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-}
-.hw-vr-quick-btn {
-  padding: 1.5px 1px;
-  border-radius: 3px;
-  border: 1px solid #334155;
-  background: #141e33;
-  color: #94a3b8;
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.hw-vr-quick-btn:hover:not(:disabled) {
-  border-color: #38bdf8;
-  color: #ffffff;
-}
-
-/* 底排分區防擠壓：三聯 LT1–3 ｜ COS4 ｜ LS-G ｜ PB1–3 ｜ PB4 (EMS) */
-.q4-door-bottom-strip {
-  flex: 0 0 auto;
-  display: grid;
-  grid-template-columns: minmax(126px, 1.18fr) minmax(72px, 0.72fr) minmax(72px, 0.7fr) minmax(146px, 1.38fr) minmax(66px, 0.68fr);
-  gap: 6px;
-  align-items: center;
-  padding-top: 2px;
-}
-.q4-door-bottom-strip .door-slot {
-  flex: none;
-  max-width: none;
+  gap: 1.5px;
   width: 100%;
-  gap: 2px;
 }
-.q4-door-bottom-strip .hw-nameplate-top,
-.q4-door-bottom-strip .hw-sub-state {
-  font-size: 9.5px;
-}
-
-.q4-level-bank {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 4px 5px;
-  border-radius: 7px;
-  background: #0c1322;
-  border: 1px solid #334155;
-}
-.q4-bank-head {
-  font-size: 9.5px;
-  font-weight: 800;
-  color: #94a3b8;
-  text-align: center;
-  white-space: nowrap;
-}
-.q4-level-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
-}
-.q4-level-toggle {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 3px 2px;
-  border-radius: 5px;
-  border: 1.5px solid #334155;
-  background: #111827;
-  color: #cbd5e1;
-  font-family: var(--font-mono);
-}
-.q4-level-toggle strong {
-  font-size: 10px;
-  font-weight: 900;
-}
-.q4-level-toggle span {
-  font-size: 9px;
-  font-weight: 800;
-}
-.q4-level-toggle.is-full {
-  border-color: #22c55e;
-  background: rgba(16, 185, 129, 0.2);
-  color: #86efac;
-}
-.q4-level-toggle.is-empty {
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.2);
-  color: #fecaca;
-}
-.q4-level-toggle.is-hl-pill {
-  outline: 2px solid #facc15;
-  outline-offset: 1px;
-}
-
-.q4-lsg-btn {
-  width: 100%;
-  padding: 5px 4px;
-  border-radius: 6px;
-  border: 1.5px solid #334155;
-  background: #0f172a;
-  color: #cbd5e1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  font-size: 10px;
-}
-.q4-lsg-btn strong {
-  font-size: 10px;
-  font-weight: 800;
-}
-.q4-lsg-btn span {
-  font-family: var(--font-mono);
+.q4-row-rotaries .cos3-top-marks .cos-mark-btn {
+  width: auto;
+  height: 14px;
   font-size: 9px;
 }
-.q4-lsg-btn.is-closed {
-  border-color: #22c55e;
-  background: rgba(16, 185, 129, 0.16);
-  color: #86efac;
+.q4-row-rotaries .hw-rotary-knob.is-cos .knob-bezel {
+  width: 30px;
+  height: 30px;
 }
-.q4-lsg-btn.is-open {
-  border-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.18);
-  color: #fde68a;
-}
-.q4-lsg-btn.is-forced-open {
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.24);
-  color: #fecaca;
+.q4-row-rotaries .hw-shield-code {
+  font-size: 8px;
+  letter-spacing: 0;
 }
 
-.q4-pb-cluster {
+/* 第 4 列：30φ 立體金屬環押扣 PB1–PB3 ＋ 黃底紅蘑菇頭 PB4 */
+.q4-row-buttons {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
-  align-items: end;
+  align-items: start;
+  justify-items: center;
 }
-.q4-pb-slot {
+.q4-row-buttons .hw-push-bezel {
+  width: 36px;
+  height: 36px;
+  padding: 3.5px;
+}
+.q4-row-buttons .hw-emo-base {
+  width: 38px;
+  height: 38px;
+  padding: 3px;
+}
+.q4-row-buttons .hw-emo-dome {
+  width: 26px;
+  height: 26px;
+}
+.q4-row-buttons .hw-push-cap {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  border-radius: 6px;
-}
-.q4-push-btn {
-  width: 40px;
-  height: 40px;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  border: 2.5px solid #94a3b8;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 900;
-  color: #ffffff;
-  box-shadow:
-    inset 0 2px 3px rgba(255, 255, 255, 0.32),
-    0 3px 6px rgba(0, 0, 0, 0.55);
-  transition: transform 60ms ease;
-}
-.q4-push-btn.tone-green {
-  background: radial-gradient(circle at 35% 30%, #4ade80 0%, #16a34a 65%, #14532d 100%);
-  border-color: #86efac;
-}
-.q4-push-btn.tone-blue {
-  background: radial-gradient(circle at 35% 30%, #38bdf8 0%, #0284c7 65%, #0c4a6e 100%);
-  border-color: #7dd3fc;
-}
-.q4-push-btn.tone-amber {
-  background: radial-gradient(circle at 35% 30%, #fcd34d 0%, #d97706 65%, #78350f 100%);
-  border-color: #fde68a;
-  color: #1c1917;
-}
-.q4-push-btn.is-pressed {
-  transform: translateY(2px) scale(0.95);
+  transition: transform 65ms ease, box-shadow 65ms ease, filter 65ms ease;
 }
 
-/* 右側盤內 DIN 鋁軌（頂排 NFB + FBs-1HLC5；下排對稱左 MC1+TH 15A、右 MC2 + 斷電 3s/10s） */
+/* Q4 專屬 30φ 立體金屬環押扣色系（PB1 綠 / PB2 藍 / PB3 琥珀黃） */
+.hw-push-bezel.is-green .hw-push-cap {
+  background: radial-gradient(circle at 35% 30%, #86efac 0%, #22c55e 52%, #15803d 100%);
+  border: 1.5px solid #166534;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55), inset 0 2px 3px rgba(255, 255, 255, 0.5);
+}
+.hw-push-bezel.is-green.is-pressed .hw-push-cap {
+  transform: scale(0.9) translateY(1.5px);
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(34, 197, 94, 0.55);
+}
+.hw-push-bezel.is-blue .hw-push-cap {
+  background: radial-gradient(circle at 35% 30%, #7dd3fc 0%, #0284c7 54%, #0c4a6e 100%);
+  border: 1.5px solid #075985;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55), inset 0 2px 3px rgba(255, 255, 255, 0.5);
+}
+.hw-push-bezel.is-blue.is-pressed .hw-push-cap {
+  transform: scale(0.9) translateY(1.5px);
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(56, 189, 248, 0.55);
+}
+.hw-push-bezel.is-amber .hw-push-cap {
+  background: radial-gradient(circle at 35% 30%, #fef08a 0%, #f59e0b 52%, #b45309 100%);
+  border: 1.5px solid #92400e;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55), inset 0 2px 3px rgba(255, 255, 255, 0.5);
+}
+.hw-push-bezel.is-amber.is-pressed .hw-push-cap {
+  transform: scale(0.9) translateY(1.5px);
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(245, 158, 11, 0.55);
+}
+
+/* 右側盤內 DIN 鋁軌（~28% 寬，無 FBs-1HLC5 卡片；頂排 NFB + 斷電 3s/10s；底排左 MC1+TH 15A、右 MC2） */
 .din-apparatus-panel.is-q4-din,
 .stage-0-guide-layout .din-apparatus-panel.is-q4-din {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 8px;
   padding: 6px 7px;
   min-height: 0;
   border: 1.5px solid var(--border-strong);
@@ -620,124 +537,23 @@
 .din-rail-row.is-q4-top-rail {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: minmax(82px, 0.78fr) minmax(0, 1.22fr);
+  grid-template-columns: minmax(78px, 0.84fr) minmax(0, 1.16fr);
   gap: 6px;
   align-items: stretch;
 }
 .is-q4-din .hw-mccb {
-  min-width: 78px;
-  max-width: 112px;
+  min-width: 76px;
+  max-width: 108px;
 }
 .is-q4-din .mccb-body {
-  padding: 3px 5px 4px;
+  padding: 3px 4px 4px;
   gap: 3px;
 }
 .is-q4-din .mccb-lever-well {
   height: 44px;
 }
 
-/* 頂排右側：精簡永宏 FBs-1HLC5 通訊狀態卡 */
-.q4-hlc-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: #0c1322;
-  border: 1px solid #334155;
-  min-width: 0;
-}
-.q4-hlc-card.is-ready {
-  border-color: rgba(34, 197, 94, 0.55);
-}
-.q4-hlc-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-.q4-hlc-head strong {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #f8fafc;
-  white-space: nowrap;
-}
-.q4-hlc-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: #94a3b8;
-}
-.q4-hlc-metrics strong {
-  color: #e2e8f0;
-}
-.q4-hlc-raw {
-  color: #6ee7b7;
-  font-weight: 800;
-}
-
-/* 下排對稱雙欄（嚴格 1fr : 1fr，TH 15A 僅掛於左欄 MC1 下方，右欄 MC2 下方擺斷電 3s/10s） */
-.din-rail-row.is-lower-rail.is-q4-mcth-row {
-  flex: 1 1 0;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  align-items: stretch;
-}
-.q4-din-col {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  min-width: 0;
-  gap: 5px;
-}
-.q4-din-col .hw-mcth-unit {
-  width: 100%;
-  max-width: none;
-  flex: 0 0 auto;
-}
-.q4-din-col.is-mc2-outage-col {
-  justify-content: space-between;
-}
-
-/* 確保 MC1 / MC2 右側絲印（Shihlin / 21NC / 22NC）零裁切 */
-.is-q4-din .hw-mcth-unit.is-compact .mc-front-faceplate {
-  padding: 4px 3px;
-}
-.is-q4-din .hw-mcth-unit.is-compact .mc-face-center {
-  grid-template-columns: minmax(0, 0.82fr) 26px minmax(0, 1.12fr);
-  gap: 1.5px;
-}
-.is-q4-din .hw-mcth-unit.is-compact .mc-plunger-well {
-  height: 34px;
-}
-.is-q4-din .hw-mcth-unit.is-compact .mc-plunger-block {
-  width: 16px;
-  height: 13px;
-}
-.is-q4-din .hw-mcth-unit.is-compact .mc-right-aux {
-  font-size: 6px;
-  overflow: visible;
-}
-.is-q4-din .hw-mcth-unit.is-compact .mc-shihlin-mark {
-  font-size: 6.4px;
-  letter-spacing: -0.25px;
-}
-.is-q4-din .hw-mcth-unit.is-compact .th-body-controls.is-two-btn {
-  padding: 4px 4px;
-  gap: 4px;
-}
-.is-q4-din .hw-mcth-unit.is-compact .th-trip-big-btn,
-.is-q4-din .hw-mcth-unit.is-compact .th-reset-big-btn {
-  min-height: 34px;
-  padding: 2px 3px;
-}
-
-/* 右欄底部：精簡項次伍 斷電 3s / 10s 按鈕組 */
+/* 頂排右側：精簡項次伍 斷電 3s / 10s 按鈕組 */
 .q4-outage-box {
   display: flex;
   flex-direction: column;
@@ -747,7 +563,6 @@
   border-radius: 6px;
   background: #0c1322;
   border: 1px solid #334155;
-  flex: 1 1 auto;
 }
 .q4-outage-head {
   display: flex;
@@ -796,41 +611,134 @@
   cursor: not-allowed;
 }
 
-/* 較矮視口（1536×743 / 1280×800）：關卡 3 與關卡 0 嚴格 0px 垂直捲動且維持放大 HMI */
+/* 底排對稱雙欄：左 MC1 + TH 15A（僅保護 M1），右獨立 MC2 */
+.din-rail-row.is-lower-rail.is-q4-mcth-row {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: start;
+}
+.q4-din-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-width: 0;
+}
+.q4-din-col .hw-mcth-unit {
+  width: 100%;
+  max-width: none;
+  flex: 0 0 auto;
+}
+
+/* 確保 MC1 / MC2 右側絲印（Shihlin / 21NC / 22NC）零裁切 */
+.is-q4-din .hw-mcth-unit.is-compact .mc-front-faceplate {
+  padding: 4px 3px;
+}
+.is-q4-din .hw-mcth-unit.is-compact .mc-face-center {
+  grid-template-columns: minmax(0, 0.8fr) 24px minmax(0, 1.15fr);
+  gap: 1.5px;
+}
+.is-q4-din .hw-mcth-unit.is-compact .mc-plunger-well {
+  height: 36px;
+}
+.is-q4-din .hw-mcth-unit.is-compact .mc-plunger-block {
+  width: 16px;
+  height: 13px;
+}
+.is-q4-din .hw-mcth-unit.is-compact .mc-right-aux {
+  font-size: 5.8px;
+  overflow: visible;
+}
+.is-q4-din .hw-mcth-unit.is-compact .mc-shihlin-mark {
+  font-size: 6.2px;
+  letter-spacing: -0.3px;
+}
+.is-q4-din .hw-mcth-unit.is-compact .th-body-controls.is-two-btn {
+  padding: 4px 4px;
+  gap: 4px;
+}
+.is-q4-din .hw-mcth-unit.is-compact .th-trip-big-btn,
+.is-q4-din .hw-mcth-unit.is-compact .th-reset-big-btn {
+  min-height: 34px;
+  padding: 2px 3px;
+}
+
+/* 較矮視口（1536×743 / 1280×800）：關卡 3 與關卡 0 嚴格 0px 垂直捲動且維持立體質感 */
 @media (max-height: 820px) {
   .q4-weigh-svg {
-    height: 102px;
+    height: 114px;
   }
   .stage-0-guide-layout .q4-weigh-svg {
-    height: 84px;
+    height: 92px;
   }
   .q4-hmi-bay {
-    max-width: min(100%, 428px);
+    max-width: min(100%, 402px);
   }
   .stage-0-guide-layout .q4-hmi-bay {
-    max-width: min(100%, 384px);
+    max-width: min(100%, 356px);
   }
-  .q4-pilot-lens {
-    width: 26px;
-    height: 26px;
+  .q4-door-controls-stack {
+    gap: 2.5px;
+    padding: 3px 5px;
+  }
+  .q4-door-controls-stack .hw-nameplate-top {
     font-size: 9px;
   }
+  .q4-door-controls-stack .hw-sub-state {
+    font-size: 8.5px;
+  }
+  .q4-row-lamps .hw-dome-lamp,
+  .q4-row-lamps .hw-buzzer-grille {
+    width: 25px;
+    height: 25px;
+  }
+  .hw-dsw-unit {
+    padding: 3px 5px;
+    gap: 2px;
+  }
+  .hw-dsw-step-btn {
+    height: 13px;
+    font-size: 8px;
+  }
   .hw-dsw-drum {
-    height: 19px;
-    font-size: 11.5px;
+    height: 22px;
+    font-size: 13.5px;
+  }
+  .hw-vr-unit.is-pure-dial {
+    padding: 2px 5px;
+    gap: 2px;
   }
   .hw-vr-dial {
+    width: 46px;
+    height: 46px;
+  }
+  .hw-vr-rotor {
     width: 36px;
     height: 36px;
   }
-  .hw-vr-rotor {
-    width: 26px;
-    height: 26px;
+  .q4-row-rotaries .hw-rotary-knob.is-cos .knob-bezel {
+    width: 25px;
+    height: 25px;
   }
-  .q4-push-btn {
-    width: 34px;
-    height: 34px;
-    font-size: 9.5px;
+  .q4-row-buttons .hw-push-bezel {
+    width: 30px;
+    height: 30px;
+    padding: 2.5px;
+  }
+  .q4-row-buttons .hw-emo-base {
+    width: 32px;
+    height: 32px;
+    padding: 2.5px;
+  }
+  .q4-row-buttons .hw-emo-dome {
+    width: 22px;
+    height: 22px;
+  }
+  .stage-0-guide-layout .q4-row-lamps .bz-mode-chip,
+  .stage-0-guide-layout .q4-row-buttons .hw-sub-state {
+    display: none;
   }
   .is-q4-din .mccb-lever-well {
     height: 36px;
@@ -856,7 +764,7 @@
 
 @media (max-width: 1120px) {
   .plant-hardware-bay.is-q4-bay,
-  .q4-door-upper-grid {
+  .q4-door-main-split {
     grid-template-columns: 1fr;
   }
 }

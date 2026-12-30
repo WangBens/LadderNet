@@ -323,7 +323,7 @@ export const Q4_TUTORIAL_UNITS: ReadonlyArray<Q4TutorialUnitSpec> = [
         targetControl: 'VR',
         highlightHint: '調高荷重元 VR',
         actionPrompt:
-          '請拖曳或滑動右側「荷重元 VR」至 20 kg 以上（或點快捷鈕「20 kg」），驗證 FBs-1HLC5 透過 CH2 RS-485 ADPRW 寫入 HMI 計量值 D2。',
+          '請拖曳旋轉或滾輪微調右側「荷重元 VR」多圈輪盤至 15 kg 以上（或點「自動演示」），驗證 FBs-1HLC5 透過 CH2 RS-485 ADPRW 寫入 HMI 計量值 D2。',
         observePrompt:
           '計量桶粉料同步上升，FBs-1HLC5 暫存器 42307 經 ADPRW 讀回並換算至 HMI 計量值 D2（單位 0.1 kg）。',
         autoPauseBeforeAction: true,

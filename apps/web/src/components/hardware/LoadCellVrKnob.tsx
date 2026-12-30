@@ -19,9 +19,9 @@ interface LoadCellVrKnobProps {
 }
 
 /**
- * 第 4 題荷重元 VR 多圈精密電位計（0.0～3.0 圈 ＝ 0.0～200.0 kg）：
- * - 支援圓盤旋轉拖曳、non-passive wheel 滾輪微調（防捲動頁面，±1 kg / Shift ±10 kg）、
- *   精簡滑桿直調與「0 kg」歸零鈕，與實體下料／出料重量雙向同步。
+ * 第 4 題荷重元 VR 純多圈旋轉輪盤（Phase 6.2.2）：
+ * - 移除水平滑桿與快捷鈕，採大尺寸擬真多圈旋鈕（滑鼠拖曳旋轉＋non-passive 滾輪 ±1 kg / Shift ±10 kg）；
+ * - 輪盤正下方清晰顯示目前計量值（kg）與多圈旋轉圈數（0.00 圈）。
  */
 export function LoadCellVrKnob({
   weightKg,
@@ -43,7 +43,7 @@ export function LoadCellVrKnob({
     onChangeRef.current(clamped);
   }, []);
 
-  // 邊界防呆 #3：non-passive wheel listener 攔截頁面捲動，滾輪只調 VR（±1 kg；Shift ±10 kg）
+  // non-passive wheel listener 攔截頁面捲動，滾輪只調 VR（±1 kg；Shift ±10 kg）
   useEffect(() => {
     const el = dialRef.current;
     if (!el) return undefined;
@@ -110,86 +110,39 @@ export function LoadCellVrKnob({
 
   return (
     <div
-      className={`hw-vr-unit ${highlighted ? 'hw-guide-target-ring' : ''} ${disabled ? 'is-disabled' : ''}`}
+      className={`hw-vr-unit is-pure-dial ${highlighted ? 'hw-guide-target-ring' : ''} ${disabled ? 'is-disabled' : ''}`}
       aria-label={`荷重元 VR 模擬器：${weightKg.toFixed(1)} kg（${vrTurns.toFixed(2)} 圈）`}
     >
       {callout}
-      <div className="hw-vr-head">
-        <span className="hw-vr-title">荷重 VR</span>
-        <span
-          className="hw-vr-readout"
-          title={`荷重元多圈電位計：${weightKg.toFixed(1)} kg（${vrTurns.toFixed(2)} 圈 / 3.00 圈）`}
+      <span className="hw-vr-title">荷重元 VR 模擬器</span>
+
+      <div
+        ref={dialRef}
+        className="hw-vr-dial"
+        role="slider"
+        aria-label="荷重元多圈電位計旋鈕"
+        aria-valuemin={0}
+        aria-valuemax={Q4_MAX_WEIGHT_KG}
+        aria-valuenow={Math.round(weightKg * 10) / 10}
+        tabIndex={disabled ? -1 : 0}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        title="拖曳旋轉（0～3 圈 = 0～200 kg）或滾輪微調（±1 kg / Shift ±10 kg）"
+      >
+        <div
+          className="hw-vr-rotor"
+          style={{ transform: `rotate(${rotorDeg.toFixed(1)}deg)` }}
         >
-          {weightKg.toFixed(1)} kg
-        </span>
+          <span className="hw-vr-pointer" aria-hidden="true" />
+          <span className="hw-vr-hub">VR</span>
+        </div>
       </div>
 
-      <div className="hw-vr-body">
-        <div
-          ref={dialRef}
-          className="hw-vr-dial"
-          role="slider"
-          aria-label="荷重元多圈電位計旋鈕"
-          aria-valuemin={0}
-          aria-valuemax={Q4_MAX_WEIGHT_KG}
-          aria-valuenow={Math.round(weightKg * 10) / 10}
-          tabIndex={disabled ? -1 : 0}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          title="拖曳旋轉（0～3 圈 = 0～200 kg）或滾輪微調（±1 kg / Shift ±10 kg）"
-        >
-          <div
-            className="hw-vr-rotor"
-            style={{ transform: `rotate(${rotorDeg.toFixed(1)}deg)` }}
-          >
-            <span className="hw-vr-pointer" />
-            <span className="hw-vr-hub">VR</span>
-          </div>
-        </div>
-
-        <div className="hw-vr-controls">
-          <input
-            type="range"
-            min={0}
-            max={Q4_MAX_WEIGHT_KG}
-            step={0.5}
-            value={weightKg}
-            disabled={disabled}
-            aria-label="荷重元重量滑桿"
-            onChange={(e) => setClampedKg(Number(e.target.value))}
-          />
-          <div className="hw-vr-quick-row">
-            <button
-              type="button"
-              className="hw-vr-quick-btn"
-              disabled={disabled}
-              onClick={() => setClampedKg(0)}
-              title="立即歸零（0.0 kg）"
-            >
-              0 kg
-            </button>
-            <button
-              type="button"
-              className="hw-vr-quick-btn"
-              disabled={disabled}
-              onClick={() => setClampedKg(20)}
-              title="設為 20.0 kg（殘料／斷電測試）"
-            >
-              20 kg
-            </button>
-            <button
-              type="button"
-              className="hw-vr-quick-btn"
-              disabled={disabled}
-              onClick={() => setClampedKg(80)}
-              title="設為 80.0 kg"
-            >
-              80 kg
-            </button>
-          </div>
-        </div>
+      <div className="hw-vr-readout-bar">
+        <strong className="hw-vr-kg">{weightKg.toFixed(1)} kg</strong>
+        <span className="hw-vr-turns">{vrTurns.toFixed(2)} 圈</span>
       </div>
     </div>
   );
