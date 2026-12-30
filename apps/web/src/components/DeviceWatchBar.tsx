@@ -73,16 +73,21 @@ export function DeviceWatchBar({
         const acc = cState?.acc ?? 0;
         const done = !isUnpowered && cState?.done === true;
         const counting = !isUnpowered && acc > 0 && !done;
+        const isFreeCounter = dev.preset <= 0 || dev.preset >= 2147483647;
         return (
           <div
             key={dev.address}
             className={`guide-timer-pill ${counting ? 'is-counting' : ''} ${done ? 'is-done' : ''}`}
-            title={`${dev.address}${dev.label ? `（${dev.label}）` : ''} · 計數器設定 K${dev.preset}`}
+            title={
+              isFreeCounter
+                ? `${dev.address}${dev.label ? `（${dev.label}）` : ''} · 高速計數器即時脈波值`
+                : `${dev.address}${dev.label ? `（${dev.label}）` : ''} · 計數器設定 K${dev.preset}`
+            }
           >
             <strong>{dev.address}</strong>
             {dev.label && <span className="t-lbl">{dev.label}</span>}
             <span className="t-val">
-              {acc}/{dev.preset}
+              {isFreeCounter ? `${acc} p` : `${acc}/${dev.preset}`}
             </span>
           </div>
         );

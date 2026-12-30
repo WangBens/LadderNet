@@ -10,10 +10,10 @@ import {
   type Point2D,
 } from './wire-bus.js';
 
-const OBSTACLE_CORRIDOR_PAD = 14;
-const EXIT_STUB_LEN = 14;
-const PARALLEL_LANE_PITCH = 9;
-const PARALLEL_CLUSTER_TOL = 3;
+const OBSTACLE_CORRIDOR_PAD = 20;
+const EXIT_STUB_LEN = 18;
+const PARALLEL_LANE_PITCH = 14;
+const PARALLEL_CLUSTER_TOL = 4;
 
 function pinExitPoint(anchor: PinAnchor, stub = EXIT_STUB_LEN): Point2D {
   switch (anchor.side) {

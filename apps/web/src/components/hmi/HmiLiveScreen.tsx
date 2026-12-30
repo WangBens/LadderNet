@@ -1,4 +1,4 @@
-import type { PhysicalActionType } from '@laddernet/core-plant';
+import type { PhysicalActionType, Q3PlantSnapshot } from '@laddernet/core-plant';
 import type {
   HmiBitLampElement,
   HmiBitSwitchElement,
@@ -11,7 +11,7 @@ import type {
   HmiSelector3PosElement,
   HmiTextElement,
 } from '@laddernet/core-plc';
-import { IconAlertTriangle, IconPower } from '@tabler/icons-react';
+import { IconPower } from '@tabler/icons-react';
 import {
   useEffect,
   useRef,
@@ -43,6 +43,8 @@ interface HmiLiveScreenProps {
   minMomentaryPulseMs?: number;
   highlightedTarget?: string | null;
   highlightHint?: string | null;
+  /** Phase 5.3：第 3 題滑台即時快照，供圖三經典「位置設定」畫面內嵌縮小版滑台連動動畫 */
+  q3Slide?: Q3PlantSnapshot['slide'] | null;
   onAction?: (
     action: PhysicalActionType,
     target: string,
@@ -125,6 +127,37 @@ const Q3_OFFICIAL_PRESETS: ReadonlyArray<{
   },
 ];
 
+const Q3_GREEN_LED_TARGETS = new Set([
+  'D124',
+  'D120',
+  'D121',
+  'D122',
+  'D123',
+  'DD104',
+  'DD106',
+  'D110',
+]);
+const Q3_RED_LED_TARGETS = new Set([
+  'D135',
+  'D136',
+  'D137',
+  'D138',
+  'D141',
+  'D142',
+  'D143',
+  'D100',
+  'D102',
+  'D108',
+]);
+
+function formatQ3ClassicNumber(
+  rawValue: number,
+  decimals: number | undefined,
+): string {
+  const dec = decimals ?? 0;
+  return dec > 0 ? (rawValue / 10 ** dec).toFixed(dec) : String(rawValue);
+}
+
 function colorClass(c: HmiColor | 'OFF'): string {
   return `tone-${c.toLowerCase()}`;
 }
@@ -146,10 +179,121 @@ function matchesHighlightTarget(
   return false;
 }
 
+const MINI_RULER_TICKS = [0, 40, 80, 120, 160, 200, 240, 280, 320] as const;
+
+/**
+ * 108 官方圖三 HMI 中央內嵌即時連動圖：
+ * 灰色伺服馬達 ＋ 黃色聯軸器 ＋ 亮橘色螺旋紋滾珠螺桿 ＋ 紅箭頭白滑台 ＋ 白色刻度尺。
+ */
+function Q3HmiEmbeddedSlideSvg({ slide }: { slide: Q3PlantSnapshot['slide'] }) {
+  const trackX0 = 158;
+  const trackX1 = 618;
+  const ratio = Math.max(0, Math.min(1, (slide.positionMm + 25) / 355));
+  const carriageX = trackX0 + ratio * (trackX1 - trackX0);
+  const threadOffset = ((slide.screwAngleDeg % 360) / 360) * 12;
+
+  const mmToX = (mm: number) =>
+    trackX0 + Math.max(0, Math.min(1, (mm + 25) / 355)) * (trackX1 - trackX0);
+
+  return (
+    <svg
+      viewBox="0 0 640 132"
+      className="hmi-q3-embedded-slide"
+      aria-label={`HMI 內嵌滑台連動圖：${slide.positionMm.toFixed(1)} mm`}
+    >
+      <defs>
+        <pattern
+          id="hmiOrangeScrew"
+          width="12"
+          height="12"
+          patternUnits="userSpaceOnUse"
+          patternTransform={`translate(${threadOffset.toFixed(1)}, 0)`}
+        >
+          <rect width="12" height="12" fill="#f97316" />
+          <line x1="0" y1="0" x2="6" y2="12" stroke="#ffedd5" strokeWidth="1.8" />
+          <line x1="6" y1="0" x2="12" y2="12" stroke="#431407" strokeWidth="2.1" />
+        </pattern>
+      </defs>
+
+      {/* 上方白色刻度尺（對齊圖三） */}
+      <line x1={trackX0} y1="16" x2={trackX1} y2="16" stroke="#e2e8f0" strokeWidth="2" />
+      {MINI_RULER_TICKS.map((mm) => {
+        const tx = mmToX(mm);
+        return (
+          <g key={mm} transform={`translate(${tx.toFixed(1)}, 16)`}>
+            <line x1="0" y1="0" x2="0" y2="11" stroke="#f8fafc" strokeWidth="1.8" />
+            <text
+              x="0"
+              y="26"
+              textAnchor="middle"
+              fill="#f8fafc"
+              fontSize="13"
+              fontWeight="800"
+              fontFamily="monospace"
+            >
+              {mm}
+            </text>
+          </g>
+        );
+      })}
+      <text x="636" y="42" textAnchor="end" fill="#e0f2fe" fontSize="11.5" fontWeight="800">
+        mm
+      </text>
+
+      {/* 亮橘色滾珠螺桿 */}
+      <rect
+        x="148"
+        y="74"
+        width="484"
+        height="16"
+        rx="2"
+        fill="url(#hmiOrangeScrew)"
+        stroke="#431407"
+        strokeWidth="1.6"
+      />
+
+      {/* 左側經典灰黑伺服馬達（對齊圖三肋條外型與下方電纜） */}
+      <rect x="24" y="106" width="12" height="22" fill="#4b5563" stroke="#111827" strokeWidth="1.6" />
+      <rect x="10" y="40" width="84" height="68" rx="2" fill="#7c8594" stroke="#111827" strokeWidth="2" />
+      <line x1="34" y1="40" x2="34" y2="108" stroke="#1f2937" strokeWidth="1.8" />
+      <line x1="58" y1="40" x2="58" y2="108" stroke="#1f2937" strokeWidth="1.8" />
+      <line x1="10" y1="54" x2="94" y2="54" stroke="#1f2937" strokeWidth="1.6" />
+      <line x1="10" y1="94" x2="94" y2="94" stroke="#1f2937" strokeWidth="1.6" />
+      <rect x="94" y="75" width="14" height="14" fill="#9ca3af" stroke="#111827" strokeWidth="1.6" />
+
+      {/* 黃色聯軸器（對齊圖三） */}
+      <rect x="108" y="64" width="38" height="36" rx="2" fill="#facc15" stroke="#111827" strokeWidth="2" />
+      <rect x="122" y="64" width="10" height="36" fill="#374151" stroke="#111827" strokeWidth="1.4" />
+      <circle cx="115" cy="73" r="2.5" fill="#111827" />
+      <circle cx="139" cy="91" r="2.5" fill="#111827" />
+
+      {/* 白色滑台 ＋ 紅色向上箭頭（對齊圖三即時移動） */}
+      <g transform={`translate(${carriageX.toFixed(1)}, 50)`}>
+        <rect
+          x="-15"
+          y="0"
+          width="30"
+          height="50"
+          rx="2"
+          fill="#ffffff"
+          stroke={slide.lslActive || slide.lsrActive ? '#dc2626' : '#111827'}
+          strokeWidth="2.2"
+        />
+        <line x1="-15" y1="16" x2="15" y2="16" stroke="#111827" strokeWidth="1.5" />
+        <polygon points="0,3 -9,13 9,13" fill="#dc2626" />
+      </g>
+
+      {/* 極限／原點底部微指示 */}
+      <circle cx={mmToX(-20)} cy="108" r="5" fill={slide.lslActive ? '#ef4444' : '#1e3a5f'} stroke="#f8fafc" strokeWidth="1.4" />
+      <circle cx={mmToX(0)} cy="108" r="5" fill={slide.dogActive ? '#facc15' : '#1e3a5f'} stroke="#f8fafc" strokeWidth="1.4" />
+      <circle cx={mmToX(320)} cy="108" r="5" fill={slide.lsrActive ? '#ef4444' : '#1e3a5f'} stroke="#f8fafc" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
 /**
  * 共享 7 吋觸控人機介面即時螢幕（800×480 等比縮放，零裁切）：
- * - 完整支援第 2 題自繪單頁 HMI（位元燈／按鈕／三段開關）與第 3 題內建雙頁數值 HMI
- *   （NUMERIC_DISPLAY / NUMERIC_INPUT / PAGE_SWITCH / 1Hz 閃爍 / 跨頁不擋操作警報條）。
+ * - 完整支援第 2 題自繪單頁 HMI 與第 3 題「圖三經典藍底黑框綠/紅 LED ＋ 內嵌滑台圖 ＋ 白底紅頭警報視窗」雙頁 HMI；
  * - 當外部 DC 24V 未供電或 NFB OFF 時黑屏離線且所有操作無效。
  */
 export function HmiLiveScreen({
@@ -160,6 +304,7 @@ export function HmiLiveScreen({
   minMomentaryPulseMs = 160,
   highlightedTarget = null,
   highlightHint = null,
+  q3Slide = null,
   onAction,
 }: HmiLiveScreenProps) {
   const bezelRef = useRef<HTMLDivElement | null>(null);
@@ -274,7 +419,8 @@ export function HmiLiveScreen({
     (el) => !el.pageId || !activePageId || el.pageId === activePageId,
   );
   const activeAlarms = (snapshot?.alarms ?? []).filter((a) => a.active);
-  const isQ3MultiPage = config.questionId === 'q3' && (config.pages?.length ?? 0) > 1;
+  const isQ3Classic = config.questionId === 'q3';
+  const isQ3MultiPage = isQ3Classic && (config.pages?.length ?? 0) > 1;
 
   const beginNumericEdit = (el: HmiNumericInputElement, rawValue: number) => {
     if (!interactive || !powered || !onAction) return;
@@ -301,7 +447,7 @@ export function HmiLiveScreen({
     e: ReactKeyboardEvent<HTMLInputElement>,
     el: HmiNumericInputElement,
   ) => {
-    // 邊界防呆 #3：數值輸入完全隔離鍵盤事件，禁止 Backspace/Enter/數字冒泡至外部快捷鍵
+    // 數值輸入完全隔離鍵盤事件，禁止 Backspace/Enter/數字冒泡至外部快捷鍵
     e.stopPropagation();
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -322,7 +468,9 @@ export function HmiLiveScreen({
   };
 
   return (
-    <div className={`hmi-hardware-frame ${powered ? 'is-powered' : 'is-offline'}`}>
+    <div
+      className={`hmi-hardware-frame ${powered ? 'is-powered' : 'is-offline'} ${isQ3Classic ? 'is-q3-classic' : ''}`}
+    >
       <div className="hmi-frame-top-strip">
         <span className="hmi-frame-brand">
           GOT 7&quot; TOUCH HMI
@@ -354,7 +502,7 @@ export function HmiLiveScreen({
             </div>
           )}
           <span className={`hmi-frame-pwr-led ${powered ? 'on' : 'off'}`}>
-            {powered ? 'DC 24V ON' : 'OFFLINE'}
+            {powered ? 'DC 24V ON' : 'STANDBY'}
           </span>
         </div>
       </div>
@@ -365,7 +513,7 @@ export function HmiLiveScreen({
         style={{ aspectRatio: `${config.width} / ${config.height}` }}
       >
         <div
-          className="hmi-live-stage"
+          className={`hmi-live-stage ${isQ3Classic ? 'is-q3-classic-stage' : ''}`}
           style={{
             width: config.width,
             height: config.height,
@@ -381,15 +529,25 @@ export function HmiLiveScreen({
             </div>
           ) : (
             <>
+              {/* 圖三經典「位置設定」畫面中央內嵌縮小版即時滑台連動圖 */}
+              {isQ3Classic && activePageId === 'pos_setup' && q3Slide && (
+                <div className="hmi-q3-embedded-slide-wrap">
+                  <Q3HmiEmbeddedSlideSvg slide={q3Slide} />
+                </div>
+              )}
+
               {visibleElements.map((el) => {
                 const size = getDefaultElementSize(el);
 
                 if (el.kind === 'TEXT') {
                   const textEl: HmiTextElement = el;
+                  const isClassicBadge = isQ3Classic && textEl.id.endsWith('_badge');
                   return (
                     <div
                       key={textEl.id}
-                      className={`hmi-el-text role-${(textEl.role ?? 'LABEL').toLowerCase()}`}
+                      className={`hmi-el-text role-${(textEl.role ?? 'LABEL').toLowerCase()} ${
+                        isClassicBadge ? 'is-q3-page-badge' : ''
+                      }`}
                       style={{
                         left: textEl.x,
                         top: textEl.y,
@@ -455,7 +613,7 @@ export function HmiLiveScreen({
                       )}
                       <button
                         type="button"
-                        className={`hmi-el-switch shape-${shape.toLowerCase()} ${colorClass(tone)} ${pressed ? 'is-pressed' : ''}`}
+                        className={`hmi-el-switch ${isQ3Classic ? 'is-q3-classic-btn' : ''} shape-${shape.toLowerCase()} ${colorClass(tone)} ${pressed ? 'is-pressed' : ''}`}
                         disabled={!interactive || !powered}
                         aria-pressed={pressed}
                         title={`${sw.label}（寫入 ${sw.device} · ${sw.mode === 'MOMENTARY' ? '觸發型' : '交替型'}）`}
@@ -482,7 +640,7 @@ export function HmiLiveScreen({
                     >
                       <button
                         type="button"
-                        className="hmi-el-page-switch"
+                        className={`hmi-el-page-switch ${isQ3Classic ? 'is-q3-classic-page' : ''}`}
                         disabled={!interactive || !powered}
                         onClick={() => onAction?.('PRESS', ps.targetId)}
                         title={`手動切換至「${ps.label}」`}
@@ -496,22 +654,32 @@ export function HmiLiveScreen({
                 if (el.kind === 'NUMERIC_DISPLAY') {
                   const disp: HmiNumericDisplayElement = el;
                   const numSt = snapshot?.numerics?.[disp.targetId];
-                  const text = numSt?.formattedText ?? '---';
-                  const blinking = numSt?.blinking ?? false;
                   const isModeBadge = disp.displayMap !== undefined;
+                  const text = isModeBadge
+                    ? (numSt?.formattedText ?? '---')
+                    : isQ3Classic && numSt
+                      ? formatQ3ClassicNumber(numSt.rawValue, disp.decimals)
+                      : (numSt?.formattedText ?? '---');
+                  const blinking = numSt?.blinking ?? false;
+                  const ledTone =
+                    isQ3Classic && !isModeBadge
+                      ? Q3_GREEN_LED_TARGETS.has(disp.targetId)
+                        ? 'is-led-green'
+                        : 'is-led-red'
+                      : '';
                   return (
                     <div
                       key={disp.id}
-                      className={`hmi-el-num-card is-display ${isModeBadge ? 'is-mode-badge' : ''} ${blinking ? 'is-blinking' : ''}`}
+                      className={`hmi-el-num-card is-display ${isModeBadge ? 'is-mode-badge' : ''} ${ledTone} ${blinking ? 'is-blinking' : ''}`}
                       style={{
                         left: disp.x,
                         top: disp.y,
                         width: size.width,
                         height: size.height,
                       }}
-                      title={`${disp.label}（監控 ${disp.is32Bit ? 'D' : ''}${disp.register}${disp.blinkBit ? ` · 閃爍 ${disp.blinkBit}` : ''}）`}
+                      title={`${disp.label || disp.targetId}（監控 ${disp.is32Bit ? 'D' : ''}${disp.register}${disp.unit ? ` ${disp.unit}` : ''}${disp.blinkBit ? ` · 閃爍 ${disp.blinkBit}` : ''}）`}
                     >
-                      <span className="hmi-num-caption">{disp.label}</span>
+                      {disp.label && <span className="hmi-num-caption">{disp.label}</span>}
                       <span className="hmi-num-lcd">{text}</span>
                     </div>
                   );
@@ -521,14 +689,23 @@ export function HmiLiveScreen({
                   const inp: HmiNumericInputElement = el;
                   const numSt = snapshot?.numerics?.[inp.targetId];
                   const rawVal = numSt?.rawValue ?? inp.defaultValue ?? 0;
-                  const text = numSt?.formattedText ?? String(rawVal);
+                  const text = isQ3Classic
+                    ? formatQ3ClassicNumber(rawVal, inp.decimals)
+                    : (numSt?.formattedText ?? String(rawVal));
                   const blinking = numSt?.blinking ?? false;
                   const isEditing = editingInputId === inp.id;
                   const hl = matchesHighlightTarget(highlightedTarget, inp.targetId);
+                  const ledTone = isQ3Classic
+                    ? Q3_GREEN_LED_TARGETS.has(inp.targetId)
+                      ? 'is-led-green'
+                      : Q3_RED_LED_TARGETS.has(inp.targetId)
+                        ? 'is-led-red'
+                        : 'is-led-red'
+                    : '';
                   return (
                     <div
                       key={inp.id}
-                      className={`hmi-el-num-card is-input ${blinking ? 'is-blinking' : ''} ${isEditing ? 'is-editing' : ''} ${hl ? 'hw-guide-target-ring is-hmi-hl' : ''}`}
+                      className={`hmi-el-num-card is-input ${ledTone} ${blinking ? 'is-blinking' : ''} ${isEditing ? 'is-editing' : ''} ${hl ? 'hw-guide-target-ring is-hmi-hl' : ''}`}
                       style={{
                         left: inp.x,
                         top: inp.y,
@@ -538,7 +715,7 @@ export function HmiLiveScreen({
                       onClick={() => {
                         if (!isEditing) beginNumericEdit(inp, rawVal);
                       }}
-                      title={`點擊修改 ${inp.label}（寫入 ${inp.register} · 按 Enter 套用、Esc 取消）`}
+                      title={`點擊修改 ${inp.label}（寫入 ${inp.register}${inp.unit ? ` ${inp.unit}` : ''} · 按 Enter 套用、Esc 取消）`}
                     >
                       <span className="hmi-num-caption">{inp.label}</span>
                       {isEditing ? (
@@ -617,7 +794,11 @@ export function HmiLiveScreen({
                         />
                       </span>
                     </button>
-                    <div className="hmi-selector-detents" role="group" aria-label={`${sel.targetId} 三段切換`}>
+                    <div
+                      className="hmi-selector-detents"
+                      role="group"
+                      aria-label={`${sel.targetId} 三段切換`}
+                    >
                       {COS1_META.map((opt) => (
                         <button
                           key={opt.pos}
@@ -638,18 +819,17 @@ export function HmiLiveScreen({
                 );
               })}
 
-              {/* 邊界防呆 #3：跨頁浮動紅底警報條（固定於頂部安全區且 pointer-events: none，絕不遮擋下方 JOG+/JOG-） */}
+              {/* 跨頁警報視窗（圖三白底紅頭黑字，固定於中左區且 pointer-events: none，絕不遮擋右側 JOG+/JOG-） */}
               {activeAlarms.length > 0 && (
                 <div
-                  className="hmi-alarm-banner-overlay"
+                  className={`hmi-alarm-banner-overlay ${isQ3Classic ? 'is-classic-dialog' : ''}`}
                   role="alert"
                   aria-live="assertive"
                 >
                   {activeAlarms.map((alm) => (
-                    <div key={alm.id} className="hmi-alarm-chip">
-                      <IconAlertTriangle size={18} />
-                      <strong>{alm.message}</strong>
-                      <span className="hmi-alarm-bit">{alm.bit}</span>
+                    <div key={alm.id} className="hmi-classic-alarm-box">
+                      <div className="hmi-classic-alarm-head">警報視窗</div>
+                      <div className="hmi-classic-alarm-body">{alm.message}</div>
                     </div>
                   ))}
                 </div>

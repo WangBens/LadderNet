@@ -371,7 +371,8 @@ describe('Phase 4.3: obstacle avoidance, different-net track separation & bridge
 
     const yA = getHorizY(pA);
     const yB = getHorizY(pB);
-    expect(Math.abs(yA - yB)).toBeGreaterThanOrEqual(8);
+    // Phase 5.3：異電位平行分軌間距提升至 14px（確保導線與 6px 圓弧跨線清爽零碰撞）
+    expect(Math.abs(yA - yB)).toBeGreaterThanOrEqual(13);
   });
 
   it('draws semicircular bridge arc (SVG A command) on different-net orthogonal crossing with zero false T-dot (Figure 7 top)', () => {

@@ -439,7 +439,7 @@
     {
       "questionId": "q2",
       "caseId": "八",
-      "caseName": "項次 八：§7.4(1) 輸出確認（CB1 斷線未吸合 & FORCE_MC2 誤吸合鎖定全綠燈與 NFB 復歸）",
+      "caseName": "項次 八：§7.4(1) 輸出確認（CB1 斷線未吸合 & 接觸器誤吸合異常鎖定全綠燈與 NFB 復歸）",
       "steps": [
         {
           "action": "SET_SWITCH",

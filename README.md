@@ -11,7 +11,7 @@
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0ea5e9?style=for-the-badge&logo=githubpages&logoColor=white)](https://wangbens.github.io/LadderNet/)
 [![CI Status](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml)
-[![Tests](https://img.shields.io/badge/Vitest-184%20Passed%20(39%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
+[![Tests](https://img.shields.io/badge/Vitest-190%20Passed%20(40%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20%7C%20Zero%20any-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](#架構設計與核心原則)
 [![Zero Backend](https://img.shields.io/badge/Architecture-100%25%20Client--Side-facc15?style=for-the-badge&logo=vite&logoColor=black)](#系統架構)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
@@ -46,10 +46,10 @@
 | 關卡 | 功能模組 | 核心能力與亮點 |
 | :---: | :--- | :--- |
 | **關卡 0** | **🧭 題目動作導覽與工廠實務** | 獨立黃金沙盒，零污染練習進度；支援 **互動步驟教學**（動作前自動暫停、發光框選目標元件、點擊即刻 LIVE 續跑、右側單步對照官方評分表與「工廠為什麼這樣設計？」）與 **自由探索模式**（含官方全項評分總覽、`Space` 定格與 `1x/2x/4x` 倍速）。 |
-| **關卡 1** | **🔌 外部接線盤（電氣符號 CAD）** | 擬真 **FX3G/3U MR（`C0–C5` 共用端）**、**直立藍框 `DC 24V POWER`**、**`XPS-AF` 安全電驛（Q1）** / **7 吋 `HMI` 電源座（Q2）** 與直式標準電氣符號；支援 **AC 220V 黃線 / DC 24V 藍線**、**硬體機殼障礙避讓**、**異電位平行線 `9px` 自動分軌防重疊**、**異電位十字交叉 `6px` 圓弧跳線**、**同電位 MST 最短路徑與單一 `Shared Bus Y` 共用母線**、**同色幾何 T 字實心圓點**、垂直微磁吸與三態外部接線審核（Q1 10 項 / Q2 9 項）。 |
+| **關卡 1** | **🔌 外部接線盤（電氣符號 CAD）** | 擬真 **FX3G/3U MR（`C0–C5`）** 與 **FX3U-32MT 電晶體汲極（`COM1–COM3`）**、**直立藍框 `DC 24V POWER`**、**`XPS-AF` 安全電驛（Q1）** / **7 吋 `HMI` 電源座（Q2/Q3）** / **士林 `SDE-010A2` 伺服驅動器（Q3）** 與直式標準電氣符號（含 Q3 四端子光電、手搖輪 `MPG` 與 `MC1 A1(+)/A2(-)` 極性標示）；支援 **AC 220V 黃線 / DC 24V 藍線**、**硬體機殼避讓**、**異電位平行線 `14px` 自動分軌防重疊**、**異電位十字交叉 `6px` 圓弧跳線**、**同電位 MST 最短路徑與單一 `Shared Bus Y` 共用母線**、**同色幾何 T 字實心圓點**與三態外部接線審核（Q1 10 項 / Q2 9 項 / Q3 10 項）。 |
 | **關卡 2 (Q2)** | **🖥️ 7 吋全彩 HMI 視覺設計器** | 第 2 題專屬 800×480 等比縮放觸控畫面設計器，支援課本 2-9 描圖參考線、10px 吸附拖曳與縮放、`zundo` 50 步復原、位元指示燈（`PL1–PL6`/`EMS`）、按鈕（`PB1`/`PB2`，嚴格限綁內部 `M` 區）、三段切換開關（`COS1` 支援 **脈衝計數器 `M3+C0`** 與 **3-Bit 直綁** 雙模式）、14 處文字與姓名崗位即時連動及 5 項官方合規審核。 |
-| **關卡 2/3** | **🪜 GX Works2 12 欄階梯圖編輯器** | 無縫一整片工作表、**12 欄金屬漸層多詞元指令方塊**（含 4 格比較指令 `[CMP][K1][C0][M10]`、`[SET][S0]`、`[STL][S0]`、`[OUT][T250][K50]`、`[ZRST][T250][T254]`）、**8 色循環 `STL` 連續左邊框**、**免指令前綴簡寫直打**（`x1`→常開、`y1`→線圈、`t250 k50`→積算計時器）、**實體軟元件中文註解開關**、`Ctrl+方向鍵` 拉收線、`F4` 自動最省空間壓縮、專屬頁內 `Ctrl+F` 搜尋、雙示範解答（**傳統型** ＋ **課本步進 STL**）與右側即時 I/O（及 HMI）雙對照表。 |
-| **關卡 3/4** | **🏭 1:1 擬真電盤模擬、自動批改與 AI 除錯** | 共用擬真工業器具庫（方形拉絲梅花旋鈕 `VS`/`AS`、東元 3P 黑色 `NFB`、士林 `S-P16` 接觸器直結 `TH` 含內建燈號／藍 `RESET`／白 `RC.A`／`TRIP` 撥片、百葉孔 `BZ` 與黃底紅蘑菇頭 `PB6`/`EMS`）；支援 **Q1 三段輸送帶與 11 大項批改**、**Q2 蓄水池／雙泵／水塔動畫 ＋ 可直接手撥上下拉動之雙球連桿浮球開關（`LS1U`/`LS1D`）＋ 1:1 門板與 9 大項批改**，搭配停機直編同步、動態 `<DeviceWatchBar />`、統一計數之考生語言結論卡（含全中文錯誤說明與示範套用標註）及 **BYOK 跨層 AI 除錯助教**。 |
+| **關卡 2/3** | **🪜 GX Works2 12 欄階梯圖編輯器** | 無縫一整片工作表、**12 欄金屬漸層多詞元指令方塊**（含 4 格比較 `CMP`、5 格定位 `[DDRVA/DDRVI/DZRN]`、`[SET][S0]`、`[STL][S0]`、`[OUT][T250][K50]`、`[ZRST]`）、**8 色循環 `STL` 連續左邊框**、**免指令前綴簡寫直打**（`x1`→常開、`y1`→線圈、`t250 k50`→積算計時器）、**實體軟元件中文註解開關**、`Ctrl+方向鍵` 拉收線、`F4` 自動壓縮、專屬頁內 `Ctrl+F` 搜尋、**跨題階梯圖 `.json` 無損匯出／匯入**、雙示範解答與右側即時 I/O（及 HMI）雙對照表。 |
+| **關卡 3/4** | **🏭 1:1 擬真電盤模擬、自動批改與 AI 除錯** | 共用擬真工業器具庫（方形拉絲梅花旋鈕 `VS`/`AS`、東元 3P 黑色 `NFB`、士林 `S-P16` 接觸器直結 `TH`、百葉孔 `BZ`、黃底紅蘑菇頭 `PB6`/`EMS`、純旋轉 `MPG` 手搖輪）；支援 **Q1 三段輸送帶（11 大項）**、**Q2 蓄水池／雙泵／水塔與手撥雙球浮球（9 大項）**、**Q3 滾珠螺桿定位滑台（放大 AC 伺服馬達）＋ 圖三經典藍底雙頁 7 吋 HMI（9 大項 107 次要點）**，搭配停機直編同步、動態 `<DeviceWatchBar />`、精簡考生語言結論卡（含接線／HMI／階梯圖示範標註）及 **BYOK 跨層 AI 除錯助教**。 |
 
 > 
 > | 關卡 0：動作導覽與評分對照 | 關卡 1：課本級正交接線與 MST 共用母線 |
@@ -69,25 +69,25 @@ LadderNet 的核心哲學是 **「絕不在任何物理引擎、批改器或測�
 
 ```mermaid
 flowchart TB
-    subgraph UI["apps/web (React + Vite + Zustand/Immer/zundo + React Flow)"]
+    subgraph UI["apps/web (React + Vite + Zustand/Immer/zundo + React Flow · 按題拆包)"]
         LOB["題庫大廳 + 分題自動存檔<br/>QuestionLobby + localStorage"]
-        S0["關卡 0：動作導覽<br/>ActionGuideView"]
-        S1["關卡 1：外部接線 CAD<br/>WiringBoard + 避障/分軌/跳線"]
-        SHMI["關卡 2 (Q2)：7 吋 HMI<br/>HmiDesigner + HmiLiveScreen"]
-        S2["關卡 2/3：12 欄階梯圖<br/>LadderEditor + 註解 + Ctrl+F"]
-        S3["關卡 3/4：1:1 擬真電盤與批改<br/>PlantPanel/Q2PlantPanel + GraderPanel"]
+        S0["關卡 0：動作導覽<br/>ActionGuideView (Q1 / Q2 / Q3)"]
+        S1["關卡 1：外部接線 CAD<br/>WiringBoard + 14px 分軌/避障/跳線"]
+        SHMI["關卡 2 (Q2)：7 吋 HMI 設計器<br/>HmiDesigner + HmiLiveScreen"]
+        S2["關卡 2/3：12 欄階梯圖<br/>LadderEditor + 註解 + Ctrl+F + JSON 匯出/入"]
+        S3["關卡 3/4：1:1 擬真電盤與批改<br/>Q1/Q2/Q3 PlantPanel + GraderPanel"]
     end
 
     subgraph CORE["Pure TypeScript Core Packages (Zero DOM · Zero any · Deterministic)"]
-        CW["@laddernet/core-wiring<br/>Graphology 雙電源域求解<br/>I/O 反推 · 線色檢核"]
-        CP["@laddernet/core-plc<br/>FX3G/3U VM · CMP · T250-T255<br/>STL/RET · 零 DOM HMI 引擎"]
-        CPL["@laddernet/core-plant<br/>Q1 輸送帶/安全電驛<br/>Q2 蓄水池/雙泵/雙球浮球"]
-        CG["@laddernet/core-grader<br/>20ms 閉迴路批改器<br/>Q1 11 項 / Q2 9 項 · 合規探測"]
+        CW["@laddernet/core-wiring<br/>雙電源域求解 · 伺服 CN1 / 四端子光電<br/>I/O 反推 · 線色檢核"]
+        CP["@laddernet/core-plc<br/>FX3G/3U VM · 32-bit 定位 DDRVA/DDRVI/DZRN<br/>CMP · T250-T255 · C253 · 雙頁 HMI 引擎"]
+        CPL["@laddernet/core-plant<br/>Q1 輸送帶/安全電驛 · Q2 雙泵水塔<br/>Q3 滾珠螺桿伺服滑台物理模型"]
+        CG["@laddernet/core-grader<br/>20ms 閉迴路批改器<br/>Q1 11 項 / Q2 9 項 / Q3 9 項 (107 點)"]
         CS["@laddernet/core-slicer<br/>跨層反向靜態切片器<br/>靜態錯誤提示 · FNV-1a 指紋"]
     end
 
     subgraph DATA["Question Plugins & AI Pipeline"]
-        DQ["@laddernet/questions<br/>Q1 & Q2 雙黃金解答 (傳統 / 步進 STL)<br/>黃金接線 · 黃金 HMI · Testbench"]
+        DQ["@laddernet/questions<br/>Q1 / Q2 / Q3 黃金接線 · 黃金/內建 HMI<br/>傳統與步進 STL 黃金解 · Testbench"]
         AI["ai-pipeline/<br/>Node NDJSON Batch CLI<br/>Python 變異器 (550+ 驗證樣本)"]
     end
 
@@ -189,38 +189,41 @@ LadderNet/
 │       │   │   ├── QuestionLobby.tsx         # 開機題庫大廳（第一站 1～6 題與分題進度）
 │       │   │   ├── ActionGuideView.tsx       # 關卡 0：互動步驟導覽與官方評分表
 │       │   │   ├── WiringBoard.tsx           # 關卡 1：React Flow 接線畫布主控
-│       │   │   ├── wiring/                   # 接線子模組（硬體節點、避障/跳線正交線、元件庫）
-│       │   │   ├── hmi/                      # 關卡 2 (Q2)：7 吋 HMI 視覺設計器與即時互動螢幕
-│       │   │   ├── hardware/                 # 全站共用擬真器具庫（VS/AS、NFB、MC+TH、BZ、EMS、雙球浮球）
-│       │   │   ├── ElectricalSymbols.tsx     # 直式標準工業電氣 SVG 符號庫
-│       │   │   ├── LadderEditor.tsx          # 關卡 2/3：GX Works2 12 欄階梯圖編輯器
+│       │   │   ├── wiring/units/             # 獨立硬體節點（PLC、PSU、AC、XPS-AF、HMI、SDE-010A2 伺服）
+│       │   │   ├── hmi/                      # 7 吋 HMI 設計器（Q2）與圖三經典雙頁即時螢幕（Q2/Q3）
+│       │   │   ├── hardware/                 # 全站共用擬真器具庫（VS/AS、NFB、MC+TH、BZ、EMS、雙球浮球、純旋轉 MPG）
+│       │   │   ├── ElectricalSymbols.tsx     # 直式標準工業電氣 SVG 符號庫（含四端子光電、MPG、MC1 A1+/A2-）
+│       │   │   ├── LadderEditor.tsx          # 關卡 2/3：GX Works2 12 欄階梯圖編輯器（含 JSON 匯出／匯入）
 │       │   │   ├── ladder/                   # 階梯圖子模組（工具列、指令條、搜尋列、階梯列）
 │       │   │   ├── PlantPanel.tsx            # Q1 模擬操作盤與 DIN 鋁軌
 │       │   │   ├── Q2PlantPanel.tsx          # Q2 1:1 門板（HMI ＋ 手撥雙球浮球）與 DIN 鋁軌
+│       │   │   ├── Q3PlantPanel.tsx          # Q3 單屏零捲動伺服定位操作台（內建雙頁圖三 HMI ＋ SDE-010A2）
 │       │   │   ├── ConveyorSvg.tsx           # Q1 三段輸送帶動態 SVG
 │       │   │   ├── WaterTankSvg.tsx          # Q2 蓄水池、雙抽水機與高架水塔動態 SVG
+│       │   │   ├── BallScrewSlideSvg.tsx     # Q3 滾珠螺桿定位滑台與放大 AC 伺服馬達動畫
 │       │   │   ├── DeviceWatchBar.tsx        # 動態 T/C 軟元件即時監視列
 │       │   │   ├── GraderPanel.tsx           # 考生語言自動批改（全中文診斷）與 Top-2 優先修復
 │       │   │   ├── AiDebugModal.tsx          # 透明上下文與 BYOK 跨層 AI 除錯視窗
-│       │   │   └── ConfirmModal.tsx          # 快捷鍵隔離防誤刪確認視窗
-│       │   ├── questions/                    # 前端 QuestionUiRegistry 插件註冊層（Q1 / Q2）
+│       │   │   └── ConfirmModal.tsx          # Portal 快捷鍵隔離防誤刪確認視窗
+│       │   ├── questions/                    # 前端 QuestionUiRegistry 按題懶載入註冊層（Q1 / Q2 / Q3）
 │       │   ├── store/                        # Zustand + Immer + zundo 50 步復原與分題自動存檔
 │       │   ├── services/                     # BYOK AI Client（Gemini / OpenAI / Ollama）
-│       │   ├── utils/                        # 避障/分軌/跳線幾何、三態審核與考生批改轉譯
-│       │   └── styles/                       # 模組化 CSS（tokens/layout/wiring/ladder/plant/hmi/hardware/guide/ai-debug）
-│       └── tests/                            # 前端幾何、HMI/持久化狀態與呈現層單元測試
+│       │   ├── utils/                        # 避障/分軌/跳線幾何、階梯圖 JSON 編解碼、三態審核與批改轉譯
+│       │   └── styles/                       # 模組化專業工業風 CSS（tokens/layout/wiring/ladder/plant/q2-plant/q3-plant/hmi/hardware/guide/ai-debug）
+│       └── tests/                            # 前端幾何、HMI/持久化、階梯圖匯出入與呈現層單元測試
 ├── packages/                         # 五大零 DOM 純 TypeScript 核心套件
-│   ├── core-wiring/                  # 雙電源域圖論求解、I/O 反推與線色驗證
-│   ├── core-plc/                     # FX3G/3U VM、CMP、積算計時器、STL/RET、HMI 橋接與 12 欄編譯
-│   ├── core-plant/                   # 通用 PlantModel、Q1 輸送帶/安全電驛與 Q2 雙泵水塔物理模型
-│   ├── core-grader/                  # QuestionRegistry、接線審核、20ms 批改與 Q1/Q2 合規探測
+│   ├── core-wiring/                  # 雙電源域圖論求解、伺服 CN1/光電/MPG、I/O 反推與線色驗證
+│   ├── core-plc/                     # FX3G/3U VM、32-bit 定位指令、CMP、T250–T255、C253、STL/RET、HMI 橋接與 12 欄編譯
+│   ├── core-plant/                   # 通用 PlantModel、Q1 輸送帶/安全電驛、Q2 雙泵水塔與 Q3 滾珠螺桿伺服滑台
+│   ├── core-grader/                  # QuestionRegistry、分題接線審核、20ms 批改與 Q1/Q2/Q3 合規探測
 │   └── core-slicer/                  # 跨層反向靜態切片器、靜態規則提示與 FNV-1a 指紋
 ├── data/
 │   └── questions/
 │       ├── q1/                       # 第 1 題黃金接線、傳統／步進雙黃金程式與 11 大項 Testbench
-│       └── q2/                       # 第 2 題黃金接線、黃金 7" HMI、傳統／步進雙黃金程式與 9 大項 Testbench
+│       ├── q2/                       # 第 2 題黃金接線、黃金 7" HMI、傳統／步進雙黃金程式與 9 大項 Testbench
+│       └── q3/                       # 第 3 題黃金接線、內建圖三雙頁 7" HMI、69 階步進定位黃金解與 9 大項 (107 點) Testbench
 ├── ai-pipeline/                      # Node NDJSON CLI + Python 合成錯題管線與精選樣本
-├── docs/                             # 單一真相規格書（SPEC / ISA_AND_CONTRACTS / AGENT_RULES / Q1 & Q2_GROUND_TRUTH）
+├── docs/                             # 單一真相規格書（CODEBASE_MAP / SPEC / ISA_AND_CONTRACTS / AGENT_RULES / Q1–Q3_GROUND_TRUTH）
 └── tests/integration/                # 三層解耦與 NFB 冷重啟閉迴路整合測試
 ```
 
@@ -256,7 +259,7 @@ pnpm --filter @laddernet/web dev
 # 全工作區 TypeScript 嚴格編譯檢查（含前端打包）
 pnpm typecheck
 
-# 執行全部 39 組測試檔（184 項單元與整合測試）
+# 執行全部 40 組測試檔（190 項單元與整合測試）
 pnpm test
 
 # 正式生產建置
@@ -285,11 +288,13 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 | **`T200–T245`** | 46 點 | 10ms 通用型 | 驅動斷開或離開 `STL` 立即歸零 |
 | **`T246–T249`** | 4 點 | 1ms 積算型 | 斷電／停掃／離開 `STL` 保持累計值，僅由 `RST`/`ZRST` 歸零 |
 | **`T250–T255`** | 6 點 | 100ms 積算型 | 斷電／停掃／離開 `STL` 保持累計值，僅由 `RST`/`ZRST` 歸零 |
-| **`C0–C63`** | 64 點 | 16-bit 增計數器 | 支援 `OUT C0 K3` 與 `RST`/`ZRST` 復位 |
+| **`C0–C63` / `C253`** | 64+1 點 | 16/32-bit 計數器 | 支援 `OUT C0 K3`、`RST`/`ZRST` 與兩相高速手搖輪計數器 `C253`（`X3/X4`） |
+| **`D0–D599` / `D8340` / `D8350`** | 暫存器 | 16/32-bit 有號二補數 | 支援一般資料暫存器與伺服軸一／軸二 32 位元目前脈波位置暫存器 |
 
 ### 支援指令與免前綴簡寫直打
 - **接點與邏輯**：`LD`、`LDI`、`LDP`、`LDF`、`AND`、`ANI`、`ANDP`、`ANDF`、`OR`、`ORI`、`ORP`、`ORF`、`ANB`、`ORB`、`MPS`、`MRD`、`MPP`、`INV`
-- **輸出與應用**：`OUT`、`OUT T K` (`TMR`)、`OUT C K` (`CNT`)、`CMP S1 S2 D`、`SET`、`RST`、`PLS`、`PLF`、`ALTP`、`ZRST`、`STL`、`RET`、`END`
+- **輸出與應用**：`OUT`、`OUT T K/D` (`TMR`)、`OUT C K` (`CNT`)、`CMP`、`MOV`、`DMOV`、`ADD`、`SUB`、`MUL`、`DIV`、`DMUL`、`DDIV`、`SET`、`RST`、`PLS`、`PLF`、`ALTP`、`ZRST`、`STL`、`RET`、`END`
+- **伺服定位（5 格指令）**：`DDRVA`、`DDRVI`、`DZRN`、`PLSY`、`DPLSY`（雙軸支援軸一 `Y0/Y4` 與軸二 `Y1/Y5`）
 - **免前綴簡寫直打**：
   - 輸入 `x1` / `t250` / `c0` / `m10` / `s20` → 自動寫入**常開接點**
   - 輸入 `y1` / `y14` → 自動寫入**輸出線圈**並向右補線換行
@@ -336,14 +341,14 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 
 | 套件／層級 | 測試涵蓋重點 | 狀態 |
 | :--- | :--- | :---: |
-| **`packages/core-wiring`** | 雙電源域 AC/DC 隔離、雙 DC 並聯衝突、串聯中段線色追蹤、3 腳 COS、MC 2a2b 三迴路隔離、I/O 反推 | ✅ Passing |
-| **`packages/core-plc`** | FX 八進位檢核、T0–T255 四級計時器、`CMP` 四格比較、STL/RET 延遲復位與並行雙步進、NFB 冷重啟、HMI 雙模式橋接與 12 欄編譯 | ✅ Passing |
-| **`packages/core-plant`** | Q1 安全電驛 CB1/CB2 鎖定復歸與三段輸送帶、Q2 蓄水池／雙泵／高架水塔與手撥雙球浮球物理模型 | ✅ Passing |
-| **`packages/core-grader`** | Q1 10 項 & Q2 9 項外部接線審核、§4/§7 合規探針、Q1 & Q2 傳統／步進雙黃金滿分批改與 12 欄 Round-trip | ✅ Passing |
+| **`packages/core-wiring`** | 雙電源域 AC/DC 隔離、雙 DC 並聯衝突、串聯中段線色追蹤、3 腳 COS、MC 2a2b、伺服 CN1 四迴路、四端子光電與 `MPG`/`X5` 衝突、I/O 反推 | ✅ Passing |
+| **`packages/core-plc`** | FX 八進位檢核、T0–T255、32-bit 算術與定位（`DDRVA/DDRVI/DZRN/DPLSY`）、`C253`、`CMP`、STL/RET、NFB 冷重啟、雙頁 HMI 橋接與 12 欄編譯 | ✅ Passing |
+| **`packages/core-plant`** | Q1 安全電驛與三段輸送帶、Q2 蓄水池／雙泵／水塔與手撥雙球浮球、Q3 滾珠螺桿定位滑台（10mm/rev、2000p/rev、DOG/LSL/LSR） | ✅ Passing |
+| **`packages/core-grader`** | Q1 (10 項) / Q2 (9 項) / Q3 (10 項) 外部接線審核、§4/§7/§9 合規探針、Q1–Q3 黃金滿分批改（含雙軸與破壞變異）與 12 欄 Round-trip | ✅ Passing |
 | **`packages/core-slicer`** | 跨層 MC 輔點連動切片、循環 STL 防膨脹、NC+ANI 雙重反轉偵測與 64-bit FNV-1a 指紋 | ✅ Passing |
-| **`apps/web` & `tests/integration`** | 障礙避讓／平行分軌／圓弧跳線幾何與 T 字圓點、7" HMI 設計器與分題自動存檔、統一批改計數與全中文診斷、三層解耦整合 | ✅ Passing |
+| **`apps/web` & `tests/integration`** | 14px 平行分軌／避障／圓弧跳線與 T 字圓點、7" HMI 與分題存檔（含 `usedDemoLadder`）、階梯圖 `.json` 無損匯出／匯入、考生診斷與整合測試 | ✅ Passing |
 
-> 目前共 **39 個測試檔、184 項測試 100% 通過**（`CorePurityHits = 0`），且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
+> 目前共 **40 個測試檔、190 項測試 100% 通過**（`CorePurityHits = 0`），且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
 
 ---
 

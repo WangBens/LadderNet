@@ -182,6 +182,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
   const gridErrors = useLadderStore((s) => s.gridErrors);
   const stage3Unlocked = useLadderStore((s) => s.stage3Unlocked);
   const ladderStagePassed = useLadderStore((s) => s.ladderStagePassed);
+  const usedDemoLadder = useLadderStore((s) => s.usedDemoLadder);
   const convertF4 = useLadderStore((s) => s.convertF4);
 
   const questionUi = useMemo(
@@ -244,6 +245,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
       compiledProgram: ladder.compiledProgram,
       stage3Unlocked: ladder.stage3Unlocked,
       ladderStagePassed: ladder.ladderStagePassed,
+      usedDemoLadder: ladder.usedDemoLadder,
       lastGradePassed: wiring.lastGradePassed,
       ...(wiring.lastGradeSummary !== null
         ? { lastGradeSummary: wiring.lastGradeSummary }
@@ -296,6 +298,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
     compiledProgram,
     stage3Unlocked,
     ladderStagePassed,
+    usedDemoLadder,
     lastGradePassed,
     lastGradeSummary,
     cancelPendingSave,
@@ -1019,6 +1022,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
             canGrade={canRunOrGrade}
             usedDemoWiring={usedDemoWiring}
             usedDemoHmi={usedDemoHmi}
+            usedDemoLadder={usedDemoLadder}
             defaultTab="grade"
           />
         </main>

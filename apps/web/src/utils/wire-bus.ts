@@ -74,7 +74,7 @@ export const MIN_SEG_LEN = 1.0;
 export const MIN_RAY_LEN = 2.0;
 export const PIN_COVER_DIST = 32;
 const BUS_OFFSET = 22;
-const SIDE_STUB = 22;
+const SIDE_STUB = 32;
 const BAND_Y_TOLERANCE = 48;
 
 export function arePinsInSameNet(

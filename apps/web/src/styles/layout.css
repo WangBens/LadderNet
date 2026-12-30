@@ -94,11 +94,12 @@
 }
 
 .brand-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #0284c7, #22d3ee);
-  color: #0b1120;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: #1d4ed8;
+  border: 1px solid #3b82f6;
+  color: #f8fafc;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -148,15 +149,17 @@
 .btn-danger-outline {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 6px;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--btn-h-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 600;
   border: 1px solid transparent;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .btn-run {
@@ -534,30 +537,31 @@
 .btn-resume-sim {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 6px;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--btn-h-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
 }
 .btn-pause-sim {
-  border: 1px solid rgba(245, 158, 11, 0.7);
-  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
   color: #fde68a;
 }
 .btn-pause-sim:hover {
-  background: rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.26);
   color: #ffffff;
 }
 .btn-resume-sim {
-  border: 1px solid #10b981;
-  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid #16a34a;
+  background: rgba(22, 163, 74, 0.2);
   color: #a7f3d0;
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
 }
 .btn-resume-sim:hover {
-  background: rgba(16, 185, 129, 0.38);
+  background: rgba(22, 163, 74, 0.32);
   color: #ffffff;
 }
 .tag-paused {
@@ -591,20 +595,19 @@
 
 /* 6. 頂部 Stepper 獨立「0 題目動作導覽」按鈕與分隔線 */
 .stage-step.is-guide-mode {
-  border-color: rgba(56, 189, 248, 0.45);
-  background: rgba(14, 165, 233, 0.1);
-  color: #bae6fd;
+  border-color: var(--border-strong);
+  background: rgba(30, 41, 59, 0.65);
+  color: #cbd5e1;
 }
 .stage-step.is-guide-mode:hover {
-  border-color: #38bdf8;
-  background: rgba(14, 165, 233, 0.2);
-  color: #f0f9ff;
+  border-color: #64748b;
+  background: #1e293b;
+  color: #f8fafc;
 }
 .stage-step.is-guide-mode.is-active {
   border-color: #38bdf8;
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(99, 102, 241, 0.3));
-  color: #ffffff;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+  background: rgba(2, 132, 199, 0.22);
+  color: #f8fafc;
 }
 .stepper-divider {
   width: 1px;
@@ -680,7 +683,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-bottom: 10px;
+  padding-bottom: 2px;
 }
 .device-watch-bar {
   flex-shrink: 0;
@@ -713,15 +716,14 @@
   border-color: rgba(16, 185, 129, 0.22);
 }
 .stage-step.is-active {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(2, 132, 199, 0.2);
+  border-color: rgba(56, 189, 248, 0.62);
   color: #f8fafc;
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), inset 0 -2px 0 #38bdf8;
 }
 .stage-step.is-guide-mode.is-active {
-  background: rgba(14, 165, 233, 0.22);
-  border-color: rgba(56, 189, 248, 0.78);
-  color: #ffffff;
+  background: rgba(2, 132, 199, 0.2);
+  border-color: rgba(56, 189, 248, 0.62);
+  color: #f8fafc;
 }
 
 .confirm-modal-backdrop {
@@ -931,19 +933,16 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(circle at 12% 0%, rgba(14, 165, 233, 0.14), transparent 36%),
-    radial-gradient(circle at 88% 12%, rgba(16, 185, 129, 0.1), transparent 32%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .lobby-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 18px 32px;
-  background: rgba(15, 23, 42, 0.9);
+  gap: var(--space-4);
+  padding: var(--space-4) 32px;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
 }
@@ -951,19 +950,19 @@
 .lobby-brand {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-3);
 }
 
 .lobby-brand-logo {
-  width: 44px;
-  height: 44px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, #0284c7, #22d3ee);
-  color: #09111f;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: #1d4ed8;
+  border: 1px solid #3b82f6;
+  color: #f8fafc;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35);
 }
 
 .lobby-brand h1 {
@@ -1044,23 +1043,21 @@
 .lobby-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-  border-radius: var(--radius-lg);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--border);
-  transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .lobby-card.is-open {
-  border-color: rgba(56, 189, 248, 0.5);
-  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45);
+  border-color: var(--border-strong);
 }
 
 .lobby-card.is-open:hover {
   border-color: #38bdf8;
-  transform: translateY(-2px);
-  box-shadow: 0 16px 36px rgba(14, 165, 233, 0.16);
+  background: #162135;
 }
 
 .lobby-card.is-grade-passed {
@@ -1207,22 +1204,24 @@
 .lobby-enter-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 15px;
-  border-radius: var(--radius-md);
-  border: 1px solid #38bdf8;
-  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--btn-h-md);
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #0ea5e9;
+  background: #0284c7;
   color: #ffffff;
-  font-size: 13.5px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: 140ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .lobby-enter-btn:hover {
-  background: linear-gradient(135deg, #0369a1, #38bdf8);
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.4);
+  background: #0369a1;
+  border-color: #38bdf8;
 }
 
 .lobby-locked-note {

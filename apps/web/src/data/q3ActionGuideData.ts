@@ -379,7 +379,10 @@ export const Q3_TUTORIAL_UNITS: ReadonlyArray<Q3TutorialUnitSpec> = [
     title: '單元二：寸動設定畫面參數換算與移動量循環',
     subtitle: '對應官方 項次 貳',
     rubricIds: ['貳'],
-    setupActions: [{ action: 'SET_SWITCH', target: 'NFB', value: true, advanceMs: 5200 }],
+    setupActions: [
+      { action: 'SET_SWITCH', target: 'NFB', value: true, advanceMs: 5200 },
+      { action: 'SET_SWITCH', target: 'HMI_PAGE', value: 'jog_setup', advanceMs: 60 },
+    ],
     steps: [
       {
         id: 'q3_u2_s1',

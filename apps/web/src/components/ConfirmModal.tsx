@@ -1,5 +1,6 @@
 import { IconAlertTriangle, IconX } from '@tabler/icons-react';
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface ConfirmModalProps {
   open: boolean;
@@ -76,7 +77,7 @@ export function ConfirmModal({
 
   if (!open) return null;
 
-  return (
+  const modalUi = (
     <div
       className="confirm-modal-backdrop"
       role="presentation"
@@ -131,4 +132,9 @@ export function ConfirmModal({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalUi, document.body);
+  }
+  return modalUi;
 }

@@ -126,7 +126,7 @@ export function ServoDriveNode({
 
       <div className="servo-drive-body">
         <div className="servo-drive-brand">
-          <strong>SHIHILIN SDE-010A2</strong>
+          <strong>SHIHLIN SDE-010A2</strong>
           <span>交流伺服驅動器 · CN1 位置控制介面（DC 24V 藍線）</span>
         </div>
         <div className="servo-loop-badges">

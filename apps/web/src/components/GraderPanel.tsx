@@ -50,6 +50,7 @@ interface GraderPanelProps {
   canGrade: boolean;
   usedDemoWiring?: boolean;
   usedDemoHmi?: boolean;
+  usedDemoLadder?: boolean;
   defaultTab?: 'io' | 'grade';
 }
 
@@ -71,6 +72,7 @@ export function GraderPanel({
   canGrade,
   usedDemoWiring = false,
   usedDemoHmi = false,
+  usedDemoLadder = false,
   defaultTab = 'grade',
 }: GraderPanelProps) {
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
@@ -263,24 +265,27 @@ export function GraderPanel({
               </div>
             </div>
 
-            {(usedDemoWiring || (isQ2 && usedDemoHmi)) && (
-              <div className="grade-demo-note">
-                註：
-                {usedDemoWiring && isQ2 && usedDemoHmi
-                  ? '外部接線與 7 吋 HMI 為套用示範'
-                  : usedDemoWiring
-                    ? '外部接線為套用示範'
-                    : '7 吋 HMI 設計為套用示範'}
-                （供練習與參考）
-              </div>
-            )}
+            {(() => {
+              const demoParts: string[] = [];
+              if (usedDemoWiring) demoParts.push('外部接線');
+              if (isQ2 && usedDemoHmi) demoParts.push('7 吋 HMI');
+              if (usedDemoLadder) demoParts.push('階梯圖');
+              if (demoParts.length === 0) return null;
+              return (
+                <div className="grade-demo-note">
+                  註：{demoParts.join('、')}為套用示範（供練習與參考）
+                </div>
+              );
+            })()}
 
-            <div className="grade-meta-footnote">
-              檢核耗時 {Math.round(report.elapsedWallMs)} ms · 模擬{' '}
-              {(report.simulatedVirtualMs / 1000).toFixed(1)}s · 內部斷言參考：主{' '}
-              {report.primaryPassed}/{report.primaryTotal}、次 {report.secondaryPassed}/
-              {report.secondaryTotal}
-            </div>
+            <details className="grade-tech-details">
+              <summary>檢核詳情（{Math.round(report.elapsedWallMs)} ms）</summary>
+              <div className="grade-tech-details-body">
+                模擬時長 {(report.simulatedVirtualMs / 1000).toFixed(1)}s · 檢核點通過：主要{' '}
+                {report.primaryPassed}/{report.primaryTotal}、次要 {report.secondaryPassed}/
+                {report.secondaryTotal}
+              </div>
+            </details>
           </div>
 
           {/* 2. 不合格時：離合格還差／建議優先修復 Top-2 卡片 */}
@@ -388,7 +393,7 @@ export function GraderPanel({
                   {expanded && (
                     <div className="case-expanded-body">
                       <div className="case-assert-meta">
-                        內部斷言參考：主要 {c.primaryTotal - c.primaryFailed}/{c.primaryTotal} ·
+                        檢核點統計：主要 {c.primaryTotal - c.primaryFailed}/{c.primaryTotal} ·
                         次要 {c.secondaryTotal - c.secondaryFailed}/{c.secondaryTotal}
                       </div>
 

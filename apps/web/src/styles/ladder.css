@@ -100,20 +100,20 @@
 .btn-convert {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 5px;
-  border: 1px solid #0ea5e9;
+  gap: var(--space-1);
+  min-height: var(--btn-h-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #0284c7;
   background: #0c4a6e;
   color: #e0f2fe;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 .btn-convert.is-dirty {
-  background: #92400e;
+  background: #78350f;
   border-color: #f59e0b;
   color: #fef3c7;
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
 }
 .btn-convert kbd {
   background: rgba(11, 17, 32, 0.7);

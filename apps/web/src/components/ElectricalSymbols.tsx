@@ -473,6 +473,34 @@ export function McCoilSymbolSvg({
     <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vload" aria-hidden="true">
       <line x1="23" y1="2" x2="23" y2="18.5" stroke={stroke} strokeWidth="2.2" />
       <line x1="23" y1="49.5" x2="23" y2="66" stroke={stroke} strokeWidth="2.2" />
+      {dc24v && (
+        <>
+          <text
+            x="29"
+            y="12"
+            textAnchor="start"
+            fill="#fca5a5"
+            fontSize="9.5"
+            fontWeight="900"
+            fontFamily="monospace"
+            style={LABEL_HALO_STYLE}
+          >
+            A1(+)
+          </text>
+          <text
+            x="29"
+            y="62"
+            textAnchor="start"
+            fill="#7dd3fc"
+            fontSize="9.5"
+            fontWeight="900"
+            fontFamily="monospace"
+            style={LABEL_HALO_STYLE}
+          >
+            A2(-)
+          </text>
+        </>
+      )}
       <circle
         cx="23"
         cy="34"

@@ -25,7 +25,7 @@ export const Q3_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'input',
     kind: 'PHOTO_SENSOR',
     physicalComponentId: 'DOG',
-    defaultPos: { x: 312, y: 62 },
+    defaultPos: { x: 268, y: 26 },
     pinIds: ['dog_vpos', 'dog_l', 'dog_vneg', 'dog_out'],
   },
   {
@@ -35,7 +35,7 @@ export const Q3_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'input',
     kind: 'MPG',
     physicalComponentId: 'MPG',
-    defaultPos: { x: 404, y: 62 },
+    defaultPos: { x: 382, y: 26 },
     pinIds: ['mpg_vpos', 'mpg_vneg', 'mpg_a', 'mpg_b'],
   },
   {
@@ -45,7 +45,7 @@ export const Q3_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'input',
     kind: 'PHOTO_SENSOR',
     physicalComponentId: 'LSL',
-    defaultPos: { x: 510, y: 62 },
+    defaultPos: { x: 506, y: 26 },
     pinIds: ['lsl_vpos', 'lsl_l', 'lsl_vneg', 'lsl_out'],
   },
   {
@@ -55,7 +55,7 @@ export const Q3_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     zone: 'input',
     kind: 'PHOTO_SENSOR',
     physicalComponentId: 'LSR',
-    defaultPos: { x: 598, y: 62 },
+    defaultPos: { x: 618, y: 26 },
     pinIds: ['lsr_vpos', 'lsr_l', 'lsr_vneg', 'lsr_out'],
   },
   {
@@ -66,7 +66,7 @@ export const Q3_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     kind: 'COS_3POS',
     physicalComponentId: 'COS1',
     cos3PinLabels: ['1連續', '2定點'],
-    defaultPos: { x: 804, y: 70 },
+    defaultPos: { x: 794, y: 34 },
     pinIds: ['cos1_1_a', 'cos1_2_a', 'cos1_1_b', 'cos1_2_b'],
   },
   {
@@ -77,7 +77,7 @@ export const Q3_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     kind: 'COS_3POS',
     physicalComponentId: 'COS2',
     cos3PinLabels: ['1×1', '2×100'],
-    defaultPos: { x: 904, y: 70 },
+    defaultPos: { x: 914, y: 34 },
     pinIds: ['cos2_1_a', 'cos2_2_a', 'cos2_1_b', 'cos2_2_b'],
   },
   {
@@ -88,11 +88,11 @@ export const Q3_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     kind: 'EMS',
     physicalComponentId: 'EMS',
     goldenContactType: 'NC',
-    defaultPos: { x: 1001, y: 70 },
+    defaultPos: { x: 1030, y: 34 },
     pinIds: ['ems_a', 'ems_b'],
   },
 
-  // === 輸出端元件（DC 24V 汲極負載：MC1 位於 Y13 正下方） ===
+  // === 輸出端元件（DC 24V 汲極負載：MC1 位於 Y13 下方並保留寬敞走線走廊） ===
   {
     id: 'MC1',
     shortLabel: 'MC1',
@@ -101,7 +101,7 @@ export const Q3_COMPONENT_CATALOG: ReadonlyArray<Q1ComponentCatalogItem> = [
     kind: 'MC_COIL',
     physicalComponentId: 'MC1',
     coilVoltage: 'DC24V',
-    defaultPos: { x: 890, y: 494 },
+    defaultPos: { x: 930, y: 554 },
     pinIds: ['mc1_a', 'mc1_b'],
   },
 ];

@@ -111,6 +111,8 @@ interface LadderStoreState {
   stage3Unlocked: boolean;
   /** 目前已編譯程式是否非空且無未轉換錯誤 */
   ladderStagePassed: boolean;
+  /** Phase 5.3：是否透過載入示範程式產生目前階梯圖（清空重寫或匯入自訂 JSON 歸 false） */
+  usedDemoLadder: boolean;
   cursor: GridCursor;
   toolMode: EditorToolMode;
 
@@ -145,6 +147,7 @@ interface LadderStoreState {
   loadGoldenStlProgram: () => void;
   clearProgram: () => void;
   importAstProgram: (program: LadderProgram) => void;
+  importGridProgram: (grid: LadderGridProgram) => { ok: boolean; isEmpty: boolean };
   hydrateFromSnapshot: (snapshot: PersistedWorkspaceV1 | null) => void;
 }
 
@@ -158,6 +161,7 @@ export const useLadderStore = create<LadderStoreState>()(
       gridErrors: [],
       stage3Unlocked: false,
       ladderStagePassed: false,
+      usedDemoLadder: false,
       cursor: { rungIdx: 0, row: 0, col: 0 },
       toolMode: 'SELECT',
 
@@ -434,6 +438,7 @@ export const useLadderStore = create<LadderStoreState>()(
             .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
             .filter((i) => i >= 0);
           state.gridErrors = [];
+          state.usedDemoLadder = true;
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
 
@@ -450,6 +455,7 @@ export const useLadderStore = create<LadderStoreState>()(
             .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
             .filter((i) => i >= 0);
           state.gridErrors = [];
+          state.usedDemoLadder = true;
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
 
@@ -461,6 +467,7 @@ export const useLadderStore = create<LadderStoreState>()(
           state.dirtyRungIndices = [];
           state.gridErrors = [];
           state.ladderStagePassed = false;
+          state.usedDemoLadder = false;
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
 
@@ -475,11 +482,54 @@ export const useLadderStore = create<LadderStoreState>()(
           state.dirtyRungIndices = [];
           state.gridErrors = [];
           state.ladderStagePassed = program.rungs.length > 0;
-          if (program.rungs.length > 0) {
-            state.stage3Unlocked = true;
-          }
+          state.stage3Unlocked = program.rungs.length > 0;
+          state.usedDemoLadder = false;
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
+
+      importGridProgram: (incomingGrid) => {
+        const normalized = ensureTrailingBlankRung(
+          cloneJson(incomingGrid),
+          DEFAULT_GRID_COLS,
+        );
+        const result = gridToAst(normalized);
+        if (result.ok && result.program !== null) {
+          const isEmpty = result.program.rungs.length === 0;
+          set((state) => {
+            state.grid = normalized;
+            state.compiledProgram = result.program!;
+            state.dirtyRungIndices = [];
+            state.gridErrors = [];
+            state.ladderStagePassed = !isEmpty;
+            state.stage3Unlocked = !isEmpty;
+            state.usedDemoLadder = false;
+            state.cursor = { rungIdx: 0, row: 0, col: 0 };
+          });
+          return { ok: true, isEmpty };
+        }
+        // 邊界防呆 #3：匯入含錯誤之 .json 時，徹底清除前版示範程式遺留之過關與解鎖狀態
+        set((state) => {
+          state.grid = normalized;
+          state.compiledProgram = { rungs: [] };
+          state.dirtyRungIndices = normalized.rungs
+            .map((r, i) => (isRungGridEmpty(r) ? -1 : i))
+            .filter((i) => i >= 0);
+          state.gridErrors = result.errors;
+          state.ladderStagePassed = false;
+          state.stage3Unlocked = false;
+          state.usedDemoLadder = false;
+          const firstErr = result.errors[0];
+          state.cursor =
+            firstErr !== undefined
+              ? {
+                  rungIdx: Math.max(0, Math.min(firstErr.rungIndex, normalized.rungs.length - 1)),
+                  row: firstErr.row,
+                  col: firstErr.col,
+                }
+              : { rungIdx: 0, row: 0, col: 0 };
+        });
+        return { ok: false, isEmpty: false };
+      },
 
       hydrateFromSnapshot: (snapshot) =>
         set((state) => {
@@ -490,6 +540,7 @@ export const useLadderStore = create<LadderStoreState>()(
             state.gridErrors = [];
             state.stage3Unlocked = false;
             state.ladderStagePassed = false;
+            state.usedDemoLadder = false;
             state.cursor = { rungIdx: 0, row: 0, col: 0 };
             return;
           }
@@ -504,6 +555,7 @@ export const useLadderStore = create<LadderStoreState>()(
           state.stage3Unlocked = Boolean(snapshot.stage3Unlocked);
           state.ladderStagePassed =
             Boolean(snapshot.ladderStagePassed) && snapshot.compiledProgram.rungs.length > 0;
+          state.usedDemoLadder = Boolean(snapshot.usedDemoLadder);
           state.cursor = { rungIdx: 0, row: 0, col: 0 };
         }),
     })),

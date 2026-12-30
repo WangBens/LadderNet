@@ -51,6 +51,8 @@ export interface PersistedWorkspaceV1 {
   compiledProgram: LadderProgram;
   stage3Unlocked: boolean;
   ladderStagePassed: boolean;
+  /** Phase 5.3：是否載入示範階梯圖（清空重寫或匯入自訂 JSON 時歸 false） */
+  usedDemoLadder?: boolean;
   lastGradePassed: boolean;
   lastGradeSummary?: PersistedGradeSummary;
 }

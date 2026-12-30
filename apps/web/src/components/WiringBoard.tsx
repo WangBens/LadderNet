@@ -114,6 +114,18 @@ interface WiringBoardProps {
 const MAGNETIC_SNAP_RADIUS_PX = 24;
 const VERTICAL_ALIGN_SNAP_PX = 10;
 
+/** 實質已發生之硬體接線錯誤碼（僅此集合允許於頂部顯示紅色錯誤膠囊；MISSING_* 屬待辦不亮紅） */
+const SUBSTANTIVE_WIRING_ERROR_CODES = new Set([
+  'SHORT_CIRCUIT',
+  'AC_SHORT_CIRCUIT',
+  'AC_DC_MIXED',
+  'DC_SOURCE_CONFLICT',
+  'POLARITY_MISMATCH',
+  'WIRE_COLOR_MISMATCH',
+  'MPG_X5_CONFLICT',
+  'INVALID_ADDRESS',
+]);
+
 type WiringConfirmKind = 'CLEAR' | 'LOAD_GOLDEN' | 'SKIP_TO_STAGE2';
 
 function isQ1Snapshot(
@@ -677,7 +689,7 @@ function WiringBoardInner({
       fixedNodes.push({
         id: 'psu_unit',
         type: 'psuUnit',
-        position: posMap.get('psu_unit') ?? { x: -112, y: 188 },
+        position: hasServoDrive ? { x: -182, y: 186 } : { x: -112, y: 188 },
         draggable: false,
         selectable: false,
         data: { psuAcPowered, shortNodeIds },
@@ -687,7 +699,7 @@ function WiringBoardInner({
         fixedNodes.push({
           id: 'hmi_unit',
           type: 'hmiUnit',
-          position: posMap.get('hmi_unit') ?? { x: -122, y: 506 },
+          position: hasServoDrive ? { x: -190, y: 562 } : { x: -122, y: 506 },
           draggable: false,
           selectable: false,
           data: {
@@ -702,7 +714,7 @@ function WiringBoardInner({
         fixedNodes.push({
           id: 'servo_drive',
           type: 'servoDrive',
-          position: posMap.get('servo_drive') ?? { x: 245, y: 478 },
+          position: { x: 245, y: 552 },
           draggable: false,
           selectable: false,
           data: {
@@ -717,7 +729,7 @@ function WiringBoardInner({
       fixedNodes.push({
         id: 'ac_power_source',
         type: 'acSource',
-        position: posMap.get('ac_power_source') ?? { x: -8, y: 50 },
+        position: hasServoDrive ? { x: -36, y: 26 } : { x: -8, y: 50 },
         draggable: false,
         selectable: false,
         data: { shortNodeIds },
@@ -726,7 +738,7 @@ function WiringBoardInner({
       fixedNodes.push({
         id: 'plc_unit',
         type: 'plcUnit',
-        position: posMap.get('plc_unit') ?? { x: 130, y: 245 },
+        position: hasServoDrive ? { x: 130, y: 255 } : { x: 130, y: 245 },
         draggable: false,
         selectable: false,
         data: {
@@ -1300,13 +1312,29 @@ function WiringBoardInner({
           </div>
         </div>
 
-        {wiringResult.diagnostics.length > 0 && (
-          <div className="wiring-diag-pill">
-            <IconAlertOctagon size={14} />
-            {translateFailCode(wiringResult.diagnostics[0]?.code ?? '')}：
-            {wiringResult.diagnostics[0]?.message}
-          </div>
-        )}
+        {(() => {
+          if (wiringResult.diagnostics.length === 0) return null;
+          const substantive = wiringResult.diagnostics.find((d) =>
+            SUBSTANTIVE_WIRING_ERROR_CODES.has(d.code),
+          );
+          if (substantive !== undefined) {
+            return (
+              <div className="wiring-diag-pill is-error" role="alert">
+                <IconAlertOctagon size={14} />
+                {translateFailCode(substantive.code)}：{substantive.message}
+              </div>
+            );
+          }
+          // 空白畫布尚未開始接線時不顯示頂部警示條；已有導線時以冷靜中性藍灰提示缺電待辦
+          if (netlist.edges.length === 0) return null;
+          const pendingDiag = wiringResult.diagnostics[0]!;
+          return (
+            <div className="wiring-diag-pill is-pending" role="status">
+              <IconInfoCircle size={14} />
+              待完成：{translateFailCode(pendingDiag.code)}
+            </div>
+          );
+        })()}
       </div>
 
       {/* 放大版可收合現場元件託盤（已模組化至 wiring/ComponentTray.tsx） */}

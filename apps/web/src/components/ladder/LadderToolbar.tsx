@@ -6,6 +6,7 @@ import {
   IconChevronDown,
   IconCode,
   IconDots,
+  IconDownload,
   IconEraser,
   IconFolderCode,
   IconLine,
@@ -18,6 +19,7 @@ import {
   IconSearch,
   IconTag,
   IconTrash,
+  IconUpload,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { getQuestionUi } from '../../questions/registry.js';
@@ -55,6 +57,8 @@ interface LadderToolbarProps {
   onAddRung: () => void;
   onLoadGolden: () => void;
   onLoadGoldenStl: () => void;
+  onExportLadder: () => void;
+  onRequestImportLadder: () => void;
   onClearProgram: () => void;
   onOpenSearch: () => void;
   onToggleDsl: () => void;
@@ -92,6 +96,8 @@ export function LadderToolbar({
   onAddRung,
   onLoadGolden,
   onLoadGoldenStl,
+  onExportLadder,
+  onRequestImportLadder,
   onClearProgram,
   onOpenSearch,
   onToggleDsl,
@@ -549,6 +555,37 @@ export function LadderToolbar({
                       ? '含輸出確認'
                       : '課本雙步進'}
                 </span>
+              </button>
+
+              <div className="dropdown-divider" />
+              <div className="dropdown-section-label">匯出／匯入階梯圖</div>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onExportLadder();
+                }}
+              >
+                <span>
+                  <IconDownload size={13} /> 匯出階梯圖 (.json)
+                </span>
+                <span className="dropdown-meta">無損柵格</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onRequestImportLadder();
+                }}
+              >
+                <span>
+                  <IconUpload size={13} /> 匯入階梯圖 (.json)
+                </span>
+                <span className="dropdown-meta">讀取檔案</span>
               </button>
 
               <div className="dropdown-divider" />

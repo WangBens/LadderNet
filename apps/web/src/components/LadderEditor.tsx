@@ -23,6 +23,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent as ReactChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import {
@@ -32,6 +33,11 @@ import {
   type GridCursor,
 } from '../store/gridEditOps.js';
 import { useLadderStore } from '../store/useWorkspaceStore.js';
+import {
+  parseLadderImport,
+  serializeLadderExport,
+  type LadderImportParseResult,
+} from '../utils/ladderFileCodec.js';
 import { ConfirmModal } from './ConfirmModal.js';
 import { LadderCommandBar } from './ladder/LadderCommandBar.js';
 import { LadderRungRow } from './ladder/LadderRungRow.js';
@@ -96,7 +102,9 @@ export function LadderEditor({
   const markAllDirtyAfterHistory = useLadderStore((s) => s.markAllDirtyAfterHistory);
   const loadGoldenProgram = useLadderStore((s) => s.loadGoldenProgram);
   const loadGoldenStlProgram = useLadderStore((s) => s.loadGoldenStlProgram);
+  const importGridProgram = useLadderStore((s) => s.importGridProgram);
   const clearProgram = useLadderStore((s) => s.clearProgram);
+  const compiledProgram = useLadderStore((s) => s.compiledProgram);
 
   const [stampTool, setStampTool] = useState<StampTool>('NONE');
   const [cmdBar, setCmdBar] = useState<CommandBarState | null>(null);
@@ -104,6 +112,10 @@ export function LadderEditor({
   const [showDeviceComments, setShowDeviceComments] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [convertNotice, setConvertNotice] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<
+    Extract<LadderImportParseResult, { ok: true }> | null
+  >(null);
   const [wireFeedback, setWireFeedback] = useState<string | null>(null);
   const [focusedErrorIdx, setFocusedErrorIdx] = useState<number | null>(null);
   const [focusedErrorPulseKey, setFocusedErrorPulseKey] = useState(0);
@@ -113,6 +125,7 @@ export function LadderEditor({
   const [searchIdx, setSearchIdx] = useState(0);
 
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cmdInputRef = useRef<HTMLInputElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -499,6 +512,7 @@ export function LadderEditor({
       convertTimerRef.current = null;
     }
     if (res.ok) {
+      setImportError(null);
       setConvertNotice(
         res.isEmpty
           ? 'Convert OK / 空程式轉換完成（請撰寫至少 1 條階梯並按 F4 解鎖關卡 3）'
@@ -512,6 +526,89 @@ export function LadderEditor({
       setConvertNotice(null);
     }
   }, [convertF4]);
+
+  const applyParsedImport = useCallback(
+    (parsed: Extract<LadderImportParseResult, { ok: true }>) => {
+      setImportError(null);
+      setCmdBar(null);
+      const res = importGridProgram(parsed.grid);
+      if (convertTimerRef.current !== null) {
+        window.clearTimeout(convertTimerRef.current);
+        convertTimerRef.current = null;
+      }
+      if (res.ok) {
+        setConvertNotice(
+          res.isEmpty
+            ? '已匯入空白階梯圖（請撰寫至少 1 條階梯並按 F4 轉換）'
+            : `已匯入階梯圖（共 ${parsed.nonEmptyRungCount} 階 · 已自動完成轉換檢查）`,
+        );
+        convertTimerRef.current = window.setTimeout(() => {
+          setConvertNotice(null);
+          convertTimerRef.current = null;
+        }, 4200);
+      } else {
+        setConvertNotice(null);
+        setImportError(
+          `已載入階梯圖柵格，但偵測到 ${parsed.compileErrorCount} 處拓樸／語法錯誤（請依下方錯誤列修正並按 F4 轉換）。`,
+        );
+      }
+      editorRef.current?.focus();
+    },
+    [importGridProgram],
+  );
+
+  const handleExportLadder = useCallback(() => {
+    setImportError(null);
+    const { filename, json } = serializeLadderExport(
+      questionId,
+      grid,
+      compiledProgram,
+    );
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (convertTimerRef.current !== null) {
+      window.clearTimeout(convertTimerRef.current);
+    }
+    setConvertNotice(`已匯出階梯圖檔案：${filename}`);
+    convertTimerRef.current = window.setTimeout(() => {
+      setConvertNotice(null);
+      convertTimerRef.current = null;
+    }, 3200);
+  }, [questionId, grid, compiledProgram]);
+
+  const handleImportFileChange = useCallback(
+    async (e: ReactChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = parseLadderImport(text, questionId);
+        if (!parsed.ok) {
+          setConvertNotice(null);
+          setImportError(`匯入失敗：${parsed.error}`);
+          return;
+        }
+        const currentNonEmpty = grid.rungs.some((r) => !isRungGridEmpty(r));
+        if (parsed.questionMismatch || currentNonEmpty) {
+          setPendingImport(parsed);
+        } else {
+          applyParsedImport(parsed);
+        }
+      } catch {
+        setConvertNotice(null);
+        setImportError('無法讀取所選檔案，請確認檔案權限與格式。');
+      }
+    },
+    [questionId, grid.rungs, applyParsedImport],
+  );
 
   const triggerUndo = useCallback(() => {
     useLadderStore.temporal.getState().undo();
@@ -1183,8 +1280,14 @@ export function LadderEditor({
         }}
         onLoadGoldenStl={() => {
           setCmdBar(null);
+          setImportError(null);
           loadGoldenStlProgram();
           editorRef.current?.focus();
+        }}
+        onExportLadder={handleExportLadder}
+        onRequestImportLadder={() => {
+          setCmdBar(null);
+          fileInputRef.current?.click();
         }}
         onClearProgram={() => {
           setCmdBar(null);
@@ -1197,6 +1300,15 @@ export function LadderEditor({
         onToggleDeviceComments={() => setShowDeviceComments((v) => !v)}
       />
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        style={{ display: 'none' }}
+        aria-hidden="true"
+        onChange={handleImportFileChange}
+      />
+
       {/* 狀態提示列 */}
       {isRunning && dirtyRungIndices.length > 0 && (
         <div className="dirty-monitor-banner">
@@ -1204,6 +1316,11 @@ export function LadderEditor({
         </div>
       )}
       {convertNotice !== null && <div className="convert-ok-bar">{convertNotice}</div>}
+      {importError !== null && (
+        <div className="compile-error-bar" role="alert">
+          {importError}
+        </div>
+      )}
       {compileError !== null && (
         <div className="compile-error-bar">編譯錯誤：{compileError}</div>
       )}
@@ -1386,11 +1503,43 @@ export function LadderEditor({
         onConfirm={() => {
           setClearConfirmOpen(false);
           setCmdBar(null);
+          setImportError(null);
           clearProgram();
           editorRef.current?.focus();
         }}
         onCancel={() => {
           setClearConfirmOpen(false);
+          editorRef.current?.focus();
+        }}
+      />
+
+      <ConfirmModal
+        open={pendingImport !== null}
+        title={
+          pendingImport?.questionMismatch
+            ? '跨題階梯圖匯入確認'
+            : '確認匯入階梯圖並覆蓋目前程式？'
+        }
+        message={
+          pendingImport === null
+            ? ''
+            : pendingImport.questionMismatch && hasProgramContent
+              ? `此檔案原屬於題目「${pendingImport.sourceQuestionId.toUpperCase()}」，與目前題目「${questionId.toUpperCase()}」不同；匯入將覆蓋畫布上現有的 ${nonEmptyRungCount} 條階梯（檔案含 ${pendingImport.nonEmptyRungCount} 階），確定要匯入嗎？`
+              : pendingImport.questionMismatch
+                ? `此檔案原屬於題目「${pendingImport.sourceQuestionId.toUpperCase()}」，與目前題目「${questionId.toUpperCase()}」不同（檔案含 ${pendingImport.nonEmptyRungCount} 階），仍要匯入嗎？`
+                : `畫布目前已有 ${nonEmptyRungCount} 條階梯，匯入此檔案（含 ${pendingImport.nonEmptyRungCount} 階）將覆蓋現有程式並重設示範標記。`
+        }
+        confirmLabel="確認匯入覆蓋"
+        danger={Boolean(pendingImport?.questionMismatch)}
+        onConfirm={() => {
+          const next = pendingImport;
+          setPendingImport(null);
+          if (next !== null) {
+            applyParsedImport(next);
+          }
+        }}
+        onCancel={() => {
+          setPendingImport(null);
           editorRef.current?.focus();
         }}
       />

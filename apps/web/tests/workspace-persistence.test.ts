@@ -2,7 +2,7 @@ import { createBlankGridProgram, DEFAULT_GRID_COLS } from '@laddernet/core-plc';
 import { q2GoldenHmi } from '@laddernet/questions';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadQuestionUi } from '../src/questions/registry.js';
-import { useWiringStore } from '../src/store/useWorkspaceStore.js';
+import { useLadderStore, useWiringStore } from '../src/store/useWorkspaceStore.js';
 import {
   clearWorkspaceSnapshot,
   getLobbyProgressSummary,
@@ -244,5 +244,29 @@ describe('Phase 4.1: Per-Question localStorage Workspace Persistence', () => {
     // 套用示範並前進同樣標記為 true
     useWiringStore.getState().skipWiringAndEnterStage2();
     expect(useWiringStore.getState().usedDemoWiring).toBe(true);
+  });
+
+  it('Phase 5.3: tracks & persists usedDemoLadder and resets it on clearProgram()', () => {
+    const storage = createMemoryStorage();
+    useWiringStore.getState().setActiveQuestion('q1');
+    useLadderStore.getState().clearProgram();
+    expect(useLadderStore.getState().usedDemoLadder).toBe(false);
+
+    useLadderStore.getState().loadGoldenStlProgram();
+    expect(useLadderStore.getState().usedDemoLadder).toBe(true);
+
+    const snap = makeSnapshot({
+      questionId: 'q1',
+      usedDemoLadder: true,
+    });
+    saveWorkspaceSnapshot(snap, storage);
+    const restored = loadWorkspaceSnapshot('q1', storage);
+    expect(restored?.usedDemoLadder).toBe(true);
+
+    useLadderStore.getState().hydrateFromSnapshot(restored);
+    expect(useLadderStore.getState().usedDemoLadder).toBe(true);
+
+    useLadderStore.getState().clearProgram();
+    expect(useLadderStore.getState().usedDemoLadder).toBe(false);
   });
 });

@@ -427,8 +427,8 @@
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 .hw-mcth-unit.is-mc-energized .hw-mc-chassis {
-  border-color: #22d3ee;
-  box-shadow: 0 0 16px rgba(34, 211, 238, 0.34), 0 6px 16px rgba(0, 0, 0, 0.6);
+  border-color: #38bdf8;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
 .mc-screw-strip {

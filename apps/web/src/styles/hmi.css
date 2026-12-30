@@ -520,44 +520,41 @@
  * ========================================================================= */
 .hmi-hardware-frame {
   width: 100%;
-  border-radius: 10px;
-  padding: 6px 8px 8px;
-  background: linear-gradient(180deg, #273244 0%, #161e2e 100%);
-  border: 2px solid #475569;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 8px 22px rgba(0, 0, 0, 0.55);
+  border-radius: var(--radius-md);
+  padding: 5px 7px 7px;
+  background: #1b2434;
+  border: 1.5px solid var(--border-strong);
 }
 .hmi-frame-top-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
   padding: 0 2px;
 }
 .hmi-frame-brand {
   font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.7px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
   color: #94a3b8;
 }
 .hmi-frame-pwr-led {
   font-family: var(--font-mono);
   font-size: 9.5px;
-  font-weight: 800;
+  font-weight: 700;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: 4px;
 }
 .hmi-frame-pwr-led.on {
-  background: rgba(34, 197, 94, 0.2);
+  background: rgba(22, 163, 74, 0.2);
   color: #86efac;
-  border: 1px solid rgba(34, 197, 94, 0.5);
+  border: 1px solid rgba(34, 197, 94, 0.45);
 }
 .hmi-frame-pwr-led.off {
-  background: rgba(239, 68, 68, 0.2);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(100, 116, 139, 0.2);
+  color: #94a3b8;
+  border: 1px solid var(--border-strong);
 }
 
 .hmi-live-bezel {
@@ -836,8 +833,42 @@
 
 
 /* =========================================================================
- * Phase 5.2：第 3 題雙頁數值 HMI（NUMERIC_DISPLAY / NUMERIC_INPUT / PAGE_SWITCH / 不擋 JOG 警報條）
+ * Phase 5.3：第 3 題圖三經典工業藍 HMI（黑底綠/紅 LED、內嵌即時滑台圖、右側立體按鈕、白底紅頭警報視窗）
  * ========================================================================= */
+.hmi-live-stage.is-q3-classic-stage {
+  background: linear-gradient(180deg, #1b65cc 0%, #2f7ee8 52%, #4a93ed 100%) !important;
+}
+.hmi-q3-embedded-slide-wrap {
+  position: absolute;
+  left: 14px;
+  top: 138px;
+  width: 644px;
+  height: 136px;
+  pointer-events: none;
+  z-index: 2;
+}
+.hmi-q3-embedded-slide {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.hmi-el-text.is-q3-page-badge {
+  background: #4d5637;
+  border: 2px solid #2b321e;
+  border-radius: 4px;
+  letter-spacing: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.is-q3-classic-stage .hmi-el-text.role-title {
+  border-bottom: none;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.is-q3-classic-stage .hmi-el-text.role-label {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
 .hmi-frame-page-pill {
   margin-left: 8px;
   padding: 1px 7px;
@@ -867,8 +898,8 @@
 .hmi-q3-preset-btn {
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid #334155;
-  background: #0f172a;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
   color: #cbd5e1;
   font-size: 10px;
   font-weight: 700;
@@ -885,18 +916,21 @@
   flex-direction: column;
   justify-content: space-between;
   box-sizing: border-box;
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: visible;
+  z-index: 4;
 }
 .hmi-num-caption {
   position: absolute;
-  top: -17px;
-  left: 2px;
-  font-size: 12px;
-  font-weight: 800;
-  color: #cbd5e1;
+  top: -22px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffffff;
   white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
 .hmi-num-lcd {
@@ -906,73 +940,115 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 2px solid #64748b;
-  background: #070e1c;
-  color: #38bdf8;
+  padding: 0 9px;
+  border-radius: 3px;
+  border: 2.5px solid #cbd5e1;
+  background: #020408;
+  color: #22c55e;
   font-family: var(--font-mono);
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 900;
-  letter-spacing: 0.4px;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+  letter-spacing: 0.5px;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+.hmi-el-num-card.is-led-green .hmi-num-lcd {
+  border-color: #d1d5db;
+  background: #020508;
+  color: #34d399;
+}
+.hmi-el-num-card.is-led-red .hmi-num-lcd {
+  border-color: #9ca3af;
+  background: #050204;
+  color: #f83b3b;
 }
 .hmi-el-num-card.is-input .hmi-num-lcd.is-editable {
-  border-color: #38bdf8;
-  background: #0c1b33;
-  color: #fef08a;
   cursor: pointer;
 }
 .hmi-el-num-card.is-input .hmi-num-lcd.is-editable:hover:not(:disabled) {
-  border-color: #7dd3fc;
-  background: #13284a;
+  border-color: #fef08a;
+  filter: brightness(1.18);
 }
 .hmi-el-num-card.is-mode-badge .hmi-num-lcd {
   justify-content: center;
-  border-color: #f59e0b;
-  background: linear-gradient(180deg, #272011 0%, #151109 100%);
-  color: #fde68a;
+  border: 2.5px solid #e2e8f0;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #334155 0%, #090d14 55%, #1e293b 100%);
+  color: #fde047;
   font-family: var(--font-sans);
-  font-size: 19px;
+  font-size: 21px;
+  letter-spacing: 1px;
 }
 .hmi-el-num-card.is-blinking .hmi-num-lcd {
-  border-color: #f59e0b !important;
+  border-color: #facc15 !important;
   background: #f59e0b !important;
   color: #090e1a !important;
-  box-shadow: 0 0 18px rgba(245, 158, 11, 0.85);
 }
 .hmi-num-inline-input {
   width: 100%;
   height: 100%;
   box-sizing: border-box;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   border: 2.5px solid #facc15;
   background: #020617;
   color: #ffffff;
   font-family: var(--font-mono);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 900;
   text-align: right;
   outline: none;
 }
 
+/* 圖三右側經典 3D 立體 HMI 按鈕（綠 SAVE/START/HOME、紅 STOP、黑灰 JOG+/JOG-） */
+.hmi-el-switch.is-q3-classic-btn {
+  border-radius: 8px;
+  border: 2.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 4px 6px rgba(255, 255, 255, 0.35),
+    inset 0 -4px 6px rgba(0, 0, 0, 0.4),
+    0 3px 6px rgba(0, 0, 0, 0.45);
+}
+.hmi-el-switch.is-q3-classic-btn .hmi-sw-label {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+}
+.hmi-el-switch.is-q3-classic-btn.tone-green {
+  background: linear-gradient(180deg, #4ade80 0%, #15803d 62%, #14532d 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+.hmi-el-switch.is-q3-classic-btn.tone-red {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 62%, #7f1d1d 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  box-shadow:
+    inset 0 4px 6px rgba(255, 255, 255, 0.32),
+    inset 0 -4px 6px rgba(0, 0, 0, 0.42),
+    0 3px 6px rgba(0, 0, 0, 0.45);
+}
+.hmi-el-switch.is-q3-classic-btn.tone-gray {
+  background: linear-gradient(180deg, #4b5563 0%, #111827 60%, #030712 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
 .hmi-el-page-switch {
   width: 100%;
   height: 100%;
-  border-radius: 8px;
-  border: 2px solid #7dd3fc;
-  background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
-  color: #ffffff;
-  font-size: 16px;
+  border-radius: 7px;
+  border: 2px solid #cbd5e1;
+  background: linear-gradient(180deg, #334155 0%, #0f172a 100%);
+  color: #fef08a;
+  font-size: 18px;
   font-weight: 900;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
 }
 .hmi-el-page-switch:hover:not(:disabled) {
-  filter: brightness(1.1);
+  filter: brightness(1.12);
 }
 
-/* 跨頁紅底警報條：固定上方安全帶且 pointer-events: none，絕不遮擋或攔截下方 JOG+/JOG- 按鈕 */
+/* 跨頁警報視窗（圖三官方樣式：白底、上緣紅底白字「警報視窗」、黑字內容，且固定中左區絕不擋右側 JOG+/JOG-） */
 .hmi-alarm-banner-overlay {
   position: absolute;
   top: 12px;
@@ -982,30 +1058,39 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   pointer-events: none;
 }
-.hmi-alarm-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px;
-  border-radius: 8px;
-  background: rgba(185, 28, 28, 0.94);
-  border: 2px solid #fecaca;
-  color: #ffffff;
-  font-size: 17px;
-  font-weight: 900;
-  letter-spacing: 0.5px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+.hmi-alarm-banner-overlay.is-classic-dialog {
+  top: 148px;
+  left: 332px;
+  transform: translateX(-50%);
 }
-.hmi-alarm-bit {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.35);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: #fde68a;
+.hmi-classic-alarm-box {
+  width: 344px;
+  background: #ffffff;
+  border: 2.5px solid #991b1b;
+  border-radius: 2px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+  overflow: hidden;
+}
+.hmi-classic-alarm-head {
+  padding: 5px 12px;
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 2px;
+}
+.hmi-classic-alarm-body {
+  padding: 20px 16px;
+  background: #ffffff;
+  color: #111827;
+  font-size: 28px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 1.5px;
 }
 
 /* IoReferenceTable 伺服狀態帶與暫存器值膠囊 */

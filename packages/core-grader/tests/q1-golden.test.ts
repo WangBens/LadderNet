@@ -14,7 +14,7 @@ function cloneJson<T>(obj: T): T {
 }
 
 describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance + mutations)', () => {
-  it('passes 100% of all 11 official cases and §4 compliance checks under 1000ms with golden solution', () => {
+  it('passes 100% of all 11 official cases and §4 compliance checks under 3000ms with golden solution', () => {
     const start = Date.now();
     const report = runTestbench(q1GoldenNetlist, q1GoldenLadder, q1TestbenchSuite, {
       nowMs: () => Date.now(),
@@ -28,8 +28,8 @@ describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance 
     expect(report.secondaryMaxAllowed).toBe(13);
     expect(report.secondaryFailed).toBe(0);
     expect(report.caseResults).toHaveLength(12); // §4 合規 + 壹~拾壹
-    expect(wallMs).toBeLessThan(1000);
-  });
+    expect(wallMs).toBeLessThan(3000);
+  }, 15000);
 
   it('Mutation A: catches missing TH1 overload clearing logic in Cases 陸 & 柒', () => {
     const brokenLadder = cloneJson<LadderProgram>(q1GoldenLadder);

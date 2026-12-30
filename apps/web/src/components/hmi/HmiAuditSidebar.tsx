@@ -26,12 +26,29 @@ export function HmiAuditSidebar({
   onEnterLadderStage,
   onRequestSkipHmi,
 }: HmiAuditSidebarProps) {
+  const isCheckMissingOnly = (detail: string): boolean =>
+    detail.includes('缺少') ||
+    detail.includes('尚未填寫') ||
+    detail.includes('目前為');
+
+  const hasSubstantiveError =
+    auditResult !== null &&
+    auditResult.checks.some((chk) => !chk.passed && !isCheckMissingOnly(chk.detail));
+
   return (
     <div className="hmi-audit-section">
       <div className="hmi-audit-head">
         <strong>HMI 設計合規審核（5 項）</strong>
         {auditResult !== null && (
-          <span className={`mini-grade-pill ${auditResult.passed ? 'pass' : 'fail'}`}>
+          <span
+            className={`mini-grade-pill ${
+              auditResult.passed
+                ? 'pass'
+                : hasSubstantiveError
+                  ? 'fail'
+                  : 'warn'
+            }`}
+          >
             {auditResult.passedCount}/{auditResult.totalCount} 通過
           </span>
         )}

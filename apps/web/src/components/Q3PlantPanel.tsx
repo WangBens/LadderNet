@@ -3,7 +3,6 @@ import type {
   Q3Cos1Position,
   Q3Cos2Position,
   Q3PlantSnapshot,
-  VoltmeterSelector,
 } from '@laddernet/core-plant';
 import type {
   HmiRuntimeSnapshot,
@@ -17,10 +16,6 @@ import { ContactorThermalStack } from './hardware/ContactorThermalStack.js';
 import { MoldedCaseBreaker } from './hardware/MoldedCaseBreaker.js';
 import { MpgHandwheel } from './hardware/MpgHandwheel.js';
 import { EmergencyStopButton } from './hardware/PanelControls.js';
-import {
-  RotaryMeterSwitch,
-  type RotaryMeterOption,
-} from './hardware/RotaryMeterSwitch.js';
 import { HmiLiveScreen } from './hmi/HmiLiveScreen.js';
 
 interface Q3PlantPanelProps {
@@ -42,14 +37,7 @@ interface Q3PlantPanelProps {
   ) => void;
 }
 
-const VS_OPTIONS: ReadonlyArray<RotaryMeterOption<VoltmeterSelector>> = [
-  { value: 'VRS', angleDeg: -45, label: 'VRS' },
-  { value: 'VST', angleDeg: 0, label: 'VST' },
-  { value: 'VTR', angleDeg: 45, label: 'VTR' },
-  { value: 'OFF', angleDeg: 90, label: '切' },
-];
-
-/** 核對細節 #2：COS1 由左到右對齊 108 官方圖面：1 連續運轉 ｜ 0 單步運轉 ｜ 2 定點設定 */
+/** COS1 由左到右對齊 108 官方圖面：1 連續運轉 ｜ 0 單步運轉 ｜ 2 定點設定 */
 const COS1_OPTIONS: ReadonlyArray<{
   pos: Q3Cos1Position;
   angleDeg: number;
@@ -61,7 +49,7 @@ const COS1_OPTIONS: ReadonlyArray<{
   { pos: '2', angleDeg: 45, short: '2', label: '定點設定' },
 ];
 
-/** 核對細節 #2：COS2 由左到右對齊 108 官方圖面：1 ×1 ｜ 0 ×10 ｜ 2 ×100 */
+/** COS2 由左到右對齊 108 官方圖面：1 ×1 ｜ 0 ×10 ｜ 2 ×100 */
 const COS2_OPTIONS: ReadonlyArray<{
   pos: Q3Cos2Position;
   angleDeg: number;
@@ -74,10 +62,10 @@ const COS2_OPTIONS: ReadonlyArray<{
 ];
 
 /**
- * 01300 第三題「多段行程教導運轉定位與顯示控制」1:1 擬真機台操作台：
- * - 上方滿幅滾珠螺桿滑台 SVG 動畫（含捲出視口時自動浮現吸頂微狀態條）；
- * - 下左控制箱門板：VM + VS、7" 內建雙頁觸控 HMI、COS1 (1連續|0單步|2定點)、COS2 (1×1|0×10|2×100)、MPG 手搖輪、EMS；
- * - 下右盤內 DIN 鋁軌：TECO 3P NFB、獨立 S-P16 MC1 (DC24V，hideThermal) 與 士林 SDE-010A2 伺服面板。
+ * 01300 第三題「多段行程教導運轉定位與顯示控制」單屏零捲動 1:1 擬真機台操作台：
+ * - 上方滿幅滾珠螺桿滑台 SVG 動畫（放大擬真伺服馬達與黃色聯軸器）；
+ * - 下左控制箱門板：移除不屬 108 第三題之 VM/VS，精簡聚焦於圖三經典 7" 內建雙頁觸控 HMI ＋ 底排 COS1 / COS2 / 純旋轉 MPG / EMS；
+ * - 下右盤內 DIN 鋁軌：TECO 3P NFB、獨立 S-P16 MC1 (DC24V) 與 士林 SDE-010A2 伺服驅動器面板。
  */
 export function Q3PlantPanel({
   snapshot,
@@ -119,9 +107,6 @@ export function Q3PlantPanel({
       </span>
     ) : null;
 
-  const clampedV = Math.max(0, Math.min(300, snapshot.voltageReadoutV));
-  const vmNeedleAngle = -56 + (clampedV / 300) * 112;
-
   const cos1Cur =
     COS1_OPTIONS.find((o) => o.pos === controls.cos1Position) ?? COS1_OPTIONS[2]!;
   const cos2Cur =
@@ -141,7 +126,7 @@ export function Q3PlantPanel({
 
   return (
     <div className={`plant-panel is-q3-panel ${isPaused ? 'is-sim-paused' : ''}`}>
-      {/* 捲動吸頂極細微狀態條（僅於上方滾珠螺桿滑台捲出視口時浮現） */}
+      {/* 若視窗極矮而捲出滑台時仍提供吸頂微狀態條 */}
       {slideOutOfView && (
         <div
           className="q2-sticky-mini-bar q3-sticky-mini-bar"
@@ -160,13 +145,13 @@ export function Q3PlantPanel({
             LSL:{slide.lslActive ? '觸發' : 'OK'} / DOG:{slide.dogActive ? 'ON' : 'OFF'} / LSR:{slide.lsrActive ? '觸發' : 'OK'}
           </span>
           <span className="q2-mini-sep" aria-hidden="true">·</span>
-          <span className={`q2-mini-chip ${slide.servoReady ? 'is-run' : 'is-fault'}`}>
+          <span className={`q2-mini-chip ${slide.servoReady ? 'is-run' : ''}`}>
             MC1:{loads.MC1 ? 'ON' : 'OFF'} / RDY:{slide.servoReady ? 'ON' : 'OFF'}
           </span>
         </div>
       )}
 
-      {/* 上方滿幅滾珠螺桿定位滑台動畫 */}
+      {/* 上方滿幅滾珠螺桿定位滑台動畫（含放大 AC 伺服馬達） */}
       <div ref={slideSentinelRef} className="q3-slide-sentinel">
         <BallScrewSlideSvg
           snapshot={snapshot}
@@ -175,7 +160,7 @@ export function Q3PlantPanel({
         />
       </div>
 
-      {/* 下方雙欄 1:1 實體操作台：左控制箱門板、右盤內 DIN 鋁軌與 SDE-010A2 伺服驅動器 */}
+      {/* 下方雙欄單屏操作台：左控制箱門板、右盤內 DIN 鋁軌與 SDE-010A2 伺服驅動器 */}
       <div className="plant-hardware-bay is-q3-bay">
         <section
           className="control-door-panel is-q3-door"
@@ -186,40 +171,19 @@ export function Q3PlantPanel({
           <span className="enclosure-screw bl" aria-hidden="true" />
           <span className="enclosure-screw br" aria-hidden="true" />
 
-          <header className="door-plate-header">
+          <header className="door-plate-header is-compact">
             <div className="door-title-group">
-              <span className="door-plate-title">第三題操作門板（內建雙頁 7&quot; HMI）</span>
+              <span className="door-plate-title">第三題操作門板 · 內建 7&quot; 觸控 HMI</span>
               {!isRunning ? (
                 <span className="tag-warn">STOP 待機</span>
               ) : isPaused ? (
                 <span className="tag-paused">⏸ 已暫停</span>
               ) : null}
             </div>
-            <div className="q3-top-meter-inline">
-              <div className="q3-mini-vm" title={`交流電壓表 VM：${Math.round(clampedV)}V AC`}>
-                <svg viewBox="0 0 88 46" className="q3-mini-vm-svg" aria-hidden="true">
-                  <rect x="2" y="2" width="84" height="42" rx="4" fill="#e2e8f0" stroke="#334155" strokeWidth="1.6" />
-                  <path d="M 12 35 A 32 32 0 0 1 76 35" fill="none" stroke="#64748b" strokeWidth="1.8" />
-                  <g transform={`translate(44, 38) rotate(${vmNeedleAngle})`}>
-                    <line x1="0" y1="2" x2="0" y2="-26" stroke="#dc2626" strokeWidth="1.8" strokeLinecap="round" />
-                  </g>
-                  <circle cx="44" cy="38" r="3" fill="#1e293b" />
-                </svg>
-                <span>VM {Math.round(clampedV)}V</span>
-              </div>
-              <RotaryMeterSwitch
-                plateTitle="電壓計"
-                code="VS"
-                value={controls.vsPosition}
-                options={VS_OPTIONS}
-                onChange={(next) => onAction('SET_SWITCH', 'VS', next)}
-                highlighted={isTarget('VS')}
-                callout={renderCallout('VS')}
-              />
-            </div>
+            <span className="din-plate-sub">108 官方介面</span>
           </header>
 
-          {/* 中央：7 吋內建官方雙頁觸控 HMI（寸動設定畫面 ↔ 位置設定畫面） */}
+          {/* 中央：7 吋內建官方雙頁觸控 HMI（預設開啟圖三位置設定畫面 ＋ 內嵌即時滑台圖） */}
           <div className="q3-hmi-bay">
             <HmiLiveScreen
               config={hmiConfig}
@@ -229,13 +193,13 @@ export function Q3PlantPanel({
               minMomentaryPulseMs={minMomentaryPulseMs}
               highlightedTarget={highlightedTarget}
               highlightHint={highlightHint}
+              q3Slide={slide}
               onAction={onAction}
             />
           </div>
 
-          {/* 底排：COS1（1 連續 ｜ 0 單步 ｜ 2 定點）＋ COS2（1 ×1 ｜ 0 ×10 ｜ 2 ×100）＋ MPG 手搖輪 ＋ EMS */}
+          {/* 底排：COS1（1 連續 ｜ 0 單步 ｜ 2 定點）＋ COS2（1 ×1 ｜ 0 ×10 ｜ 2 ×100）＋ 純旋轉 MPG ＋ EMS */}
           <div className="q3-door-bottom-grid" aria-label="第三題實體旋鈕、手搖輪與急停操作排">
-            {/* COS1 三段模式切換（左 1 連續 ｜ 中 0 單步 ｜ 右 2 定點） */}
             <div className={`door-slot q3-cos-slot ${isTarget('COS1') ? 'hw-guide-target-ring' : ''}`}>
               {renderCallout('COS1')}
               <span className="hw-nameplate-top">模式切換 COS1</span>
@@ -275,7 +239,6 @@ export function Q3PlantPanel({
               </span>
             </div>
 
-            {/* COS2 三段手搖輪倍率（左 1 ×1 ｜ 中 0 ×10 ｜ 右 2 ×100） */}
             <div className={`door-slot q3-cos-slot ${isTarget('COS2') ? 'hw-guide-target-ring' : ''}`}>
               {renderCallout('COS2')}
               <span className="hw-nameplate-top">倍率切換 COS2</span>
@@ -315,7 +278,6 @@ export function Q3PlantPanel({
               </span>
             </div>
 
-            {/* 電子手搖輪 MPG */}
             <MpgHandwheel
               cos2Position={controls.cos2Position}
               disabled={!isRunning}
@@ -324,7 +286,6 @@ export function Q3PlantPanel({
               onTurnTicks={(ticks) => onAction('MPG_TURN', 'MPG', ticks)}
             />
 
-            {/* 緊急停止蘑菇頭 EMS */}
             <EmergencyStopButton
               code="EMS"
               nameplate="緊急停止"
@@ -344,7 +305,7 @@ export function Q3PlantPanel({
           className="din-apparatus-panel is-q3-din"
           aria-label="01300 第三題盤內 DIN 鋁軌與伺服驅動器"
         >
-          <header className="door-plate-header">
+          <header className="door-plate-header is-compact">
             <span className="door-plate-title">盤內器具與伺服</span>
             <span className="din-plate-sub">FX3U-32MT · SDE-010A2</span>
           </header>
