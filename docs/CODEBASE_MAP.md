@@ -9,6 +9,21 @@
 - **HMI 關卡全局規範**：**全站僅第 2 題依官方規定需繪製 HMI（`hasHmi: true`，5 關卡：`0 動作導覽 | 1 外部接線 → 2 繪製 HMI → 3 撰寫階梯圖 → 4 機台模擬與批改`）；其餘第 1、3、4、5、6 題皆不需繪製 HMI（`hasHmi: false`，維持 4 關卡；有 HMI 之題目統一透過 `builtinHmi` 提供內建觸控介面）。**
 - **嚴格保留使用者接線**：除顯式點擊「載入示範接線」或「套用示範並前進」外，切關卡、載入示範程式或進入關卡 0 絕不覆寫使用者既有 `Netlist`。
 
+### 機台模擬與動作導覽單屏佈局規範（Q1–Q6 全站強制準則）
+
+本規範適用於現有第 1～4 題，並**強制約束後續第 5 題（自動門開閉控制）與第 6 題（污水池排放控制：污水池動態 SVG＋`PXS1–PXS6`＋`SMC` 緩啟動器／`INV` 變頻器＋門板 6 燈 6 鈕）**自第一版即須落實：
+
+1. **彈性單屏容器鎖定（0px 捲動 ＋ 0px WatchBar 裁切）**：
+   - 外殼 `.app-shell` 固定 `height: 100dvh; overflow: hidden`；雙欄網格 `.workbench-layout`／`.stage-0-guide-layout` 嚴格指定 `grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden`。
+   - 左側主區（`.action-guide-main`／`.stage3-main-pane`）採 `display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden`；上方機台區（`.guide-plant-wrap`／`.stage3-plant-scroll`）固定 `flex: 1 1 0; min-height: 0`，底部 `DeviceWatchBar` 固定 `flex: 0 0 auto`。
+   - 雙視口（**`1440×900`** 與 **`1536×743`**）實機驗收皆須滿足 **`scrollHeight <= clientHeight`** 與 **`watchBarRect.bottom <= window.innerHeight`**。
+2. **寬扁滿幅機台 SVG（消滅左右黑邊）**：
+   - 頂部機台動畫 SVG 皆須採寬扁 `viewBox`（約 `1040–1060 × 136–150`）水平撐滿容器，核心圖形水平涵蓋率達 **`>= 90%`**，不可因鎖定過方比例在左右留出大片空白黑邊。
+3. **橫排取代直疊 ＋ 放大 HMI**：
+   - 下方門板與盤內器具採橫向並排（不將儀表、旋鈕或大按鈕整排直疊於 HMI 上方或下方），將垂直高度優先分配給 7 吋 HMI 與核心盤面器具；獨立標題列應內嵌角標或收斂為 `18–20px` 單行。
+4. **電氣物理歸屬與器具比例**：
+   - 立體 `NFB` 撥桿與直立雙鈕 `MC+TH`（`TRIP`/`RST`）不得為塞入單屏而被壓扁；`MC` 右側絲印（`Shihlin / 21NC / 22NC`）零截邊；積熱電驛 `TH` 必須僅掛載於其所保護之電動機接觸器正下方。
+
 ---
 
 ## 2. Monorepo 套件與目錄總覽
@@ -22,11 +37,11 @@
 | **`packages/core-slicer`** | 跨層反向靜態程式切片器、跨層診斷提示與 FNV-1a 快取指紋 | `src/slicer.ts`、`src/hints.ts`、`src/hash.ts` |
 | **`data/questions`** | 各題官方基準資料（`golden-netlist.json`、`golden-ladder*.json`、`golden-hmi.json` / `builtin-hmi.json`、`testbench.json`） | `q1/`、`q2/`、`q3/`、`q4/`，`src/index.ts` 統一純 ES 匯出（`sideEffects: false`） |
 | **`docs`** | 系統契約、每題官方 Ground Truth 與架構規則（Single Source of Truth） | `AGENT_RULES.md`、`SPEC.md`、`ISA_AND_CONTRACTS.md`、`Q1_GROUND_TRUTH.md`、`Q2_GROUND_TRUTH.md`、`Q3_GROUND_TRUTH.md`、`Q4_GROUND_TRUTH.md`、`CODEBASE_MAP.md` |
-| **`apps/web/src/questions`** | 按題動態 `import()` 延遲載入之題目 UI 定義（確保題庫大廳首屏零預載） | `types.ts`、`registry.ts`、`q1Definition.ts`、`q2Definition.ts`、`q3Definition.ts` |
-| **`apps/web/src/store`** | Zustand + Immer + Zundo 狀態（接線／階梯圖／Q2 HMI）、元件託盤目錄、分題 `localStorage` 自動存檔 | `useWorkspaceStore.ts`、`useHmiStore.ts`、`gridEditOps.ts`、`wiringCatalog.ts`、`q3WiringCatalog.ts`、`workspacePersistence.ts` |
-| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體與各題機台面板 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx` |
+| **`apps/web/src/questions`** | 按題動態 `import()` 延遲載入之題目 UI 定義（確保題庫大廳首屏零預載） | `types.ts`、`registry.ts`、`q1Definition.ts`、`q2Definition.ts`、`q3Definition.ts`、`q4Definition.ts` |
+| **`apps/web/src/store`** | Zustand + Immer + Zundo 狀態（接線／階梯圖／Q2 HMI）、元件託盤目錄、分題 `localStorage` 自動存檔 | `useWorkspaceStore.ts`、`useHmiStore.ts`、`gridEditOps.ts`、`wiringCatalog.ts`、`q3WiringCatalog.ts`、`q4WiringCatalog.ts`、`workspacePersistence.ts` |
+| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體與各題機台面板 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`Q4PlantPanel.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx` |
 | **`apps/web/src/utils`** | 正交智慧佈線（MST 共用母線／避障分軌／圓弧跨線）、接線三態審核呈現、批改人話摘要、軟元件實體註解 | `wireGeometry.ts` → `wire-bus.ts`、`wire-avoidance.ts`、`wire-arcs.ts`；`auditPresentation.ts`、`graderPresentation.ts`、`deviceComments.ts` |
-| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`guide.css`、`ai-debug.css` |
+| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`q4-plant.css`、`guide.css`、`ai-debug.css` |
 
 ---
 

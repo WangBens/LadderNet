@@ -13,9 +13,10 @@ interface WaterTankSvgProps {
 }
 
 /**
- * 01300 第二題「兩部抽水機控制」滿幅動態水塔／雙泵／蓄水池 SVG（Phase 4.3.1 滿幅放大版）：
- * - viewBox 920×208 撐滿容器全寬消除左右黑邊，放大蓄水池、#1/#2 抽水機、高架水塔與文字；
- * - 支援直接點擊水塔內 LS1U / LS1D 浮球連動切換液位，並附三段快捷鈕、滑桿與自動用水開關。
+ * 01300 第二題「兩部抽水機控制」寬扁滿幅動態水塔／雙泵／蓄水池 SVG（Phase 6.2.1）：
+ * - viewBox 1040×148 寬扁水平撐滿容器（核心圖形涵蓋 x=16..1024 ≥ 96%），徹底消滅左右黑邊；
+ * - 左蓄水池（x=16..265）、中雙泵與管路（x=305..595）、右水塔＋放大 LS1U/LS1D 狀態膠囊（x=632..1024）；
+ * - 支援直接點擊水塔內 LS1U / LS1D 浮球連動切換液位，下方附 26px 緊湊水位測試列。
  */
 export function WaterTankSvg({
   snapshot,
@@ -28,17 +29,17 @@ export function WaterTankSvg({
   const ls1dEmpty = ls1dLow;
   const reservoirAllowPump = controls.cos2Position === '2';
 
-  const towerYTop = 32;
-  const towerH = 136;
+  const towerYTop = 24;
+  const towerH = 104;
   const waterH = Math.max(5, (waterLevelPct / 100) * towerH);
   const waterTopY = towerYTop + towerH - waterH;
 
   // 雙球浮球隨液面平滑移動（範圍限制在水塔內部）
-  const upperBallY = Math.max(towerYTop + 16, Math.min(towerYTop + 40, waterTopY - 2));
-  const lowerBallY = Math.max(towerYTop + 72, Math.min(towerYTop + 116, waterTopY + 42));
+  const upperBallY = Math.max(towerYTop + 14, Math.min(towerYTop + 34, waterTopY - 2));
+  const lowerBallY = Math.max(towerYTop + 56, Math.min(towerYTop + 90, waterTopY + 34));
 
-  const reservoirWaterH = reservoirAllowPump ? 78 : 20;
-  const reservoirWaterY = 166 - reservoirWaterH;
+  const reservoirWaterH = reservoirAllowPump ? 64 : 18;
+  const reservoirWaterY = 114 - reservoirWaterH;
 
   const isHl = (id: string) => highlightedTarget === id;
   const renderCallout = (id: string) =>
@@ -54,7 +55,7 @@ export function WaterTankSvg({
   return (
     <div className="water-tank-stage">
       <svg
-        viewBox="0 0 920 208"
+        viewBox="0 0 1040 148"
         className="water-tank-svg"
         preserveAspectRatio="xMidYMid meet"
         role="img"
@@ -76,63 +77,74 @@ export function WaterTankSvg({
           </linearGradient>
         </defs>
 
-        {/* 背景工業網格與地坪線 */}
-        <rect x="0" y="0" width="920" height="208" fill="#09111f" rx="8" />
-        <line x1="12" y1="184" x2="908" y2="184" stroke="#1e293b" strokeWidth="2" />
+        {/* 背景工業面板與地坪線 */}
+        <rect x="0" y="0" width="1040" height="148" fill="#09111f" rx="6" />
+        <line x1="12" y1="138" x2="1028" y2="138" stroke="#1e293b" strokeWidth="2" />
 
-        {/* === 左區：蓄水池（COS2 控制） === */}
-        <g transform="translate(14, 0)">
+        {/* === 左段（x=16..265）：蓄水池（COS2 控制） === */}
+        <g>
           <text
-            x="94"
-            y="24"
+            x="140"
+            y="18"
             textAnchor="middle"
             fill="#cbd5e1"
-            fontSize="14"
+            fontSize="13.5"
             fontWeight="800"
           >
-            蓄水池（COS2）
+            蓄水池（COS2 液位）
           </text>
           <rect
-            x="8"
-            y="54"
-            width="172"
-            height="114"
+            x="16"
+            y="26"
+            width="249"
+            height="89"
             rx="5"
             fill="#0d1729"
             stroke={reservoirAllowPump ? '#38bdf8' : '#ef4444'}
-            strokeWidth="2.8"
+            strokeWidth="2.6"
           />
           <rect
-            x="11"
+            x="19"
             y={reservoirWaterY}
-            width="166"
+            width="243"
             height={reservoirWaterH + 1}
             rx="2"
             fill={reservoirAllowPump ? 'url(#q2WaterGrad)' : 'url(#q2WaterLowGrad)'}
           />
-          {/* COS2 蓄水池浮球示意 */}
-          <line x1="40" y1="54" x2="40" y2={reservoirWaterY + 6} stroke="#cbd5e1" strokeWidth="2.4" />
+          {/* COS2 蓄水池浮球 */}
+          <line x1="56" y1="26" x2="56" y2={reservoirWaterY + 5} stroke="#cbd5e1" strokeWidth="2.2" />
           <circle
-            cx="40"
-            cy={reservoirWaterY + 8}
-            r="8.5"
+            cx="56"
+            cy={reservoirWaterY + 7}
+            r="8"
             fill={reservoirAllowPump ? '#22c55e' : '#ef4444'}
             stroke="#f8fafc"
-            strokeWidth="1.8"
+            strokeWidth="1.6"
           />
+          <text
+            x="148"
+            y={reservoirAllowPump ? 82 : 70}
+            textAnchor="middle"
+            fill="#f8fafc"
+            fontSize="13"
+            fontWeight="800"
+            opacity="0.9"
+          >
+            {reservoirAllowPump ? '水量充足' : '低水位缺水'}
+          </text>
           <rect
-            x="14"
-            y="174"
-            width="160"
-            height="24"
-            rx="5"
+            x="24"
+            y="120"
+            width="233"
+            height="22"
+            rx="4"
             fill={reservoirAllowPump ? 'rgba(16,185,129,0.22)' : 'rgba(239,68,68,0.26)'}
             stroke={reservoirAllowPump ? '#10b981' : '#ef4444'}
             strokeWidth="1.2"
           />
           <text
-            x="94"
-            y="190"
+            x="140"
+            y="135"
             textAnchor="middle"
             fill={reservoirAllowPump ? '#6ee7b7' : '#fecaca'}
             fontSize="12.5"
@@ -142,29 +154,29 @@ export function WaterTankSvg({
           </text>
         </g>
 
-        {/* === 管路：蓄水池 → #1 / #2 抽水機 → 水塔 === */}
+        {/* === 進水管路（x=265..345） === */}
         <path
-          d="M 194 138 L 284 138 M 242 138 L 242 68 L 284 68"
+          d="M 265 102 L 326 102 M 298 102 L 298 44 L 326 44"
           fill="none"
           stroke={reservoirAllowPump ? '#38bdf8' : '#475569'}
-          strokeWidth="7"
+          strokeWidth="6.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
 
         {/* #1 泵出水管（上方） */}
         <path
-          d="M 346 68 L 552 68 L 552 40 L 606 40"
+          d="M 380 44 L 594 44 L 594 34 L 642 34"
           fill="none"
           stroke="#334155"
-          strokeWidth="9.5"
+          strokeWidth="9"
           strokeLinejoin="round"
         />
         <path
-          d="M 346 68 L 552 68 L 552 40 L 606 40"
+          d="M 380 44 L 594 44 L 594 34 L 642 34"
           fill="none"
           stroke={pumps.M1.running ? '#38bdf8' : '#1e293b'}
-          strokeWidth="4.8"
+          strokeWidth="4.6"
           strokeDasharray={pumps.M1.running ? '12 7' : undefined}
           className={pumps.M1.running ? 'pipe-flow-active' : ''}
           strokeLinejoin="round"
@@ -172,28 +184,28 @@ export function WaterTankSvg({
 
         {/* #2 泵出水管（下方） */}
         <path
-          d="M 346 138 L 568 138 L 568 54 L 606 54"
+          d="M 380 102 L 608 102 L 608 46 L 642 46"
           fill="none"
           stroke="#334155"
-          strokeWidth="9.5"
+          strokeWidth="9"
           strokeLinejoin="round"
         />
         <path
-          d="M 346 138 L 568 138 L 568 54 L 606 54"
+          d="M 380 102 L 608 102 L 608 46 L 642 46"
           fill="none"
           stroke={pumps.M2.running ? '#38bdf8' : '#1e293b'}
-          strokeWidth="4.8"
+          strokeWidth="4.6"
           strokeDasharray={pumps.M2.running ? '12 7' : undefined}
           className={pumps.M2.running ? 'pipe-flow-active' : ''}
           strokeLinejoin="round"
         />
 
-        {/* === 中央：#1 抽水機（M1 / MC1）與 #2 抽水機（M2 / MC2） === */}
+        {/* === 中段（x=315..580）：#1 / #2 抽水機與狀態卡 === */}
         {(
           [
             {
               key: 'M1' as const,
-              cy: 68,
+              cy: 44,
               title: '#1 抽水機 (MC1)',
               running: pumps.M1.running,
               angle: pumps.M1.angleDeg,
@@ -203,7 +215,7 @@ export function WaterTankSvg({
             },
             {
               key: 'M2' as const,
-              cy: 138,
+              cy: 102,
               title: '#2 抽水機 (MC2)',
               running: pumps.M2.running,
               angle: pumps.M2.angleDeg,
@@ -213,11 +225,11 @@ export function WaterTankSvg({
             },
           ] as const
         ).map((pump) => (
-          <g key={pump.key} transform={`translate(314, ${pump.cy})`}>
+          <g key={pump.key} transform={`translate(352, ${pump.cy})`}>
             <circle
               cx="0"
               cy="0"
-              r="28"
+              r="24"
               fill={pump.running ? '#0c4a6e' : '#111827'}
               stroke={
                 pump.tripped
@@ -226,20 +238,18 @@ export function WaterTankSvg({
                     ? '#22d3ee'
                     : '#475569'
               }
-              strokeWidth="3.5"
+              strokeWidth="3.2"
             />
-            {/* 旋轉葉輪 */}
             <g transform={`rotate(${pump.angle})`}>
-              <line x1="-16" y1="0" x2="16" y2="0" stroke={pump.running ? '#67e8f9' : '#64748b'} strokeWidth="4" strokeLinecap="round" />
-              <line x1="0" y1="-16" x2="0" y2="16" stroke={pump.running ? '#67e8f9' : '#64748b'} strokeWidth="4" strokeLinecap="round" />
-              <circle cx="0" cy="0" r="5.2" fill={pump.running ? '#f8fafc' : '#94a3b8'} />
+              <line x1="-14" y1="0" x2="14" y2="0" stroke={pump.running ? '#67e8f9' : '#64748b'} strokeWidth="3.8" strokeLinecap="round" />
+              <line x1="0" y1="-14" x2="0" y2="14" stroke={pump.running ? '#67e8f9' : '#64748b'} strokeWidth="3.8" strokeLinecap="round" />
+              <circle cx="0" cy="0" r="4.6" fill={pump.running ? '#f8fafc' : '#94a3b8'} />
             </g>
-            {/* 放大狀態標籤卡 */}
-            <g transform="translate(38, -20)">
+            <g transform="translate(34, -20)">
               <rect
                 x="0"
                 y="0"
-                width="186"
+                width="194"
                 height="40"
                 rx="6"
                 fill="#0f172a"
@@ -252,7 +262,7 @@ export function WaterTankSvg({
                 }
                 strokeWidth="1.8"
               />
-              <text x="11" y="17" fill="#f1f5f9" fontSize="13" fontWeight="800">
+              <text x="11" y="17" fill="#f1f5f9" fontSize="13.5" fontWeight="800">
                 {pump.title}
               </text>
               <text
@@ -269,7 +279,7 @@ export function WaterTankSvg({
                           ? '#34d399'
                           : '#94a3b8'
                 }
-                fontSize="12"
+                fontSize="12.5"
                 fontWeight="800"
               >
                 {pump.tripped
@@ -286,71 +296,77 @@ export function WaterTankSvg({
           </g>
         ))}
 
-        {/* === 右區：高架水塔 ＋ 雙球連桿液位開關（LS1U / LS1D） === */}
-        <g transform="translate(596, 0)">
+        {/* === 右段（x=632..1024）：高架水塔 ＋ 雙球浮球 ＋ 放大 LS1U / LS1D 狀態膠囊 === */}
+        <g>
           <text
-            x="96"
-            y="22"
+            x="738"
+            y="18"
             textAnchor="middle"
             fill="#f1f5f9"
-            fontSize="14.5"
+            fontSize="14"
             fontWeight="800"
           >
-            水塔液位：{Math.round(waterLevelPct)}%
+            高架水塔液位：{Math.round(waterLevelPct)}%
           </text>
 
-          {/* 塔體外框 */}
+          {/* 水塔外殼 */}
           <rect
-            x="8"
+            x="632"
             y={towerYTop}
-            width="178"
+            width="212"
             height={towerH}
             rx="6"
             fill="url(#q2TankWall)"
             stroke={ls1dEmpty ? '#ef4444' : '#38bdf8'}
-            strokeWidth="2.8"
+            strokeWidth="2.6"
           />
 
           {/* 注水水柱 */}
           {(pumps.M1.running || pumps.M2.running) && (
             <line
-              x1="22"
-              y1="44"
-              x2="22"
-              y2={waterTopY + 5}
+              x1="648"
+              y1="38"
+              x2="648"
+              y2={waterTopY + 4}
               stroke="#67e8f9"
-              strokeWidth={pumps.M1.running && pumps.M2.running ? '7' : '4.2'}
-              strokeDasharray="7 4"
+              strokeWidth={pumps.M1.running && pumps.M2.running ? '6.5' : '4'}
+              strokeDasharray="6 4"
               className="pipe-flow-active"
             />
           )}
 
           {/* 連續水體 */}
           <rect
-            x="11"
+            x="635"
             y={waterTopY}
-            width="172"
+            width="206"
             height={Math.max(3, waterH - 2)}
             rx="2"
             fill={ls1dEmpty ? 'url(#q2WaterLowGrad)' : 'url(#q2WaterGrad)'}
           />
 
           {/* 90% 上水位線與 20% 下水位線 */}
-          <line x1="10" y1={towerYTop + towerH * 0.1} x2="184" y2={towerYTop + towerH * 0.1} stroke="#94a3b8" strokeDasharray="4 3" strokeWidth="1.2" />
-          <line x1="10" y1={towerYTop + towerH * 0.8} x2="184" y2={towerYTop + towerH * 0.8} stroke="#f59e0b" strokeDasharray="4 3" strokeWidth="1.2" />
+          <line x1="634" y1={towerYTop + towerH * 0.1} x2="842" y2={towerYTop + towerH * 0.1} stroke="#94a3b8" strokeDasharray="4 3" strokeWidth="1.2" />
+          <line x1="634" y1={towerYTop + towerH * 0.8} x2="842" y2={towerYTop + towerH * 0.8} stroke="#f59e0b" strokeDasharray="4 3" strokeWidth="1.2" />
+          <text x="642" y={towerYTop + towerH * 0.1 + 12} fill="#cbd5e1" fontSize="10.5" fontWeight="700" opacity="0.85">
+            90% 滿水
+          </text>
+          <text x="642" y={towerYTop + towerH * 0.8 - 4} fill="#fde68a" fontSize="10.5" fontWeight="700" opacity="0.9">
+            20% 缺水
+          </text>
 
-          {/* 雙球連桿式浮球開關（支援直接點擊水塔內浮球同步切換高／中／低水位） */}
-          <rect x="138" y="24" width="26" height="10" rx="2" fill="#475569" stroke="#cbd5e1" strokeWidth="1.3" />
-          <line x1="151" y1="34" x2="151" y2={lowerBallY + 10} stroke="#e2e8f0" strokeWidth="2.6" />
+          {/* 雙球連桿浮球開關（點擊水塔內浮球同步切換水位） */}
+          <rect x="786" y="18" width="24" height="8" rx="2" fill="#475569" stroke="#cbd5e1" strokeWidth="1.2" />
+          <line x1="798" y1="26" x2="798" y2={lowerBallY + 9} stroke="#e2e8f0" strokeWidth="2.4" />
           <g
             style={{ cursor: 'pointer' }}
             onClick={() => onAction('SET_SWITCH', 'WATER_LEVEL', ls1uEmpty ? 'HIGH' : 'MID')}
           >
             <title>點擊撥動上水位浮球 LS1U（切換滿水 / 中水位）</title>
             <circle
-              cx="151"
+              cx="798"
               cy={upperBallY}
-              r="10"
+              r="9"
               fill={ls1uEmpty ? '#f59e0b' : '#22c55e'}
               stroke="#ffffff"
               strokeWidth="1.8"
@@ -362,63 +378,62 @@ export function WaterTankSvg({
           >
             <title>點擊撥動下水位浮球 LS1D（切換缺水 / 中水位）</title>
             <circle
-              cx="151"
+              cx="798"
               cy={lowerBallY}
-              r="10"
+              r="9"
               fill={ls1dEmpty ? '#ef4444' : '#22c55e'}
               stroke="#ffffff"
               strokeWidth="1.8"
             />
           </g>
 
-          {/* 右側放大即時浮球接點狀態卡 */}
-          <g transform="translate(198, 36)">
+          {/* 塔腳支架 */}
+          <line x1="652" y1="128" x2="644" y2="144" stroke="#475569" strokeWidth="3.2" />
+          <line x1="824" y1="128" x2="832" y2="144" stroke="#475569" strokeWidth="3.2" />
+
+          {/* 右側放大 LS1U / LS1D 狀態膠囊（x=860..1024） */}
+          <g transform="translate(860, 24)">
             <rect
               x="0"
               y="0"
-              width="112"
+              width="164"
               height="48"
               rx="6"
               fill={ls1uEmpty ? 'rgba(245,158,11,0.18)' : 'rgba(16,185,129,0.18)'}
               stroke={ls1uEmpty ? '#f59e0b' : '#10b981'}
-              strokeWidth="1.4"
+              strokeWidth="1.5"
             />
-            <text x="10" y="20" fill="#f8fafc" fontSize="12.5" fontWeight="800" fontFamily="monospace">
+            <text x="12" y="20" fill="#f8fafc" fontSize="13.5" fontWeight="800" fontFamily="monospace">
               LS1U 上浮球
             </text>
-            <text x="10" y="38" fill={ls1uEmpty ? '#fde047' : '#6ee7b7'} fontSize="12.5" fontWeight="800">
-              {ls1uEmpty ? '缺水 (ON)' : '滿水 (OFF)'}
+            <text x="12" y="39" fill={ls1uEmpty ? '#fde047' : '#6ee7b7'} fontSize="13" fontWeight="800">
+              {ls1uEmpty ? '未滿水 (ON)' : '高滿水 (OFF)'}
             </text>
 
             <rect
               x="0"
-              y="62"
-              width="112"
+              y="56"
+              width="164"
               height="48"
               rx="6"
               fill={ls1dEmpty ? 'rgba(239,68,68,0.22)' : 'rgba(16,185,129,0.18)'}
               stroke={ls1dEmpty ? '#ef4444' : '#10b981'}
-              strokeWidth="1.4"
+              strokeWidth="1.5"
             />
-            <text x="10" y="82" fill="#f8fafc" fontSize="12.5" fontWeight="800" fontFamily="monospace">
+            <text x="12" y="76" fill="#f8fafc" fontSize="13.5" fontWeight="800" fontFamily="monospace">
               LS1D 下浮球
             </text>
-            <text x="10" y="100" fill={ls1dEmpty ? '#fecaca' : '#6ee7b7'} fontSize="12.5" fontWeight="800">
-              {ls1dEmpty ? '缺水 (ON)' : '達水位 (OFF)'}
+            <text x="12" y="95" fill={ls1dEmpty ? '#fecaca' : '#6ee7b7'} fontSize="13" fontWeight="800">
+              {ls1dEmpty ? '低缺水 (ON)' : '達水位 (OFF)'}
             </text>
           </g>
-
-          {/* 塔腳支架 */}
-          <line x1="26" y1="168" x2="16" y2="198" stroke="#475569" strokeWidth="3.5" />
-          <line x1="168" y1="168" x2="178" y2="198" stroke="#475569" strokeWidth="3.5" />
-          <line x1="22" y1="184" x2="172" y2="184" stroke="#334155" strokeWidth="2.4" />
         </g>
       </svg>
 
-      {/* 水塔水位快捷控制條 ＋ 自動用水消耗開關 */}
+      {/* 緊湊單行水位測試列（26px） */}
       <div className="water-level-bar">
         <div className="water-presets" role="group" aria-label="水塔液位快捷切換">
-          <span className="water-bar-lbl">水塔水位測試：</span>
+          <span className="water-bar-lbl">水位測試：</span>
 
           <div className={`water-preset-slot ${isHl('WATER_HIGH') ? 'hw-guide-target-ring' : ''}`}>
             {renderCallout('WATER_HIGH')}
@@ -477,9 +492,9 @@ export function WaterTankSvg({
           title="開啟後水塔自動緩慢消耗水位，方便即時觀察 #1／#2 自動交替循環抽水"
         >
           {controls.autoDrainEnabled ? (
-            <IconDroplet size={14} />
+            <IconDroplet size={13} />
           ) : (
-            <IconDropletOff size={14} />
+            <IconDropletOff size={13} />
           )}
           自動用水：{controls.autoDrainEnabled ? 'ON' : 'OFF'}
         </button>

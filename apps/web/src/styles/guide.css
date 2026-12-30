@@ -9,6 +9,7 @@
 .action-guide-main {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--border);
@@ -260,12 +261,15 @@
   filter: brightness(1.1);
 }
 
-/* 機台盤面容器與底部積算計時器監看條（精準排布讓 1440×900 單屏一覽輸送帶＋完整 1:1 門板與 DIN 鋁軌） */
+/* 機台盤面容器與底部積算計時器監看條（Phase 6.2.1：嚴格 flex 1 1 0 + 0 0 auto 防底緣裁切） */
 .guide-plant-wrap {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
-  overflow: auto;
-  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 8px;
 }
 .stage-0-guide-layout .plant-panel {
   gap: 6px;
@@ -926,7 +930,9 @@
 /* 4. 關卡 0（題目動作導覽）精簡雙層頂部 ＋ 寬敞單屏佈局 ＋ 單步聚焦大字卡片 */
 .stage-0-guide-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 390px;
+  grid-template-columns: minmax(0, 1fr) 368px;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
   min-height: 0;
   overflow: hidden;
 }
@@ -936,9 +942,9 @@
   justify-content: space-between;
   gap: 6px;
   flex-wrap: nowrap;
-  padding: 5px 8px;
-  min-height: 42px;
-  flex-shrink: 0;
+  padding: 4px 8px;
+  min-height: 36px;
+  flex: 0 0 auto;
 }
 .guide-mode-btn {
   font-size: 12.5px;
@@ -990,59 +996,59 @@
   padding: 4px 6px;
 }
 
-/* 單步操作引導橫幅（大字醒目） */
+/* 單步操作引導橫幅（緊湊高對比，回收高度還給機台與 HMI） */
 .guide-prompt-banner {
-  padding: 8px 12px;
-  flex-shrink: 0;
+  padding: 5px 10px;
+  flex: 0 0 auto;
 }
 .guide-prompt-head {
-  font-size: 15.5px;
-  margin-bottom: 3px;
+  font-size: 13.5px;
+  margin-bottom: 2px;
 }
 .guide-step-chip {
-  font-size: 12px;
-  padding: 2px 8px;
+  font-size: 11px;
+  padding: 1px 7px;
 }
 .guide-state-tag {
-  font-size: 12px;
-  padding: 2px 8px;
+  font-size: 11px;
+  padding: 1px 7px;
 }
 .guide-prompt-body {
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 12.5px;
+  line-height: 1.35;
   color: #f1f5f9;
 }
 .btn-guide-demo,
 .btn-guide-ff,
 .btn-guide-next {
-  font-size: 13.5px;
-  padding: 8px 14px;
+  font-size: 12.5px;
+  padding: 5px 11px;
 }
 
-/* 底部積算計時條（確保完整單列顯示絕不被視窗底緣切半） */
+/* 底部軟元件監視列（嚴格 flex: 0 0 auto 絕不被視窗底緣切半） */
 .guide-timer-strip {
-  flex-shrink: 0;
-  min-height: 38px;
-  padding: 6px 12px;
-  gap: 7px;
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  gap: 6px;
   flex-wrap: nowrap;
   overflow-x: auto;
 }
 .timer-strip-title {
-  font-size: 12.5px;
+  font-size: 11.5px;
 }
 .guide-timer-pill {
-  padding: 3px 9px;
-  font-size: 12.5px;
-  gap: 5px;
+  padding: 2px 7px;
+  font-size: 11.5px;
+  gap: 4px;
 }
 .guide-timer-pill .t-lbl {
-  font-size: 12px;
+  font-size: 11px;
   color: #94a3b8;
 }
 .t-hold-tag {
-  font-size: 11px;
-  padding: 1px 5px;
+  font-size: 10.5px;
+  padding: 1px 4px;
 }
 
 /* 關卡 0 右側單步聚焦大字卡片與工廠實務說明卡 */
@@ -1246,32 +1252,32 @@
 
 @media (max-height: 820px) {
   .guide-topbar.is-unified {
-    min-height: 36px;
+    min-height: 32px;
     padding: 3px 8px;
   }
   .guide-prompt-banner {
-    padding: 5px 10px;
+    padding: 4px 10px;
   }
   .guide-prompt-head {
-    font-size: 13.5px;
+    font-size: 12.5px;
     margin-bottom: 1px;
   }
   .guide-prompt-body {
-    font-size: 12.5px;
-    line-height: 1.35;
+    font-size: 11.5px;
+    line-height: 1.3;
   }
   .btn-guide-demo,
   .btn-guide-ff,
   .btn-guide-next {
-    font-size: 12px;
-    padding: 5px 11px;
+    font-size: 11.5px;
+    padding: 4px 9px;
   }
   .guide-plant-wrap {
-    padding: 4px 8px;
+    padding: 3px 6px;
   }
   .guide-timer-strip {
-    min-height: 32px;
-    padding: 4px 10px;
+    min-height: 28px;
+    padding: 3px 8px;
   }
 }
 

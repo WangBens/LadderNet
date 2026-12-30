@@ -183,120 +183,122 @@ export function Q3PlantPanel({
             <span className="din-plate-sub">108 官方介面</span>
           </header>
 
-          {/* 中央：7 吋內建官方雙頁觸控 HMI（預設開啟圖三位置設定畫面 ＋ 內嵌即時滑台圖） */}
-          <div className="q3-hmi-bay">
-            <HmiLiveScreen
-              config={hmiConfig}
-              snapshot={hmiSnapshot}
-              powered={hmiPowered}
-              interactive={isRunning}
-              minMomentaryPulseMs={minMomentaryPulseMs}
-              highlightedTarget={highlightedTarget}
-              highlightHint={highlightHint}
-              q3Slide={slide}
-              onAction={onAction}
-            />
-          </div>
-
-          {/* 底排：COS1（1 連續 ｜ 0 單步 ｜ 2 定點）＋ COS2（1 ×1 ｜ 0 ×10 ｜ 2 ×100）＋ 純旋轉 MPG ＋ EMS */}
-          <div className="q3-door-bottom-grid" aria-label="第三題實體旋鈕、手搖輪與急停操作排">
-            <div className={`door-slot q3-cos-slot ${isTarget('COS1') ? 'hw-guide-target-ring' : ''}`}>
-              {renderCallout('COS1')}
-              <span className="hw-nameplate-top">模式切換 COS1</span>
-              <div className="hw-shield is-control-shield">
-                <div className="cos3-top-marks" role="group" aria-label="COS1 三段選擇">
-                  {COS1_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.pos}
-                      type="button"
-                      className={`cos-mark-btn ${controls.cos1Position === opt.pos ? 'is-selected' : ''}`}
-                      onClick={() => onAction('SET_SWITCH', 'COS1', opt.pos)}
-                      title={`COS1 切至 ${opt.short}（${opt.label}）`}
-                    >
-                      {opt.short}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="hw-rotary-knob is-cos"
-                  onClick={cycleCos1}
-                  title={`COS1：目前 ${cos1Cur.short} ${cos1Cur.label}（點擊旋轉切換）`}
-                  aria-label={`COS1 模式開關，目前位置 ${cos1Cur.short} ${cos1Cur.label}`}
-                >
-                  <span className="knob-bezel">
-                    <span
-                      className="knob-handle"
-                      style={{ transform: `rotate(${cos1Cur.angleDeg}deg)` }}
-                    >
-                      <span className="knob-pointer" />
-                    </span>
-                  </span>
-                </button>
-              </div>
-              <span className="hw-sub-state">
-                {cos1Cur.short} {cos1Cur.label}
-              </span>
+          {/* Phase 6.2.1 左右並排：左區大幅放大圖三 7" HMI 吃滿門板完整高度，右區 2×2 緊湊排布 COS1/COS2 + MPG/EMS */}
+          <div className="q3-door-body-split">
+            <div className="q3-hmi-bay">
+              <HmiLiveScreen
+                config={hmiConfig}
+                snapshot={hmiSnapshot}
+                powered={hmiPowered}
+                interactive={isRunning}
+                minMomentaryPulseMs={minMomentaryPulseMs}
+                highlightedTarget={highlightedTarget}
+                highlightHint={highlightHint}
+                q3Slide={slide}
+                onAction={onAction}
+              />
             </div>
 
-            <div className={`door-slot q3-cos-slot ${isTarget('COS2') ? 'hw-guide-target-ring' : ''}`}>
-              {renderCallout('COS2')}
-              <span className="hw-nameplate-top">倍率切換 COS2</span>
-              <div className="hw-shield is-control-shield">
-                <div className="cos3-top-marks" role="group" aria-label="COS2 倍率選擇">
-                  {COS2_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.pos}
-                      type="button"
-                      className={`cos-mark-btn ${controls.cos2Position === opt.pos ? 'is-selected' : ''}`}
-                      onClick={() => onAction('SET_SWITCH', 'COS2', opt.pos)}
-                      title={`COS2 切至 ${opt.short}（${opt.label}）`}
-                    >
-                      {opt.short}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="hw-rotary-knob is-cos"
-                  onClick={cycleCos2}
-                  title={`COS2：目前 ${cos2Cur.short} ${cos2Cur.label}（點擊旋轉切換）`}
-                  aria-label={`COS2 倍率開關，目前位置 ${cos2Cur.short} ${cos2Cur.label}`}
-                >
-                  <span className="knob-bezel">
-                    <span
-                      className="knob-handle"
-                      style={{ transform: `rotate(${cos2Cur.angleDeg}deg)` }}
-                    >
-                      <span className="knob-pointer" />
+            {/* 右側 2×2 控制欄：上排 COS1 / COS2，下排純旋轉 MPG / EMS */}
+            <div className="q3-door-controls-2x2" aria-label="第三題實體旋鈕、手搖輪與急停 2×2 控制區">
+              <div className={`door-slot q3-cos-slot ${isTarget('COS1') ? 'hw-guide-target-ring' : ''}`}>
+                {renderCallout('COS1')}
+                <span className="hw-nameplate-top">模式 COS1</span>
+                <div className="hw-shield is-control-shield">
+                  <div className="cos3-top-marks" role="group" aria-label="COS1 三段選擇">
+                    {COS1_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.pos}
+                        type="button"
+                        className={`cos-mark-btn ${controls.cos1Position === opt.pos ? 'is-selected' : ''}`}
+                        onClick={() => onAction('SET_SWITCH', 'COS1', opt.pos)}
+                        title={`COS1 切至 ${opt.short}（${opt.label}）`}
+                      >
+                        {opt.short}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="hw-rotary-knob is-cos"
+                    onClick={cycleCos1}
+                    title={`COS1：目前 ${cos1Cur.short} ${cos1Cur.label}（點擊旋轉切換）`}
+                    aria-label={`COS1 模式開關，目前位置 ${cos1Cur.short} ${cos1Cur.label}`}
+                  >
+                    <span className="knob-bezel">
+                      <span
+                        className="knob-handle"
+                        style={{ transform: `rotate(${cos1Cur.angleDeg}deg)` }}
+                      >
+                        <span className="knob-pointer" />
+                      </span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                </div>
+                <span className="hw-sub-state">
+                  {cos1Cur.short} {cos1Cur.label}
+                </span>
               </div>
-              <span className="hw-sub-state">
-                {cos2Cur.short} {cos2Cur.label}
-              </span>
+
+              <div className={`door-slot q3-cos-slot ${isTarget('COS2') ? 'hw-guide-target-ring' : ''}`}>
+                {renderCallout('COS2')}
+                <span className="hw-nameplate-top">倍率 COS2</span>
+                <div className="hw-shield is-control-shield">
+                  <div className="cos3-top-marks" role="group" aria-label="COS2 倍率選擇">
+                    {COS2_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.pos}
+                        type="button"
+                        className={`cos-mark-btn ${controls.cos2Position === opt.pos ? 'is-selected' : ''}`}
+                        onClick={() => onAction('SET_SWITCH', 'COS2', opt.pos)}
+                        title={`COS2 切至 ${opt.short}（${opt.label}）`}
+                      >
+                        {opt.short}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="hw-rotary-knob is-cos"
+                    onClick={cycleCos2}
+                    title={`COS2：目前 ${cos2Cur.short} ${cos2Cur.label}（點擊旋轉切換）`}
+                    aria-label={`COS2 倍率開關，目前位置 ${cos2Cur.short} ${cos2Cur.label}`}
+                  >
+                    <span className="knob-bezel">
+                      <span
+                        className="knob-handle"
+                        style={{ transform: `rotate(${cos2Cur.angleDeg}deg)` }}
+                      >
+                        <span className="knob-pointer" />
+                      </span>
+                    </span>
+                  </button>
+                </div>
+                <span className="hw-sub-state">
+                  {cos2Cur.short} {cos2Cur.label}
+                </span>
+              </div>
+
+              <MpgHandwheel
+                cos2Position={controls.cos2Position}
+                disabled={!isRunning}
+                highlighted={isTarget('MPG')}
+                callout={renderCallout('MPG')}
+                onTurnTicks={(ticks) => onAction('MPG_TURN', 'MPG', ticks)}
+              />
+
+              <EmergencyStopButton
+                code="EMS"
+                nameplate="緊急停止"
+                subLabelNormal="1b 復歸"
+                subLabelLatched="已栓鎖"
+                latched={controls.emsLatched}
+                onToggle={() => onAction('SET_SWITCH', 'EMS', !controls.emsLatched)}
+                highlighted={isTarget('EMS')}
+                callout={renderCallout('EMS')}
+                title="EMS (1b) 緊急停止：壓下瞬間切斷 MC1/SON 並顯示 M354，旋開解除後須等 5 秒重新激磁"
+              />
             </div>
-
-            <MpgHandwheel
-              cos2Position={controls.cos2Position}
-              disabled={!isRunning}
-              highlighted={isTarget('MPG')}
-              callout={renderCallout('MPG')}
-              onTurnTicks={(ticks) => onAction('MPG_TURN', 'MPG', ticks)}
-            />
-
-            <EmergencyStopButton
-              code="EMS"
-              nameplate="緊急停止"
-              subLabelNormal="EMS 1b 復歸"
-              subLabelLatched="已栓鎖·點旋開"
-              latched={controls.emsLatched}
-              onToggle={() => onAction('SET_SWITCH', 'EMS', !controls.emsLatched)}
-              highlighted={isTarget('EMS')}
-              callout={renderCallout('EMS')}
-              title="EMS (1b) 緊急停止：壓下瞬間切斷 MC1/SON 並顯示 M354，旋開解除後須等 5 秒重新激磁"
-            />
           </div>
         </section>
 

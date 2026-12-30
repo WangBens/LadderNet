@@ -266,8 +266,11 @@
 .workbench-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 370px;
-  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1 1 0;
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
 }
 
 .workspace-main {
@@ -450,8 +453,10 @@
 .stage3-main-pane {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
   border-right: 1px solid var(--border);
 }
 
@@ -487,11 +492,11 @@
   display: flex;
   background: #0f172a;
   border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .stage3-view-body {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
   display: flex;
@@ -659,8 +664,8 @@
   font-size: 12.5px;
 }
 .pane-tab {
-  font-size: 13.5px;
-  padding: 8px 14px;
+  font-size: 13px;
+  padding: 5px 12px;
 }
 .lower-pane-header strong {
   font-size: 15px;
@@ -670,25 +675,28 @@
 }
 
 
-/* Phase 3.5 / 4.3.1: Stage 3/4 plant natural vertical scroll + pinned unclipped DeviceWatchBar */
+/* Phase 6.2.1: 嚴格單屏彈性鎖定（上方機台吃滿剩餘空間，底部 DeviceWatchBar 0px 裁切） */
 .stage3-plant-stack {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 0;
+  height: 100%;
   min-height: 0;
   overflow: hidden;
 }
 .stage3-plant-scroll {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-bottom: 2px;
+  padding-bottom: 0;
 }
 .device-watch-bar {
-  flex-shrink: 0;
-  min-height: 36px;
-  padding: 6px 12px;
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 4px 10px;
 }
 .device-watch-bar.is-unpowered {
   opacity: 0.62;

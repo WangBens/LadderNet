@@ -464,7 +464,7 @@ export function Q4PlantPanel({
           </div>
         </section>
 
-        {/* === 右區：盤內 DIN 鋁軌（NFB ＋ 斷電 3s/10s 實測 ＋ MC1+TH 15A / MC2 ＋ FBs-1HLC5 模組卡） === */}
+        {/* === 右區：盤內 DIN 鋁軌（頂排 NFB ＋ FBs-1HLC5；下排對稱左 MC1+TH 15A、右 MC2＋斷電 3s/10s） === */}
         <section
           className="din-apparatus-panel is-q4-din"
           aria-label="01300 第四題盤內 DIN 鋁軌與稱重模組"
@@ -474,7 +474,7 @@ export function Q4PlantPanel({
             <span className="din-plate-sub">FX3U-32MR · FBs-1HLC5</span>
           </header>
 
-          {/* 上層：TECO NFB ＋ 斷電 3s / 10s 實測快捷卡 */}
+          {/* 頂排：立體 NFB（左）＋ 精簡 FATEK FBs-1HLC5 通訊狀態卡（右） */}
           <div className="din-rail-row is-q4-top-rail">
             <span className="din-rail-bar" aria-hidden="true" />
             <MoldedCaseBreaker
@@ -487,105 +487,112 @@ export function Q4PlantPanel({
               title="NFB 3P 50AF 50AT 主電源斷路器"
             />
 
-            <div className="q4-outage-box" aria-label="項次伍 出料中斷電保持實測快捷鈕">
-              <div className="q4-outage-head">
-                <IconBoltOff size={13} />
-                <span>項次 伍 · 斷電測試</span>
-              </div>
-              <div className={`q4-outage-slot ${isTarget('OUTAGE_3S') ? 'hw-guide-target-ring' : ''}`}>
-                {renderCallout('OUTAGE_3S')}
-                <button
-                  type="button"
-                  className="q4-outage-btn is-short"
-                  disabled={outageBtnsDisabled}
-                  onClick={() => onAction('POWER_CYCLE_OUTAGE', 'NFB', 3000)}
-                  title={
-                    outageBtnsDisabled
-                      ? '須先啟動 RUN 且 NFB ON 才可執行斷電測試'
-                      : '模擬停電 3 秒後復電（≤5s 應自動續排至歸零關門）'
-                  }
+            <div
+              className={`q4-hlc-card ${
+                commChannel?.modulePowered && rs485Ok ? 'is-ready' : ''
+              }`}
+              aria-label="永宏 FBs-1HLC5 稱重模組即時資訊"
+            >
+              <div className="q4-hlc-head">
+                <strong>FATEK FBs-1HLC5</strong>
+                <span
+                  className={`sde-pwr-pill ${
+                    commChannel?.modulePowered && rs485Ok ? 'on' : ''
+                  }`}
                 >
-                  斷電 3s 復電
-                  <small>≤5s 自動續排</small>
-                </button>
+                  {commChannel?.modulePowered && rs485Ok ? 'Modbus OK' : 'CH2 待檢'}
+                </span>
               </div>
-              <div className={`q4-outage-slot ${isTarget('OUTAGE_10S') ? 'hw-guide-target-ring' : ''}`}>
-                {renderCallout('OUTAGE_10S')}
-                <button
-                  type="button"
-                  className="q4-outage-btn is-long"
-                  disabled={outageBtnsDisabled}
-                  onClick={() => onAction('POWER_CYCLE_OUTAGE', 'NFB', 10000)}
-                  title={
-                    outageBtnsDisabled
-                      ? '須先啟動 RUN 且 NFB ON 才可執行斷電測試'
-                      : '模擬停電 10 秒後復電（>5s 鎖定須按 PB3 清料＋5s 關門）'
-                  }
-                >
-                  斷電 10s 復電
-                  <small>&gt;5s 鎖定待 PB3</small>
-                </button>
+              <div className="q4-hlc-metrics">
+                <span>
+                  24V：<strong>{commChannel?.modulePowered ? 'OK' : 'OFF'}</strong>
+                </span>
+                <span>
+                  RS-485：
+                  <strong>
+                    {commChannel?.polarityReversed
+                      ? '反接'
+                      : rs485Ok
+                        ? 'OK'
+                        : '未接'}
+                  </strong>
+                </span>
+                <span>St.1 · 19200</span>
+                <span className="q4-hlc-raw">42307 = {snapshot.loadCellRaw}</span>
               </div>
             </div>
           </div>
 
-          {/* 中層：MC1 + TH (15A) 與獨立 MC2 並排 */}
+          {/* 下排（對稱雙欄，嚴格對齊真實電氣歸屬）：左 MC1 + TH 15A（僅保護 M1）；右 獨立 MC2 ＋ 斷電 3s/10s 快捷組 */}
           <div className="din-rail-row is-lower-rail is-q4-mcth-row">
             <span className="din-rail-bar" aria-hidden="true" />
-            <ContactorThermalStack
-              mcCode="MC1"
-              thCode="TH"
-              ratedAmps={15}
-              motorTag="M1 下料"
-              energized={loads.MC1}
-              tripped={controls.thTripped}
-              compact
-              onTripTh={() => onAction('TRIP', 'TH')}
-              onResetTh={() => onAction('RESET', 'TH')}
-              testHighlighted={isTarget('TH_TEST')}
-              testCallout={renderCallout('TH_TEST')}
-              resetHighlighted={isTarget('TH_RESET')}
-              resetCallout={renderCallout('TH_RESET')}
-            />
-
-            <ContactorThermalStack
-              mcCode="MC2"
-              motorTag="出料氣壓缸"
-              energized={loads.MC2}
-              hideThermal
-              compact
-            />
-          </div>
-
-          {/* 下層：永宏 FBs-1HLC5 稱重模組通訊狀態卡 */}
-          <div
-            className={`q4-hlc-card ${
-              commChannel?.modulePowered && rs485Ok ? 'is-ready' : ''
-            }`}
-            aria-label="永宏 FBs-1HLC5 稱重模組即時資訊"
-          >
-            <div className="q4-hlc-head">
-              <strong>FATEK FBs-1HLC5</strong>
-              <span
-                className={`sde-pwr-pill ${
-                  commChannel?.modulePowered && rs485Ok ? 'on' : ''
-                }`}
-              >
-                {commChannel?.modulePowered && rs485Ok ? 'Modbus OK' : 'CH2 待檢'}
-              </span>
+            <div className="q4-din-col">
+              <ContactorThermalStack
+                mcCode="MC1"
+                thCode="TH"
+                ratedAmps={15}
+                motorTag="M1 下料"
+                energized={loads.MC1}
+                tripped={controls.thTripped}
+                compact
+                onTripTh={() => onAction('TRIP', 'TH')}
+                onResetTh={() => onAction('RESET', 'TH')}
+                testHighlighted={isTarget('TH_TEST')}
+                testCallout={renderCallout('TH_TEST')}
+                resetHighlighted={isTarget('TH_RESET')}
+                resetCallout={renderCallout('TH_RESET')}
+              />
             </div>
-            <div className="q4-hlc-metrics">
-              <span>24V：{commChannel?.modulePowered ? 'OK' : 'OFF'}</span>
-              <span>
-                RS-485：
-                {commChannel?.polarityReversed
-                  ? '反接'
-                  : rs485Ok
-                    ? 'OK'
-                    : '未接'}
-              </span>
-              <span>St.1 · 19200</span>
-              <span className="q4-hlc-raw">42307 = {snapshot.loadCellRaw}</span>
+
+            <div className="q4-din-col is-mc2-outage-col">
+              <ContactorThermalStack
+                mcCode="MC2"
+                motorTag="出料氣壓缸"
+                energized={loads.MC2}
+                hideThermal
+                compact
+              />
+
+              <div className="q4-outage-box" aria-label="項次伍 出料中斷電保持實測快捷鈕">
+                <div className="q4-outage-head">
+                  <IconBoltOff size={12} />
+                  <span>項次 伍 · 斷電測試</span>
+                </div>
+                <div className={`q4-outage-slot ${isTarget('OUTAGE_3S') ? 'hw-guide-target-ring' : ''}`}>
+                  {renderCallout('OUTAGE_3S')}
+                  <button
+                    type="button"
+                    className="q4-outage-btn is-short"
+                    disabled={outageBtnsDisabled}
+                    onClick={() => onAction('POWER_CYCLE_OUTAGE', 'NFB', 3000)}
+                    title={
+                      outageBtnsDisabled
+                        ? '須先啟動 RUN 且 NFB ON 才可執行斷電測試'
+                        : '模擬停電 3 秒後復電（≤5s 應自動續排至歸零關門）'
+                    }
+                  >
+                    斷電 3s 復電
+                    <small>≤5s 自動續排</small>
+                  </button>
+                </div>
+                <div className={`q4-outage-slot ${isTarget('OUTAGE_10S') ? 'hw-guide-target-ring' : ''}`}>
+                  {renderCallout('OUTAGE_10S')}
+                  <button
+                    type="button"
+                    className="q4-outage-btn is-long"
+                    disabled={outageBtnsDisabled}
+                    onClick={() => onAction('POWER_CYCLE_OUTAGE', 'NFB', 10000)}
+                    title={
+                      outageBtnsDisabled
+                        ? '須先啟動 RUN 且 NFB ON 才可執行斷電測試'
+                        : '模擬停電 10 秒後復電（>5s 鎖定須按 PB3 清料＋5s 關門）'
+                    }
+                  >
+                    斷電 10s 復電
+                    <small>&gt;5s 鎖定待 PB3</small>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </section>

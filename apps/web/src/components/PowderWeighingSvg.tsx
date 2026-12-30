@@ -7,11 +7,13 @@ interface PowderWeighingSvgProps {
 }
 
 /**
- * 01300 第四題「粉料秤重控制系統」滿幅動態物理機構 SVG：
- * - 左側：三段料位粉料儲料桶（LT1 高位準 / LT2 中位準 / LT3 低位準即時填充高度與狀態燈）
- * - 中央：下料電動機 M1 (MC1) 螺旋／葉輪旋轉與粉料下落粒子 → 計量桶動態堆積與重量讀數
- * - 下右：出料氣壓缸電磁閥 Sol. (MC2) 開閘動畫與出料粒子 ＋ LS-G 限位指標（實線關閉／虛線開啟）
- * - 右側：荷重元電橋與 VR 模擬器即時讀數摘要（0.0–200.0 kg、設定值 D0、切斷值 D1、倒數 D3）
+ * 01300 第四題「粉料秤重控制系統」寬扁滿幅動態物理機構 SVG（Phase 6.2.1）：
+ * - viewBox 1060×148 水平撐滿（核心圖形涵蓋 x=16..1046 ≥ 97%），徹底消滅兩側黑邊；
+ * - 移除 SVG 內重複之 FATEK FBs-1HLC5 標頭，四段分工清晰且徹底拉開 LS-G 與氣壓缸 MC2 標籤零重疊：
+ *   1) 左段（x=16..270）：大尺寸儲料桶＋清楚 LT1/LT2/LT3 標籤
+ *   2) 中左段（x=305..495）：大尺寸下料馬達 M1 (MC1) 與動態落料管
+ *   3) 中右段（x=525..835）：大尺寸計量桶（動態粉位＋大字重量）、荷重元支點、獨立 LS-G 膠囊與右上氣壓缸 MC2
+ *   4) 右段（x=855..1046）：高對比讀數卡（VR 圈數 / 42307 原始值 / 目前模式）
  */
 export function PowderWeighingSvg({
   snapshot,
@@ -33,24 +35,29 @@ export function PowderWeighingSvg({
         ? 6
         : 0;
 
-  // 儲料桶粉料視覺高度（依 LT1/LT2/LT3 反映 4 段料位）
   const siloPowderTopY = controls.lt1Full
-    ? 24
+    ? 26
     : controls.lt2Full
       ? 52
       : controls.lt3Full
-        ? 80
-        : 108;
+        ? 78
+        : 102;
 
-  // 計量桶粉料高度（0..200 kg → 0..56px）
   const hopperFillRatio = Math.max(0, Math.min(1, weightKg / 200));
-  const hopperFillH = Math.max(0, hopperFillRatio * 54);
-  const hopperBottomY = 136;
+  const hopperFillH = Math.max(0, hopperFillRatio * 56);
+  const hopperBottomY = 110;
   const hopperTopY = hopperBottomY - hopperFillH;
 
   const isFilling = controls.nfbOn && loads.MC1 && !controls.thTripped;
   const isDischarging = controls.nfbOn && loads.MC2;
   const isGateOpenVisual = !gateClosed;
+
+  const modeLabel =
+    controls.cos4Position === '1'
+      ? 'COS4=1 手動'
+      : controls.cos4Position === '2'
+        ? 'COS4=2 自動'
+        : 'COS4=0 BZ停';
 
   return (
     <div className="q4-weigh-stage">
@@ -102,7 +109,7 @@ export function PowderWeighingSvg({
       </div>
 
       <svg
-        viewBox="0 0 960 170"
+        viewBox="0 0 1060 148"
         className="q4-weigh-svg"
         preserveAspectRatio="xMidYMid meet"
         role="img"
@@ -119,199 +126,213 @@ export function PowderWeighingSvg({
             <stop offset="100%" stopColor="#d97706" />
           </linearGradient>
           <clipPath id="q4SiloClip">
-            <path d="M 102 18 L 246 18 L 246 106 L 194 140 L 154 140 L 102 106 Z" />
+            <path d="M 118 20 L 268 20 L 268 94 L 214 126 L 172 126 L 118 94 Z" />
           </clipPath>
           <clipPath id="q4HopperClip">
-            <polygon points="402,80 564,80 526,136 440,136" />
+            <polygon points="576,50 742,50 704,110 614,110" />
           </clipPath>
         </defs>
 
-        <rect x="0" y="0" width="960" height="170" rx="6" fill="#09111f" />
-        <line x1="14" y1="158" x2="946" y2="158" stroke="#1e293b" strokeWidth="2" />
+        <rect x="0" y="0" width="1060" height="148" rx="6" fill="#09111f" />
+        <line x1="14" y1="140" x2="1046" y2="140" stroke="#1e293b" strokeWidth="2" />
 
-        {/* === 左區：粉料儲料桶 ＋ 三段位準偵測器 LT1 / LT2 / LT3 === */}
+        {/* === 1. 左段（x=16..270）：大尺寸粉料儲料桶 ＋ 清楚 LT1 / LT2 / LT3 標籤 === */}
         <g>
           <path
-            d="M 102 18 L 246 18 L 246 106 L 194 140 L 154 140 L 102 106 Z"
+            d="M 118 20 L 268 20 L 268 94 L 214 126 L 172 126 L 118 94 Z"
             fill="url(#q4SiloMetal)"
             stroke="#475569"
-            strokeWidth="2.2"
+            strokeWidth="2.4"
           />
           <g clipPath="url(#q4SiloClip)">
             <rect
-              x="100"
+              x="116"
               y={siloPowderTopY}
-              width="148"
-              height={145 - siloPowderTopY}
+              width="154"
+              height={130 - siloPowderTopY}
               fill="url(#q4PowderGrad)"
-              opacity="0.88"
+              opacity="0.9"
             />
           </g>
-          {/* 三段分隔虛線 */}
-          <line x1="104" y1="44" x2="244" y2="44" stroke="#64748b" strokeDasharray="4 3" strokeWidth="1.2" />
-          <line x1="104" y1="74" x2="244" y2="74" stroke="#64748b" strokeDasharray="4 3" strokeWidth="1.2" />
-          <line x1="104" y1="104" x2="244" y2="104" stroke="#64748b" strokeDasharray="4 3" strokeWidth="1.2" />
-          <text x="174" y="15" textAnchor="middle" fill="#cbd5e1" fontSize="11.5" fontWeight="800">
+          {/* 三段位準分隔虛線 */}
+          <line x1="120" y1="45" x2="266" y2="45" stroke="#64748b" strokeDasharray="4 3" strokeWidth="1.2" />
+          <line x1="120" y1="70" x2="266" y2="70" stroke="#64748b" strokeDasharray="4 3" strokeWidth="1.2" />
+          <line x1="120" y1="95" x2="266" y2="95" stroke="#64748b" strokeDasharray="4 3" strokeWidth="1.2" />
+          <text x="193" y="15" textAnchor="middle" fill="#e2e8f0" fontSize="12.5" fontWeight="800">
             粉料儲料桶（補償 {compPct}%）
           </text>
 
-          {/* LT1 / LT2 / LT3 側邊位準偵測器 */}
+          {/* LT1 / LT2 / LT3 左側高對比標籤 */}
           {(
             [
-              { id: 'LT1', cy: 32, full: controls.lt1Full, pct: '20%' },
-              { id: 'LT2', cy: 60, full: controls.lt2Full, pct: '12%' },
-              { id: 'LT3', cy: 88, full: controls.lt3Full, pct: '6%' },
+              { id: 'LT1', cy: 33, full: controls.lt1Full, pct: '20%' },
+              { id: 'LT2', cy: 58, full: controls.lt2Full, pct: '12%' },
+              { id: 'LT3', cy: 83, full: controls.lt3Full, pct: '6%' },
             ] as const
           ).map((lt) => (
             <g key={lt.id}>
               <rect
-                x="84"
+                x="98"
                 y={lt.cy - 8}
-                width="18"
+                width="19"
                 height="16"
-                rx="2"
+                rx="2.5"
                 fill={lt.full ? '#16a34a' : '#dc2626'}
                 stroke="#0f172a"
                 strokeWidth="1.4"
               />
               <text
-                x="78"
-                y={lt.cy + 4}
+                x="92"
+                y={lt.cy + 4.5}
                 textAnchor="end"
                 fill={lt.full ? '#86efac' : '#fca5a5'}
-                fontSize="11"
+                fontSize="12"
                 fontWeight="800"
                 fontFamily="monospace"
               >
-                {lt.id} {lt.full ? '滿' : '空'} ({lt.pct})
+                {lt.id} {lt.full ? '滿' : '空'} {lt.pct}
               </text>
             </g>
           ))}
         </g>
 
-        {/* === 輸料管路 ＋ 下料電動機 M1 (MC1) 旋轉葉輪 === */}
+        {/* === 2. 中左段（x=270..520）：大尺寸下料馬達 M1 (MC1) 與動態落料管 === */}
         <path
-          d="M 174 140 L 174 150 L 320 150 L 320 44 L 483 44 L 483 78"
+          d="M 193 126 L 193 134 L 368 134 L 368 26 L 659 26 L 659 48"
           fill="none"
           stroke="#334155"
-          strokeWidth="14"
+          strokeWidth="15"
           strokeLinejoin="round"
         />
         <path
-          d="M 174 140 L 174 150 L 320 150 L 320 44 L 483 44 L 483 78"
+          d="M 193 126 L 193 134 L 368 134 L 368 26 L 659 26 L 659 48"
           fill="none"
           stroke={isFilling ? '#f59e0b' : '#1e293b'}
-          strokeWidth="6"
-          strokeDasharray={isFilling ? '9 6' : undefined}
+          strokeWidth="6.5"
+          strokeDasharray={isFilling ? '10 6' : undefined}
           className={isFilling ? 'q4-flow-active' : ''}
           strokeLinejoin="round"
         />
 
-        {/* M1 下料馬達旋轉葉輪 */}
-        <g transform="translate(320, 96)">
+        <g transform="translate(368, 78)">
           <circle
             cx="0"
             cy="0"
-            r="24"
+            r="27"
             fill={controls.thTripped ? '#450a0a' : isFilling ? '#1e3a5f' : '#111827'}
             stroke={controls.thTripped ? '#ef4444' : isFilling ? '#38bdf8' : '#475569'}
-            strokeWidth="3"
+            strokeWidth="3.2"
           />
           <g transform={`rotate(${m1AngleDeg.toFixed(1)})`}>
-            <line x1="-13" y1="0" x2="13" y2="0" stroke={isFilling ? '#fde68a' : '#64748b'} strokeWidth="3.5" strokeLinecap="round" />
-            <line x1="0" y1="-13" x2="0" y2="13" stroke={isFilling ? '#fde68a' : '#64748b'} strokeWidth="3.5" strokeLinecap="round" />
-            <circle cx="0" cy="0" r="4.2" fill="#f8fafc" />
+            <line x1="-15" y1="0" x2="15" y2="0" stroke={isFilling ? '#fde68a' : '#64748b'} strokeWidth="4" strokeLinecap="round" />
+            <line x1="0" y1="-15" x2="0" y2="15" stroke={isFilling ? '#fde68a' : '#64748b'} strokeWidth="4" strokeLinecap="round" />
+            <circle cx="0" cy="0" r="5" fill="#f8fafc" />
           </g>
-          <text x="0" y="-31" textAnchor="middle" fill="#e2e8f0" fontSize="11" fontWeight="800">
-            M1 下料馬達 (MC1)
-          </text>
-          <text
-            x="0"
-            y="38"
-            textAnchor="middle"
-            fill={controls.thTripped ? '#fca5a5' : isFilling ? '#34d399' : '#94a3b8'}
-            fontSize="10.5"
-            fontWeight="800"
-          >
-            {controls.thTripped ? 'TH 過載跳脫' : isFilling ? '● 進料 20kg/s' : '○ 停止'}
-          </text>
+          {/* M1 狀態卡置於馬達右側清楚顯示，與右側荷重元電橋保留寬裕間距 */}
+          <g transform="translate(34, -22)">
+            <rect
+              x="0"
+              y="0"
+              width="114"
+              height="44"
+              rx="6"
+              fill="#0f172a"
+              stroke={controls.thTripped ? '#ef4444' : isFilling ? '#38bdf8' : '#334155'}
+              strokeWidth="1.5"
+            />
+            <text x="9" y="18" fill="#f1f5f9" fontSize="12" fontWeight="800">
+              M1 下料馬達
+            </text>
+            <text
+              x="9"
+              y="35"
+              fill={controls.thTripped ? '#fca5a5' : isFilling ? '#34d399' : '#94a3b8'}
+              fontSize="11.5"
+              fontWeight="800"
+            >
+              {controls.thTripped ? '⚠ TH 過載' : isFilling ? '● 20 kg/s' : '○ MC1 停止'}
+            </text>
+          </g>
         </g>
 
-        {/* === 中央：計量桶 ＋ 下落粉料 ＋ 出料氣壓缸閘門 (MC2) ＋ LS-G === */}
+        {/* === 3. 中右段（x=530..836）：大尺寸計量桶 ＋ 獨立 LS-G 膠囊 ＋ 右上氣壓缸 MC2（徹底零重疊） === */}
         <g>
           {/* 下落粉料粒子 */}
           {isFilling && (
             <line
-              x1="483"
-              y1="62"
-              x2="483"
-              y2={Math.max(82, hopperTopY + 4)}
+              x1="659"
+              y1="38"
+              x2="659"
+              y2={Math.max(54, hopperTopY + 4)}
               stroke="#fbbf24"
-              strokeWidth="7"
+              strokeWidth="7.5"
               strokeDasharray="6 5"
               className="q4-flow-active"
             />
           )}
 
-          {/* 荷重元秤台橫梁與支點 */}
-          <line x1="366" y1="108" x2="424" y2="108" stroke="#94a3b8" strokeWidth="4" />
-          <polygon points="395,110 385,134 405,134" fill="#64748b" />
-          <rect x="358" y="102" width="14" height="12" rx="2" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.2" />
-          <text x="365" y="148" textAnchor="middle" fill="#7dd3fc" fontSize="10" fontWeight="800">
+          {/* 左側荷重元支點 */}
+          <line x1="538" y1="84" x2="594" y2="84" stroke="#94a3b8" strokeWidth="4" />
+          <polygon points="562,86 552,110 572,110" fill="#64748b" />
+          <rect x="530" y="77" width="14" height="14" rx="2.5" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.3" />
+          <text x="556" y="126" textAnchor="middle" fill="#7dd3fc" fontSize="11" fontWeight="800">
             荷重元電橋
           </text>
 
-          {/* 計量桶本體與粉料堆積 */}
+          {/* 大尺寸計量桶本體與動態粉位 */}
           <polygon
-            points="402,80 564,80 526,136 440,136"
+            points="576,50 742,50 704,110 614,110"
             fill="#0d1729"
             stroke="#38bdf8"
-            strokeWidth="2.4"
+            strokeWidth="2.6"
           />
           {hopperFillH > 0.5 && (
             <g clipPath="url(#q4HopperClip)">
               <rect
-                x="400"
+                x="574"
                 y={hopperTopY}
-                width="166"
+                width="170"
                 height={hopperFillH + 2}
                 fill="url(#q4PowderGrad)"
                 opacity="0.92"
               />
             </g>
           )}
-          <text x="483" y="112" textAnchor="middle" fill="#ffffff" fontSize="15" fontWeight="900" fontFamily="monospace" stroke="#09111f" strokeWidth="3" paintOrder="stroke">
+          <text
+            x="659"
+            y="88"
+            textAnchor="middle"
+            fill="#ffffff"
+            fontSize="17"
+            fontWeight="900"
+            fontFamily="monospace"
+            stroke="#09111f"
+            strokeWidth="3.5"
+            paintOrder="stroke"
+          >
             {weightKg.toFixed(1)} kg
           </text>
 
-          {/* 出料閘門（實線關閉／虛線開啟，對齊官方圖示） */}
+          {/* 出料閘門（實線關閉／虛線開啟） */}
           {isGateOpenVisual ? (
             <>
+              <line x1="616" y1="112" x2="702" y2="112" stroke="#475569" strokeWidth="2" strokeDasharray="4 3" />
               <line
-                x1="442"
-                y1="138"
-                x2="524"
-                y2="138"
-                stroke="#475569"
-                strokeWidth="2"
-                strokeDasharray="4 3"
-              />
-              <line
-                x1="442"
-                y1="138"
-                x2="508"
-                y2="162"
+                x1="616"
+                y1="112"
+                x2="684"
+                y2="136"
                 stroke="#f59e0b"
-                strokeWidth="4"
+                strokeWidth="4.2"
                 strokeDasharray="5 3"
                 strokeLinecap="round"
               />
               {(isDischarging || weightKg > 0.1) && (
                 <line
-                  x1="483"
-                  y1="138"
-                  x2="483"
-                  y2="166"
+                  x1="659"
+                  y1="114"
+                  x2="659"
+                  y2="144"
                   stroke="#fbbf24"
                   strokeWidth="8"
                   strokeDasharray="5 4"
@@ -320,96 +341,83 @@ export function PowderWeighingSvg({
               )}
             </>
           ) : (
-            <line
-              x1="440"
-              y1="138"
-              x2="526"
-              y2="138"
-              stroke="#22c55e"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-            />
+            <line x1="614" y1="112" x2="704" y2="112" stroke="#22c55e" strokeWidth="4.8" strokeLinecap="round" />
           )}
 
-          {/* 右側氣壓缸 Sol. (MC2) */}
-          <g transform="translate(556, 98)">
+          {/* 右上方獨立氣壓缸 Sol. (MC2) — 與下方 LS-G 徹底拉開零重疊 */}
+          <g transform="translate(744, 54)">
             <rect
               x="0"
               y="0"
-              width="74"
-              height="24"
-              rx="4"
+              width="88"
+              height="30"
+              rx="5"
               fill="#1e293b"
               stroke={isDischarging ? '#f59e0b' : '#475569'}
               strokeWidth="1.8"
             />
-            <text x="37" y="15.5" textAnchor="middle" fill={isDischarging ? '#fde68a' : '#cbd5e1'} fontSize="10.5" fontWeight="800">
+            <text x="44" y="13" textAnchor="middle" fill={isDischarging ? '#fde68a' : '#e2e8f0'} fontSize="11.5" fontWeight="800">
               氣壓缸 MC2
             </text>
+            <text x="44" y="25" textAnchor="middle" fill={isDischarging ? '#fbbf24' : '#94a3b8'} fontSize="10" fontWeight="700">
+              {isDischarging ? '● 開閘排料' : '○ 關閉待命'}
+            </text>
             <line
-              x1="0"
-              y1="12"
-              x2={isGateOpenVisual ? -44 : -30}
-              y2={isGateOpenVisual ? 52 : 40}
+              x1="4"
+              y1="30"
+              x2={isGateOpenVisual ? -54 : -42}
+              y2={isGateOpenVisual ? 78 : 58}
               stroke={isDischarging ? '#fbbf24' : '#94a3b8'}
               strokeWidth="3.5"
               strokeLinecap="round"
             />
           </g>
 
-          {/* LS-G 限位開關狀態標記 */}
-          <g transform="translate(416, 146)">
-            <circle
-              cx="8"
-              cy="4"
-              r="5"
-              fill={gateClosed ? '#22c55e' : '#f59e0b'}
-              stroke="#0f172a"
-              strokeWidth="1.2"
+          {/* 右下方獨立 LS-G 限位狀態膠囊（x=736..836, y=104..132），遠離氣壓缸與荷重元零重疊 */}
+          <g transform="translate(736, 104)">
+            <rect
+              x="0"
+              y="0"
+              width="98"
+              height="26"
+              rx="5"
+              fill={gateClosed ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.2)'}
+              stroke={gateClosed ? '#22c55e' : '#f59e0b'}
+              strokeWidth="1.4"
             />
+            <circle cx="13" cy="13" r="4.8" fill={gateClosed ? '#22c55e' : '#f59e0b'} />
             <text
-              x="-2"
-              y="8"
-              textAnchor="end"
-              fill={gateClosed ? '#6ee7b7' : '#fde68a'}
-              fontSize="10.5"
+              x="24"
+              y="17"
+              fill={gateClosed ? '#86efac' : '#fde68a'}
+              fontSize="11.5"
               fontWeight="800"
               fontFamily="monospace"
             >
-              LS-G {gateClosed ? '動作(關)' : '未動(開)'}
+              LS-G {gateClosed ? '關妥' : '開啟'}
             </text>
           </g>
         </g>
 
-        {/* === 右區：FBs-1HLC5 稱重轉換與 VR 狀態摘要卡 === */}
-        <g transform="translate(674, 22)">
-          <rect x="0" y="0" width="268" height="122" rx="7" fill="#0f172a" stroke="#334155" strokeWidth="1.6" />
-          <text x="14" y="22" fill="#7dd3fc" fontSize="12" fontWeight="800" fontFamily="monospace">
-            FATEK FBs-1HLC5 · CH2 RS-485
-          </text>
-          <line x1="12" y1="30" x2="256" y2="30" stroke="#1e293b" strokeWidth="1.2" />
+        {/* === 4. 右段（x=854..1046）：精簡高對比讀數卡（VR 圈數 / 42307 原始值 / 目前模式） === */}
+        <g transform="translate(854, 16)">
+          <rect x="0" y="0" width="192" height="114" rx="7" fill="#0f172a" stroke="#334155" strokeWidth="1.6" />
 
-          <text x="14" y="50" fill="#94a3b8" fontSize="11">VR 旋轉位置</text>
-          <text x="254" y="50" textAnchor="end" fill="#f8fafc" fontSize="12" fontWeight="800" fontFamily="monospace">
+          <text x="12" y="23" fill="#94a3b8" fontSize="11" fontWeight="700">VR 多圈模擬</text>
+          <text x="180" y="24" textAnchor="end" fill="#f8fafc" fontSize="13" fontWeight="900" fontFamily="monospace">
             {vrTurns.toFixed(2)} / 3.00 圈
           </text>
+          <line x1="12" y1="35" x2="180" y2="35" stroke="#1e293b" strokeWidth="1.2" />
 
-          <text x="14" y="72" fill="#94a3b8" fontSize="11">42307 原始計數</text>
-          <text x="254" y="72" textAnchor="end" fill="#6ee7b7" fontSize="12" fontWeight="800" fontFamily="monospace">
-            {loadCellRaw} / 20000
+          <text x="12" y="57" fill="#94a3b8" fontSize="11" fontWeight="700">42307 原始值</text>
+          <text x="180" y="58" textAnchor="end" fill="#6ee7b7" fontSize="13" fontWeight="900" fontFamily="monospace">
+            {loadCellRaw}
           </text>
+          <line x1="12" y1="69" x2="180" y2="69" stroke="#1e293b" strokeWidth="1.2" />
 
-          <text x="14" y="94" fill="#94a3b8" fontSize="11">目前運轉模式</text>
-          <text x="254" y="94" textAnchor="end" fill="#fde68a" fontSize="12" fontWeight="800">
-            {controls.cos4Position === '1'
-              ? 'COS4=1 手動操作'
-              : controls.cos4Position === '2'
-                ? 'COS4=2 自動操作'
-                : 'COS4=0 BZ 停'}
-          </text>
-
-          <text x="14" y="114" fill="#64748b" fontSize="10" fontFamily="monospace">
-            Station 1 · 19200bps · 8-N-1 · 4 位 BCD DSW
+          <text x="12" y="92" fill="#94a3b8" fontSize="11" fontWeight="700">目前模式</text>
+          <text x="180" y="93" textAnchor="end" fill="#fde68a" fontSize="12.5" fontWeight="900">
+            {modeLabel}
           </text>
         </g>
       </svg>

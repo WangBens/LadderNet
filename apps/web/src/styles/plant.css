@@ -82,9 +82,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 6px;
+  gap: 6px;
+  min-height: 20px;
+  padding-bottom: 3px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  flex: 0 0 auto;
 }
 .door-title-group {
   display: flex;
@@ -1013,22 +1015,26 @@
 }
 
 
-/* 2. 滿幅大輸送帶（關卡 0 與關卡 3 一致，clamp(155px, 19vh, 185px) 兼顧視覺大小與單屏保底） */
+/* 2. 滿幅大輸送帶（關卡 0 與關卡 3 一致，彈性單屏零捲動） */
 .plant-panel {
-  padding: 8px 10px;
-  gap: 8px;
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+  padding: 5px 8px;
+  gap: 6px;
 }
 .conveyor-stage {
+  flex: 0 0 auto;
   width: 100%;
-  padding: 6px 10px;
+  padding: 4px 8px;
   background: linear-gradient(180deg, #0b1222 0%, #070c17 100%);
   border: 1px solid #26354f;
-  border-radius: 9px;
+  border-radius: 8px;
 }
 .conveyor-svg,
 .stage-0-guide-layout .conveyor-svg {
   width: 100%;
-  height: clamp(155px, 19vh, 185px);
+  height: clamp(128px, 16.5vh, 170px);
   max-height: none;
   display: block;
 }
@@ -1036,27 +1042,32 @@
 /* 3. 修正控制箱門板與盤內 DIN 鋁軌比例（1280px/1440px 下 SR 與 MC3/TH3 100% 無裁切） */
 .plant-hardware-bay,
 .stage-0-guide-layout .plant-hardware-bay {
+  flex: 1 1 0;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
+  gap: 8px;
+  align-items: stretch;
 }
 .control-door-panel,
 .stage-0-guide-layout .control-door-panel {
   min-width: 0;
-  padding: 8px 10px 10px;
+  min-height: 0;
+  padding: 6px 9px 7px;
   gap: 5px;
 }
 .din-apparatus-panel,
 .stage-0-guide-layout .din-apparatus-panel {
   min-width: 0;
+  min-height: 0;
   overflow: visible;
-  padding: 9px 9px 11px;
-  gap: 8px;
+  padding: 6px 8px 7px;
+  gap: 6px;
 }
 .door-plate-title {
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 800;
+  line-height: 1.2;
 }
 .hw-nameplate-top {
   font-size: 12px;
@@ -1142,7 +1153,80 @@
   font-size: 11.5px;
 }
 .btn-mini {
-  font-size: 12px;
-  padding: 4px 8px;
+  font-size: 11.5px;
+  padding: 3px 7px;
+}
+
+/* Phase 6.2.1：較矮視口（1536×743）第 1 題關卡 0 與關卡 3 同步保底 0px 捲動（TH1–3 TRIP/RST 100% 可見） */
+@media (max-height: 820px) {
+  .conveyor-svg {
+    height: clamp(98px, 13.5vh, 126px);
+  }
+  .stage-0-guide-layout .conveyor-svg {
+    height: 76px;
+  }
+  .door-meter-zone {
+    padding: 3px 8px;
+    gap: 12px;
+  }
+  .vm-dial-svg {
+    width: 90px;
+    height: 48px;
+  }
+  .door-row-60mm {
+    padding: 2px 0 4px;
+  }
+  .door-row-100mm {
+    padding-top: 2px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) {
+    gap: 4px;
+    padding: 3px 7px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .din-apparatus-panel {
+    gap: 4px;
+    padding: 4px 7px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .din-rail-row {
+    padding: 2px 2px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .mccb-screw-row {
+    padding: 1.5px 5px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .mccb-body {
+    padding: 2.5px 5px;
+    gap: 2px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .mccb-lever-well {
+    height: 32px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .mc-screw-strip {
+    padding: 2px 4px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .mc-front-faceplate {
+    padding: 2.5px 4px;
+    gap: 1.5px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .mc-plunger-well {
+    height: 26px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .hw-th-copper-legs {
+    height: 4px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .th-head-strip {
+    padding: 2px 5px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .th-body-controls.is-two-btn {
+    padding: 3px 4px;
+    gap: 4px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .th-trip-big-btn,
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .th-reset-big-btn {
+    min-height: 24px;
+    padding: 1.5px 2px;
+  }
+  .stage-0-guide-layout .plant-panel:not(.is-q2-panel):not(.is-q3-panel):not(.is-q4-panel) .th-btn-sub {
+    display: none;
+  }
 }
 

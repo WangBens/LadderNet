@@ -226,7 +226,7 @@ export function Q2PlantPanel({
 
           <header className="door-plate-header">
             <div className="door-title-group">
-              <span className="door-plate-title">操作門板（1:1 配置）</span>
+              <span className="door-plate-title">操作門板</span>
               {!isRunning ? (
                 <span className="tag-warn">STOP 待機</span>
               ) : isPaused ? (
@@ -246,63 +246,78 @@ export function Q2PlantPanel({
             </div>
           </header>
 
-          {/* 門板上區（圖 2）：左 VM+VS ｜ 中 AM+AS（中軸對齊）｜ 右 可手撥雙球浮球組 */}
-          <div className="q2-door-top-grid">
-            {/* 左欄：VM 上 + VS 下 */}
-            <div className="q2-meter-col">
-              <div className="q2-square-meter" title={`交流電壓表 VM：${Math.round(clampedV)}V AC`}>
-                <svg viewBox="0 0 110 68" className="q2-meter-svg" aria-hidden="true">
-                  <rect x="3" y="3" width="104" height="62" rx="5" fill="#e2e8f0" stroke="#334155" strokeWidth="2" />
-                  <path d="M 16 50 A 40 40 0 0 1 94 50" fill="none" stroke="#64748b" strokeWidth="2" />
-                  <text x="16" y="43" fill="#334155" fontSize="8" fontWeight="700">0</text>
-                  <text x="55" y="18" textAnchor="middle" fill="#0f172a" fontSize="8.5" fontWeight="800">VM AC V</text>
-                  <text x="94" y="43" textAnchor="end" fill="#334155" fontSize="8" fontWeight="700">300</text>
-                  <g transform={`translate(55, 55) rotate(${vmNeedleAngle})`}>
-                    <line x1="0" y1="2" x2="0" y2="-36" stroke="#dc2626" strokeWidth="2" strokeLinecap="round" />
-                  </g>
-                  <circle cx="55" cy="55" r="3.8" fill="#1e293b" />
-                </svg>
-                <span className="q2-meter-digital">{Math.round(clampedV)} V</span>
+          {/* Phase 6.2.1 橫排三欄夾擊 HMI：左欄 VM+VS / AM+AS ｜ 中欄大幅放大 7" HMI ｜ 右欄垂直雙球浮球組 */}
+          <div className="q2-door-main-trio">
+            {/* 左欄（~120px）：上下排列 VM+VS 與 AM+AS */}
+            <div className="q2-meters-stack">
+              <div className="q2-meter-pair">
+                <div className="q2-square-meter" title={`交流電壓表 VM：${Math.round(clampedV)}V AC`}>
+                  <svg viewBox="0 0 110 62" className="q2-meter-svg" aria-hidden="true">
+                    <rect x="3" y="3" width="104" height="56" rx="5" fill="#e2e8f0" stroke="#334155" strokeWidth="2" />
+                    <path d="M 16 46 A 40 40 0 0 1 94 46" fill="none" stroke="#64748b" strokeWidth="2" />
+                    <text x="16" y="40" fill="#334155" fontSize="8" fontWeight="700">0</text>
+                    <text x="55" y="17" textAnchor="middle" fill="#0f172a" fontSize="8.5" fontWeight="800">VM AC V</text>
+                    <text x="94" y="40" textAnchor="end" fill="#334155" fontSize="8" fontWeight="700">300</text>
+                    <g transform={`translate(55, 50) rotate(${vmNeedleAngle})`}>
+                      <line x1="0" y1="2" x2="0" y2="-33" stroke="#dc2626" strokeWidth="2" strokeLinecap="round" />
+                    </g>
+                    <circle cx="55" cy="50" r="3.5" fill="#1e293b" />
+                  </svg>
+                  <span className="q2-meter-digital">{Math.round(clampedV)} V</span>
+                </div>
+                <RotaryMeterSwitch
+                  plateTitle="電壓計"
+                  code="VS"
+                  value={controls.vsPosition}
+                  options={VS_OPTIONS}
+                  onChange={(next) => onAction('SET_SWITCH', 'VS', next)}
+                  highlighted={isTarget('VS')}
+                  callout={renderCallout('VS')}
+                />
               </div>
-              <RotaryMeterSwitch
-                plateTitle="交流電壓計"
-                code="VS"
-                value={controls.vsPosition}
-                options={VS_OPTIONS}
-                onChange={(next) => onAction('SET_SWITCH', 'VS', next)}
-                highlighted={isTarget('VS')}
-                callout={renderCallout('VS')}
+
+              <div className="q2-meter-pair">
+                <div className="q2-square-meter" title={`交流電流表 AM (25/5A)：${clampedA.toFixed(1)} A`}>
+                  <svg viewBox="0 0 110 62" className="q2-meter-svg" aria-hidden="true">
+                    <rect x="3" y="3" width="104" height="56" rx="5" fill="#e2e8f0" stroke="#334155" strokeWidth="2" />
+                    <path d="M 16 46 A 40 40 0 0 1 94 46" fill="none" stroke="#64748b" strokeWidth="2" />
+                    <text x="16" y="40" fill="#334155" fontSize="8" fontWeight="700">0</text>
+                    <text x="55" y="17" textAnchor="middle" fill="#0f172a" fontSize="8.5" fontWeight="800">AM 25/5A</text>
+                    <text x="94" y="40" textAnchor="end" fill="#334155" fontSize="8" fontWeight="700">25</text>
+                    <g transform={`translate(55, 50) rotate(${amNeedleAngle})`}>
+                      <line x1="0" y1="2" x2="0" y2="-33" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" />
+                    </g>
+                    <circle cx="55" cy="50" r="3.5" fill="#1e293b" />
+                  </svg>
+                  <span className="q2-meter-digital">{clampedA.toFixed(1)} A</span>
+                </div>
+                <RotaryMeterSwitch
+                  plateTitle="電流計"
+                  code="AS"
+                  value={controls.asPosition}
+                  options={AS_OPTIONS}
+                  onChange={(next) => onAction('SET_SWITCH', 'AS', next)}
+                  highlighted={isTarget('AS')}
+                  callout={renderCallout('AS')}
+                />
+              </div>
+            </div>
+
+            {/* 中欄：7 吋全彩即時觸控 HMI 吃滿剩餘寬高大幅放大 */}
+            <div className="q2-hmi-bay">
+              <HmiLiveScreen
+                config={hmiConfig}
+                snapshot={hmiSnapshot}
+                powered={hmiPowered}
+                interactive={isRunning}
+                minMomentaryPulseMs={minMomentaryPulseMs}
+                highlightedTarget={highlightedTarget}
+                highlightHint={highlightHint}
+                onAction={onAction}
               />
             </div>
 
-            {/* 中欄：AM 上 + AS 下（中軸對齊 7" HMI 與 COS2） */}
-            <div className="q2-meter-col">
-              <div className="q2-square-meter" title={`交流電流表 AM (25/5A)：${clampedA.toFixed(1)} A`}>
-                <svg viewBox="0 0 110 68" className="q2-meter-svg" aria-hidden="true">
-                  <rect x="3" y="3" width="104" height="62" rx="5" fill="#e2e8f0" stroke="#334155" strokeWidth="2" />
-                  <path d="M 16 50 A 40 40 0 0 1 94 50" fill="none" stroke="#64748b" strokeWidth="2" />
-                  <text x="16" y="43" fill="#334155" fontSize="8" fontWeight="700">0</text>
-                  <text x="55" y="18" textAnchor="middle" fill="#0f172a" fontSize="8.5" fontWeight="800">AM 25/5A</text>
-                  <text x="94" y="43" textAnchor="end" fill="#334155" fontSize="8" fontWeight="700">25</text>
-                  <g transform={`translate(55, 55) rotate(${amNeedleAngle})`}>
-                    <line x1="0" y1="2" x2="0" y2="-36" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" />
-                  </g>
-                  <circle cx="55" cy="55" r="3.8" fill="#1e293b" />
-                </svg>
-                <span className="q2-meter-digital">{clampedA.toFixed(1)} A</span>
-              </div>
-              <RotaryMeterSwitch
-                plateTitle="交流電流計"
-                code="AS"
-                value={controls.asPosition}
-                options={AS_OPTIONS}
-                onChange={(next) => onAction('SET_SWITCH', 'AS', next)}
-                highlighted={isTarget('AS')}
-                callout={renderCallout('AS')}
-              />
-            </div>
-
-            {/* 右欄：可手撥雙球連桿水塔水位開關（對齊圖 1、圖 2 右上） */}
+            {/* 右欄（~116px）：垂直擺放可手撥雙球連桿水塔水位開關 */}
             <div className="q2-float-col">
               <DualFloatRodSwitch
                 waterLevelPct={snapshot.waterLevelPct}
@@ -313,20 +328,6 @@ export function Q2PlantPanel({
                 callout={floatCallout}
               />
             </div>
-          </div>
-
-          {/* 門板中央：7 吋全彩即時觸控 HMI（中軸對齊，等比縮放零裁切） */}
-          <div className="q2-hmi-bay">
-            <HmiLiveScreen
-              config={hmiConfig}
-              snapshot={hmiSnapshot}
-              powered={hmiPowered}
-              interactive={isRunning}
-              minMomentaryPulseMs={minMomentaryPulseMs}
-              highlightedTarget={highlightedTarget}
-              highlightHint={highlightHint}
-              onAction={onAction}
-            />
           </div>
 
           {/* 門板底排（圖 2 對稱 150mm）：左 BZ ｜ 中 蓄水池水位開關 COS2 ｜ 右 EMS */}
