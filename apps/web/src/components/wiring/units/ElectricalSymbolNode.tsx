@@ -9,6 +9,8 @@ import {
   CosSymbolSvg,
   EmsButtonSymbolSvg,
   FloatSwitchSymbolSvg,
+  LevelSwitchSymbolSvg,
+  LimitSwitchSymbolSvg,
   McAuxSymbolSvg,
   McCoilSymbolSvg,
   MpgSymbolSvg,
@@ -36,7 +38,11 @@ export function ElectricalSymbolNode({
   const spec = getQuestionUi(data.questionId).wiringCatalog.byId[data.compId];
   if (!spec) return null;
   const shortSet = new Set(data.shortNodeIds);
-  const supportsAb = spec.kind === 'PB' || spec.kind === 'TH' || spec.kind === 'EMS';
+  const supportsAb =
+    spec.kind === 'PB' ||
+    spec.kind === 'TH' ||
+    spec.kind === 'EMS' ||
+    spec.kind === 'LIMIT_SW';
 
   const selectionOverlay = selected ? (
     <>
@@ -100,6 +106,8 @@ export function ElectricalSymbolNode({
           <PbSymbolSvg contactType={cType} label={spec.shortLabel} active={data.active} />
         ) : spec.kind === 'EMS' ? (
           <EmsButtonSymbolSvg contactType={cType} label={spec.shortLabel} active={data.active} />
+        ) : spec.kind === 'LIMIT_SW' ? (
+          <LimitSwitchSymbolSvg contactType={cType} label={spec.shortLabel} active={data.active} />
         ) : (
           <ThSymbolSvg contactType={cType} label={spec.shortLabel} tripped={!data.active} />
         )}
@@ -115,8 +123,8 @@ export function ElectricalSymbolNode({
     );
   }
 
-  // 1.5 直式水塔浮球液位開關（LS1D / LS1U）
-  if (spec.kind === 'FLOAT') {
+  // 1.5 直式水塔浮球液位開關（LS1D / LS1U）與第 4 題儲料桶料位偵測器（LT1–LT3）
+  if (spec.kind === 'FLOAT' || spec.kind === 'LEVEL_SW') {
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
     return (
@@ -133,7 +141,11 @@ export function ElectricalSymbolNode({
           isShort={shortSet.has(pinA)}
           title={`${spec.shortLabel} 上端點 A`}
         />
-        <FloatSwitchSymbolSvg label={spec.shortLabel} active={data.active} />
+        {spec.kind === 'LEVEL_SW' ? (
+          <LevelSwitchSymbolSvg label={spec.shortLabel} active={data.active} />
+        ) : (
+          <FloatSwitchSymbolSvg label={spec.shortLabel} active={data.active} />
+        )}
         <TerminalHandle
           pinId={pinB}
           position={Position.Bottom}

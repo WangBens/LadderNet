@@ -2794,3 +2794,255 @@
   width: 92px;
   height: 76px;
 }
+
+/* =========================================================================
+ * Phase 6.2：第 4 題 FX3U-32MR CH2 RS-485 側座、永宏 FBs-1HLC5 稱重模組與 4 位 BCD 指撥模組
+ * ========================================================================= */
+.servo-badge.is-err {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
+.fx-plc-chassis.is-mr-comm-chassis {
+  border-color: #64748b;
+}
+
+.fx-rs485-strip {
+  width: 72px;
+  flex-shrink: 0;
+  border-left: 1.5px solid #334155;
+  background: #0d1628;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6px 4px;
+  border-radius: 0 7px 7px 0;
+}
+
+.fx-rs485-term {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 6px 7px 6px 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+.fx-rs485-term.is-on {
+  color: #6ee7b7;
+}
+.fx-rs485-term.is-short {
+  background: rgba(239, 68, 68, 0.28);
+  color: #fecaca;
+}
+
+.loadcell-unit-box {
+  width: 306px;
+  border-radius: 8px;
+  border: 2px solid #475569;
+  background: linear-gradient(180deg, #162136 0%, #0d1424 100%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.52);
+  overflow: visible;
+  user-select: none;
+}
+.loadcell-unit-box.is-ready {
+  border-color: #22c55e;
+}
+.loadcell-unit-box.is-error {
+  border-color: #ef4444;
+}
+.loadcell-top-row {
+  display: flex;
+  align-items: stretch;
+}
+.loadcell-rs485-strip {
+  width: 74px;
+  flex-shrink: 0;
+  background: #0a1222;
+  border-right: 1.5px solid #334155;
+  border-radius: 6px 0 0 0;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 4px;
+  gap: 4px;
+}
+.loadcell-strip-head {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  color: #7dd3fc;
+  letter-spacing: 0.4px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #1e293b;
+}
+.loadcell-rs-term {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 4px 6px 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+.loadcell-rs-term.is-on {
+  color: #6ee7b7;
+}
+.loadcell-rs-term.is-short {
+  background: rgba(239, 68, 68, 0.28);
+  color: #fecaca;
+}
+.loadcell-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 9px 10px;
+}
+.loadcell-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.loadcell-brand strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+.loadcell-brand span {
+  font-size: 9.5px;
+  color: #94a3b8;
+}
+.loadcell-vr-note {
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #bae6fd;
+}
+.loadcell-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.loadcell-pwr-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 7px;
+  border-top: 1.5px solid #334155;
+  background: #0c1424;
+  border-radius: 0 0 6px 6px;
+}
+.loadcell-pwr-pin {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  padding: 2px 4px 4px;
+  font-family: var(--font-mono);
+}
+.loadcell-pwr-pin.is-short {
+  background: rgba(239, 68, 68, 0.28);
+  border-radius: 4px;
+}
+.lc-pwr-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #93c5fd;
+}
+.lc-reg-note {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.dsw-unit-box {
+  width: 212px;
+  border-radius: 8px;
+  border: 2px solid #475569;
+  background: linear-gradient(180deg, #162136 0%, #0d1424 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
+  overflow: visible;
+  user-select: none;
+}
+.dsw-unit-box.is-ready {
+  border-color: #22c55e;
+}
+.dsw-pin-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #0c1424;
+}
+.dsw-pin-row.is-top {
+  border-bottom: 1.5px solid #334155;
+  border-radius: 6px 6px 0 0;
+}
+.dsw-pin-row.is-bottom {
+  border-top: 1.5px solid #334155;
+  border-radius: 0 0 6px 6px;
+}
+.dsw-pin-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px 5px;
+  border-right: 1px solid #1e293b;
+  font-family: var(--font-mono);
+}
+.dsw-pin-col:last-child {
+  border-right: none;
+}
+.dsw-pin-col.is-on {
+  background: rgba(56, 189, 248, 0.1);
+}
+.dsw-pin-col.is-short {
+  background: rgba(239, 68, 68, 0.28);
+}
+.dsw-pin-lbl {
+  font-size: 9px;
+  font-weight: 800;
+  color: #bae6fd;
+}
+.dsw-unit-body {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dsw-title-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.dsw-title-line strong {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+.dsw-detected-line {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #94a3b8;
+}

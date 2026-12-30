@@ -669,7 +669,7 @@ export function MiniContactIconSvg({
   kind,
   contactType,
 }: {
-  kind: 'PB' | 'TH' | 'EMS';
+  kind: 'PB' | 'TH' | 'EMS' | 'LIMIT_SW';
   contactType: 'NO' | 'NC';
 }) {
   return (
@@ -881,6 +881,110 @@ export function Cos3PosSymbolSvg({
       </text>
       <text x="71" y="46" textAnchor="middle" fill="#cbd5e1" fontSize="8" fontWeight="700" style={LABEL_HALO_STYLE}>
         {pinLabels[1]}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * 第 4 題儲料桶料位偵測器直式符號（LT1 / LT2 / LT3，COS1–3 代替：寬 48px × 高 76px，1=滿位 ON）
+ */
+export function LevelSwitchSymbolSvg({
+  label,
+  active = false,
+}: {
+  label: string;
+  active?: boolean;
+}) {
+  const stroke = active ? '#22c55e' : '#e2e8f0';
+  return (
+    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vswitch" aria-hidden="true">
+      <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
+      <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
+      {/* 旋轉料位槳葉符號 */}
+      <polygon
+        points="6,31 15,38 6,45"
+        fill={active ? 'rgba(34,197,94,0.32)' : '#1e293b'}
+        stroke={stroke}
+        strokeWidth="1.6"
+      />
+      <line x1="15" y1="38" x2="20" y2="38" stroke={stroke} strokeWidth="1.6" strokeDasharray="2 2" />
+      <line
+        x1="24"
+        y1="54"
+        x2={active ? 24 : 15}
+        y2="23"
+        stroke={stroke}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <circle cx="24" cy="21" r="3.8" fill="#0b1120" stroke={stroke} strokeWidth="2" />
+      <circle cx="24" cy="55" r="3.8" fill="#0b1120" stroke={stroke} strokeWidth="2" />
+      <text
+        x="31"
+        y="42"
+        textAnchor="start"
+        fill={active ? '#86efac' : '#7dd3fc'}
+        fontSize="10"
+        fontWeight="800"
+        fontFamily="monospace"
+        style={LABEL_HALO_STYLE}
+      >
+        {label}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * 第 4 題出料閘門限位開關直式符號（LS-G / COS5：滾輪限位符號，寬 48px × 高 76px，支援 a/b 原地切換）
+ */
+export function LimitSwitchSymbolSvg({
+  contactType,
+  label = 'LS-G',
+  active = false,
+}: {
+  contactType: 'NO' | 'NC';
+  label?: string;
+  active?: boolean;
+}) {
+  const stroke = active ? '#38bdf8' : '#e2e8f0';
+  return (
+    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vswitch" aria-hidden="true">
+      <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
+      <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
+      {/* 限位開關滾輪致動桿 */}
+      <circle cx="8" cy="38" r="4" fill="#0b1120" stroke="#fbbf24" strokeWidth="1.7" />
+      <line
+        x1="12"
+        y1="38"
+        x2={contactType === 'NO' ? 18 : 27}
+        y2="38"
+        stroke={stroke}
+        strokeWidth="1.5"
+        strokeDasharray="2 2"
+      />
+      {contactType === 'NO' ? (
+        <line x1="24" y1="54" x2="15" y2="23" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+      ) : (
+        <>
+          <line x1="24" y1="54" x2="29" y2="20" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="24" y1="21" x2="31" y2="21" stroke={stroke} strokeWidth="2" />
+        </>
+      )}
+      <circle cx="24" cy="21" r="3.8" fill="#0b1120" stroke={stroke} strokeWidth="2" />
+      <circle cx="24" cy="55" r="3.8" fill="#0b1120" stroke={stroke} strokeWidth="2" />
+      <text
+        x="32"
+        y="42"
+        textAnchor="start"
+        fill="#fde68a"
+        fontSize="9.5"
+        fontWeight="800"
+        fontFamily="monospace"
+        style={LABEL_HALO_STYLE}
+      >
+        {label}
       </text>
     </svg>
   );

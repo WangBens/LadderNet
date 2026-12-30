@@ -283,10 +283,103 @@ function Q3HmiEmbeddedSlideSvg({ slide }: { slide: Q3PlantSnapshot['slide'] }) {
         <polygon points="0,3 -9,13 9,13" fill="#dc2626" />
       </g>
 
-      {/* 極限／原點底部微指示 */}
+  // 極限／原點底部微指示
       <circle cx={mmToX(-20)} cy="108" r="5" fill={slide.lslActive ? '#ef4444' : '#1e3a5f'} stroke="#f8fafc" strokeWidth="1.4" />
       <circle cx={mmToX(0)} cy="108" r="5" fill={slide.dogActive ? '#facc15' : '#1e3a5f'} stroke="#f8fafc" strokeWidth="1.4" />
       <circle cx={mmToX(320)} cy="108" r="5" fill={slide.lsrActive ? '#ef4444' : '#1e3a5f'} stroke="#f8fafc" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+/**
+ * 108 第四題官方圖 4-7 中央嵌入式藍色圓柱錐底「粉料儲料桶」示意圖：
+ * 精準對齊 builtin-hmi.json 的 q4_lt1_lamp (y=140)、q4_lt2_lamp (y=212)、q4_lt3_lamp (y=284)，
+ * 左側標示 LT1 / LT2 / LT3 位準感測器方塊與標記，下方繪製圓錐排料斗。
+ */
+function Q4HmiEmbeddedSiloSvg({
+  lt1On,
+  lt2On,
+  lt3On,
+}: {
+  lt1On: boolean;
+  lt2On: boolean;
+  lt3On: boolean;
+}) {
+  return (
+    <svg
+      viewBox="0 0 320 356"
+      className="hmi-q4-embedded-silo"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="q4HmiSiloBody" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#3557a8" />
+          <stop offset="32%" stopColor="#5b7ed1" />
+          <stop offset="68%" stopColor="#4669bf" />
+          <stop offset="100%" stopColor="#284388" />
+        </linearGradient>
+        <linearGradient id="q4HmiSiloTop" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#698ce0" />
+          <stop offset="100%" stopColor="#3b5db3" />
+        </linearGradient>
+      </defs>
+
+      {/* 圓柱筒身與圓錐料斗外殼 */}
+      <path
+        d="M 68 42 L 68 274 L 166 346 L 264 274 L 264 42 Z"
+        fill="url(#q4HmiSiloBody)"
+        stroke="#0f172a"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      {/* 三段水平分隔線 */}
+      <line x1="68" y1="124" x2="264" y2="124" stroke="#1e293b" strokeWidth="1.8" />
+      <line x1="68" y1="196" x2="264" y2="196" stroke="#1e293b" strokeWidth="1.8" />
+      <line x1="68" y1="274" x2="264" y2="274" stroke="#0f172a" strokeWidth="2.2" />
+
+      {/* 頂部橢圓桶蓋 */}
+      <ellipse
+        cx="166"
+        cy="42"
+        rx="98"
+        ry="24"
+        fill="url(#q4HmiSiloTop)"
+        stroke="#0f172a"
+        strokeWidth="2.5"
+      />
+
+      {/* 左側 LT1 / LT2 / LT3 位準偵測器接頭與文字 */}
+      {(
+        [
+          { label: 'LT1', cy: 88, on: lt1On },
+          { label: 'LT2', cy: 160, on: lt2On },
+          { label: 'LT3', cy: 232, on: lt3On },
+        ] as const
+      ).map((s) => (
+        <g key={s.label}>
+          <rect
+            x="48"
+            y={s.cy - 9}
+            width="20"
+            height="18"
+            rx="2"
+            fill={s.on ? '#16a34a' : '#1e293b'}
+            stroke="#0f172a"
+            strokeWidth="2"
+          />
+          <text
+            x="40"
+            y={s.cy + 6}
+            textAnchor="end"
+            fill="#0b1726"
+            fontSize="19"
+            fontWeight="900"
+            fontFamily="monospace"
+          >
+            {s.label}
+          </text>
+        </g>
+      ))}
     </svg>
   );
 }
@@ -420,6 +513,7 @@ export function HmiLiveScreen({
   );
   const activeAlarms = (snapshot?.alarms ?? []).filter((a) => a.active);
   const isQ3Classic = config.questionId === 'q3';
+  const isQ4Classic = config.questionId === 'q4';
   const isQ3MultiPage = isQ3Classic && (config.pages?.length ?? 0) > 1;
 
   const beginNumericEdit = (el: HmiNumericInputElement, rawValue: number) => {
@@ -469,7 +563,7 @@ export function HmiLiveScreen({
 
   return (
     <div
-      className={`hmi-hardware-frame ${powered ? 'is-powered' : 'is-offline'} ${isQ3Classic ? 'is-q3-classic' : ''}`}
+      className={`hmi-hardware-frame ${powered ? 'is-powered' : 'is-offline'} ${isQ3Classic ? 'is-q3-classic' : ''} ${isQ4Classic ? 'is-q4-classic' : ''}`}
     >
       <div className="hmi-frame-top-strip">
         <span className="hmi-frame-brand">
@@ -513,7 +607,7 @@ export function HmiLiveScreen({
         style={{ aspectRatio: `${config.width} / ${config.height}` }}
       >
         <div
-          className={`hmi-live-stage ${isQ3Classic ? 'is-q3-classic-stage' : ''}`}
+          className={`hmi-live-stage ${isQ3Classic ? 'is-q3-classic-stage' : ''} ${isQ4Classic ? 'is-q4-classic-stage' : ''}`}
           style={{
             width: config.width,
             height: config.height,
@@ -533,6 +627,17 @@ export function HmiLiveScreen({
               {isQ3Classic && activePageId === 'pos_setup' && q3Slide && (
                 <div className="hmi-q3-embedded-slide-wrap">
                   <Q3HmiEmbeddedSlideSvg slide={q3Slide} />
+                </div>
+              )}
+
+              {/* 圖 4-7 經典第四題畫面中央嵌入式圓柱錐底粉料儲料桶 */}
+              {isQ4Classic && (
+                <div className="hmi-q4-embedded-silo-wrap">
+                  <Q4HmiEmbeddedSiloSvg
+                    lt1On={snapshot?.lamps.LT1?.active ?? false}
+                    lt2On={snapshot?.lamps.LT2?.active ?? false}
+                    lt3On={snapshot?.lamps.LT3?.active ?? false}
+                  />
                 </div>
               )}
 
@@ -657,16 +762,18 @@ export function HmiLiveScreen({
                   const isModeBadge = disp.displayMap !== undefined;
                   const text = isModeBadge
                     ? (numSt?.formattedText ?? '---')
-                    : isQ3Classic && numSt
+                    : (isQ3Classic || isQ4Classic) && numSt
                       ? formatQ3ClassicNumber(numSt.rawValue, disp.decimals)
                       : (numSt?.formattedText ?? '---');
                   const blinking = numSt?.blinking ?? false;
                   const ledTone =
-                    isQ3Classic && !isModeBadge
-                      ? Q3_GREEN_LED_TARGETS.has(disp.targetId)
-                        ? 'is-led-green'
-                        : 'is-led-red'
-                      : '';
+                    isQ4Classic
+                      ? 'is-led-green is-q4-led'
+                      : isQ3Classic && !isModeBadge
+                        ? Q3_GREEN_LED_TARGETS.has(disp.targetId)
+                          ? 'is-led-green'
+                          : 'is-led-red'
+                        : '';
                   return (
                     <div
                       key={disp.id}
@@ -679,8 +786,15 @@ export function HmiLiveScreen({
                       }}
                       title={`${disp.label || disp.targetId}（監控 ${disp.is32Bit ? 'D' : ''}${disp.register}${disp.unit ? ` ${disp.unit}` : ''}${disp.blinkBit ? ` · 閃爍 ${disp.blinkBit}` : ''}）`}
                     >
-                      {disp.label && <span className="hmi-num-caption">{disp.label}</span>}
+                      {!isQ4Classic && disp.label && (
+                        <span className="hmi-num-caption">{disp.label}</span>
+                      )}
                       <span className="hmi-num-lcd">{text}</span>
+                      {isQ4Classic && disp.unit === '秒' && (
+                        <span className="hmi-q4-sec-unit" aria-hidden="true">
+                          秒
+                        </span>
+                      )}
                     </div>
                   );
                 }

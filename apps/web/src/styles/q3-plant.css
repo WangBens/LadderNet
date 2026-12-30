@@ -94,18 +94,20 @@
 .q3-slide-svg {
   width: 100%;
   height: auto;
-  max-height: 136px;
+  max-height: 128px;
   display: block;
 }
 
-.plant-hardware-bay.is-q3-bay {
+.plant-hardware-bay.is-q3-bay,
+.stage-0-guide-layout .plant-hardware-bay.is-q3-bay {
   display: grid;
-  grid-template-columns: minmax(0, 1.48fr) minmax(260px, 0.88fr);
+  grid-template-columns: minmax(0, 1.78fr) minmax(226px, 0.94fr);
   gap: var(--space-2);
   align-items: stretch;
 }
 
-.control-door-panel.is-q3-door {
+.control-door-panel.is-q3-door,
+.stage-0-guide-layout .control-door-panel.is-q3-door {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -121,8 +123,14 @@
 
 .q3-hmi-bay {
   width: 100%;
-  max-width: 500px;
+  max-width: 560px;
   margin: 0 auto;
+}
+.stage-0-guide-layout .q3-hmi-bay {
+  max-width: 472px;
+}
+.stage-0-guide-layout .q3-slide-svg {
+  max-height: 104px;
 }
 
 .q3-door-bottom-grid {
@@ -248,24 +256,62 @@
   white-space: nowrap;
 }
 
-/* 右側盤內 DIN 鋁軌與士林 SDE-010A2 面板 */
-.din-apparatus-panel.is-q3-din {
+/* 右側盤內 DIN 鋁軌與士林 SDE-010A2 面板（約 35% 緊湊欄寬，MC1 絲印零裁切） */
+.din-apparatus-panel.is-q3-din,
+.stage-0-guide-layout .din-apparatus-panel.is-q3-din {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  gap: 6px;
+  padding: 7px 8px;
   border: 1.5px solid var(--border-strong);
   box-shadow: none;
 }
 .din-rail-row.is-q3-top-rail {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-2);
+  grid-template-columns: minmax(82px, 0.86fr) minmax(112px, 1.14fr);
+  gap: 6px;
   align-items: start;
 }
-.hw-mcth-unit.is-mc-only {
+.is-q3-din .hw-mccb {
+  min-width: 78px;
+  max-width: 112px;
+}
+.is-q3-din .mccb-body {
+  padding: 4px 5px 5px;
+  gap: 4px;
+}
+.is-q3-din .mccb-rating {
+  font-size: 7.5px;
+}
+.is-q3-din .mccb-lever-well {
+  height: 50px;
+}
+.is-q3-din .hw-mcth-unit.is-mc-only {
   width: 100%;
-  max-width: 186px;
+  min-width: 108px;
+  max-width: none;
+}
+.is-q3-din .hw-mcth-unit.is-compact .mc-front-faceplate {
+  padding: 4px 3px;
+}
+.is-q3-din .hw-mcth-unit.is-compact .mc-face-center {
+  grid-template-columns: minmax(0, 0.82fr) 28px minmax(0, 1.08fr);
+  gap: 2px;
+}
+.is-q3-din .hw-mcth-unit.is-compact .mc-plunger-well {
+  height: 40px;
+}
+.is-q3-din .hw-mcth-unit.is-compact .mc-plunger-block {
+  width: 18px;
+  height: 15px;
+}
+.is-q3-din .hw-mcth-unit.is-compact .mc-right-aux {
+  font-size: 6.2px;
+  padding-right: 1px;
+}
+.is-q3-din .hw-mcth-unit.is-compact .mc-shihlin-mark {
+  font-size: 6.8px;
+  letter-spacing: -0.25px;
 }
 
 .sde-drive-panel {
@@ -375,45 +421,90 @@
   color: #64748b;
 }
 
-/* 較矮桌面視口（如 1536×743）：自動收緊上方滑台與 HMI 寬度，達成 100% 單屏零捲動 */
+/* 較矮桌面視口（如 1536×743）：同步涵蓋關卡 3 與關卡 0，達成 100% 單屏零捲動 */
 @media (max-height: 820px) {
-  .plant-panel.is-q3-panel {
-    gap: 6px;
-    padding: 5px 10px 4px;
+  .plant-panel.is-q3-panel,
+  .stage-0-guide-layout .plant-panel.is-q3-panel {
+    gap: 5px;
+    padding: 4px 8px 3px;
   }
   .q3-slide-stage {
-    padding: 4px 10px;
-    gap: 3px;
+    padding: 3px 8px;
+    gap: 2px;
   }
   .q3-slide-svg {
-    max-height: 106px;
+    max-height: 98px;
+  }
+  .stage-0-guide-layout .q3-slide-svg {
+    max-height: 82px;
   }
   .control-door-panel.is-q3-door,
-  .din-apparatus-panel.is-q3-din {
-    padding: 5px 10px;
+  .stage-0-guide-layout .control-door-panel.is-q3-door,
+  .din-apparatus-panel.is-q3-din,
+  .stage-0-guide-layout .din-apparatus-panel.is-q3-din {
+    padding: 4px 8px;
     gap: 4px;
   }
   .q3-hmi-bay {
-    max-width: 408px;
+    max-width: 446px;
+  }
+  .stage-0-guide-layout .q3-hmi-bay {
+    max-width: 378px;
+  }
+  .q3-door-bottom-grid {
+    gap: 4px;
+    padding-top: 0;
+  }
+  .q3-door-bottom-grid .hw-nameplate-top,
+  .q3-door-bottom-grid .hw-sub-state {
+    font-size: 10px;
+  }
+  .q3-door-bottom-grid .hw-shield {
+    padding: 2px 3px 4px;
   }
   .mpg-handwheel-unit {
-    padding: 3px 6px;
+    padding: 2px 6px;
     gap: 2px;
   }
   .mpg-dial-bezel {
-    width: 62px;
-    height: 62px;
+    width: 56px;
+    height: 56px;
   }
   .mpg-dial-rotor {
-    width: 50px;
-    height: 50px;
+    width: 46px;
+    height: 46px;
+  }
+  .stage-0-guide-layout .mpg-dial-bezel {
+    width: 48px;
+    height: 48px;
+  }
+  .stage-0-guide-layout .mpg-dial-rotor {
+    width: 39px;
+    height: 39px;
+  }
+  .stage-0-guide-layout .mpg-rotary-hint {
+    display: none;
+  }
+  .is-q3-din .mccb-lever-well {
+    height: 44px;
   }
   .sde-drive-panel {
-    padding: 6px 9px;
-    gap: 5px;
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .sde-7seg-screen {
+    padding: 4px 7px;
   }
   .sde-7seg-val {
-    font-size: 16px;
+    font-size: 15px;
+  }
+  .sde-led-chip {
+    padding: 3px 4px;
+    font-size: 9.5px;
+  }
+  .sde-param-footer {
+    padding-top: 4px;
+    font-size: 10px;
   }
 }
 

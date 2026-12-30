@@ -9,6 +9,7 @@ import type {
   Q1PlantSnapshot,
   Q2PlantSnapshot,
   Q3PlantSnapshot,
+  Q4PlantSnapshot,
 } from '@laddernet/core-plant';
 import {
   CompileError,
@@ -31,7 +32,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type SimSpeedMultiplier = 1 | 2 | 4;
-export type AnyPlantSnapshot = Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot;
+export type AnyPlantSnapshot =
+  | Q1PlantSnapshot
+  | Q2PlantSnapshot
+  | Q3PlantSnapshot
+  | Q4PlantSnapshot;
 
 export interface SimulationLoopOptions {
   /** 是否於掛載時自動啟動待機（供獨立「題目動作導覽」沙盒使用） */
@@ -535,6 +540,69 @@ export function useSimulationLoop(
       target: string,
       value?: string | boolean | number,
     ) => {
+      // Phase 6.2：第 4 題確定性停電再復電（NFB OFF → vm.powerCycle(outageMs) 保留停電保持區與推進 RTC → NFB ON → 4 掃描完成冷重啟與首次 ADPRW）
+      if (action === 'POWER_CYCLE_OUTAGE') {
+        const outageMs = Math.max(
+          HEADLESS_DT_MS,
+          typeof value === 'number' ? value : Number(value) || 3000,
+        );
+        if (compileState.dsl !== null) {
+          if (vmRef.current === null) {
+            vmRef.current = new PlcVM(compileState.dsl);
+          }
+          plantRef.current.applyAction('SET_SWITCH', 'NFB', false);
+          const offTick = stepClosedLoop(
+            plantRef.current,
+            solverRef.current,
+            vmRef.current,
+            lastOutputsRef.current,
+            HEADLESS_DT_MS,
+            hmiBridgeRef.current ?? undefined,
+          );
+          lastOutputsRef.current = offTick.plcOutputs;
+
+          const remainingOutageMs = Math.max(0, outageMs - HEADLESS_DT_MS);
+          vmRef.current.powerCycle(remainingOutageMs);
+          hmiBridgeRef.current?.onPlcColdRestart();
+          plantRef.current.applyAction('SET_SWITCH', 'NFB', true);
+
+          let latestWiring = offTick.wiringPost;
+          let latestHmiPowered = offTick.hmiPowered;
+          for (let i = 0; i < 4; i += 1) {
+            const bootTick = stepClosedLoop(
+              plantRef.current,
+              solverRef.current,
+              vmRef.current,
+              lastOutputsRef.current,
+              HEADLESS_DT_MS,
+              hmiBridgeRef.current ?? undefined,
+            );
+            latestWiring =
+              bootTick.wiringPre.shortCircuit || !bootTick.wiringPre.ok
+                ? bootTick.wiringPre
+                : bootTick.wiringPost;
+            latestHmiPowered = bootTick.hmiPowered;
+            lastOutputsRef.current = bootTick.plcOutputs;
+            if (latestWiring.shortCircuit) {
+              setIsRunning(false);
+              setIsPaused(false);
+              break;
+            }
+          }
+
+          const nextSnap = plantRef.current.getSnapshot();
+          const nextMem = vmRef.current.getMemorySnapshot();
+          setWiringResult(latestWiring);
+          setPlantSnapshot(nextSnap);
+          setPlcMemory(nextMem);
+          if (hmiBridgeRef.current !== null) {
+            setHmiPowered(latestHmiPowered ?? hmiBridgeRef.current.isPowered());
+            setHmiSnapshot(hmiBridgeRef.current.readSnapshot(nextMem));
+          }
+        }
+        return;
+      }
+
       const handledByHmi =
         hmiBridgeRef.current?.applyAction(action, target, value) ?? false;
       if (!handledByHmi) {
@@ -554,7 +622,7 @@ export function useSimulationLoop(
         setWiringResult(res);
       }
     },
-    [isRunning, isPaused],
+    [compileState.dsl, isRunning, isPaused],
   );
 
   return {

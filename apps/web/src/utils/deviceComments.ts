@@ -4,7 +4,11 @@ import {
   type HmiScreenConfig,
   type PlcMemory,
 } from '@laddernet/core-plc';
-import type { IoMappingReport, ServoWiringStatus } from '@laddernet/core-wiring';
+import type {
+  CommWiringStatus,
+  IoMappingReport,
+  ServoWiringStatus,
+} from '@laddernet/core-wiring';
 
 export type HmiBindingCategory =
   | 'SWITCH'
@@ -91,6 +95,9 @@ const HMI_LAMP_SHORT_NAMES: Record<string, string> = {
   PL5: 'PL5蓄水',
   PL6: 'PL6水塔',
   EMS: 'EMS燈',
+  LT1: 'LT1高料',
+  LT2: 'LT2中料',
+  LT3: 'LT3低料',
 };
 
 const HMI_SWITCH_SHORT_NAMES: Record<string, string> = {
@@ -151,6 +158,7 @@ export function buildDeviceCommentMap(
   ioMapping: IoMappingReport,
   hmiConfig?: HmiScreenConfig | null,
   servoChannel?: ServoWiringStatus | null,
+  commChannel?: CommWiringStatus | null,
 ): Record<string, string> {
   const map: Record<string, string> = {};
 
@@ -194,6 +202,30 @@ export function buildDeviceCommentMap(
     } else if (servoChannel.pulseAxis === 2) {
       map.Y1 = 'PP軸2脈';
       map.Y5 = 'NP軸2向';
+    }
+  }
+
+  // 第 4 題 4 位 BCD 指撥 DSW 動態標註（資料線 4 個連續 X ＋ 選位線 4 個連續 Y）
+  if (commChannel !== null && commChannel !== undefined) {
+    const bitNames = ['DSW-1', 'DSW-2', 'DSW-4', 'DSW-8'];
+    const digNames = ['DSW位0', 'DSW位1', 'DSW位2', 'DSW位3'];
+    if (commChannel.dswDataStartX !== null) {
+      const start = parseDeviceAddress(commChannel.dswDataStartX);
+      if (start !== null && start.family === 'X') {
+        for (let i = 0; i < 4; i += 1) {
+          const addr = `X${(start.value + i).toString(8)}`;
+          map[addr] = bitNames[i]!;
+        }
+      }
+    }
+    if (commChannel.dswStrobeStartY !== null) {
+      const start = parseDeviceAddress(commChannel.dswStrobeStartY);
+      if (start !== null && start.family === 'Y') {
+        for (let i = 0; i < 4; i += 1) {
+          const addr = `Y${(start.value + i).toString(8)}`;
+          map[addr] = digNames[i]!;
+        }
+      }
     }
   }
 

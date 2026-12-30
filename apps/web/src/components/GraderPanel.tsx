@@ -1,6 +1,7 @@
 import type { FailureReportItem, GradeReport } from '@laddernet/core-grader';
 import type { HmiScreenConfig, LadderProgram, PlcMemory } from '@laddernet/core-plc';
 import type {
+  CommWiringStatus,
   IoMappingReport,
   Netlist,
   ServoWiringStatus,
@@ -47,6 +48,7 @@ interface GraderPanelProps {
   plcInputs: Record<string, boolean>;
   ioMapping: IoMappingReport;
   servoChannel?: ServoWiringStatus | null;
+  commChannel?: CommWiringStatus | null;
   canGrade: boolean;
   usedDemoWiring?: boolean;
   usedDemoHmi?: boolean;
@@ -69,6 +71,7 @@ export function GraderPanel({
   plcInputs,
   ioMapping,
   servoChannel = null,
+  commChannel = null,
   canGrade,
   usedDemoWiring = false,
   usedDemoHmi = false,
@@ -78,6 +81,7 @@ export function GraderPanel({
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const isQ2 = questionId === 'q2';
   const isQ3 = questionId === 'q3';
+  const isQ4 = questionId === 'q4';
   const caseCountLabel = questionUi.functionalCaseCountLabel;
   const complianceClauseLabel = questionUi.complianceClauseLabel;
   const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
@@ -209,11 +213,18 @@ export function GraderPanel({
           plcMemory={plcMemory}
           hmiConfig={hmiConfig}
           servoChannel={servoChannel}
+          commChannel={commChannel}
         />
       ) : report === null || candidateSummary === null ? (
         <div className="grader-empty">
           <p>按「交卷批改」1 秒完成全項自動檢核：</p>
-          {isQ3 ? (
+          {isQ4 ? (
+            <ul>
+              <li>{complianceClauseLabel} 合規檢查（PB4 / TH 1b NC 斷線保護、RS-485 與混壓 COM 隔離）</li>
+              <li>官方 壹～伍 全部 {caseCountLabel}（四段料位補償、手動 5s／LS-G、自動殘料 15s＋3 次計量、EMS/TH 與斷電 ≤5s/&gt;5s）</li>
+              <li>主要功能 0 容錯 ＋ 次要功能 55 項（門檻 ≤ {questionUi.testbenchSuite.secondaryMaxAllowed} 項）</li>
+            </ul>
+          ) : isQ3 ? (
             <ul>
               <li>{complianceClauseLabel} 合規檢查（LSL/LSR Light-ON NC、DOG Dark-ON、EMS 1b、OPC/SG 與 X5 空置）</li>
               <li>官方 壹～玖 全部 {caseCountLabel}（送電 5s、寸動換算、DZRN 原點、MPG/SAVE、單步反向、連續循環與 EMS）</li>

@@ -761,7 +761,11 @@ export const useWiringStore = create<WiringStoreState>()(
         const catalog = getQuestionUi(state.activeQuestionId).wiringCatalog;
         const spec = catalog.byId[id];
         if (!spec) return;
-        const supportsAb = spec.kind === 'PB' || spec.kind === 'TH' || spec.kind === 'EMS';
+        const supportsAb =
+          spec.kind === 'PB' ||
+          spec.kind === 'TH' ||
+          spec.kind === 'EMS' ||
+          spec.kind === 'LIMIT_SW';
         const existing = state.placedComponents.find((c) => c.id === id);
         if (existing) {
           // 若已置於畫布且使用者從託盤改點另一種 a/b 接點符號，原地更新型態保留導線
@@ -829,7 +833,10 @@ export const useWiringStore = create<WiringStoreState>()(
         if (
           !comp ||
           !spec ||
-          (spec.kind !== 'PB' && spec.kind !== 'TH' && spec.kind !== 'EMS')
+          (spec.kind !== 'PB' &&
+            spec.kind !== 'TH' &&
+            spec.kind !== 'EMS' &&
+            spec.kind !== 'LIMIT_SW')
         ) {
           return;
         }

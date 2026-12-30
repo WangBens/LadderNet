@@ -7,7 +7,11 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import type { PhotoSensorMode, ServoWiringStatus } from '@laddernet/core-wiring';
+import type {
+  CommWiringStatus,
+  PhotoSensorMode,
+  ServoWiringStatus,
+} from '@laddernet/core-wiring';
 import type { WiringComponentId } from '../../store/wiringCatalog.js';
 
 export type PinJunctionState = 'NONE' | 'DC_BLUE' | 'AC_YELLOW' | 'MIXED';
@@ -158,7 +162,18 @@ export interface PlcUnitNodeData extends Record<string, unknown> {
   plcAcPowered: boolean;
   allowPlcInternalDc24v: boolean;
   plcBannerLabel: string;
-  plcModel: 'FX3U_MR' | 'FX3U_32MT';
+  plcModel: 'FX3U_MR' | 'FX3U_32MT' | 'FX3U_32MR_COMM';
+  commChannel?: CommWiringStatus;
+}
+
+export interface LoadCellModuleNodeData extends Record<string, unknown> {
+  commChannel?: CommWiringStatus;
+  shortNodeIds: string[];
+}
+
+export interface ThumbwheelNodeData extends Record<string, unknown> {
+  commChannel?: CommWiringStatus;
+  shortNodeIds: string[];
 }
 
 export interface ServoDriveNodeData extends Record<string, unknown> {
@@ -210,4 +225,6 @@ export type WiringCanvasNode =
   | Node<SrUnitNodeData, 'srUnit'>
   | Node<HmiUnitNodeData, 'hmiUnit'>
   | Node<ServoDriveNodeData, 'servoDrive'>
+  | Node<LoadCellModuleNodeData, 'loadCellModule'>
+  | Node<ThumbwheelNodeData, 'thumbwheelModule'>
   | Node<SymbolDeviceNodeData, 'elecSymbol'>;

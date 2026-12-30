@@ -10,6 +10,7 @@ const QUESTION_UI_LOADERS: Record<
   q1: async () => (await import('./q1Definition.js')).Q1_UI_DEFINITION,
   q2: async () => (await import('./q2Definition.js')).Q2_UI_DEFINITION,
   q3: async () => (await import('./q3Definition.js')).Q3_UI_DEFINITION,
+  q4: async () => (await import('./q4Definition.js')).Q4_UI_DEFINITION,
 };
 
 export function registerQuestionUi(def: QuestionUiDefinition): void {

@@ -1,5 +1,9 @@
 import type { HmiScreenConfig, PlcMemory } from '@laddernet/core-plc';
-import type { IoMappingReport, ServoWiringStatus } from '@laddernet/core-wiring';
+import type {
+  CommWiringStatus,
+  IoMappingReport,
+  ServoWiringStatus,
+} from '@laddernet/core-wiring';
 import { useMemo } from 'react';
 import {
   extractHmiDeviceBindings,
@@ -14,6 +18,7 @@ interface IoReferenceTableProps {
   plcMemory: PlcMemory | null;
   hmiConfig?: HmiScreenConfig | null;
   servoChannel?: ServoWiringStatus | null;
+  commChannel?: CommWiringStatus | null;
 }
 
 function categoryTag(cat: HmiBindingCategory): string {
@@ -41,6 +46,7 @@ export function IoReferenceTable({
   plcMemory,
   hmiConfig = null,
   servoChannel = null,
+  commChannel = null,
 }: IoReferenceTableProps) {
   const wiredInputs = ioMapping.inputs.filter((i) => i.wired);
   const wiredOutputs = ioMapping.outputs.filter((o) => o.wired);
@@ -106,6 +112,39 @@ export function IoReferenceTable({
           </span>
           <span className={`io-com-chip ${servoChannel.rdyInputAddress ? 'is-ok' : ''}`}>
             RDY→{servoChannel.rdyInputAddress ?? '未接'}
+          </span>
+        </div>
+      )}
+
+      {/* 第 4 題專屬：永宏 FBs-1HLC5 CH2 RS-485 與 4 位 BCD 指撥 DSW 狀態帶 */}
+      {commChannel !== null && commChannel !== undefined && (
+        <div className="io-servo-strip" aria-label="稱重模組 RS-485 與 DSW 即時狀態">
+          <span className={`io-com-chip ${commChannel.modulePowered ? 'is-ok' : ''}`}>
+            FBs-1HLC5:{commChannel.modulePowered ? '24V✓' : '未供電'}
+          </span>
+          <span
+            className={`io-com-chip ${
+              commChannel.rs485Connected && !commChannel.polarityReversed && !commChannel.rs485Shorted
+                ? 'is-ok'
+                : ''
+            }`}
+          >
+            RS-485:
+            {commChannel.rs485Shorted
+              ? '短路'
+              : commChannel.polarityReversed
+                ? '極性反接'
+                : commChannel.rs485Connected
+                  ? commChannel.rs485SgConnected
+                    ? 'OK(St.1)'
+                    : '欠SG'
+                  : '未接'}
+          </span>
+          <span className={`io-com-chip ${commChannel.dswWired ? 'is-ok' : ''}`}>
+            DSW:
+            {commChannel.dswWired
+              ? `${commChannel.dswDataStartX}/${commChannel.dswStrobeStartY}`
+              : '未完成'}
           </span>
         </div>
       )}

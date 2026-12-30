@@ -1,5 +1,10 @@
 import type { WiringStageValidationResult } from '@laddernet/core-grader';
-import type { IoMappingReport, Netlist, ServoWiringStatus } from '@laddernet/core-wiring';
+import type {
+  CommWiringStatus,
+  IoMappingReport,
+  Netlist,
+  ServoWiringStatus,
+} from '@laddernet/core-wiring';
 import {
   IconAlertCircle,
   IconArrowRight,
@@ -24,6 +29,7 @@ interface WiringAuditPanelProps {
   hasExistingWork: boolean;
   liveIoMapping: IoMappingReport;
   servoChannel?: ServoWiringStatus;
+  commChannel?: CommWiringStatus;
   wiringStagePassed: boolean;
   allowPlcInternalDc24v: boolean;
   onRunAudit: () => void;
@@ -38,6 +44,7 @@ export function WiringAuditPanel({
   hasExistingWork,
   liveIoMapping,
   servoChannel,
+  commChannel,
   wiringStagePassed,
   allowPlcInternalDc24v,
   onRunAudit,
@@ -47,8 +54,15 @@ export function WiringAuditPanel({
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const hasHmiPowerUnit = questionUi.hasHmiPowerUnit ?? questionUi.hasHmi;
   const hasServoDrive = questionUi.hasServoDrive ?? false;
+  const hasLoadCellModule = questionUi.hasLoadCellModule ?? false;
   const questionNoLabel =
-    questionId === 'q3' ? '第 3 題' : questionId === 'q2' ? '第 2 題' : '第 1 題';
+    questionId === 'q4'
+      ? '第 4 題'
+      : questionId === 'q3'
+        ? '第 3 題'
+        : questionId === 'q2'
+          ? '第 2 題'
+          : '第 1 題';
   const wiredInputCount = liveIoMapping.inputs.filter((i) => i.wired).length;
   const wiredOutputCount = liveIoMapping.outputs.filter((o) => o.wired).length;
   const internalDcViolation = !allowPlcInternalDc24v && liveIoMapping.usesPlcInternalDc24v;
@@ -195,6 +209,46 @@ export function WiringAuditPanel({
                 : '待接 CN1 四迴路'}
             </strong>
           </div>
+        )}
+        {hasLoadCellModule && (
+          <>
+            <div className="audit-summary-row">
+              <span>稱重 FBs-1HLC5</span>
+              <strong
+                className={
+                  commChannel?.polarityReversed ||
+                  commChannel?.rs485Shorted ||
+                  commChannel?.modulePolarityReversed
+                    ? 'is-bad'
+                    : commChannel?.modulePowered &&
+                        commChannel.rs485Connected &&
+                        commChannel.rs485SgConnected
+                      ? 'is-ok'
+                      : 'is-muted'
+                }
+              >
+                {commChannel?.rs485Shorted
+                  ? 'RS-485 短路！'
+                  : commChannel?.polarityReversed
+                    ? 'RS-485 極性反接！'
+                    : commChannel?.modulePolarityReversed
+                      ? '24V 極性反接！'
+                      : commChannel?.modulePowered &&
+                          commChannel.rs485Connected &&
+                          commChannel.rs485SgConnected
+                        ? '24V✓ · RS-485 OK'
+                        : '待接 24V 與 CH2 485'}
+              </strong>
+            </div>
+            <div className="audit-summary-row">
+              <span>4 位指撥 DSW</span>
+              <strong className={commChannel?.dswWired ? 'is-ok' : 'is-muted'}>
+                {commChannel?.dswWired
+                  ? `${commChannel.dswDataStartX} / ${commChannel.dswStrobeStartY} ✓`
+                  : '待接 4X + 4Y'}
+              </strong>
+            </div>
+          </>
         )}
         <div className="audit-summary-row">
           <span>DC 輸入極性</span>

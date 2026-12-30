@@ -59,8 +59,7 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     summary:
       'FX3U-32MR 搭配永宏 FBs-1HLC5 稱重模組（CH2 RS-485 ADPRW）、4 位 BCD 指撥 DSW、四段料位補償、出料斷電 ≤5s/>5s 保持與官方 5 大項 55 點黑箱批改。',
     tags: ['DSW 指撥開關', 'ADPRW Modbus', '停電保持 RTC', '5 大項 55 點批改'],
-    availability: 'ENGINE_READY',
-    statusNote: '核心秤重、Modbus 通訊與批改已就緒 · Phase 6.2 開放接線盤與粉料機台模擬',
+    availability: 'OPEN',
   },
   {
     id: 'q5',

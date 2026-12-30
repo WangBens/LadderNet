@@ -53,6 +53,24 @@ export type Q3ComponentId =
   | 'EMS'
   | 'MC1';
 
+export type Q4ComponentId =
+  | 'LT1'
+  | 'LT2'
+  | 'LT3'
+  | 'COS4'
+  | 'COS5'
+  | 'PB1'
+  | 'PB2'
+  | 'PB3'
+  | 'PB4'
+  | 'TH'
+  | 'BZ'
+  | 'PL1'
+  | 'PL2'
+  | 'PL3'
+  | 'MC1'
+  | 'MC2';
+
 export type Q1DeviceKind =
   | 'PB'
   | 'TH'
@@ -67,7 +85,9 @@ export type Q1DeviceKind =
   | 'BREAKER'
   | 'PHOTO_SENSOR'
   | 'MPG'
-  | 'COS_3POS';
+  | 'COS_3POS'
+  | 'LEVEL_SW'
+  | 'LIMIT_SW';
 
 export interface Q1ComponentCatalogItem {
   id: WiringComponentId;
@@ -121,6 +141,20 @@ export const FX3U_MT_COM_GROUPS: ReadonlyArray<{
   { comId: 'plc_com1', comGroup: 'COM1', label: 'COM1', outputs: ['Y0', 'Y1', 'Y2', 'Y3'] },
   { comId: 'plc_com2', comGroup: 'COM2', label: 'COM2', outputs: ['Y4', 'Y5', 'Y6', 'Y7'] },
   { comId: 'plc_com3', comGroup: 'COM3', label: 'COM3', outputs: ['Y10', 'Y11', 'Y12', 'Y13'] },
+];
+
+/** 三菱 FX3U-32MR 混壓通訊型輸出共用端分組（第 4 題：COM1–COM2 AC 220V、COM3 DC 0V 指撥選位、COM4 預留） */
+export const FX3U_MR_COMM_COM_GROUPS: ReadonlyArray<{
+  comId: string;
+  comGroup: string;
+  label: string;
+  domainHint: 'AC' | 'DC';
+  outputs: ReadonlyArray<string>;
+}> = [
+  { comId: 'plc_com1', comGroup: 'COM1', label: 'COM1', domainHint: 'AC', outputs: ['Y0', 'Y1', 'Y2', 'Y3'] },
+  { comId: 'plc_com2', comGroup: 'COM2', label: 'COM2', domainHint: 'AC', outputs: ['Y4', 'Y5', 'Y6', 'Y7'] },
+  { comId: 'plc_com3', comGroup: 'COM3', label: 'COM3', domainHint: 'DC', outputs: ['Y10', 'Y11', 'Y12', 'Y13'] },
+  { comId: 'plc_com4', comGroup: 'COM4', label: 'COM4', domainHint: 'AC', outputs: ['Y14', 'Y15', 'Y16', 'Y17'] },
 ];
 
 /**

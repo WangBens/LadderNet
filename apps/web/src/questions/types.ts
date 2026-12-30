@@ -18,6 +18,10 @@ import type {
   Q3OfficialRubricItem,
   Q3TutorialUnitSpec,
 } from '../data/q3ActionGuideData.js';
+import type {
+  Q4OfficialRubricItem,
+  Q4TutorialUnitSpec,
+} from '../data/q4ActionGuideData.js';
 import type { Q1RagRuleEntry } from '../data/q1KnowledgeBase.js';
 import type {
   PlacedComponentState,
@@ -34,13 +38,25 @@ export interface QuestionOtherDefectRule {
 export interface QuestionActionGuideBundle {
   otherDefectRules: ReadonlyArray<QuestionOtherDefectRule>;
   rubricItems: ReadonlyArray<
-    OfficialRubricItem | Q2OfficialRubricItem | Q3OfficialRubricItem
+    | OfficialRubricItem
+    | Q2OfficialRubricItem
+    | Q3OfficialRubricItem
+    | Q4OfficialRubricItem
   >;
   rubricById: Readonly<
-    Record<string, OfficialRubricItem | Q2OfficialRubricItem | Q3OfficialRubricItem>
+    Record<
+      string,
+      | OfficialRubricItem
+      | Q2OfficialRubricItem
+      | Q3OfficialRubricItem
+      | Q4OfficialRubricItem
+    >
   >;
   tutorialUnits: ReadonlyArray<
-    TutorialUnitSpec | Q2TutorialUnitSpec | Q3TutorialUnitSpec
+    | TutorialUnitSpec
+    | Q2TutorialUnitSpec
+    | Q3TutorialUnitSpec
+    | Q4TutorialUnitSpec
   >;
 }
 
@@ -66,16 +82,20 @@ export interface QuestionUiDefinition {
   title: string;
   /** PLC 主體標題橫幅（如 FX 3G/3U MR PLC -- 第一題 / FX3U-32MT 電晶體型 -- 第三題） */
   plcBannerLabel: string;
-  /** PLC 硬體機型：繼電器輸出型（FX3U_MR，Q1/Q2）或電晶體汲極輸出型（FX3U_32MT，Q3） */
-  plcModel?: 'FX3U_MR' | 'FX3U_32MT';
+  /** PLC 硬體機型：繼電器輸出型（FX3U_MR，Q1/Q2）、電晶體汲極型（FX3U_32MT，Q3）或繼電器混壓通訊型（FX3U_32MR_COMM，Q4） */
+  plcModel?: 'FX3U_MR' | 'FX3U_32MT' | 'FX3U_32MR_COMM';
   /** 本題是否含安全電驛模組 XPS-AF（第 1 題為 true，其餘為 false） */
   hasSafetyRelay: boolean;
-  /** 本題是否含獨立「繪製 7 吋 HMI」關卡（僅第 2 題為 true，啟用 5 階段流程；第 3 題為 false） */
+  /** 本題是否含獨立「繪製 7 吋 HMI」關卡（僅第 2 題為 true，啟用 5 階段流程；第 3、4 題為 false） */
   hasHmi: boolean;
-  /** 關卡 1 接線盤是否顯示 7 吋 HMI DC 24V 電源座（第 2、3 題為 true） */
+  /** 關卡 1 接線盤是否顯示 7 吋 HMI DC 24V 電源座（第 2、3、4 題為 true） */
   hasHmiPowerUnit?: boolean;
   /** 關卡 1 接線盤是否顯示士林 SDE-010A2 伺服驅動器 CN1 端子組（第 3 題為 true） */
   hasServoDrive?: boolean;
+  /** 關卡 1 接線盤是否顯示永宏 FBs-1HLC5 稱重模組（第 4 題為 true） */
+  hasLoadCellModule?: boolean;
+  /** 關卡 1 接線盤是否顯示 4 位 BCD 指撥開關模組 DSW（第 4 題為 true） */
+  hasThumbwheelModule?: boolean;
   /** 內建官方固定 7 吋 HMI 畫面組態（用於 hasHmi: false 但機台含內建 HMI 之題目，如第 3 題） */
   builtinHmi?: HmiScreenConfig;
   /** 第 1 關外部接線審核總項數（Q1=10, Q2=9） */

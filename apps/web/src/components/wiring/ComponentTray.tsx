@@ -65,7 +65,12 @@ export function ComponentTray({
             <div className="comp-tray-pills">
               {inputTrayItems.map((item) => {
                 const placed = placedById.get(item.id);
-                if (item.kind === 'PB' || item.kind === 'TH' || item.kind === 'EMS') {
+                if (
+                  item.kind === 'PB' ||
+                  item.kind === 'TH' ||
+                  item.kind === 'EMS' ||
+                  item.kind === 'LIMIT_SW'
+                ) {
                   const miniKind = item.kind;
                   return (
                     <div

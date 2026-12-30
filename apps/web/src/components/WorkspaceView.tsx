@@ -7,6 +7,7 @@ import type {
   Q1PlantSnapshot,
   Q2PlantSnapshot,
   Q3PlantSnapshot,
+  Q4PlantSnapshot,
 } from '@laddernet/core-plant';
 import { extractProgramWatchDevices } from '@laddernet/core-plc';
 import { extractIoMapping } from '@laddernet/core-wiring';
@@ -80,6 +81,9 @@ const Q2PlantPanel = lazy(() =>
 const Q3PlantPanel = lazy(() =>
   import('./Q3PlantPanel.js').then((m) => ({ default: m.Q3PlantPanel })),
 );
+const Q4PlantPanel = lazy(() =>
+  import('./Q4PlantPanel.js').then((m) => ({ default: m.Q4PlantPanel })),
+);
 
 type SimulateViewMode = 'plant' | 'monitor';
 
@@ -89,15 +93,21 @@ interface SimulateSyncIssue {
 }
 
 function isQ2PlantSnapshot(
-  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot,
+  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot | Q4PlantSnapshot,
 ): snap is Q2PlantSnapshot {
   return 'pumps' in snap;
 }
 
 function isQ3PlantSnapshot(
-  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot,
+  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot | Q4PlantSnapshot,
 ): snap is Q3PlantSnapshot {
   return 'slide' in snap;
+}
+
+function isQ4PlantSnapshot(
+  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot | Q4PlantSnapshot,
+): snap is Q4PlantSnapshot {
+  return 'weightKg' in snap;
 }
 
 function StageSuspenseFallback({ label }: { label: string }) {
@@ -212,8 +222,9 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
         ioMapping,
         activeHmiConfig,
         sim.wiringResult.servoChannel,
+        sim.wiringResult.commChannel,
       ),
-    [ioMapping, activeHmiConfig, sim.wiringResult.servoChannel],
+    [ioMapping, activeHmiConfig, sim.wiringResult.servoChannel, sim.wiringResult.commChannel],
   );
 
   const cancelPendingSave = useCallback(() => {
@@ -818,6 +829,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
             }
             liveIoMapping={ioMapping}
             servoChannel={sim.wiringResult.servoChannel}
+            commChannel={sim.wiringResult.commChannel}
             wiringStagePassed={wiringStagePassed}
             allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}
             onRunAudit={runWiringAudit}
@@ -867,6 +879,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
             plcMemory={sim.plcMemory}
             hmiConfig={activeHmiConfig}
             servoChannel={sim.wiringResult.servoChannel}
+            commChannel={sim.wiringResult.commChannel}
             stageNumber={ladderStageNumber}
             nextStageNumber={simulateStageNumber}
             compiledRungCount={compiledProgram.rungs.length}
@@ -920,11 +933,13 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                 onClick={() => setSimulateView('plant')}
               >
                 <IconDeviceDesktopAnalytics size={15} />{' '}
-                {activeQuestionId === 'q3'
-                  ? '滾珠螺桿滑台與雙頁 7 吋 HMI'
-                  : questionUi.hasHmi
-                    ? '水塔雙泵與 7 吋 HMI 操作盤'
-                    : '機台操作盤與輸送帶'}
+                {activeQuestionId === 'q4'
+                  ? '粉料秤重機構與圖 4-7 內建 HMI'
+                  : activeQuestionId === 'q3'
+                    ? '滾珠螺桿滑台與雙頁 7 吋 HMI'
+                    : questionUi.hasHmi
+                      ? '水塔雙泵與 7 吋 HMI 操作盤'
+                      : '機台操作盤與輸送帶'}
               </button>
               <button
                 type="button"
@@ -943,7 +958,22 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                 <div className="stage3-plant-stack">
                   <div className="stage3-plant-scroll">
                     <Suspense fallback={<StageSuspenseFallback label="載入擬真機台操作盤…" />}>
-                      {isQ3PlantSnapshot(sim.plantSnapshot) &&
+                      {isQ4PlantSnapshot(sim.plantSnapshot) &&
+                      activeHmiConfig !== null ? (
+                        <Q4PlantPanel
+                          snapshot={sim.plantSnapshot}
+                          plcMemory={sim.plcMemory}
+                          commChannel={sim.wiringResult.commChannel}
+                          hmiConfig={activeHmiConfig}
+                          hmiSnapshot={sim.hmiSnapshot}
+                          hmiPowered={sim.hmiPowered}
+                          isRunning={sim.isRunning}
+                          isPaused={sim.isPaused}
+                          buzzerSoundEnabled={sim.buzzerSoundEnabled}
+                          onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+                          onAction={sim.dispatchAction}
+                        />
+                      ) : isQ3PlantSnapshot(sim.plantSnapshot) &&
                       activeHmiConfig !== null ? (
                         <Q3PlantPanel
                           snapshot={sim.plantSnapshot}
@@ -970,7 +1000,8 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                           onAction={sim.dispatchAction}
                         />
                       ) : !isQ2PlantSnapshot(sim.plantSnapshot) &&
-                        !isQ3PlantSnapshot(sim.plantSnapshot) ? (
+                        !isQ3PlantSnapshot(sim.plantSnapshot) &&
+                        !isQ4PlantSnapshot(sim.plantSnapshot) ? (
                         <PlantPanel
                           snapshot={sim.plantSnapshot}
                           isRunning={sim.isRunning}
@@ -1019,6 +1050,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
             plcInputs={sim.wiringResult.plcInputs}
             ioMapping={ioMapping}
             servoChannel={sim.wiringResult.servoChannel}
+            commChannel={sim.wiringResult.commChannel}
             canGrade={canRunOrGrade}
             usedDemoWiring={usedDemoWiring}
             usedDemoHmi={usedDemoHmi}

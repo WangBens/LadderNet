@@ -173,7 +173,7 @@ export function Q3PlantPanel({
 
           <header className="door-plate-header is-compact">
             <div className="door-title-group">
-              <span className="door-plate-title">第三題操作門板 · 內建 7&quot; 觸控 HMI</span>
+              <span className="door-plate-title">第三題操作門板</span>
               {!isRunning ? (
                 <span className="tag-warn">STOP 待機</span>
               ) : isPaused ? (

@@ -1244,9 +1244,55 @@
 }
 
 
+@media (max-height: 820px) {
+  .guide-topbar.is-unified {
+    min-height: 36px;
+    padding: 3px 8px;
+  }
+  .guide-prompt-banner {
+    padding: 5px 10px;
+  }
+  .guide-prompt-head {
+    font-size: 13.5px;
+    margin-bottom: 1px;
+  }
+  .guide-prompt-body {
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+  .btn-guide-demo,
+  .btn-guide-ff,
+  .btn-guide-next {
+    font-size: 12px;
+    padding: 5px 11px;
+  }
+  .guide-plant-wrap {
+    padding: 4px 8px;
+  }
+  .guide-timer-strip {
+    min-height: 32px;
+    padding: 4px 10px;
+  }
+}
+
 @media (max-width: 1420px) {
   .brand-sub {
     display: none;
+  }
+  .guide-timer-strip {
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  .timer-strip-title {
+    font-size: 11px;
+  }
+  .guide-timer-pill {
+    padding: 2px 5px;
+    font-size: 10.5px;
+    gap: 3px;
+  }
+  .guide-timer-pill .t-lbl {
+    font-size: 10px;
   }
 }
 

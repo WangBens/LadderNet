@@ -41,6 +41,7 @@ const CRITICAL_SOLVER_CODES = new Set([
   'POLARITY_MISMATCH',
   'INVALID_ADDRESS',
   'MPG_X5_CONFLICT',
+  'RS485_SHORT_CIRCUIT',
 ]);
 
 function recordsEqual(
@@ -71,91 +72,125 @@ export function classifyWiringAuditResult(
 
   // 邊界防呆 #1：嚴格依 questionId 分離各題正常待機輸入向量（絕不覆蓋 Q1 CB2=true）
   const normalInputs: Record<string, boolean> =
-    auditResult.questionId === 'q3'
+    auditResult.questionId === 'q4'
       ? {
           NFB: true,
+          LT1: true,
+          LT2: true,
+          LT3: true,
+          COS4_1: true,
+          COS4_2: false,
+          COS5: true,
+          PB1: false,
+          PB2: false,
+          PB3: false,
+          PB4: false,
           EMS: false,
-          COS1_1: false,
-          COS1_2: true,
-          COS2_1: false,
-          COS2_2: false,
-          DOG: false,
-          LSL: false,
-          LSR: false,
-          RDY: true,
+          TH: false,
           MC1: false,
+          MC2: false,
         }
-      : auditResult.questionId === 'q2'
+      : auditResult.questionId === 'q3'
         ? {
             NFB: true,
-            CB1: false,
-            CB2: false,
-            LS1D: false,
-            LS1U: false,
-            COS2: true,
             EMS: false,
-            TH1: false,
-            TH2: false,
+            COS1_1: false,
+            COS1_2: true,
+            COS2_1: false,
+            COS2_2: false,
+            DOG: false,
+            LSL: false,
+            LSR: false,
+            RDY: true,
             MC1: false,
-            MC2: false,
           }
-        : {
-            NFB: true,
-            CB1: false,
-            CB2: true,
-            PB1: false,
-            PB2: false,
-            PB6: false,
-            EMO: false,
-            EMS: false,
-            COS: false,
-            TH1: false,
-            TH2: false,
-            TH3: false,
-            SR: true,
-            MC1: false,
-            MC2: false,
-            MC3: false,
-          };
+        : auditResult.questionId === 'q2'
+          ? {
+              NFB: true,
+              CB1: false,
+              CB2: false,
+              LS1D: false,
+              LS1U: false,
+              COS2: true,
+              EMS: false,
+              TH1: false,
+              TH2: false,
+              MC1: false,
+              MC2: false,
+            }
+          : {
+              NFB: true,
+              CB1: false,
+              CB2: true,
+              PB1: false,
+              PB2: false,
+              PB6: false,
+              EMO: false,
+              EMS: false,
+              COS: false,
+              TH1: false,
+              TH2: false,
+              TH3: false,
+              SR: true,
+              MC1: false,
+              MC2: false,
+              MC3: false,
+            };
   const actuatedInputs: Record<string, boolean> =
-    auditResult.questionId === 'q3'
+    auditResult.questionId === 'q4'
       ? {
           ...normalInputs,
+          LT1: false,
+          LT2: false,
+          LT3: false,
+          COS4_1: false,
+          COS4_2: true,
+          COS5: false,
+          PB1: true,
+          PB2: true,
+          PB3: true,
+          PB4: true,
           EMS: true,
-          COS1_1: true,
-          COS1_2: false,
-          COS2_1: true,
-          COS2_2: true,
-          DOG: true,
-          LSL: true,
-          LSR: true,
-          RDY: false,
+          TH: true,
         }
-      : auditResult.questionId === 'q2'
+      : auditResult.questionId === 'q3'
         ? {
             ...normalInputs,
-            LS1D: true,
-            LS1U: true,
-            COS2: false,
             EMS: true,
-            TH1: true,
-            TH2: true,
-            MC1: true,
-            MC2: true,
+            COS1_1: true,
+            COS1_2: false,
+            COS2_1: true,
+            COS2_2: true,
+            DOG: true,
+            LSL: true,
+            LSR: true,
+            RDY: false,
           }
-        : {
-            ...normalInputs,
-            PB1: true,
-            PB2: true,
-            COS: true,
-            TH1: true,
-            TH2: true,
-            TH3: true,
-            SR: true,
-            MC1: true,
-            MC2: true,
-            MC3: true,
-          };
+        : auditResult.questionId === 'q2'
+          ? {
+              ...normalInputs,
+              LS1D: true,
+              LS1U: true,
+              COS2: false,
+              EMS: true,
+              TH1: true,
+              TH2: true,
+              MC1: true,
+              MC2: true,
+            }
+          : {
+              ...normalInputs,
+              PB1: true,
+              PB2: true,
+              COS: true,
+              TH1: true,
+              TH2: true,
+              TH3: true,
+              SR: true,
+              MC1: true,
+              MC2: true,
+              MC3: true,
+            };
   const allOutAddrs: string[] = [];
   const allYTrue: Record<string, boolean> = {};
   for (const node of netlist.nodes) {
@@ -413,6 +448,46 @@ export function classifyWiringAuditResult(
     }
   }
 
+  // 5.6 第 4 題專屬結構化錯誤旗標（區分「未接完待辦」與「RS-485 反接／混壓 COM 錯接／PB4・TH 誤接 a 接點」）
+  const ccIdle = idleSolve.commChannel;
+  const q4MixedComError =
+    auditResult.questionId === 'q4' &&
+    (ssPolarityConflict ||
+      liveIoMapping.outputs.some((o) => {
+        const isAcLoad = o.loadIds.some((l) =>
+          ['BZ', 'PL1', 'PL2', 'PL3', 'MC1', 'MC2'].includes(l),
+        );
+        return isAcLoad && o.powerDomain !== 'AC' && o.powerDomain !== 'NONE';
+      }) ||
+      (ccIdle !== undefined &&
+        ccIdle.dswStrobeStartY !== null &&
+        !ccIdle.dswStrobeComValid &&
+        ccIdle.dswStrobeComGroup !== null &&
+        liveIoMapping.comGroups.some(
+          (g) => g.comGroup === ccIdle.dswStrobeComGroup && g.powerSource !== 'NONE',
+        )));
+  const q4CommError =
+    auditResult.questionId === 'q4' &&
+    ccIdle !== undefined &&
+    (ccIdle.modulePolarityReversed || ccIdle.polarityReversed || ccIdle.rs485Shorted);
+  let q4FailSafeError = false;
+  if (auditResult.questionId === 'q4' && !hasCriticalDiag) {
+    for (const compId of ['PB4', 'TH'] as const) {
+      const nRes = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
+      const tRes = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
+      if (!recordsEqual(nRes.plcInputs, tRes.plcInputs)) {
+        const cCheck = runComplianceChecks(netlist, {
+          clauseLabel: '§2 其它規定',
+          failSafeNcComponents: [compId],
+        });
+        if (cCheck.failures.length > 0) {
+          q4FailSafeError = true;
+          break;
+        }
+      }
+    }
+  }
+
   // 6. 逐項對映三態
   const classified: ClassifiedAuditCheck[] = auditResult.checks.map((item) => {
     if (item.passed) {
@@ -452,6 +527,24 @@ export function classifyWiringAuditResult(
         break;
       case 'CHECK_Q3_MPG_C253':
         isError = hasCriticalDiag || scIdle?.mpgX5Occupied === true;
+        break;
+      case 'CHECK_MIXED_COM_DOMAINS':
+        isError = hasCriticalDiag || q4MixedComError;
+        break;
+      case 'CHECK_LOADCELL_RS485':
+        isError = hasCriticalDiag || q4CommError;
+        break;
+      case 'CHECK_DSW_4DIGIT_BCD':
+        isError = hasCriticalDiag;
+        break;
+      case 'CHECK_Q4_FAILSAFE_NC':
+        isError = hasCriticalDiag || q4FailSafeError;
+        break;
+      case 'CHECK_Q4_FIELD_INPUTS':
+        isError = hasCriticalDiag || hasSharedInputConflict;
+        break;
+      case 'CHECK_Q4_AC_LOADS':
+        isError = hasCriticalDiag || hasLoadStructuralError;
         break;
       case 'CHECK_SR_DC_POWER':
         isError =
