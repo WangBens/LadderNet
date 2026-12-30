@@ -1,12 +1,18 @@
 import Graph from 'graphology';
 import { normalizeOctalAddress } from './address.js';
 import type {
+  CommWiringStatus,
   Netlist,
   PhotoSensorMode,
   ServoWiringStatus,
   WiringDiagnostic,
   WiringSolveResult,
 } from './types.js';
+import {
+  analyzeStaticCommTopology,
+  evaluateCommChannelStatus,
+  type CommNodeGroups,
+} from './solver-comm.js';
 import {
   analyzeWireColors,
   bfsFromSources,
@@ -42,6 +48,13 @@ function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
           sensorModes: { ...res.servoChannel.sensorModes },
         }
       : undefined;
+  const commCopy =
+    res.commChannel !== undefined
+      ? {
+          ...res.commChannel,
+          dswErrors: [...res.commChannel.dswErrors],
+        }
+      : undefined;
   if (res.diagnostics.length === 0) {
     return {
       ok: res.ok,
@@ -50,6 +63,7 @@ function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
       plcInputs: { ...res.plcInputs },
       plantLoads: { ...res.plantLoads },
       ...(servoCopy !== undefined ? { servoChannel: servoCopy } : {}),
+      ...(commCopy !== undefined ? { commChannel: commCopy } : {}),
     };
   }
   return {
@@ -67,6 +81,7 @@ function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
     plcInputs: { ...res.plcInputs },
     plantLoads: { ...res.plantLoads },
     ...(servoCopy !== undefined ? { servoChannel: servoCopy } : {}),
+    ...(commCopy !== undefined ? { commChannel: commCopy } : {}),
   };
 }
 
@@ -126,7 +141,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
   const plcAcNIds: string[] = [];
   const plcSsIds: string[] = [];
   const plcInEntries: Array<{ id: string; addr: string }> = [];
-  const plcOutEntries: Array<{ id: string; addr: string; comIds: string[] }> = [];
+  const plcOutEntries: Array<{ id: string; addr: string; comIds: string[]; comGroup: string }> = [];
   const plcOutRaw: Array<{ id: string; addr: string; comGroup: string }> = [];
   const plcComByGroup = new Map<string, string[]>();
   const comPinByGroup = new Map<string, string>();
@@ -143,6 +158,18 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
   const mpgVnegIds: string[] = [];
   const mpgAIds: string[] = [];
   const mpgBIds: string[] = [];
+  const commGroups: CommNodeGroups = {
+    loadcellVposIds: [],
+    loadcellVnegIds: [],
+    plcRs485PosIds: [],
+    plcRs485NegIds: [],
+    plcRs485SgIds: [],
+    modRs485PosIds: [],
+    modRs485NegIds: [],
+    modRs485SgIds: [],
+    dswBitIds: [[], [], [], []],
+    dswDigIds: [[], [], [], []],
+  };
 
   for (const node of netlist.nodes) {
     if (!graph.hasNode(node.id)) {
@@ -295,6 +322,48 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
       case 'MPG_B':
         mpgBIds.push(node.id);
         break;
+      case 'LOADCELL_VPOS':
+        commGroups.loadcellVposIds.push(node.id);
+        break;
+      case 'LOADCELL_VNEG':
+        commGroups.loadcellVnegIds.push(node.id);
+        break;
+      case 'RS485_D_POS':
+        if (node.componentId === 'PLC') commGroups.plcRs485PosIds.push(node.id);
+        else commGroups.modRs485PosIds.push(node.id);
+        break;
+      case 'RS485_D_NEG':
+        if (node.componentId === 'PLC') commGroups.plcRs485NegIds.push(node.id);
+        else commGroups.modRs485NegIds.push(node.id);
+        break;
+      case 'RS485_SG':
+        if (node.componentId === 'PLC') commGroups.plcRs485SgIds.push(node.id);
+        else commGroups.modRs485SgIds.push(node.id);
+        break;
+      case 'DSW_BIT_1':
+        commGroups.dswBitIds[0].push(node.id);
+        break;
+      case 'DSW_BIT_2':
+        commGroups.dswBitIds[1].push(node.id);
+        break;
+      case 'DSW_BIT_4':
+        commGroups.dswBitIds[2].push(node.id);
+        break;
+      case 'DSW_BIT_8':
+        commGroups.dswBitIds[3].push(node.id);
+        break;
+      case 'DSW_DIG_0':
+        commGroups.dswDigIds[0].push(node.id);
+        break;
+      case 'DSW_DIG_1':
+        commGroups.dswDigIds[1].push(node.id);
+        break;
+      case 'DSW_DIG_2':
+        commGroups.dswDigIds[2].push(node.id);
+        break;
+      case 'DSW_DIG_3':
+        commGroups.dswDigIds[3].push(node.id);
+        break;
     }
   }
 
@@ -302,7 +371,12 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
     const comIds = (plcComByGroup.get(rawOut.comGroup) ?? []).filter(
       (cid) => cid !== rawOut.id,
     );
-    plcOutEntries.push({ id: rawOut.id, addr: rawOut.addr, comIds });
+    plcOutEntries.push({
+      id: rawOut.id,
+      addr: rawOut.addr,
+      comIds,
+      comGroup: rawOut.comGroup,
+    });
   }
 
   for (const edge of netlist.edges) {
@@ -356,8 +430,9 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
     mpgAIds.length > 0 ||
     mpgBIds.length > 0;
 
+  const staticWireCopy = graph.copy();
   const staticMotion = analyzeStaticMotionTopology({
-    staticWireGraph: graph.copy(),
+    staticWireGraph: staticWireCopy,
     servoPpIds,
     servoNpIds,
     servoRdyIds,
@@ -365,6 +440,23 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
     mpgBIds,
     plcInEntries,
   });
+
+  const hasCommHardware =
+    commGroups.loadcellVposIds.length > 0 ||
+    commGroups.loadcellVnegIds.length > 0 ||
+    commGroups.plcRs485PosIds.length > 0 ||
+    commGroups.modRs485PosIds.length > 0 ||
+    commGroups.dswBitIds.some((a) => a.length > 0) ||
+    commGroups.dswDigIds.some((a) => a.length > 0);
+
+  const staticComm = hasCommHardware
+    ? analyzeStaticCommTopology({
+        staticWireGraph: staticWireCopy,
+        groups: commGroups,
+        plcInEntries,
+        plcOutEntries,
+      })
+    : null;
 
   const dcOnlyTerminals = [
     ...plcSsIds,
@@ -390,6 +482,16 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
     ...mpgVnegIds,
     ...mpgAIds,
     ...mpgBIds,
+    ...commGroups.loadcellVposIds,
+    ...commGroups.loadcellVnegIds,
+    ...commGroups.plcRs485PosIds,
+    ...commGroups.plcRs485NegIds,
+    ...commGroups.plcRs485SgIds,
+    ...commGroups.modRs485PosIds,
+    ...commGroups.modRs485NegIds,
+    ...commGroups.modRs485SgIds,
+    ...commGroups.dswBitIds.flat(),
+    ...commGroups.dswDigIds.flat(),
   ];
 
   const requiresPlcAcPower =
@@ -735,6 +837,9 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         activeDcDomains.push({ name: 'PLC', pos: intPosBfs.visited, gnd: intGndBfs.visited });
       }
 
+      let resolvedSsDomain: ActiveDcDomain | null = null;
+      let resolvedSsPole: 'POS' | 'GND' | null = null;
+
       if (plcSsIds.length > 0 || plcInEntries.length > 0) {
         const ssHits: Array<{
           domain: ActiveDcDomain;
@@ -762,6 +867,8 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
           });
         } else {
           const activeHit = ssHits[0]!;
+          resolvedSsDomain = activeHit.domain;
+          resolvedSsPole = activeHit.pole;
           const targetRail = activeHit.pole === 'POS' ? activeHit.domain.gnd : activeHit.domain.pos;
           const sameRail = activeHit.pole === 'POS' ? activeHit.domain.pos : activeHit.domain.gnd;
           const otherDomains = activeDcDomains.filter((d) => d !== activeHit.domain);
@@ -829,6 +936,21 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         });
       }
 
+      // 6C. Phase 6.1：稱重模組 FBs-1HLC5 RS-485 與 4 位 BCD 指撥開關狀態計算
+      let commChannel: CommWiringStatus | undefined;
+      if (hasCommHardware && staticComm !== null) {
+        commChannel = evaluateCommChannelStatus({
+          staticComm,
+          groups: commGroups,
+          activeDcDomains,
+          ssDomain: resolvedSsDomain,
+          ssPole: resolvedSsPole,
+          acLBfs,
+          acNBfs,
+          diagnostics,
+        });
+      }
+
       return cacheAndReturn(stateKey, {
         ok: diagnostics.length === 0,
         shortCircuit: false,
@@ -836,6 +958,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         plcInputs,
         plantLoads,
         ...(servoChannel !== undefined ? { servoChannel } : {}),
+        ...(commChannel !== undefined ? { commChannel } : {}),
       });
     },
   };

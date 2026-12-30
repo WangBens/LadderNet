@@ -56,10 +56,11 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     id: 'q4',
     stationLabel: '01300 乙級第一站 · 第四題',
     title: '粉料秤重控制系統',
-    summary: '多種原料定量配料、秤重比較控制與自動排料清洗循環。',
-    tags: ['定量配料', '秤重比較', '自動排料'],
-    availability: 'PLANNED',
-    statusNote: '規劃中',
+    summary:
+      'FX3U-32MR 搭配永宏 FBs-1HLC5 稱重模組（CH2 RS-485 ADPRW）、4 位 BCD 指撥 DSW、四段料位補償、出料斷電 ≤5s/>5s 保持與官方 5 大項 55 點黑箱批改。',
+    tags: ['DSW 指撥開關', 'ADPRW Modbus', '停電保持 RTC', '5 大項 55 點批改'],
+    availability: 'ENGINE_READY',
+    statusNote: '核心秤重、Modbus 通訊與批改已就緒 · Phase 6.2 開放接線盤與粉料機台模擬',
   },
   {
     id: 'q5',

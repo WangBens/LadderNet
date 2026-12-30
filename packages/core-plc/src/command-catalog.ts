@@ -46,7 +46,9 @@ export type OutputCommandMnemonic =
   | 'MOV'
   | 'MATH'
   | 'INC'
-  | 'POS';
+  | 'POS'
+  | 'DSW'
+  | 'ADPRW';
 
 export type ParsedCommandPlacement =
   | {
@@ -452,6 +454,24 @@ export const LADDER_COMMAND_CATALOG: ReadonlyArray<LadderCommandCatalogEntry> = 
     example: 'DZRN K5000 K333 X2 Y1',
     description: '32 位元兩段式原點復歸（FNC 156）',
   },
+  {
+    keyword: 'DSW',
+    insertText: 'DSW ',
+    category: 'APP',
+    symbol: '[DSW]',
+    syntax: 'DSW <X起始> <Y選位起始> <目標D> <K1/K2>',
+    example: 'DSW X14 Y10 D0 K1',
+    description: '4 位數 BCD 指撥開關讀取（FNC 72）',
+  },
+  {
+    keyword: 'ADPRW',
+    insertText: 'ADPRW ',
+    category: 'APP',
+    symbol: '[ADPRW]',
+    syntax: 'ADPRW <站號> <指令碼> <位址> <筆數> <目的D>',
+    example: 'ADPRW H1 H3 K2306 H2 D100',
+    description: 'MODBUS RTU 主站讀寫（FNC 276）',
+  },
 ];
 
 const F8_APP_KEYWORDS: ReadonlyArray<string> = [
@@ -472,6 +492,8 @@ const F8_APP_KEYWORDS: ReadonlyArray<string> = [
   'DDRVA',
   'DDRVI',
   'DZRN',
+  'DSW',
+  'ADPRW',
 ];
 
 /**

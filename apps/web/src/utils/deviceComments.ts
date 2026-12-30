@@ -55,6 +55,16 @@ const INPUT_SHORT_NAMES: Record<string, string> = {
   COS1_2: 'COS1定',
   COS2_1: 'COS2×1',
   COS2_2: 'COS2×100',
+  // Phase 6.1：第 4 題實體輸入短名
+  LT1: 'LT1高料',
+  LT2: 'LT2中料',
+  LT3: 'LT3低料',
+  COS4_1: 'COS4手',
+  COS4_2: 'COS4自',
+  COS5: 'LS-G閘門',
+  PB3: 'PB3出料',
+  PB4: 'PB4急停',
+  TH: 'TH過載',
 };
 
 const OUTPUT_SHORT_NAMES: Record<string, string> = {
@@ -115,6 +125,11 @@ const HMI_NUMERIC_SHORT_NAMES: Record<string, string> = {
   D141: 'SP1速度',
   D142: 'SP2速度',
   D143: 'SP3速度',
+  // Phase 6.1：第 4 題 HMI 數值短名
+  D0: '設定值',
+  D1: '切斷值',
+  D2: '計量值',
+  D3: '計時器',
 };
 
 const COS1_POS_SHORT_NAMES: Record<string, string> = {

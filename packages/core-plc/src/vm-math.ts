@@ -23,7 +23,11 @@ export interface CompiledVmInstruction {
   zrstTargets?: ParsedDevice[];
   cmpS1?: ParsedCmpSource;
   cmpS2?: ParsedCmpSource;
+  cmpS3?: ParsedCmpSource;
+  cmpS4?: ParsedCmpSource;
   cmpDests?: [ParsedDevice, ParsedDevice, ParsedDevice];
+  dswInputStart?: ParsedDevice;
+  dswStrobeStart?: ParsedDevice;
   is32Bit?: boolean;
   posAxis?: 1 | 2;
   dirTarget?: ParsedDevice;

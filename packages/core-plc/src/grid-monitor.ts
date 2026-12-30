@@ -69,6 +69,11 @@ function readBit(mem: PlcMemory, operand: string): boolean {
 
 function readWordFromMem(mem: PlcMemory, raw: string, is32Bit: boolean): number {
   const upper = raw.trim().toUpperCase();
+  const hMatch = /^H([0-9A-F]+)$/.exec(upper);
+  if (hMatch && hMatch[1] !== undefined) {
+    const val = Number.parseInt(hMatch[1], 16);
+    return is32Bit ? toInt32(val) : toInt16(val);
+  }
   const kMatch = /^K?(-?[0-9]+)$/.exec(upper);
   if (kMatch && kMatch[1] !== undefined) {
     const val = Number.parseInt(kMatch[1], 10);
@@ -144,6 +149,8 @@ function isOutputActiveInMemory(mem: PlcMemory, output: OutputNode): boolean {
     case 'COIL_MATH':
     case 'COIL_INC':
     case 'COIL_POS':
+    case 'COIL_DSW':
+    case 'COIL_ADPRW':
       return false;
   }
 }

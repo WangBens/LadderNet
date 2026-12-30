@@ -17,6 +17,7 @@ export {
   type WiringSolver,
 } from './solver.js';
 export type {
+  CommWiringStatus,
   Netlist,
   PhotoSensorMode,
   PowerDomain,

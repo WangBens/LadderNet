@@ -1,0 +1,871 @@
+{
+  "questionId": "q4",
+  "title": "01300 第一站第四題：粉料秤重控制系統（108 官方 5 大項 55 次要功能黑箱評分）",
+  "secondaryMaxAllowed": 11,
+  "complianceChecks": {
+    "clauseLabel": "§2 其它規定",
+    "failSafeNcComponents": ["PB4", "TH"]
+  },
+  "cases": [
+    {
+      "questionId": "q4",
+      "caseId": "壹",
+      "caseName": "壹、檢視計量值與切斷值（四段料位補償 6% / 12% / 20%）",
+      "steps": [
+        { "action": "SET_DSW", "target": "DSW", "value": 1000 },
+        { "action": "SET_SWITCH", "target": "COS4", "value": "1" },
+        { "action": "SET_SWITCH", "target": "LT1", "value": "2" },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "2" },
+        { "action": "SET_SWITCH", "target": "LT3", "value": "1" },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 25.0,
+          "primaryExpect": {
+            "registers": {
+              "D0": { "value": 1000 },
+              "D1": { "value": 940, "tolerance": 1 },
+              "D2": { "value": 250, "tolerance": 2 }
+            }
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M0": false, "M1": false, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_COMP_LT3",
+          "errorMsg": "壹-1：僅 LT3 滿位時（6% 補償）切斷值 D1 須為 94.0 kg 且 VR 計量值 D2 正確顯示 25.0 kg"
+        },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "1" },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 50.0,
+          "primaryExpect": {
+            "registers": {
+              "D1": { "value": 880, "tolerance": 1 },
+              "D2": { "value": 500, "tolerance": 2 }
+            }
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M0": false, "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_COMP_LT2",
+          "errorMsg": "壹-2：LT2+LT3 滿位時（12% 補償）切斷值 D1 須為 88.0 kg 且計量值 D2 顯示 50.0 kg"
+        },
+        { "action": "SET_SWITCH", "target": "LT1", "value": "1" },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 75.0,
+          "primaryExpect": {
+            "registers": {
+              "D1": { "value": 800, "tolerance": 1 },
+              "D2": { "value": 750, "tolerance": 2 }
+            }
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M0": true, "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_COMP_LT1",
+          "errorMsg": "壹-3：LT1–LT3 全滿時（20% 補償）切斷值 D1 須為 80.0 kg 且計量值 D2 顯示 75.0 kg"
+        }
+      ]
+    },
+    {
+      "questionId": "q4",
+      "caseId": "貳",
+      "caseName": "貳、手動操作（COS4=1：PB3 5s 關閘、LS-G 連鎖、三段料位下料與 LT3 空桶保護）",
+      "steps": [
+        { "action": "SET_DSW", "target": "DSW", "value": 1000 },
+        { "action": "SET_SWITCH", "target": "COS4", "value": "1" },
+        { "action": "SET_SWITCH", "target": "LT1", "value": "1" },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "1" },
+        { "action": "SET_SWITCH", "target": "LT3", "value": "1" },
+        { "action": "SET_WEIGHT", "target": "VR", "value": 0 },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 120,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false },
+            "registers": { "D1": { "value": 800, "tolerance": 1 }, "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true, "PL1": false },
+            "registers": { "D3": { "value": 4, "tolerance": 1 } },
+            "hmiBits": { "M2": true }
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q4_MANUAL_PB3_OPEN",
+          "errorMsg": "貳-1：手動按 PB3 須開啟出料閘門（MC2/PL2 ON）並於 0kg 下開始 5 秒倒數"
+        },
+        { "waitMs": 4800 },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS_G",
+          "value": false
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "waitMs": 120,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false },
+            "registers": { "D3": { "value": 0 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_LSG_INTERLOCK_MANUAL",
+          "errorMsg": "貳-2：5 秒關閘後若 LS-G 未動作（閘門未關妥），按住 PB2 不可啟動 M1"
+        },
+        { "action": "RELEASE", "target": "PB2" },
+        { "action": "SET_SWITCH", "target": "FORCE_LS_G", "value": "AUTO" },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "waitMs": 300,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false },
+            "registers": { "D1": { "value": 800, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true },
+            "hmiBits": { "M0": true, "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_FILL_A",
+          "errorMsg": "貳-3：閘門關妥後按住 PB2 須啟動 M1（MC1/PL1 ON），切斷值為數值 A (80.0 kg)"
+        },
+        { "action": "RELEASE", "target": "PB2" },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 10.0,
+          "primaryExpect": {
+            "loads": { "MC1": false },
+            "registers": { "D2": { "value": 100, "tolerance": 2 }, "D1": { "value": 800, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false },
+            "hmiBits": { "M0": true, "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_STOP_10",
+          "errorMsg": "貳-4：計量值到 10kg 放開 PB2 後 M1 須立即停止"
+        },
+        { "action": "SET_SWITCH", "target": "LT1", "value": "2" },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "registers": { "D1": { "value": 880, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true },
+            "hmiBits": { "M0": false, "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_FILL_B",
+          "errorMsg": "貳-5：LT1 切空後按住 PB2，M1 運轉且切斷值切換為數值 B (88.0 kg)"
+        },
+        { "action": "RELEASE", "target": "PB2" },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 30.0,
+          "primaryExpect": {
+            "loads": { "MC1": false },
+            "registers": { "D2": { "value": 300, "tolerance": 2 }, "D1": { "value": 880, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false },
+            "hmiBits": { "M0": false, "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_STOP_30",
+          "errorMsg": "貳-6：30kg 放開 PB2 後 M1 停止"
+        },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "2" },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "registers": { "D1": { "value": 940, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true },
+            "hmiBits": { "M0": false, "M1": false, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_FILL_C",
+          "errorMsg": "貳-7：LT2 切空後按住 PB2，M1 運轉且切斷值切換為數值 C (94.0 kg)"
+        },
+        { "action": "RELEASE", "target": "PB2" },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 40.0,
+          "primaryExpect": {
+            "loads": { "MC1": false },
+            "registers": { "D2": { "value": 400, "tolerance": 2 }, "D1": { "value": 940, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false },
+            "hmiBits": { "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_STOP_40",
+          "errorMsg": "貳-8：40kg 放開 PB2 後 M1 停止"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 120,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false },
+            "registers": { "D1": { "value": 940, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true },
+            "hmiBits": { "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_DISCHARGE_40",
+          "errorMsg": "貳-9：按 PB3 打開出料閘門（MC2/PL2 ON）開始排料 40→0 kg"
+        },
+        {
+          "waitMs": 1800,
+          "primaryExpect": {
+            "loads": { "MC2": true },
+            "registers": { "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true },
+            "registers": { "D3": { "value": 4, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_POST_ZERO_5S",
+          "errorMsg": "貳-10(1)：計量值降為 0kg 後閘門須續開 5 秒（D3 倒數）"
+        },
+        {
+          "waitMs": 5000,
+          "primaryExpect": {
+            "loads": { "MC2": false, "MC1": false },
+            "registers": { "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false },
+            "registers": { "D3": { "value": 0 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_GATE_CLOSE",
+          "errorMsg": "貳-10(2)：5 秒到後出料閘門關閉（MC2/PL2 OFF，D3 歸零）"
+        },
+        { "action": "SET_SWITCH", "target": "LT3", "value": "2" },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false },
+            "registers": { "D1": { "value": 1000, "tolerance": 1 }, "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false },
+            "hmiBits": { "M2": false }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_LOW_LT3_BLOCK",
+          "errorMsg": "貳-11：LT3 切空位（0% 補償，D1=100.0 kg）時按住 PB2 不可啟動 M1"
+        },
+        { "action": "RELEASE", "target": "PB2" },
+        { "action": "SET_SWITCH", "target": "LT3", "value": "1" },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "waitMs": 400,
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "registers": { "D1": { "value": 940, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true },
+            "hmiBits": { "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_MANUAL_RESUME_LT3",
+          "errorMsg": "貳-12：LT3 切回滿位後按住 PB2，M1 正常運轉且切斷值回數值 C (94.0 kg)"
+        },
+        { "action": "RELEASE", "target": "PB2" }
+      ]
+    },
+    {
+      "questionId": "q4",
+      "caseId": "參",
+      "caseName": "參、自動操作（COS4=2：15s 殘料清料、LS-G 連鎖、單週期 3 次計量 5s/3s/10s）",
+      "steps": [
+        { "action": "SET_DSW", "target": "DSW", "value": 1000 },
+        { "action": "SET_SWITCH", "target": "LT1", "value": "2" },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "1" },
+        { "action": "SET_SWITCH", "target": "LT3", "value": "1" },
+        { "action": "SET_WEIGHT", "target": "VR", "value": 10.0 },
+        { "action": "SET_SWITCH", "target": "COS4", "value": "2" },
+        { "waitMs": 2000 },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D1": { "value": 880, "tolerance": 1 }, "D2": { "value": 100, "tolerance": 2 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false },
+            "registers": { "D3": { "value": 12, "tolerance": 1 } },
+            "hmiBits": { "M1": true, "M2": true }
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q4_AUTO_RESIDUAL_15S",
+          "errorMsg": "參-1：自動模式有殘料時須倒數 15 秒，未滿 15 秒內按 PB1 不可動作"
+        },
+        {
+          "waitMs": 12700,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false },
+            "registers": { "D1": { "value": 880, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true },
+            "hmiBits": { "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_RESIDUAL_DISCHARGE",
+          "errorMsg": "參-2：15 秒計時到後自動開啟出料閘門（MC2/PL2 ON）排除殘料"
+        },
+        {
+          "waitMs": 500,
+          "primaryExpect": {
+            "loads": { "MC2": false, "MC1": false },
+            "registers": { "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false },
+            "registers": { "D3": { "value": 0 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_RESIDUAL_DONE",
+          "errorMsg": "參-3：殘料排空（D2=0）後立即關閘復歸待機"
+        },
+        { "action": "SET_SWITCH", "target": "FORCE_LS_G", "value": false },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_LSG_START_BLOCK",
+          "errorMsg": "參-4：閘門未關妥（LS-G 未動作）時按 PB1 不可啟動自動下料"
+        },
+        { "action": "SET_SWITCH", "target": "FORCE_LS_G", "value": "AUTO" },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false },
+            "registers": { "D1": { "value": 880, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true },
+            "hmiBits": { "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH1_FILL",
+          "errorMsg": "參-5：第 1 次自動計量按 PB1 後須啟動 M1（MC1/PL1 ON）"
+        },
+        {
+          "waitMs": 4000,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D2": { "value": 880, "tolerance": 10 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false },
+            "registers": { "D3": { "value": 4, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH1_WAIT5S",
+          "errorMsg": "參-6：第 1 次計量值達切斷值後 M1 停止並開始 5 秒倒數"
+        },
+        {
+          "waitMs": 4800,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH1_DISCHARGE",
+          "errorMsg": "參-7：5 秒計時到後自動開閘（MC2/PL2 ON）開始第 1 次出料"
+        },
+        { "action": "SET_SWITCH", "target": "FORCE_LS_G", "value": false },
+        {
+          "waitMs": 3500,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false },
+            "registers": { "D3": { "value": 0 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_LSG_INTERBATCH_BLOCK",
+          "errorMsg": "參-8：第 1 次排空後若閘門未關妥（LS-G 未動作），不可開始 3 秒計時或啟動第 2 次"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS_G",
+          "value": "AUTO",
+          "waitMs": 300,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "registers": { "D3": { "value": 2, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_WAIT3S_1",
+          "errorMsg": "參-9：閘門關妥後須開始 3 秒間隔倒數（D3）"
+        },
+        {
+          "waitMs": 2600,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH2_FILL",
+          "errorMsg": "參-10：3 秒到後須自動執行第 2 次計量（MC1/PL1 ON）"
+        },
+        {
+          "waitMs": 4200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "registers": { "D3": { "value": 4, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH2_WAIT5S",
+          "errorMsg": "參-11：第 2 次計量達切斷值後停機並倒數 5 秒"
+        },
+        {
+          "waitMs": 4800,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH2_DISCHARGE",
+          "errorMsg": "參-12：第 2 次等候 5 秒後開閘出料（MC2/PL2 ON）"
+        },
+        {
+          "waitMs": 3400,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "registers": { "D3": { "value": 2, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_WAIT3S_2",
+          "errorMsg": "參-13：第 2 次出料完成並關閘後須開始 3 秒間隔倒數"
+        },
+        {
+          "waitMs": 2700,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH3_FILL",
+          "errorMsg": "參-14：3 秒到後須自動執行第 3 次計量（MC1/PL1 ON）"
+        },
+        {
+          "waitMs": 4200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "registers": { "D3": { "value": 4, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH3_WAIT5S",
+          "errorMsg": "參-15：第 3 次計量達切斷值後停機並倒數 5 秒"
+        },
+        {
+          "waitMs": 4800,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_BATCH3_DISCHARGE",
+          "errorMsg": "參-16：第 3 次等候 5 秒後開閘出料（MC2/PL2 ON）"
+        },
+        { "waitMs": 3500 },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false },
+            "registers": { "D3": { "value": 9, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_COOLDOWN_10S_BLOCK",
+          "errorMsg": "參-17(1)(2)：完成第 1 週期 3 次計量後須冷卻 10 秒，冷卻期間按 PB1 無作用"
+        },
+        { "waitMs": 9700 },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_AUTO_CYCLE2_START",
+          "errorMsg": "參-17(3)：10 秒冷卻完成後按 PB1 須可正常啟動第 2 週期第 1 次計量"
+        }
+      ]
+    },
+    {
+      "questionId": "q4",
+      "caseId": "肆",
+      "caseName": "肆、緊急停止（PB4 0.5s 斷續與 COS4=0→PL3）與積熱電驛 TH 過載保護",
+      "steps": [
+        { "action": "SET_DSW", "target": "DSW", "value": 1000 },
+        { "action": "SET_SWITCH", "target": "LT1", "value": "2" },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "1" },
+        { "action": "SET_SWITCH", "target": "LT3", "value": "1" },
+        { "action": "SET_WEIGHT", "target": "VR", "value": 0 },
+        { "action": "SET_SWITCH", "target": "COS4", "value": "2" },
+        { "action": "PRESS", "target": "PB1", "durationMs": 120, "waitMs": 800 },
+        { "action": "PRESS", "target": "PB4" },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 20.0,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D2": { "value": 200, "tolerance": 5 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL3": false },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_FILL_BZ",
+          "errorMsg": "肆-1：下料 20kg 按 PB4(EMS) 須立即停機且 BZ 0.5s 斷續響"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS4",
+          "value": "0",
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "BZ": false, "PL3": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_COS0_PL3",
+          "errorMsg": "肆-2：EMS 狀態下將 COS4 切於 0，BZ 須停響且 PL3 點亮"
+        },
+        { "action": "RELEASE", "target": "PB4" },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS4",
+          "value": "2",
+          "waitMs": 1000,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D2": { "value": 200, "tolerance": 5 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL3": false, "BZ": false },
+            "registers": { "D3": { "value": 14, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_RECOVER_15S",
+          "errorMsg": "肆-3：PB4 復歸並切回 COS4=2，PL3 熄滅且因 20kg 殘料啟動 15 秒倒數"
+        },
+        {
+          "waitMs": 14200,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_RESIDUAL_DISCHARGE",
+          "errorMsg": "肆-4：15 秒計時到後自動開閘（MC2/PL2 ON）排清 20kg 殘料"
+        },
+        { "waitMs": 1000 },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_RESTART_FILL",
+          "errorMsg": "肆-5：排清關閘後按 PB1 恢復自動下料"
+        },
+        {
+          "waitMs": 4500,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "registers": { "D3": { "value": 4, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_RESTART_WAIT5S",
+          "errorMsg": "肆-6：計量達切斷值後停機並等候 5 秒"
+        },
+        {
+          "waitMs": 4800,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_RESTART_DISCHARGE",
+          "errorMsg": "肆-7：5 秒到後開閘出料（MC2/PL2 ON）"
+        },
+        { "action": "PRESS", "target": "PB4" },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 30.0,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D2": { "value": 300, "tolerance": 5 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false, "PL3": false },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_DISCHARGE_BZ",
+          "errorMsg": "肆-8：出料 30kg 按 PB4(EMS) 須立即關閘且 BZ 0.5s 斷續響"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS4",
+          "value": "0",
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "BZ": false, "PL3": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_DISCHARGE_PL3",
+          "errorMsg": "肆-9：COS4 切於 0 後 BZ 停響、PL3 點亮"
+        },
+        { "action": "RELEASE", "target": "PB4" },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS4",
+          "value": "2",
+          "waitMs": 1000,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "registers": { "D2": { "value": 300, "tolerance": 5 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL3": false, "BZ": false },
+            "registers": { "D3": { "value": 14, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_EMS_DISCHARGE_RECOVER_15S",
+          "errorMsg": "肆-10：PB4 復歸切回 COS4=2，因 30kg 殘料重新啟動 15 秒倒數"
+        },
+        {
+          "action": "TRIP",
+          "target": "TH",
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "BZ": true, "PL1": false, "PL2": false }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_TH_OVERLOAD",
+          "errorMsg": "肆-附(TH 過載)：積熱電驛 TH 跳脫須停止所有負載並使 BZ 連續響至復歸"
+        },
+        {
+          "action": "RESET",
+          "target": "TH",
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          }
+        }
+      ]
+    },
+    {
+      "questionId": "q4",
+      "caseId": "伍",
+      "caseName": "伍、出料時斷電（≤5 秒自動續排 vs >5 秒鎖定按 PB3 清料後 5 秒關閘）",
+      "steps": [
+        { "action": "SET_DSW", "target": "DSW", "value": 1000 },
+        { "action": "SET_SWITCH", "target": "LT1", "value": "2" },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "1" },
+        { "action": "SET_SWITCH", "target": "LT3", "value": "1" },
+        { "action": "SET_WEIGHT", "target": "VR", "value": 30.0 },
+        { "action": "SET_SWITCH", "target": "COS4", "value": "2" },
+        {
+          "waitMs": 15200,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false },
+            "registers": { "D1": { "value": 880, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true },
+            "hmiBits": { "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_OUTAGE_START_DISCHARGE",
+          "errorMsg": "伍-1：15 秒殘料計時到後開閘出料（MC2/PL2 ON）"
+        },
+        { "action": "SET_WEIGHT", "target": "VR", "value": 20.0 },
+        {
+          "action": "POWER_CYCLE_OUTAGE",
+          "target": "NFB",
+          "value": 3000,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false },
+            "registers": { "D1": { "value": 880, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true },
+            "hmiBits": { "M1": true, "M2": true }
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q4_OUTAGE_UNDER_5S_RESUME",
+          "errorMsg": "伍-2：出料 20kg 時斷電 3 秒（≤5 秒）復電，須立即維持出料動作（MC2/PL2 ON）"
+        },
+        { "action": "SET_WEIGHT", "target": "VR", "value": 11.5 },
+        {
+          "action": "POWER_CYCLE_OUTAGE",
+          "target": "NFB",
+          "value": 10000,
+          "waitMs": 300,
+          "primaryExpect": {
+            "loads": { "MC2": false, "MC1": false },
+            "registers": { "D2": { "value": 100, "tolerance": 5 }, "D1": { "value": 880, "tolerance": 1 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false, "PL1": false },
+            "registers": { "D3": { "value": 0 } },
+            "hmiBits": { "M1": true, "M2": true }
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q4_OUTAGE_OVER_5S_LOCK",
+          "errorMsg": "伍-3：出料 10kg 時斷電 10 秒（>5 秒）復電，不可自動續排且不啟動 15 秒殘料計時，須等待按 PB3"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 100,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true },
+            "hmiBits": { "M1": true, "M2": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_OUTAGE_OVER_5S_PB3",
+          "errorMsg": "伍-4：超時斷電復電後按 PB3（於 COS4=2 下）須開閘排料（MC2/PL2 ON）"
+        },
+        {
+          "waitMs": 400,
+          "primaryExpect": {
+            "loads": { "MC2": true, "MC1": false },
+            "registers": { "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true },
+            "registers": { "D3": { "value": 4, "tolerance": 1 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_OUTAGE_PB3_HOLD_5S",
+          "errorMsg": "伍-5：按 PB3 排至 0kg 後閘門須續開 5 秒（D3 倒數）"
+        },
+        {
+          "waitMs": 5000,
+          "primaryExpect": {
+            "loads": { "MC2": false, "MC1": false },
+            "registers": { "D2": { "value": 0 } }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false },
+            "registers": { "D3": { "value": 0 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_OUTAGE_PB3_RECOVER",
+          "errorMsg": "伍-6：5 秒計時到後閘門自動關閉（MC2/PL2 OFF，D3 歸零）復歸正常狀態"
+        }
+      ]
+    }
+  ]
+}

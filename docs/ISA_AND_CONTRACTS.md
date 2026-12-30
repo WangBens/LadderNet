@@ -685,4 +685,22 @@ Antigravity 完成 Phase 1 後，以下測試案例必須全數實作並通過�
 - **軟元件擴充（`packages/core-plc`）**：`D0–D599`（16/32 位元有號二補數）、`Z0–Z7`、`C253`（32 位元兩相高速計數器 `X3/X4`、`X5` 保留）、定位特殊旗標 `M8029` 與軸一／軸二（`M8340/3/4/9`, `D8340/D8341`；`M8350/3/4/9`, `D8350/D8351`）、動態計時器設定值 `OUT T<n> D<m>`。
 - **指令擴充**：16/32 位元接點比較（3 格 `CONTACT_CMP`：`LD=`..`ORD<=`）、資料搬移（`MOV/MOVP/DMOV/DMOVP`）、四則運算（`ADD/SUB/MUL/DIV` 含 32 位元與脈衝；嚴守 `MUL` 16×16→32 位元、`DDIV` 商存 `D,D+1` / 餘數存 `D+2,D+3`）、遞增減（`INC/INCP/DEC/DECP`）、`ZRST D/Z`、雙軸 5 格定位指令（`DDRVI / DDRVA / DZRN`）。
 - **外部硬體節點（`packages/core-wiring`）**：`SERVO_OPC/SG/PP/NP/SON/RDY`（自動識別軸一 `Y0/Y4` 或軸二 `Y1/Y5`，`OPC` 斷線滑台不動、`SG` 斷線 `SON/RDY` 失效）、四端子槽型光電 `SENSOR_VPOS/VNEG/L/OUT`（`L` 懸空 Dark-ON NO / `L→V+` Light-ON NC 安全失效）、`MPG_VPOS/VNEG/A/B`（含 `MPG_X5_CONFLICT` 檢查）。
-- **多頁零 DOM HMI 與黑箱批改擴充**：支援 `pages`、`NUMERIC_DISPLAY`、`NUMERIC_INPUT`（僅限寫入 `D0–D599`）、`PAGE_SWITCH`、`alarms`（`M350/351/354`）；`TestStepExpect` 新增 `registers`、`slide`、`hmiBits`、`hmiFlashing`；`ComplianceCheckConfig.clauseLabel` 參數化各題章節名（Q1 `§4 其它規定`、Q2 `§7 其他規定`、Q3 `§9 其他規定`）。
+- **多頁零 DOM HMI 與黑箱批改擴充**：支援 `pages`、`NUMERIC_DISPLAY`、`NUMERIC_INPUT`（僅限寫入 `D0–D599`）、`PAGE_SWITCH`、`alarms`（`M350/351/354`）；`TestStepExpect` 新增 `registers`、`slide`、`hmiBits`、`hmiFlashing`；`ComplianceCheckConfig.clauseLabel` 參數化各題章節名（Q1 `§4 其它規定`、Q2 `§7 其他規定`、Q3 `§9 其他規定`、Q4 `§2 其它規定`）。
+
+---
+
+## 8. Phase 6.1 擴充契約（第 4 題稱重通訊 ISA、停電保持與確定性 RTC）
+
+- **軟元件與常數擴充（`packages/core-plc`）**：
+  - 十六進位常數 `H0..HFFFF`（32-bit 至 `HFFFFFFFF`）；
+  - 特殊通訊繼電器 `M8411`（受電 ON）、CH1/CH2 通訊參數暫存器 `D8400/D8401/D8420/D8421`（16-bit 可寫）、確定性即時鐘 `D8013–D8019`（唯讀，純算術推進零系統時鐘依賴）；
+  - `M8011` 10ms 時鐘脈衝於 `dtMs >= 10`（含標準 `20ms`）改依 `scanCount` 奇偶交替以防 Nyquist 混疊；
+  - FX3U 停電保持區（`M500–M599`、`S500–S599`、`D200–D511`、`T246–T255`）於 `PlcVM.powerCycle(outageDurationMs?)` 完整保留並推進 RTC，`PlcVM.hardReset()` 全清空。
+- **新增指令與零 DOM 從站介面**：
+  - `COIL_DSW`（FNC 72 `DSW S D1 D2 K1|K2`，5 格輸出）與 `COIL_ADPRW`（FNC 276 `ADPRW S S1 S2 S3 S4/D`，6 格輸出，支援 `H3`/`H6` 與獨立 `adprwOwnsM8029` 所有權隔離）；
+  - `ModbusSlaveDevice` 與 `PlcCommChannelStatus` 介面，供 `Q4PlantModel`（內建 `FBs-1HLC5` 站號 1、19200 bps、`K2306/42307` 2-word 輸出 `weightKg×100`）掛接。
+- **外部硬體節點（`packages/core-wiring`）**：
+  - 新增 `LOADCELL_VPOS/VNEG`、`RS485_D_POS/D_NEG/SG`、`DSW_BIT_1/2/4/8`、`DSW_DIG_0/1/2/3` 與 `WiringSolveResult.commChannel`（含 `modulePowered`、`rs485Connected`、`polarityReversed`、`rs485Shorted`、`dswWired`、`dswDataStartX`、`dswStrobeStartY`、`dswStrobeComValid`）。
+- **批改與測試契約（`packages/core-grader`）**：
+  - `PhysicalActionType` / `TestbenchStep` 新增 `SET_DSW`、`SET_WEIGHT`、`POWER_CYCLE_OUTAGE`；
+  - 新增 `validators/q4-wiring.ts`（10 項審核）與 `data/questions/q4/` 黃金資產（壹～伍 5 大項、55 次要功能、容許錯誤 ≤ 11）。

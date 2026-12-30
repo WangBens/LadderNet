@@ -2,6 +2,7 @@ import {
   Q1PlantModel,
   Q2PlantModel,
   Q3PlantModel,
+  Q4PlantModel,
   type PlantModel,
 } from '@laddernet/core-plant';
 
@@ -157,10 +158,47 @@ const Q3_CORE_DEFINITION: QuestionCoreDefinition = {
   createPlant: () => new Q3PlantModel(),
 };
 
+const Q4_WIRING_SPEC: QuestionWiringSpec = {
+  powerSpec: {
+    questionId: 'q4',
+    requiresExternalPsu: true,
+    allowPlcInternalDc24v: true,
+    requiresSrDcPower: false,
+    requiresHmiDcPower: true,
+    plcOutputType: 'RELAY',
+    loadPowerDomains: {
+      BZ: 'AC',
+      PL1: 'AC',
+      PL2: 'AC',
+      PL3: 'AC',
+      MC1: 'AC',
+      MC2: 'AC',
+    },
+  },
+  requiredInputs: ['LT1', 'LT2', 'LT3', 'COS4_1', 'COS4_2', 'COS5', 'PB1', 'PB2', 'PB3', 'PB4', 'TH'],
+  requiredLoads: ['BZ', 'PL1', 'PL2', 'PL3', 'MC1', 'MC2'],
+  motorLoads: ['MC1', 'MC2'],
+  alarmLoadsKeepAliveOnSrOff: [],
+  plMcPairs: [],
+  emoForbiddenDirectIds: [],
+  failSafeNcComponents: ['PB4', 'TH'],
+};
+
+const Q4_CORE_DEFINITION: QuestionCoreDefinition = {
+  questionId: 'q4',
+  code: '01300 乙級第一站 · 第四題',
+  title: '第四題：粉料秤重控制系統',
+  complianceClauseLabel: '§2 其它規定',
+  functionalCaseCount: 5,
+  wiringSpec: Q4_WIRING_SPEC,
+  createPlant: () => new Q4PlantModel(),
+};
+
 const coreRegistry = new Map<string, QuestionCoreDefinition>([
   [Q1_CORE_DEFINITION.questionId, Q1_CORE_DEFINITION],
   [Q2_CORE_DEFINITION.questionId, Q2_CORE_DEFINITION],
   [Q3_CORE_DEFINITION.questionId, Q3_CORE_DEFINITION],
+  [Q4_CORE_DEFINITION.questionId, Q4_CORE_DEFINITION],
 ]);
 
 export function registerQuestionCore(def: QuestionCoreDefinition): void {

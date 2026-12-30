@@ -2,6 +2,7 @@ import { extractIoMapping, type Netlist } from '@laddernet/core-wiring';
 import { validateQ1WiringStage } from './validators/q1-wiring.js';
 import { validateQ2WiringStage } from './validators/q2-wiring.js';
 import { validateQ3WiringStage } from './validators/q3-wiring.js';
+import { validateQ4WiringStage } from './validators/q4-wiring.js';
 import {
   getQuestionWiringPowerSpec,
   getSpecForQuestion,
@@ -38,6 +39,9 @@ export function validateWiringStage(
   };
   const ioMapping = extractIoMapping(netlist);
 
+  if (questionId === 'q4') {
+    return validateQ4WiringStage(netlist, ioMapping, powerSpec);
+  }
   if (powerSpec.requiresServoDrive === true || questionId === 'q3') {
     return validateQ3WiringStage(netlist, ioMapping, powerSpec);
   }

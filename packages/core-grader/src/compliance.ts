@@ -56,13 +56,22 @@ export function runComplianceChecks(
     CB2: false,
     PB1: false,
     PB2: false,
+    PB3: false,
+    PB4: false,
     PB6: false,
     EMO: false,
     EMS: false,
     COS: false,
     COS2: true,
+    COS4_1: true,
+    COS4_2: false,
+    COS5: true,
+    LT1: true,
+    LT2: true,
+    LT3: true,
     LS1D: false,
     LS1U: false,
+    TH: false,
     TH1: false,
     TH2: false,
     TH3: false,
@@ -227,7 +236,7 @@ export function runComplianceChecks(
           actual: '未偵測到 PLC 輸入變化（疑為未接線或漏接 S/S 電源）',
         });
       } else if (!breakEqualsTrip) {
-        const isEms = compId === 'EMS' || compId === 'EMO';
+        const isEms = compId === 'EMS' || compId === 'EMO' || compId === 'PB4';
         failures.push({
           caseName,
           stepIndex: total - 1,

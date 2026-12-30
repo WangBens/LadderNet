@@ -238,6 +238,18 @@ export function describeCommandPreviewWithParser(
         text: `Enter → [${out.mode} ${out.s1} ${out.s2} ${out.pulseOut} ${out.dirOut}]`,
       };
     }
+    case 'COIL_DSW':
+      return {
+        kind: 'READY',
+        badge: '指撥讀取',
+        text: `Enter → [DSW ${out.inputStart} ${out.strobeStart} ${out.dest} K${out.groups}]`,
+      };
+    case 'COIL_ADPRW':
+      return {
+        kind: 'READY',
+        badge: 'MODBUS 讀寫',
+        text: `Enter → [ADPRW ${out.station} ${out.funcCode} ${out.modbusAddr} ${out.count} ${out.dest}]`,
+      };
   }
 }
 
@@ -301,5 +313,9 @@ export function formatCellSymbolToCommand(sym: GridCellSymbol, col: number): str
       return out.mode === 'DZRN'
         ? `DZRN ${out.s1} ${out.s2} ${out.dogIn} ${out.pulseOut}`
         : `${out.mode} ${out.s1} ${out.s2} ${out.pulseOut} ${out.dirOut}`;
+    case 'COIL_DSW':
+      return `DSW ${out.inputStart} ${out.strobeStart} ${out.dest} K${out.groups}`;
+    case 'COIL_ADPRW':
+      return `ADPRW ${out.station} ${out.funcCode} ${out.modbusAddr} ${out.count} ${out.dest}`;
   }
 }

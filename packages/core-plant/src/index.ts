@@ -14,6 +14,16 @@ export {
   Q3PlantModel,
   type ServoMotionBridgeInput,
 } from './q3-plant.js';
+export {
+  Q4_DEFAULT_DSW_VALUE,
+  Q4_DISCHARGE_RATE_KG_PER_SEC,
+  Q4_FILL_RATE_KG_PER_SEC,
+  Q4_LOADCELL_FULL_SCALE,
+  Q4_MAX_WEIGHT_KG,
+  Q4_VR_MAX_TURNS,
+  Q4PlantModel,
+  type Q4ModbusSlaveDevice,
+} from './q4-plant.js';
 export { SafetyRelayModel } from './safety-relay.js';
 export type {
   AmmeterSelector,
@@ -34,6 +44,10 @@ export type {
   Q3LoadsState,
   Q3PlantSnapshot,
   Q3SlideTelemetry,
+  Q4ControlInputs,
+  Q4Cos4Position,
+  Q4LoadsState,
+  Q4PlantSnapshot,
   SafetyRelayState,
   SelectorPosition,
   SlideDirection,

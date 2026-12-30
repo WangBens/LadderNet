@@ -164,6 +164,32 @@ export function describeNode(
       return 'MPG A';
     case 'MPG_B':
       return 'MPG B';
+    case 'LOADCELL_VPOS':
+      return '稱重模組 24V+';
+    case 'LOADCELL_VNEG':
+      return '稱重模組 0V';
+    case 'RS485_D_POS':
+      return `${node.componentId === 'PLC' ? 'PLC CH2' : '稱重模組'} D+`;
+    case 'RS485_D_NEG':
+      return `${node.componentId === 'PLC' ? 'PLC CH2' : '稱重模組'} D-`;
+    case 'RS485_SG':
+      return `${node.componentId === 'PLC' ? 'PLC CH2' : '稱重模組'} SG`;
+    case 'DSW_BIT_1':
+      return '指撥 BIT 1';
+    case 'DSW_BIT_2':
+      return '指撥 BIT 2';
+    case 'DSW_BIT_4':
+      return '指撥 BIT 4';
+    case 'DSW_BIT_8':
+      return '指撥 BIT 8';
+    case 'DSW_DIG_0':
+      return '指撥 10^-1';
+    case 'DSW_DIG_1':
+      return '指撥 10^0';
+    case 'DSW_DIG_2':
+      return '指撥 10^1';
+    case 'DSW_DIG_3':
+      return '指撥 10^2';
   }
 }
 
@@ -224,6 +250,19 @@ export function analyzeWireColors(
       case 'MPG_VNEG':
       case 'MPG_A':
       case 'MPG_B':
+      case 'LOADCELL_VPOS':
+      case 'LOADCELL_VNEG':
+      case 'RS485_D_POS':
+      case 'RS485_D_NEG':
+      case 'RS485_SG':
+      case 'DSW_BIT_1':
+      case 'DSW_BIT_2':
+      case 'DSW_BIT_4':
+      case 'DSW_BIT_8':
+      case 'DSW_DIG_0':
+      case 'DSW_DIG_1':
+      case 'DSW_DIG_2':
+      case 'DSW_DIG_3':
         dcSeeds.push(node.id);
         break;
       case 'HMI_DC_G':

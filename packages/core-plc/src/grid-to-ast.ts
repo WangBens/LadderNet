@@ -1,6 +1,7 @@
 import { compileLadderToDsl } from './compiler.js';
 import {
   assertCmpSourceOperand,
+  assertDswBlockOperand,
   assertReadableBitOperand,
   assertTimerPresetOperand,
   assertValidPreset,
@@ -294,6 +295,34 @@ function validateOutputNode(
           s2: s2.normalized,
           pulseOut: pulseDev.normalized,
           dirOut: dirDev.normalized,
+        };
+      }
+      case 'COIL_DSW': {
+        const inStart = assertDswBlockOperand(node.inputStart, 'X', rungIndex);
+        const strobeStart = assertDswBlockOperand(node.strobeStart, 'Y', rungIndex);
+        const groups = node.groups === 2 ? 2 : 1;
+        const dest = assertWordDestOperand(node.dest, groups === 2 ? 2 : 1, 'DSW', rungIndex);
+        return {
+          type: 'COIL_DSW',
+          inputStart: inStart.normalized,
+          strobeStart: strobeStart.normalized,
+          dest: dest.normalized,
+          groups,
+        };
+      }
+      case 'COIL_ADPRW': {
+        const station = assertWordSourceOperand(node.station, false, 'ADPRW', rungIndex);
+        const funcCode = assertWordSourceOperand(node.funcCode, false, 'ADPRW', rungIndex);
+        const modbusAddr = assertWordSourceOperand(node.modbusAddr, false, 'ADPRW', rungIndex);
+        const count = assertWordSourceOperand(node.count, false, 'ADPRW', rungIndex);
+        const dest = assertWordDestOperand(node.dest, 1, 'ADPRW', rungIndex);
+        return {
+          type: 'COIL_ADPRW',
+          station: station.normalized,
+          funcCode: funcCode.normalized,
+          modbusAddr: modbusAddr.normalized,
+          count: count.normalized,
+          dest: dest.normalized,
         };
       }
     }

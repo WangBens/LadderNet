@@ -59,7 +59,8 @@ export function getContactSpan(node: ContactCellNode): number {
 
 /**
  * 取得輸出指令於 2D 柵格所佔用之欄數：
- * 1 = 一般線圈；2 = SET/RST/PLS/PLF/ALTP/INC/DEC；3 = TMR/CNT/ZRST/MOV；4 = CMP/ADD/SUB/MUL/DIV；5 = DDRVI/DDRVA/DZRN。
+ * 1 = 一般線圈；2 = SET/RST/PLS/PLF/ALTP/INC/DEC；3 = TMR/CNT/ZRST/MOV；
+ * 4 = CMP/ADD/SUB/MUL/DIV；5 = DDRVI/DDRVA/DZRN/DSW；6 = ADPRW。
  */
 export function getOutputSpan(node: OutputNode): number {
   switch (node.type) {
@@ -81,7 +82,10 @@ export function getOutputSpan(node: OutputNode): number {
     case 'COIL_MATH':
       return 4;
     case 'COIL_POS':
+    case 'COIL_DSW':
       return 5;
+    case 'COIL_ADPRW':
+      return 6;
   }
 }
 
@@ -238,6 +242,20 @@ export function getGridSymbolTokens(sym: GridCellSymbol): GridSymbolSpanMeta {
         isInstructionBox: true,
       };
     }
+    case 'COIL_DSW':
+      return {
+        tokens: ['DSW', out.inputStart, out.strobeStart, out.dest, `K${out.groups}`],
+        span: 5,
+        align: 'RIGHT',
+        isInstructionBox: true,
+      };
+    case 'COIL_ADPRW':
+      return {
+        tokens: ['ADPRW', out.station, out.funcCode, out.modbusAddr, out.count, out.dest],
+        span: 6,
+        align: 'RIGHT',
+        isInstructionBox: true,
+      };
   }
 }
 

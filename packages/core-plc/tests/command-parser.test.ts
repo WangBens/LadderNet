@@ -223,6 +223,8 @@ describe('Phase 2.6: GX Works2 Keyboard Command Parser & Autocomplete Catalog', 
       'DDRVA',
       'DDRVI',
       'DZRN',
+      'DSW',
+      'ADPRW',
     ]);
   });
 

@@ -12,7 +12,64 @@ export type PhysicalActionType =
   | 'RESET'
   | 'SET_REGISTER'
   | 'MPG_TURN'
-  | 'SET_SLIDE_POS';
+  | 'SET_SLIDE_POS'
+  | 'SET_DSW'
+  | 'SET_WEIGHT'
+  | 'POWER_CYCLE_OUTAGE';
+
+export type Q4Cos4Position = '1' | '0' | '2';
+
+export interface Q4ControlInputs {
+  nfbOn: boolean;
+  /** 儲料桶高位準 LT1 (COS1)：true=滿位(1)、false=空位(2) */
+  lt1Full: boolean;
+  /** 儲料桶中位準 LT2 (COS2)：true=滿位(1)、false=空位(2) */
+  lt2Full: boolean;
+  /** 儲料桶低位準 LT3 (COS3)：true=滿位(1)、false=空位(2) */
+  lt3Full: boolean;
+  /** 三段切換開關 COS4：'1'=手動、'0'=BZ停、'2'=自動 */
+  cos4Position: Q4Cos4Position;
+  /** PB1 自動計量 */
+  pb1Pressed: boolean;
+  /** PB2 手動計量 */
+  pb2Pressed: boolean;
+  /** PB3 手動出料 */
+  pb3Pressed: boolean;
+  /** PB4 緊急停止 EMS（1b NC 自鎖）：true=壓下急停、false=正常 */
+  pb4EmsLatched: boolean;
+  /** M1 下料電動機積熱電驛 TH（15A 1b NC）：true=跳脫、false=正常 */
+  thTripped: boolean;
+  /** 4 位數 BCD 指撥開關數值（0000..9999，對應 0.0..999.9 kg，預設 1000 = 100.0 kg） */
+  dswValue: number;
+  /** 閘門限位 LS-G (COS5) 強制覆寫：null=機械連動(!MC2)、true=強制關妥、false=強制未關妥 */
+  forceLsGClosed: boolean | null;
+}
+
+export interface Q4LoadsState {
+  MC1: boolean;
+  MC2: boolean;
+  PL1: boolean;
+  PL2: boolean;
+  PL3: boolean;
+  BZ: boolean;
+}
+
+export interface Q4PlantSnapshot {
+  controls: Q4ControlInputs;
+  loads: Q4LoadsState;
+  /** 計量桶即時重量（0.0..200.0 kg） */
+  weightKg: number;
+  /** 模擬器 VR 等效圈數（0.0..3.0 圈，3 圈 = 200.0 kg） */
+  vrTurns: number;
+  /** 稱重模組 FBs-1HLC5 42307 原始顯示值（0..20000，即 weightKg × 100） */
+  loadCellRaw: number;
+  /** 出料閘門是否關閉（true=LS-G 動作/實線關閉，false=LS-G 未動作/虛線開啟） */
+  gateClosed: boolean;
+  /** M1 下料電動機是否運轉中 */
+  m1Running: boolean;
+  /** M1 馬達葉片轉角（供前端動畫使用） */
+  m1AngleDeg: number;
+}
 
 export type Q3Cos1Position = '0' | '1' | '2';
 export type Q3Cos2Position = '1' | '0' | '2';

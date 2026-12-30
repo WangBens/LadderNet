@@ -1,5 +1,6 @@
 import {
   assertCmpSourceOperand,
+  assertDswBlockOperand,
   assertTimerPresetOperand,
   assertWordDestOperand,
   assertWordSourceOperand,
@@ -7,6 +8,7 @@ import {
   HSC_COUNTERS,
   isValidOctalAddress,
   MAX_D_GENERAL,
+  MAX_M_GENERAL,
   MAX_Z_GENERAL,
   parseDeviceAddress,
   resolvePositioningAxis,
@@ -97,7 +99,7 @@ function validateOperandToken(rawToken: string): AddressValidation {
       ok: false,
       error: {
         code: 'INVALID_ADDRESS',
-        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M499、T0–T255、C0–C63/C253、S0–S599、D0–D${MAX_D_GENERAL}、Z0–Z${MAX_Z_GENERAL}）`,
+        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M${MAX_M_GENERAL}、T0–T255、C0–C63/C253、S0–S599、D0–D${MAX_D_GENERAL}、Z0–Z${MAX_Z_GENERAL}）`,
         badToken: rawToken,
       },
     };
@@ -1086,6 +1088,106 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
           code: 'INVALID_ADDRESS',
           message: err instanceof Error ? err.message : String(err),
           badToken: rawTokens[3]!,
+        },
+      };
+    }
+  }
+
+  // 7g. Phase 6.1：指撥開關讀取 DSW（5 詞元：DSW X14 Y10 D0 K1）
+  if (cmd === 'DSW') {
+    if (rawTokens.length !== 5) {
+      return {
+        ok: false,
+        error: {
+          code: rawTokens.length < 5 ? 'MISSING_OPERAND' : 'TOO_MANY_OPERANDS',
+          message: '指令 DSW 需要 4 個操作數：X 起始、Y 選位起始、目標暫存器與組數 K1/K2（例：DSW X14 Y10 D0 K1）',
+        },
+      };
+    }
+    try {
+      const inStart = assertDswBlockOperand(rawTokens[1]!, 'X');
+      const strobeStart = assertDswBlockOperand(rawTokens[2]!, 'Y');
+      const groupMatch = /^K?([12])$/i.exec(rawTokens[4]!.trim());
+      if (!groupMatch || groupMatch[1] === undefined) {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_PRESET',
+            message: `指令 DSW 組數僅支援 K1（4 位數）或 K2（8 位數），收到：${rawTokens[4]!}`,
+            badToken: rawTokens[4]!,
+          },
+        };
+      }
+      const groups: 1 | 2 = groupMatch[1] === '2' ? 2 : 1;
+      const dest = assertWordDestOperand(rawTokens[3]!, groups === 2 ? 2 : 1, 'DSW');
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'DSW',
+          node: {
+            type: 'COIL_DSW',
+            inputStart: inStart.normalized,
+            strobeStart: strobeStart.normalized,
+            dest: dest.normalized,
+            groups,
+          },
+        },
+        normalizedText: `DSW ${inStart.normalized} ${strobeStart.normalized} ${dest.normalized} K${groups}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_ADDRESS',
+          message: err instanceof Error ? err.message : String(err),
+          badToken: rawTokens[1]!,
+        },
+      };
+    }
+  }
+
+  // 7h. Phase 6.1：MODBUS RTU 主站讀寫 ADPRW（6 詞元：ADPRW H1 H3 K2306 H2 D100）
+  if (cmd === 'ADPRW') {
+    if (rawTokens.length !== 6) {
+      return {
+        ok: false,
+        error: {
+          code: rawTokens.length < 6 ? 'MISSING_OPERAND' : 'TOO_MANY_OPERANDS',
+          message:
+            '指令 ADPRW 需要 5 個操作數：站號、指令碼、MODBUS 位址、元件數與目的暫存器（例：ADPRW H1 H3 K2306 H2 D100）',
+        },
+      };
+    }
+    try {
+      const station = assertWordSourceOperand(rawTokens[1]!, false, 'ADPRW');
+      const funcCode = assertWordSourceOperand(rawTokens[2]!, false, 'ADPRW');
+      const modbusAddr = assertWordSourceOperand(rawTokens[3]!, false, 'ADPRW');
+      const count = assertWordSourceOperand(rawTokens[4]!, false, 'ADPRW');
+      const dest = assertWordDestOperand(rawTokens[5]!, 1, 'ADPRW');
+      return {
+        ok: true,
+        command: {
+          kind: 'OUTPUT',
+          mnemonic: 'ADPRW',
+          node: {
+            type: 'COIL_ADPRW',
+            station: station.normalized,
+            funcCode: funcCode.normalized,
+            modbusAddr: modbusAddr.normalized,
+            count: count.normalized,
+            dest: dest.normalized,
+          },
+        },
+        normalizedText: `ADPRW ${station.normalized} ${funcCode.normalized} ${modbusAddr.normalized} ${count.normalized} ${dest.normalized}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_ADDRESS',
+          message: err instanceof Error ? err.message : String(err),
+          badToken: rawTokens[5]!,
         },
       };
     }

@@ -67,7 +67,22 @@ export type OutputNode =
       s2: string;
       dogIn: string;
       pulseOut: string;
-    }; // Phase 5.1：FNC 156 原點復歸 DZRN
+    } // Phase 5.1：FNC 156 原點復歸 DZRN
+  | {
+      type: 'COIL_DSW';
+      inputStart: string;
+      strobeStart: string;
+      dest: string;
+      groups: 1 | 2;
+    } // Phase 6.1：FNC 72 四位數 BCD 指撥開關讀取（5 格輸出）
+  | {
+      type: 'COIL_ADPRW';
+      station: string;
+      funcCode: string;
+      modbusAddr: string;
+      count: string;
+      dest: string;
+    }; // Phase 6.1：FNC 276 MODBUS RTU 主站讀寫（6 格輸出）
 
 export interface OutputBranch {
   condition?: ConditionNode; // 選填：該輸出分支獨有的前置串聯條件
@@ -113,7 +128,9 @@ export type Opcode =
   | 'DIV' | 'DIVP' | 'DDIV' | 'DDIVP'
   | 'INC' | 'INCP' | 'DINC' | 'DINCP'
   | 'DEC' | 'DECP' | 'DDEC' | 'DDECP'
-  | 'DDRVI' | 'DDRVA' | 'DZRN';
+  | 'DDRVI' | 'DDRVA' | 'DZRN'
+  // Phase 6.1：指撥開關讀取（FNC 72）與 MODBUS RTU 主站讀寫（FNC 276）
+  | 'DSW' | 'ADPRW';
 
 export interface PlcInstruction {
   step: number;        // 指令步序（0-based）
@@ -123,10 +140,30 @@ export interface PlcInstruction {
   preset?: number;     // TMR / CNT 的 K 常數值
   presetOperand?: string; // Phase 5.1：TMR 動態設定暫存器（例如 D136）
   endOperand?: string; // ZRST 的結束元件
-  s1?: string;         // 來源 1（CMP / 接點比較 / MOV / 四則 / 定位 S1）
-  s2?: string;         // 來源 2（CMP / 接點比較 / 四則 / 定位 S2）
+  s1?: string;         // 來源 1（CMP / 接點比較 / MOV / 四則 / 定位 S1 / DSW X 起始 / ADPRW 站號）
+  s2?: string;         // 來源 2（CMP / 接點比較 / 四則 / 定位 S2 / DSW Y 選位起始 / ADPRW 指令碼）
+  s3?: string;         // Phase 6.1：ADPRW MODBUS 起始位址（S2，例如 K2306）
+  s4?: string;         // Phase 6.1：ADPRW 讀寫元件數（S3，例如 H2）
   dirOperand?: string; // Phase 5.1：DDRVI/DDRVA 方向輸出（Y4/Y5）或 DZRN 原點 DOG 輸入（X2）
   is32Bit?: boolean;   // Phase 5.1：接點比較 32 位元旗標
+}
+
+/** Phase 6.1：純 TypeScript 零 DOM 之 Modbus RTU 從站介面（供 FBs-1HLC5 等稱重／通訊模組實作） */
+export interface ModbusSlaveDevice {
+  readonly stationId: number;
+  readonly baudRate: number;
+  readHoldingRegisters(startAddr: number, count: number): number[] | null;
+  writeSingleRegister(addr: number, value: number): boolean;
+}
+
+/** Phase 6.1：外部 RS-485 與 4 位 BCD 指撥開關實體接線健康狀態（由 core-wiring 注入 PlcVM） */
+export interface PlcCommChannelStatus {
+  modulePowered: boolean;
+  rs485Connected: boolean;
+  polarityReversed: boolean;
+  dswWired: boolean;
+  dswDataStartX: string | null;
+  dswStrobeStartY: string | null;
 }
 
 export interface PositioningAxisTelemetry {
@@ -162,14 +199,16 @@ export interface CounterState {
 export interface PlcMemory {
   X: Record<string, boolean>;        // X0~X37（八進位）
   Y: Record<string, boolean>;        // Y0~Y37（八進位）
-  M: Record<number, boolean>;        // M0~M499 + 特殊繼電器 M8000, M8002, M8011~M8014, M8029, M834x/M835x
-  S: Record<number, boolean>;        // S0~S599（步進狀態）
-  T: Record<number, TimerState>;     // T0~T255（含通用與積算計時器）
+  M: Record<number, boolean>;        // M0~M599（含停電保持 M500~M599）+ 特殊繼電器 M8000+, M8411
+  S: Record<number, boolean>;        // S0~S599（含停電保持 S500~S599）
+  T: Record<number, TimerState>;     // T0~T255（含通用與積算計時器 T246~T255）
   C: Record<number, CounterState>;   // C0~C63（16-bit）+ C253（32-bit 兩相高速計數器）
-  D: Record<number, number>;         // D0~D599（16-bit 有號二補數）+ D8340/D8341, D8350/D8351
+  D: Record<number, number>;         // D0~D599（含停電保持 D200~D511）+ D8013~D8019, D8340/D8350, D8400/D8420
   Z?: Record<number, number>;        // Phase 5.1：Z0~Z7（16-bit 有號變址暫存器）
   edgePrev: Record<number, boolean>; // 以 instruction.step 為鍵，儲存邊緣偵測上一週期狀態
   elapsedMs: number;                 // 累計模擬時間（ms）
+  /** Phase 6.1：確定性內部即時鐘累計毫秒（斷電期間仍持續推進以驅動 D8013–D8019） */
+  rtcElapsedMs?: number;
   scanCount: number;                 // 累計掃描次數
   /** Phase 3.5：PLC 受電狀態（NFB OFF 或失去 AC 供電時為 false，全輸出歸零且停止掃描） */
   powered?: boolean;

@@ -58,6 +58,8 @@ const VALID_OUTPUT_TYPES = new Set<string>([
   'COIL_MATH',
   'COIL_INC',
   'COIL_POS',
+  'COIL_DSW',
+  'COIL_ADPRW',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {

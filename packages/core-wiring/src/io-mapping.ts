@@ -618,6 +618,14 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
       tagInputReach(node.id, 'MPG-A (手搖輪 A相)');
     } else if (node.type === 'MPG_B') {
       tagInputReach(node.id, 'MPG-B (手搖輪 B相)');
+    } else if (node.type === 'DSW_BIT_1') {
+      tagInputReach(node.id, '指撥 DSW BIT 1');
+    } else if (node.type === 'DSW_BIT_2') {
+      tagInputReach(node.id, '指撥 DSW BIT 2');
+    } else if (node.type === 'DSW_BIT_4') {
+      tagInputReach(node.id, '指撥 DSW BIT 4');
+    } else if (node.type === 'DSW_BIT_8') {
+      tagInputReach(node.id, '指撥 DSW BIT 8');
     }
   }
 
@@ -790,6 +798,10 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     if (node.type === 'SERVO_PP') tagOutputReach(node.id, 'SERVO_PP', '伺服 PP (CN1-8)');
     else if (node.type === 'SERVO_NP') tagOutputReach(node.id, 'SERVO_NP', '伺服 NP (CN1-6)');
     else if (node.type === 'SERVO_SON') tagOutputReach(node.id, 'SERVO_SON', '伺服 SON (CN1-14)');
+    else if (node.type === 'DSW_DIG_0') tagOutputReach(node.id, 'DSW_DIG_0', '指撥選位 10^-1');
+    else if (node.type === 'DSW_DIG_1') tagOutputReach(node.id, 'DSW_DIG_1', '指撥選位 10^0');
+    else if (node.type === 'DSW_DIG_2') tagOutputReach(node.id, 'DSW_DIG_2', '指撥選位 10^1');
+    else if (node.type === 'DSW_DIG_3') tagOutputReach(node.id, 'DSW_DIG_3', '指撥選位 10^2');
   }
 
   const outputs: IoOutputMappingEntry[] = sortedOutputs.map((entry) => {

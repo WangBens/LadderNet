@@ -477,7 +477,10 @@ export class HmiRuntimeBridge {
       | 'RESET'
       | 'SET_REGISTER'
       | 'MPG_TURN'
-      | 'SET_SLIDE_POS',
+      | 'SET_SLIDE_POS'
+      | 'SET_DSW'
+      | 'SET_WEIGHT'
+      | 'POWER_CYCLE_OUTAGE',
     target: string,
     value?: string | boolean | number,
   ): boolean {

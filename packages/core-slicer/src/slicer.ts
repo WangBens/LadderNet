@@ -36,6 +36,7 @@ const SYSTEM_RELAYS = new Set([
   'M8029',
   'M8340',
   'M8350',
+  'M8411',
 ]);
 
 interface AnalyzedRung {
@@ -223,6 +224,20 @@ function collectOutputWrites(
         constructive.add(normalizeOperand(output.pulseOut));
         constructive.add(normalizeOperand(output.dirOut));
       }
+      return;
+    }
+    case 'COIL_DSW': {
+      reads.add(normalizeOperand(output.inputStart));
+      constructive.add(normalizeOperand(output.strobeStart));
+      constructive.add(normalizeOperand(output.dest));
+      return;
+    }
+    case 'COIL_ADPRW': {
+      collectWordRead(output.station, reads);
+      collectWordRead(output.funcCode, reads);
+      collectWordRead(output.modbusAddr, reads);
+      collectWordRead(output.count, reads);
+      constructive.add(normalizeOperand(output.dest));
       return;
     }
   }

@@ -1,5 +1,6 @@
 import {
   assertCmpSourceOperand,
+  assertDswBlockOperand,
   assertReadableBitOperand,
   assertTimerPresetOperand,
   assertValidPreset,
@@ -32,6 +33,8 @@ interface RawInstruction {
   endOperand?: string;
   s1?: string;
   s2?: string;
+  s3?: string;
+  s4?: string;
   dirOperand?: string;
   is32Bit?: boolean;
 }
@@ -390,6 +393,38 @@ function compileOutput(
       });
       return;
     }
+    case 'COIL_DSW': {
+      const inStart = assertDswBlockOperand(output.inputStart, 'X', rungIndex);
+      const strobeStart = assertDswBlockOperand(output.strobeStart, 'Y', rungIndex);
+      const groups = output.groups === 2 ? 2 : 1;
+      const dest = assertWordDestOperand(output.dest, groups === 2 ? 2 : 1, 'DSW', rungIndex);
+      out.push({
+        rungIndex,
+        op: 'DSW',
+        s1: inStart.normalized,
+        s2: strobeStart.normalized,
+        operand: dest.normalized,
+        preset: groups,
+      });
+      return;
+    }
+    case 'COIL_ADPRW': {
+      const station = assertWordSourceOperand(output.station, false, 'ADPRW', rungIndex);
+      const funcCode = assertWordSourceOperand(output.funcCode, false, 'ADPRW', rungIndex);
+      const modbusAddr = assertWordSourceOperand(output.modbusAddr, false, 'ADPRW', rungIndex);
+      const count = assertWordSourceOperand(output.count, false, 'ADPRW', rungIndex);
+      const dest = assertWordDestOperand(output.dest, 1, 'ADPRW', rungIndex);
+      out.push({
+        rungIndex,
+        op: 'ADPRW',
+        s1: station.normalized,
+        s2: funcCode.normalized,
+        s3: modbusAddr.normalized,
+        s4: count.normalized,
+        operand: dest.normalized,
+      });
+      return;
+    }
   }
 }
 
@@ -510,6 +545,8 @@ export function compileLadderToDsl(program: LadderProgram): PlcInstruction[] {
     if (inst.endOperand !== undefined) built.endOperand = inst.endOperand;
     if (inst.s1 !== undefined) built.s1 = inst.s1;
     if (inst.s2 !== undefined) built.s2 = inst.s2;
+    if (inst.s3 !== undefined) built.s3 = inst.s3;
+    if (inst.s4 !== undefined) built.s4 = inst.s4;
     if (inst.dirOperand !== undefined) built.dirOperand = inst.dirOperand;
     if (inst.is32Bit === true) built.is32Bit = true;
     return built;
@@ -594,6 +631,31 @@ export function formatDslToText(instructions: ReadonlyArray<PlcInstruction>): st
           inst.s1 ?? '',
           inst.s2 ?? '',
           inst.dirOperand ?? '',
+          inst.operand ?? '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+      }
+      if (inst.op === 'DSW') {
+        return [
+          stepStr,
+          'DSW',
+          inst.s1 ?? '',
+          inst.s2 ?? '',
+          inst.operand ?? '',
+          inst.preset !== undefined ? `K${inst.preset}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+      }
+      if (inst.op === 'ADPRW') {
+        return [
+          stepStr,
+          'ADPRW',
+          inst.s1 ?? '',
+          inst.s2 ?? '',
+          inst.s3 ?? '',
+          inst.s4 ?? '',
           inst.operand ?? '',
         ]
           .filter(Boolean)

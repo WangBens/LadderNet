@@ -1,5 +1,6 @@
 import {
   assertCmpSourceOperand,
+  assertDswBlockOperand,
   assertReadableBitOperand,
   assertTimerPresetOperand,
   assertValidPreset,
@@ -10,7 +11,12 @@ import {
   expandZrstRange,
   getTimerSpec,
   HSC_COUNTERS,
+  LATCHED_D_END,
+  LATCHED_D_START,
+  LATCHED_M_START,
+  LATCHED_S_START,
   MAX_D_GENERAL,
+  MAX_M_GENERAL,
   normalizeOctalAddress,
   parseDeviceAddress,
   resolvePositioningAxis,
@@ -23,11 +29,20 @@ import {
   InvalidAddressError,
   VmRuntimeError,
   type CounterState,
+  type ModbusSlaveDevice,
+  type PlcCommChannelStatus,
   type PlcInstruction,
   type PlcMemory,
   type PositioningAxisTelemetry,
   type TimerState,
 } from './types.js';
+import {
+  createCommRuntime,
+  executeAdprwInstruction,
+  executeDswInstruction,
+  syncRtcRegisters,
+  type PlcCommRuntime,
+} from './vm-comm.js';
 import {
   buildAxisTelemetry,
   createAxisRuntime,
@@ -74,7 +89,7 @@ function deviceBitKey(dev: ParsedDevice): string {
 }
 
 function createInitialMemory(): PlcMemory {
-  return {
+  const mem: PlcMemory = {
     X: {},
     Y: {},
     M: {
@@ -93,6 +108,7 @@ function createInitialMemory(): PlcMemory {
       8353: false,
       8354: false,
       8359: false,
+      8411: true,
     },
     S: {},
     T: {},
@@ -102,13 +118,20 @@ function createInitialMemory(): PlcMemory {
       8341: 0,
       8350: 0,
       8351: 0,
+      8400: 0,
+      8401: 0,
+      8420: 0,
+      8421: 0,
     },
     Z: {},
     edgePrev: {},
     elapsedMs: 0,
+    rtcElapsedMs: 0,
     scanCount: 0,
     powered: true,
   };
+  syncRtcRegisters(mem, 0);
+  return mem;
 }
 
 function isContactCmpOp(op: PlcInstruction['op']): boolean {
@@ -365,6 +388,53 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
       return base;
     }
 
+    case 'DSW': {
+      if (
+        inst.s1 === undefined ||
+        inst.s2 === undefined ||
+        inst.operand === undefined ||
+        (inst.preset !== 1 && inst.preset !== 2)
+      ) {
+        throw new InvalidAddressError(
+          '',
+          '指令 DSW 缺少操作數（格式：DSW X14 Y10 D0 K1）',
+          inst.rungIndex,
+        );
+      }
+      base.dswInputStart = assertDswBlockOperand(inst.s1, 'X', inst.rungIndex);
+      base.dswStrobeStart = assertDswBlockOperand(inst.s2, 'Y', inst.rungIndex);
+      base.target = assertWordDestOperand(
+        inst.operand,
+        inst.preset === 2 ? 2 : 1,
+        'DSW',
+        inst.rungIndex,
+      );
+      base.preset = inst.preset;
+      return base;
+    }
+
+    case 'ADPRW': {
+      if (
+        inst.s1 === undefined ||
+        inst.s2 === undefined ||
+        inst.s3 === undefined ||
+        inst.s4 === undefined ||
+        inst.operand === undefined
+      ) {
+        throw new InvalidAddressError(
+          '',
+          '指令 ADPRW 缺少操作數（格式：ADPRW H1 H3 K2306 H2 D100）',
+          inst.rungIndex,
+        );
+      }
+      base.cmpS1 = assertWordSourceOperand(inst.s1, false, 'ADPRW', inst.rungIndex);
+      base.cmpS2 = assertWordSourceOperand(inst.s2, false, 'ADPRW', inst.rungIndex);
+      base.cmpS3 = assertWordSourceOperand(inst.s3, false, 'ADPRW', inst.rungIndex);
+      base.cmpS4 = assertWordSourceOperand(inst.s4, false, 'ADPRW', inst.rungIndex);
+      base.target = assertWordDestOperand(inst.operand, 1, 'ADPRW', inst.rungIndex);
+      return base;
+    }
+
     case 'ANB':
     case 'ORB':
     case 'MPS':
@@ -393,6 +463,7 @@ export class PlcVM {
   private prevStlActive: Set<number>;
   private mem: PlcMemory;
   private axes: Record<1 | 2, PositioningAxisRuntime>;
+  private comm: PlcCommRuntime;
   private coldStartPending = true;
   private powered = true;
 
@@ -403,6 +474,7 @@ export class PlcVM {
     this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
     this.axes = { 1: createAxisRuntime(1), 2: createAxisRuntime(2) };
+    this.comm = createCommRuntime();
     this.coldStartPending = true;
     this.powered = true;
     this.seedProgramOutputs();
@@ -412,9 +484,40 @@ export class PlcVM {
     this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
     this.axes = { 1: createAxisRuntime(1), 2: createAxisRuntime(2) };
+    this.comm.adprwOwnsM8029 = false;
+    this.comm.adprwDrivenThisScan = false;
     this.coldStartPending = true;
     this.powered = true;
     this.seedProgramOutputs();
+  }
+
+  /**
+   * Phase 6.1：完整硬體清空重置（清除含停電保持區 M500–M599 / S500–S599 / D200–D511 / T246–T255 與 RTC）。
+   */
+  public hardReset(): void {
+    this.reset();
+  }
+
+  /**
+   * Phase 6.1：註冊零 DOM Modbus RTU 從站（例如 FBs-1HLC5 稱重模組）。
+   */
+  public registerModbusSlave(slave: ModbusSlaveDevice): void {
+    this.comm.modbusSlaves.set(slave.stationId, slave);
+  }
+
+  /**
+   * Phase 6.1：由外部接線層注入 RS-485 與 4 位 BCD 指撥開關健康狀態。
+   */
+  public setCommChannelStatus(status: PlcCommChannelStatus): void {
+    this.comm.hasExternalCommWiring = true;
+    this.comm.commStatus = { ...status };
+  }
+
+  /**
+   * Phase 6.1：由物理機台模型注入 4 位 BCD 指撥開關數值（0..9999）。
+   */
+  public setDswValue(value: number): void {
+    this.comm.dswValue = Number.isFinite(value) ? Math.trunc(value) : 0;
   }
 
   public isPowered(): boolean {
@@ -509,7 +612,8 @@ export class PlcVM {
   }
 
   /**
-   * Phase 3.5：NFB 斷電（或失去 PLC AC 供電）語意。
+   * Phase 3.5 / 6.1：NFB 斷電（或失去 PLC AC 供電）語意：
+   * 強制全輸出 OFF、熄滅系統特殊繼電器，並於斷電期間持續推進內部確定性 RTC（D8013–D8019）。
    */
   public powerOff(dtMs = 0): Record<string, boolean> {
     this.powered = false;
@@ -527,6 +631,9 @@ export class PlcVM {
     this.mem.M[8029] = false;
     this.mem.M[8340] = false;
     this.mem.M[8350] = false;
+    this.mem.M[8411] = false;
+    this.comm.adprwOwnsM8029 = false;
+    this.comm.adprwDrivenThisScan = false;
     for (const axisId of [1, 2] as const) {
       this.stopAxis(axisId, false);
       this.axes[axisId].pulsesDeltaThisScan = 0;
@@ -536,17 +643,19 @@ export class PlcVM {
     }
     if (Number.isFinite(dtMs) && dtMs > 0) {
       this.mem.elapsedMs += dtMs;
+      const nextRtcMs = (this.mem.rtcElapsedMs ?? 0) + dtMs;
+      syncRtcRegisters(this.mem, nextRtcMs);
     }
     return { ...this.mem.Y };
   }
 
   /**
-   * Phase 3.5 / 5.1：NFB OFF → ON 真實停電冷重啟語意：
-   * - 清除 X、Y、一般 M、S、通用 T、C（含 C253）、D、Z 與軸定位狀態機；
-   * - 保留積算計時器 T246–T255 累計值；
-   * - 重新武裝開機脈波 M8002。
+   * Phase 3.5 / 5.1 / 6.1：NFB OFF → ON 真實 FX3U 停電冷重啟語意：
+   * - 清除 X、Y、一般區 M0–M499、S0–S499、通用 T0–T245、C（含 C253）、一般區 D0–D199/D512–D599、Z 與軸定位狀態機；
+   * - 保留 FX3U 停電保持區：M500–M599、S500–S599、D200–D511 與積算計時器 T246–T255；
+   * - 依 outageDurationMs 推進確定性內部即時鐘 D8013–D8019，並重新武裝開機脈波 M8002。
    */
-  public powerCycle(): void {
+  public powerCycle(outageDurationMs = 0): void {
     const preservedTimers: Record<number, TimerState> = {};
     for (const [key, tState] of Object.entries(this.mem.T)) {
       const idx = Number(key);
@@ -560,16 +669,49 @@ export class PlcVM {
       }
     }
 
-    const prevElapsedMs = this.mem.elapsedMs;
+    const preservedLatchedM: Record<number, boolean> = {};
+    for (const [key, val] of Object.entries(this.mem.M)) {
+      const idx = Number(key);
+      if (idx >= LATCHED_M_START && idx <= MAX_M_GENERAL && val === true) {
+        preservedLatchedM[idx] = true;
+      }
+    }
+
+    const preservedLatchedS: Record<number, boolean> = {};
+    for (const [key, val] of Object.entries(this.mem.S)) {
+      const idx = Number(key);
+      if (idx >= LATCHED_S_START && val === true) {
+        preservedLatchedS[idx] = true;
+      }
+    }
+
+    const preservedLatchedD: Record<number, number> = {};
+    for (const [key, val] of Object.entries(this.mem.D)) {
+      const idx = Number(key);
+      if (idx >= LATCHED_D_START && idx <= LATCHED_D_END) {
+        preservedLatchedD[idx] = val;
+      }
+    }
+
+    const safeOutageMs =
+      Number.isFinite(outageDurationMs) && outageDurationMs > 0 ? outageDurationMs : 0;
+    const prevElapsedMs = this.mem.elapsedMs + safeOutageMs;
+    const prevRtcMs = (this.mem.rtcElapsedMs ?? this.mem.elapsedMs) + safeOutageMs;
     const prevScanCount = this.mem.scanCount;
 
     this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
     this.mem.T = preservedTimers;
+    Object.assign(this.mem.M, preservedLatchedM);
+    Object.assign(this.mem.S, preservedLatchedS);
+    Object.assign(this.mem.D, preservedLatchedD);
     this.mem.elapsedMs = prevElapsedMs;
     this.mem.scanCount = prevScanCount;
+    syncRtcRegisters(this.mem, prevRtcMs);
     this.mem.powered = true;
     this.axes = { 1: createAxisRuntime(1), 2: createAxisRuntime(2) };
+    this.comm.adprwOwnsM8029 = false;
+    this.comm.adprwDrivenThisScan = false;
     this.powered = true;
     this.coldStartPending = true;
     this.seedProgramOutputs();
@@ -691,6 +833,7 @@ export class PlcVM {
       Z: { ...(this.mem.Z ?? {}) },
       edgePrev: { ...this.mem.edgePrev },
       elapsedMs: this.mem.elapsedMs,
+      rtcElapsedMs: this.mem.rtcElapsedMs ?? this.mem.elapsedMs,
       scanCount: this.mem.scanCount,
       powered: this.powered,
     };
@@ -897,6 +1040,9 @@ export class PlcVM {
 
     if (this.mem.scanCount > 0) {
       this.mem.elapsedMs += dtMs;
+      syncRtcRegisters(this.mem, (this.mem.rtcElapsedMs ?? 0) + dtMs);
+    } else {
+      syncRtcRegisters(this.mem, this.mem.rtcElapsedMs ?? 0);
     }
 
     const elapsedMs = this.mem.elapsedMs;
@@ -906,13 +1052,16 @@ export class PlcVM {
     memM[8000] = true;
     memM[8002] = this.coldStartPending;
     this.coldStartPending = false;
-    memM[8011] = Math.floor(elapsedMs / 5) % 2 === 0;
+    memM[8411] = true;
+    // Phase 6.1：dtMs >= 10ms（如標準 20ms）時採 scanCount 奇偶交替防 10ms 取樣混疊，確保 LDP M8011 穩定週期觸發
+    memM[8011] = dtMs >= 10 ? this.mem.scanCount % 2 === 0 : Math.floor(elapsedMs / 5) % 2 === 0;
     memM[8012] = Math.floor(elapsedMs / 50) % 2 === 0;
     memM[8013] = Math.floor(elapsedMs / 500) % 2 === 0;
     memM[8014] = Math.floor(elapsedMs / 30000) % 2 === 0;
 
     this.axes[1].pulsesDeltaThisScan = 0;
     this.axes[2].pulsesDeltaThisScan = 0;
+    this.comm.adprwDrivenThisScan = false;
     const drivenPosSteps = new Set<number>();
 
     // === 階段 2：指令執行 ===
@@ -1308,10 +1457,22 @@ export class PlcVM {
           this.executePositioning(inst, top, dtMs, drivenPosSteps);
           break;
         }
+        case 'DSW': {
+          executeDswInstruction(this.mem, inst, this.peekStack(stack, inst), this.comm);
+          break;
+        }
+        case 'ADPRW': {
+          executeAdprwInstruction(this.mem, inst, this.peekStack(stack, inst), this.comm);
+          break;
+        }
       }
     }
 
-    // === 階段 2.5：清理因 STL 關閉而未再執行之定位指令軸狀態，並於當掃描即時落實急停／極限旗標 ===
+    // === 階段 2.5：清理因 STL 關閉而未再執行之定位指令軸狀態與 ADPRW M8029 ===
+    if (!this.comm.adprwDrivenThisScan && this.comm.adprwOwnsM8029) {
+      this.mem.M[8029] = false;
+      this.comm.adprwOwnsM8029 = false;
+    }
     finalizeScanAxes(this.mem, this.axes, drivenPosSteps);
 
     // === 階段 2 收尾：已關閉 STL 狀態區間之普通 OUT / TMR / PLS / PLF 自動清除（保留 SET、CNT 與積算 T） ===

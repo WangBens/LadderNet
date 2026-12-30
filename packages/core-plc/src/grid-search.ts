@@ -142,6 +142,31 @@ function collectSymbolSearchTerms(sym: GridCellSymbol): { terms: string[]; label
         label: `${out.mode} ${out.s1} ${out.s2} ${out.pulseOut} ${out.dirOut}`,
       };
     }
+    case 'COIL_DSW':
+      return {
+        terms: [
+          'DSW',
+          out.inputStart,
+          out.strobeStart,
+          out.dest,
+          `K${out.groups}`,
+          `DSW ${out.inputStart} ${out.strobeStart} ${out.dest} K${out.groups}`,
+        ],
+        label: `DSW ${out.inputStart} ${out.strobeStart} ${out.dest} K${out.groups}`,
+      };
+    case 'COIL_ADPRW':
+      return {
+        terms: [
+          'ADPRW',
+          out.station,
+          out.funcCode,
+          out.modbusAddr,
+          out.count,
+          out.dest,
+          `ADPRW ${out.station} ${out.funcCode} ${out.modbusAddr} ${out.count} ${out.dest}`,
+        ],
+        label: `ADPRW ${out.station} ${out.funcCode} ${out.modbusAddr} ${out.count} ${out.dest}`,
+      };
   }
 }
 

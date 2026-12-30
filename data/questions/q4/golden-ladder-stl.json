@@ -1,0 +1,831 @@
+{
+  "rungs": [
+    {
+      "rungIndex": 0,
+      "comment": "主母線：全程 32-bit 計算內部即時鐘日秒數 D238/D239 = D8015×3600 + D8014×60 + D8013（防 10 點後 16-bit 溢位）",
+      "condition": { "type": "CONTACT_NO", "operand": "M8000" },
+      "outputs": [
+        { "output": { "type": "COIL_MATH", "op": "MUL", "s1": "D8015", "s2": "K3600", "d": "D230" } },
+        { "output": { "type": "COIL_MATH", "op": "MUL", "s1": "D8014", "s2": "K60", "d": "D232" } },
+        { "output": { "type": "COIL_MATH", "op": "ADD", "is32Bit": true, "s1": "D230", "s2": "D232", "d": "D234" } },
+        { "output": { "type": "COIL_MOV", "s": "D8013", "d": "D236" } },
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D237" } },
+        { "output": { "type": "COIL_MATH", "op": "ADD", "is32Bit": true, "s1": "D234", "s2": "D236", "d": "D238" } }
+      ]
+    },
+    {
+      "rungIndex": 1,
+      "comment": "冷開機／復電脈波 M8002：啟動常駐掃描 S1(指撥補償) 與 S2(Modbus 稱重)，並計算 32-bit 停電經過秒數 D240/D241",
+      "condition": { "type": "CONTACT_NO", "operand": "M8002" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S1" } },
+        { "output": { "type": "COIL_SET", "operand": "S2" } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "is32Bit": true, "s1": "D238", "s2": "D210", "d": "D240" } }
+      ]
+    },
+    {
+      "rungIndex": 2,
+      "comment": "M8002 停電復電分流：前次超時未清料(M501) → S45；出料中停電 ≤5s → S44 續排；>5s → 鎖定 M501 進 S45；否則正常進 S0",
+      "condition": { "type": "CONTACT_NO", "operand": "M8002" },
+      "outputs": [
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M501" },
+              { "type": "CONTACT_NO", "operand": "M500" },
+              { "type": "CONTACT_CMP", "op": "<=", "is32Bit": true, "s1": "D240", "s2": "K5" }
+            ]
+          },
+          "output": { "type": "COIL_SET", "operand": "S44" }
+        },
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M501" },
+              { "type": "CONTACT_NO", "operand": "M500" },
+              { "type": "CONTACT_CMP", "op": ">", "is32Bit": true, "s1": "D240", "s2": "K5" }
+            ]
+          },
+          "output": { "type": "COIL_SET", "operand": "M501" }
+        },
+        {
+          "condition": { "type": "CONTACT_NO", "operand": "M501" },
+          "output": { "type": "COIL_SET", "operand": "S45" }
+        },
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M501" },
+              { "type": "CONTACT_NC", "operand": "M500" }
+            ]
+          },
+          "output": { "type": "COIL_SET", "operand": "S0" }
+        }
+      ]
+    },
+    {
+      "rungIndex": 3,
+      "comment": "出料進行中（M500 停電保持，避開 M8002 首掃描防覆蓋）：持續刷新 32-bit 停電保持時間戳 D210/D211",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M500" },
+          { "type": "CONTACT_NC", "operand": "M8002" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "is32Bit": true, "s": "D238", "d": "D210" } }
+      ]
+    },
+    {
+      "rungIndex": 4,
+      "comment": "異常檢出（PB4=X11 1b NC、TH=X12 1b NC）：M10=EMS、M11=TH、M12=總異常",
+      "condition": { "type": "CONTACT_NC", "operand": "X11" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M10" } }
+      ]
+    },
+    {
+      "rungIndex": 5,
+      "condition": { "type": "CONTACT_NC", "operand": "X12" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M11" } }
+      ]
+    },
+    {
+      "rungIndex": 6,
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "M11" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M12" } }
+      ]
+    },
+    {
+      "rungIndex": 7,
+      "comment": "蜂鳴器 BZ (Y0)：EMS 且 COS4≠0 時 0.5s 斷續響 (M8013)；TH 過載時連續響至復歸",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M10" },
+              {
+                "type": "PARALLEL",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "X3" },
+                  { "type": "CONTACT_NO", "operand": "X4" }
+                ]
+              },
+              { "type": "CONTACT_NO", "operand": "M8013" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M11" },
+              { "type": "CONTACT_NC", "operand": "M10" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y0" } }
+      ]
+    },
+    {
+      "rungIndex": 8,
+      "comment": "警報燈 PL3 (Y3)：EMS 動作且 COS4 切於 0 位置 (X3=OFF, X4=OFF) 時點亮；EMS 復歸即熄滅",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NC", "operand": "X3" },
+          { "type": "CONTACT_NC", "operand": "X4" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y3" } }
+      ]
+    },
+    {
+      "rungIndex": 9,
+      "comment": "異常發生（EMS / TH）立即中止所有動作步進、清除斷電保持旗標並回到 S0",
+      "condition": { "type": "CONTACT_NO", "operand": "M12" },
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "S20", "end": "S49" } },
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_RST", "operand": "M501" } },
+        { "output": { "type": "COIL_RST", "operand": "C0" } },
+        { "output": { "type": "COIL_SET", "operand": "S0" } }
+      ]
+    },
+    {
+      "rungIndex": 10,
+      "comment": "COS4 模式切換上下緣（非異常且非 >5s 清料鎖定期間）：重置流程回到 S0 重選模式",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_PULSE_UP", "operand": "X3" },
+              { "type": "CONTACT_PULSE_DOWN", "operand": "X3" },
+              { "type": "CONTACT_PULSE_UP", "operand": "X4" },
+              { "type": "CONTACT_PULSE_DOWN", "operand": "X4" }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M8002" },
+          { "type": "CONTACT_NC", "operand": "M12" },
+          { "type": "CONTACT_NC", "operand": "M501" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "S20", "end": "S49" } },
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_RST", "operand": "C0" } },
+        { "output": { "type": "COIL_SET", "operand": "S0" } }
+      ]
+    },
+    {
+      "rungIndex": 11,
+      "comment": "主母線自動週期計數器 C0 K3（由 S38 閘門關妥觸發 M40 計次，離步進時 M40 自動復歸防雙次漏計）",
+      "condition": { "type": "CONTACT_NO", "operand": "M40" },
+      "outputs": [
+        { "output": { "type": "COIL_CNT", "operand": "C0", "preset": 3 } }
+      ]
+    },
+    {
+      "rungIndex": 12,
+      "comment": "=== STL S1（常駐）：讀取 4 位指撥 DSW → D0、同步 LT1–LT3 → M0–M2 與四段料位自動補償計算 → D1 ===",
+      "stlState": "S1",
+      "condition": { "type": "CONTACT_NO", "operand": "M8000" },
+      "outputs": [
+        { "output": { "type": "COIL_DSW", "inputStart": "X14", "strobeStart": "Y10", "dest": "D0", "groups": 1 } }
+      ]
+    },
+    {
+      "rungIndex": 13,
+      "condition": { "type": "CONTACT_NO", "operand": "X0" },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "M0" } }]
+    },
+    {
+      "rungIndex": 14,
+      "condition": { "type": "CONTACT_NO", "operand": "X1" },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "M1" } }]
+    },
+    {
+      "rungIndex": 15,
+      "condition": { "type": "CONTACT_NO", "operand": "X2" },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "M2" } }]
+    },
+    {
+      "rungIndex": 16,
+      "comment": "四段料位補償率 D10：LT1=20%、LT2=12%、LT3=6%、低於 LT3=0%",
+      "condition": { "type": "CONTACT_NO", "operand": "M0" },
+      "outputs": [{ "output": { "type": "COIL_MOV", "s": "K20", "d": "D10" } }]
+    },
+    {
+      "rungIndex": 17,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NO", "operand": "M1" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_MOV", "s": "K12", "d": "D10" } }]
+    },
+    {
+      "rungIndex": 18,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M1" },
+          { "type": "CONTACT_NO", "operand": "M2" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_MOV", "s": "K6", "d": "D10" } }]
+    },
+    {
+      "rungIndex": 19,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M1" },
+          { "type": "CONTACT_NC", "operand": "M2" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_MOV", "s": "K0", "d": "D10" } }]
+    },
+    {
+      "rungIndex": 20,
+      "comment": "切斷值 D1 = D0 - trunc(D0 × D10 / 100)（先乘後除，小數截斷）",
+      "condition": { "type": "CONTACT_NO", "operand": "M8000" },
+      "outputs": [
+        { "output": { "type": "COIL_MATH", "op": "MUL", "s1": "D0", "s2": "D10", "d": "D12" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D12", "s2": "K100", "d": "D20" } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "D0", "s2": "D20", "d": "D1" } }
+      ]
+    },
+    {
+      "rungIndex": 21,
+      "comment": "=== STL S2（常駐）：CH2 RS-485 MODBUS RTU 讀取 FBs-1HLC5 42307 (K2306) → D2，並置位首次讀值就緒 M21 ===",
+      "stlState": "S2",
+      "condition": { "type": "CONTACT_NO", "operand": "M8411" },
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "H1091", "d": "D8420" } },
+        { "output": { "type": "COIL_MOV", "s": "H1", "d": "D8421" } }
+      ]
+    },
+    {
+      "rungIndex": 22,
+      "condition": { "type": "CONTACT_PULSE_UP", "operand": "M8011" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "M20" } }]
+    },
+    {
+      "rungIndex": 23,
+      "condition": { "type": "CONTACT_NO", "operand": "M20" },
+      "outputs": [
+        {
+          "output": {
+            "type": "COIL_ADPRW",
+            "station": "H1",
+            "funcCode": "H3",
+            "modbusAddr": "K2306",
+            "count": "H2",
+            "dest": "D100"
+          }
+        },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "is32Bit": true, "s1": "D100", "s2": "K10", "d": "D110" } }
+      ]
+    },
+    {
+      "rungIndex": 24,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M20" },
+          { "type": "CONTACT_CMP", "op": ">=", "s1": "D110", "s2": "K0" },
+          { "type": "CONTACT_CMP", "op": "<=", "s1": "D110", "s2": "K2000" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_MOV", "s": "D110", "d": "D2" } }]
+    },
+    {
+      "rungIndex": 25,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M20" },
+          { "type": "CONTACT_CMP", "op": "<", "s1": "D110", "s2": "K0" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_MOV", "s": "K0", "d": "D2" } }]
+    },
+    {
+      "rungIndex": 26,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M20" },
+          { "type": "CONTACT_CMP", "op": ">", "s1": "D110", "s2": "K2000" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_MOV", "s": "K2000", "d": "D2" } }]
+    },
+    {
+      "rungIndex": 27,
+      "comment": "首次 ADPRW 完成（M8029）立即置位 M21 並復位 M20（防止復電首掃描 D2=0 誤判已排空）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M20" },
+          { "type": "CONTACT_NO", "operand": "M8029" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M21" } },
+        { "output": { "type": "COIL_RST", "operand": "M20" } }
+      ]
+    },
+    {
+      "rungIndex": 28,
+      "comment": "=== STL S0：系統初始待機與模式分派（COS4=1 手動 S20 / COS4=2 自動 S30） ===",
+      "stlState": "S0",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_RST", "operand": "C0" } }
+      ]
+    },
+    {
+      "rungIndex": 29,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X3" },
+          { "type": "CONTACT_NC", "operand": "M12" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S20" } }]
+    },
+    {
+      "rungIndex": 30,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X4" },
+          { "type": "CONTACT_NC", "operand": "M12" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S30" } }]
+    },
+    {
+      "rungIndex": 31,
+      "comment": "=== 手動模式 S20：按 PB3 (X10) 開閘出料，或閘門關妥直接按 PB2 (X7) 進入手動計量 ===",
+      "stlState": "S20",
+      "condition": { "type": "CONTACT_NO", "operand": "X10" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S21" } }]
+    },
+    {
+      "rungIndex": 32,
+      "comment": "手動 S21：出料閘門開啟 [MC2, PL2]，計量值=0 且閘門開 (X5) 後計時 5 秒（D3 倒數）關閘轉 S22",
+      "stlState": "S21",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y5" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } },
+        { "output": { "type": "COIL_SET", "operand": "M500" } },
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D212" } }
+      ]
+    },
+    {
+      "rungIndex": 33,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" },
+          { "type": "CONTACT_NO", "operand": "X5" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T21", "preset": 50 } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "K50", "s2": "T21", "d": "D30" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D30", "s2": "K10", "d": "D3" } }
+      ]
+    },
+    {
+      "rungIndex": 34,
+      "condition": { "type": "CONTACT_NO", "operand": "T21" },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_SET", "operand": "S22" } }
+      ]
+    },
+    {
+      "rungIndex": 35,
+      "comment": "手動 S22：閘門關妥 (/X5)、已讀值 (M21)、未達切斷值 (< D2 D1)、按住 PB2 (X7) 且高於 LT3 (M2) 始下料 [MC1, PL1]",
+      "stlState": "S22",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X5" },
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "<", "s1": "D2", "s2": "D1" },
+          { "type": "CONTACT_NO", "operand": "X7" },
+          { "type": "CONTACT_NO", "operand": "M2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y4" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 36,
+      "condition": { "type": "CONTACT_NO", "operand": "X10" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S21" } }]
+    },
+    {
+      "rungIndex": 37,
+      "comment": "=== 自動模式 S30：待首次 Modbus 讀值就緒 (M21) 後判別計量桶是否有殘料（>0 進 S31 15s；=0 進 S33 待機） ===",
+      "stlState": "S30",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_RST", "operand": "C0" } }
+      ]
+    },
+    {
+      "rungIndex": 38,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": ">", "s1": "D2", "s2": "K0" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S31" } }]
+    },
+    {
+      "rungIndex": 39,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S33" } }]
+    },
+    {
+      "rungIndex": 40,
+      "comment": "自動 S31：計量桶殘料等候 15 秒（D3 倒數，期間按 PB1 無作用）→ 滿 15s 轉 S32 自動開閘清料",
+      "stlState": "S31",
+      "condition": { "type": "CONTACT_CMP", "op": ">", "s1": "D2", "s2": "K0" },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T31", "preset": 150 } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "K150", "s2": "T31", "d": "D30" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D30", "s2": "K10", "d": "D3" } }
+      ]
+    },
+    {
+      "rungIndex": 41,
+      "condition": { "type": "CONTACT_NO", "operand": "T31" },
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_SET", "operand": "S32" } }
+      ]
+    },
+    {
+      "rungIndex": 42,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_SET", "operand": "S33" } }
+      ]
+    },
+    {
+      "rungIndex": 43,
+      "comment": "自動 S32：殘料自動出料 [MC2, PL2]，排至 D2=0 立即關閘復歸 S33（無額外 5s 延時）",
+      "stlState": "S32",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y5" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } },
+        { "output": { "type": "COIL_SET", "operand": "M500" } },
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D212" } }
+      ]
+    },
+    {
+      "rungIndex": 44,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_SET", "operand": "S33" } }
+      ]
+    },
+    {
+      "rungIndex": 45,
+      "comment": "自動 S33：待機（D2=0、閘門關妥 /X5、高於 LT2 (M1·M2) 時按 PB1 啟動第 1 次計量）",
+      "stlState": "S33",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_RST", "operand": "C0" } }
+      ]
+    },
+    {
+      "rungIndex": 46,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" },
+          { "type": "CONTACT_NC", "operand": "X5" },
+          { "type": "CONTACT_NO", "operand": "M1" },
+          { "type": "CONTACT_NO", "operand": "M2" },
+          { "type": "CONTACT_NO", "operand": "X6" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S35" } }]
+    },
+    {
+      "rungIndex": 47,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": ">", "s1": "D2", "s2": "K0" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S31" } }]
+    },
+    {
+      "rungIndex": 48,
+      "comment": "自動 S35：下料電動機運轉 [MC1, PL1]，計量值達切斷值 (>= D2 D1) 停止轉 S36",
+      "stlState": "S35",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y4" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 49,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": ">=", "s1": "D2", "s2": "D1" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S36" } }]
+    },
+    {
+      "rungIndex": 50,
+      "comment": "自動 S36：下料完成等候 5 秒（D3 倒數）→ 轉 S37 開閘出料",
+      "stlState": "S36",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T36", "preset": 50 } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "K50", "s2": "T36", "d": "D30" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D30", "s2": "K10", "d": "D3" } }
+      ]
+    },
+    {
+      "rungIndex": 51,
+      "condition": { "type": "CONTACT_NO", "operand": "T36" },
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_SET", "operand": "S37" } }
+      ]
+    },
+    {
+      "rungIndex": 52,
+      "comment": "自動 S37：出料閘門打開 [MC2, PL2]，排至 D2=0 關閉閘門轉 S38（確認閘門關妥與計次）",
+      "stlState": "S37",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y5" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } },
+        { "output": { "type": "COIL_SET", "operand": "M500" } },
+        { "output": { "type": "COIL_MOV", "s": "K1", "d": "D212" } }
+      ]
+    },
+    {
+      "rungIndex": 53,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_SET", "operand": "S38" } }
+      ]
+    },
+    {
+      "rungIndex": 54,
+      "comment": "自動 S38：須閘門關妥 (/X5) 始觸發 M40 → C0 計次；未滿 3 次等 3s 自動接續 S35，滿 3 次轉 S39 等 10s",
+      "stlState": "S38",
+      "condition": { "type": "CONTACT_NC", "operand": "X5" },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "M40" } }]
+    },
+    {
+      "rungIndex": 55,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X5" },
+          { "type": "CONTACT_NC", "operand": "C0" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T38", "preset": 30 } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "K30", "s2": "T38", "d": "D30" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D30", "s2": "K10", "d": "D3" } }
+      ]
+    },
+    {
+      "rungIndex": 56,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "T38" },
+          { "type": "CONTACT_NC", "operand": "C0" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_SET", "operand": "S35" } }
+      ]
+    },
+    {
+      "rungIndex": 57,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X5" },
+          { "type": "CONTACT_NO", "operand": "C0" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S39" } }]
+    },
+    {
+      "rungIndex": 58,
+      "comment": "自動 S39：完成 3 次計量後冷卻 10 秒（D3 倒數，期間按 PB1 無作用）→ 滿 10s 復歸 S33",
+      "stlState": "S39",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T39", "preset": 100 } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "K100", "s2": "T39", "d": "D30" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D30", "s2": "K10", "d": "D3" } }
+      ]
+    },
+    {
+      "rungIndex": 59,
+      "condition": { "type": "CONTACT_NO", "operand": "T39" },
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_RST", "operand": "C0" } },
+        { "output": { "type": "COIL_SET", "operand": "S33" } }
+      ]
+    },
+    {
+      "rungIndex": 60,
+      "comment": "=== 斷電復電 S44（≤5 秒復電）：立即續排 [MC2, PL2]，待 M21 就緒且 D2=0 後始關閘復歸 ===",
+      "stlState": "S44",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y5" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } },
+        { "output": { "type": "COIL_SET", "operand": "M500" } }
+      ]
+    },
+    {
+      "rungIndex": 61,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D212", "s2": "K1" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_SET", "operand": "S38" } }
+      ]
+    },
+    {
+      "rungIndex": 62,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D212", "s2": "K0" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_SET", "operand": "S0" } }
+      ]
+    },
+    {
+      "rungIndex": 63,
+      "comment": "=== 斷電復電 S45（>5 秒復電）：不自動續排、不啟動 15s，鎖定等待直接按 PB3 (X10) 進入清料 ===",
+      "stlState": "S45",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_RST", "operand": "M500" } }
+      ]
+    },
+    {
+      "rungIndex": 64,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X10" },
+          { "type": "CONTACT_NC", "operand": "M12" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S46" } }]
+    },
+    {
+      "rungIndex": 65,
+      "comment": "=== 斷電復電 S46（>5 秒按 PB3 清料）：開閘 [MC2, PL2]，待 M21 就緒且 D2=0 後續開 5 秒（D3 倒數）關閘復歸 ===",
+      "stlState": "S46",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y5" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } },
+        { "output": { "type": "COIL_SET", "operand": "M500" } }
+      ]
+    },
+    {
+      "rungIndex": 66,
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T46", "preset": 50 } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "K50", "s2": "T46", "d": "D30" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D30", "s2": "K10", "d": "D3" } }
+      ]
+    },
+    {
+      "rungIndex": 67,
+      "condition": { "type": "CONTACT_NO", "operand": "T46" },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_RST", "operand": "M501" } },
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_SET", "operand": "S0" } }
+      ]
+    },
+    {
+      "rungIndex": 68,
+      "comment": "步進流程結束返回主母線",
+      "isRet": true,
+      "condition": null,
+      "outputs": []
+    }
+  ]
+}

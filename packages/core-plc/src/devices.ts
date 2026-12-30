@@ -16,16 +16,22 @@ const OCTAL_IO_PATTERN = /^([XY])([0-7]+)$/;
 const DECIMAL_DEV_PATTERN = /^([MSTCDZ])([0-9]+)$/;
 
 const MAX_OCTAL_IO_VALUE = 0o37; // X0~X37, Y0~Y37
-const MAX_M_GENERAL = 499;       // M0~M499（對齊 FX3G/FX3U 與課本 M100/M350）
-const MAX_S = 599;               // S0~S599
+export const MAX_M_GENERAL = 599; // M0~M499 一般區 + M500~M599 FX3U 停電保持區
+export const LATCHED_M_START = 500;
+const MAX_S = 599;               // S0~S499 一般區 + S500~S599 FX3U 停電保持區
+export const LATCHED_S_START = 500;
 const MAX_T = 255;               // T0~T199 (100ms), T200~T245 (10ms), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
 const MAX_C = 63;                // C0~C63（16-bit）
-export const MAX_D_GENERAL = 599; // D0~D599（Phase 5.1 擴充涵蓋 D500–D599 手搖輪區）
+export const MAX_D_GENERAL = 599; // D0~D199 一般區 + D200~D511 停電保持區 + D512~D599 擴充區
+export const LATCHED_D_START = 200;
+export const LATCHED_D_END = 511;
 export const MAX_Z_GENERAL = 7;   // Z0~Z7（變址暫存器）
 const MAX_PRESET_K = 32767;
 const MIN_SIGNED_K = -32768;
 const MAX_SIGNED_32 = 2147483647;
 const MIN_SIGNED_32 = -2147483648;
+const MAX_HEX_16 = 0xffff;
+const MAX_HEX_32 = 0xffffffff;
 
 export const HSC_COUNTERS = new Set<number>([253]);
 
@@ -46,6 +52,8 @@ export const SPECIAL_RELAYS = new Set<number>([
   8353,
   8354,
   8359,
+  // Phase 6.1：FX3U 通訊參數設定驅動旗標
+  8411,
 ]);
 
 /** 允許使用者階梯圖寫入（OUT / SET / RST）之特殊繼電器（軸一／軸二正逆轉極限與脈波停止） */
@@ -58,12 +66,31 @@ export const WRITABLE_SPECIAL_RELAYS = new Set<number>([
   8359,
 ]);
 
-/** 雙軸 32 位元目前脈波位置特殊資料暫存器（軸一 D8340/D8341、軸二 D8350/D8351） */
+/** 允許使用者階梯圖 16-bit 寫入之特殊通訊暫存器（CH1 D8400/D8401、CH2 D8420/D8421） */
+export const WRITABLE_SPECIAL_DATA_REGISTERS = new Set<number>([
+  8400,
+  8401,
+  8420,
+  8421,
+]);
+
+/** 特殊資料暫存器：RTC (D8013–D8019)、雙軸位置 (D8340/D8341, D8350/D8351)、CH1/CH2 通訊 (D8400/D8401, D8420/D8421) */
 export const SPECIAL_DATA_REGISTERS = new Set<number>([
+  8013,
+  8014,
+  8015,
+  8016,
+  8017,
+  8018,
+  8019,
   8340,
   8341,
   8350,
   8351,
+  8400,
+  8401,
+  8420,
+  8421,
 ]);
 
 export interface TimerSpec {
@@ -241,7 +268,9 @@ export function assertWritableCoilOperand(
       (opName === 'OUT' || opName === 'SET' || opName === 'RST');
     const allowedSpecialD =
       parsed.family === 'D' &&
-      SPECIAL_DATA_REGISTERS.has(parsed.value) &&
+      (parsed.value === 8340 ||
+        parsed.value === 8350 ||
+        WRITABLE_SPECIAL_DATA_REGISTERS.has(parsed.value)) &&
       opName === 'RST';
     if (!allowedSpecialM && !allowedSpecialD) {
       throw new InvalidAddressError(
@@ -346,8 +375,9 @@ export type ParsedCmpSource =
   | { kind: 'DEVICE'; device: ParsedDevice; normalized: string };
 
 /**
- * 解析並驗證 16/32 位元數值來源操作數（CMP / 接點比較 / MOV / 四則運算 / 定位 S1, S2）：
- * 支援常數 K（含負數）、D0–D599、D8340/D8350、Z0–Z7、C0–C63、C253、T0–T255。
+ * 解析並驗證 16/32 位元數值來源操作數（CMP / 接點比較 / MOV / 四則運算 / 定位 / ADPRW）：
+ * 支援十進位常數 K（含負數）、十六進位常數 H（H0..HFFFF / HFFFFFFFF）、D0–D599、
+ * D8013–D8019 (RTC)、D8340/D8350、D8400/D8401/D8420/D8421、Z0–Z7、C0–C63/C253、T0–T255。
  */
 export function assertWordSourceOperand(
   raw: string,
@@ -356,6 +386,26 @@ export function assertWordSourceOperand(
   rungIndex?: number,
 ): ParsedCmpSource {
   const upper = raw.trim().toUpperCase();
+
+  // Phase 6.1：支援三菱十六進位常數 H0..HFFFF（32 位元至 HFFFFFFFF）
+  const hMatch = /^H([0-9A-F]+)$/.exec(upper);
+  if (hMatch && hMatch[1] !== undefined) {
+    const rawHexVal = Number.parseInt(hMatch[1], 16);
+    const maxHex = is32Bit ? MAX_HEX_32 : MAX_HEX_16;
+    if (!Number.isSafeInteger(rawHexVal) || rawHexVal < 0 || rawHexVal > maxHex) {
+      throw new CompileError(
+        `${opName} 十六進位常數 ${upper} 超出 ${is32Bit ? '32' : '16'}-bit 範圍（H0..H${maxHex.toString(16).toUpperCase()}）`,
+        rungIndex,
+      );
+    }
+    const strippedHex = hMatch[1].replace(/^0+/, '') || '0';
+    return {
+      kind: 'CONST',
+      value: is32Bit ? toInt32(rawHexVal) : toInt16(rawHexVal),
+      normalized: `H${strippedHex}`,
+    };
+  }
+
   const kMatch = /^K?(-?[0-9]+)$/.exec(upper);
   if (kMatch && kMatch[1] !== undefined) {
     const val = Number.parseInt(kMatch[1], 10);
@@ -397,7 +447,7 @@ export function assertWordSourceOperand(
 
   throw new InvalidAddressError(
     raw,
-    `${opName} 來源操作數無效：${raw}（僅支援常數 K、D0–D${MAX_D_GENERAL}、D8340/D8350、Z0–Z${MAX_Z_GENERAL}、C0–C63/C253 或 T0–T255）`,
+    `${opName} 來源操作數無效：${raw}（支援常數 K、十六進位 H、D0–D${MAX_D_GENERAL}、D8013–D8019、D8340/D8350、D8400/D8420、Z0–Z${MAX_Z_GENERAL}、C0–C63/C253 或 T0–T255）`,
     rungIndex,
   );
 }
@@ -434,14 +484,43 @@ export function assertWordDestOperand(
     if (wordsNeeded === 2 && (parsed.value === 8340 || parsed.value === 8350)) {
       return parsed;
     }
+    if (wordsNeeded === 1 && WRITABLE_SPECIAL_DATA_REGISTERS.has(parsed.value)) {
+      return parsed;
+    }
     throw new CompileError(
-      `指令 ${opName} 不支援寫入特殊暫存器 ${parsed.normalized}`,
+      `指令 ${opName} 不支援寫入唯讀特殊暫存器 ${parsed.normalized}`,
       rungIndex,
     );
   }
   if (parsed.value + wordsNeeded - 1 > MAX_D_GENERAL) {
     throw new CompileError(
       `指令 ${opName} 目標 ${parsed.normalized}（需佔用連續 ${wordsNeeded} 個暫存器）超出 D${MAX_D_GENERAL} 上限`,
+      rungIndex,
+    );
+  }
+  return parsed;
+}
+
+/**
+ * Phase 6.1：驗證 DSW（FNC 72）之 4 點連續八進位起始輸入（X）或選位輸出（Y）。
+ */
+export function assertDswBlockOperand(
+  raw: string,
+  family: 'X' | 'Y',
+  rungIndex?: number,
+): ParsedDevice {
+  const upper = raw.trim().toUpperCase();
+  const parsed = parseDeviceAddress(upper);
+  if (parsed === null || parsed.family !== family) {
+    throw new InvalidAddressError(
+      raw,
+      `指令 DSW ${family === 'X' ? '資料輸入起始位址 S' : '選位輸出起始位址 D1'} 須為合法八進位 ${family}0–${family}34：${raw}`,
+      rungIndex,
+    );
+  }
+  if (parsed.value + 3 > MAX_OCTAL_IO_VALUE) {
+    throw new CompileError(
+      `指令 DSW 起始位址 ${parsed.normalized} 需連續佔用 4 點，超出 ${family}37 上限`,
       rungIndex,
     );
   }

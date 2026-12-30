@@ -2,6 +2,7 @@ import type {
   PlantModel,
   Q1PlantSnapshot,
   Q3PlantSnapshot,
+  Q4ModbusSlaveDevice,
   ServoMotionBridgeInput,
 } from '@laddernet/core-plant';
 import {
@@ -47,6 +48,17 @@ interface ServoCapablePlant<TSnapshot> extends PlantModel<TSnapshot> {
     bridge: ServoMotionBridgeInput | null,
     dtMs: number,
   ): void;
+}
+
+interface WeighingCapablePlant<TSnapshot> extends PlantModel<TSnapshot> {
+  getModbusSlave(): Q4ModbusSlaveDevice;
+  getDswValue(): number;
+}
+
+function isWeighingCapablePlant<TSnapshot>(
+  plant: PlantModel<TSnapshot>,
+): plant is WeighingCapablePlant<TSnapshot> {
+  return 'getModbusSlave' in plant && 'getDswValue' in plant;
 }
 
 function isServoCapablePlant<TSnapshot>(
@@ -196,6 +208,22 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
     const mpgTicks = plant.consumePendingMpgTicks();
     if (mpgTicks !== 0 && wiringPre.servoChannel?.mpgPowered === true) {
       vm.feedHscTicks(253, mpgTicks);
+    }
+  }
+
+  // Phase 6.1：若為稱重機台，註冊 FBs-1HLC5 從站並同步 4 位指撥值與 RS-485／DSW 接線健康狀態
+  if (isWeighingCapablePlant(plant)) {
+    vm.registerModbusSlave(plant.getModbusSlave());
+    vm.setDswValue(plant.getDswValue());
+    if (wiringPre.commChannel !== undefined) {
+      vm.setCommChannelStatus({
+        modulePowered: wiringPre.commChannel.modulePowered,
+        rs485Connected: wiringPre.commChannel.rs485Connected,
+        polarityReversed: wiringPre.commChannel.polarityReversed,
+        dswWired: wiringPre.commChannel.dswWired,
+        dswDataStartX: wiringPre.commChannel.dswDataStartX,
+        dswStrobeStartY: wiringPre.commChannel.dswStrobeStartY,
+      });
     }
   }
 
@@ -433,8 +461,37 @@ function runSingleCase(
     const step = testCase.steps[stepIdx];
     if (step === undefined) continue;
 
-    // 1. 執行實體或 HMI 操作動作（HMI 元件優先交由 HmiRuntimeBridge 處理）
-    if (step.action !== undefined && step.target !== undefined) {
+    // 1. 執行實體或 HMI 操作動作（特例：POWER_CYCLE_OUTAGE 模擬斷電 outageMs 後復電並推進 RTC）
+    if (step.action === 'POWER_CYCLE_OUTAGE') {
+      const rawOutage = typeof step.value === 'number' ? step.value : Number(step.value ?? 0);
+      const outageMs = Number.isFinite(rawOutage) && rawOutage > 0 ? rawOutage : 0;
+      plant.applyAction('SET_SWITCH', 'NFB', false);
+      const offRes = advanceTicks(HEADLESS_DT_MS, false);
+      if (offRes.fatal !== undefined) {
+        offRes.fatal.stepIndex = stepIdx;
+        primaryTotal += 1;
+        primaryFailed += 1;
+        failures.push(offRes.fatal);
+        break;
+      }
+      // 扣除剛才斷電 1 步（20ms）已推進的 RTC，避免雙重計算
+      const remainingOutageMs = Math.max(0, outageMs - HEADLESS_DT_MS);
+      vm.powerCycle(remainingOutageMs);
+      virtualTimeMs += remainingOutageMs;
+      if (hmiBridge !== undefined) {
+        hmiBridge.onPlcColdRestart();
+      }
+      plant.applyAction('SET_SWITCH', 'NFB', true);
+      // 推進 4 個掃描（80ms）讓 M8002 冷重啟與首次 ADPRW Modbus 讀值（M21）完成
+      const bootRes = advanceTicks(HEADLESS_DT_MS * 4, false);
+      if (bootRes.fatal !== undefined) {
+        bootRes.fatal.stepIndex = stepIdx;
+        primaryTotal += 1;
+        primaryFailed += 1;
+        failures.push(bootRes.fatal);
+        break;
+      }
+    } else if (step.action !== undefined && step.target !== undefined) {
       const handledByHmi =
         hmiBridge?.applyAction(step.action, step.target, step.value) ?? false;
       if (!handledByHmi) {
@@ -458,8 +515,10 @@ function runSingleCase(
           }
         }
       } else {
-        // 推進 2 個掃描週期（40ms）讓瞬時事件進入 PLC 與負載刷新
-        const pulseRes = advanceTicks(HEADLESS_DT_MS * 2, false);
+        // 推進 2~3 個掃描週期讓瞬時事件／ADPRW 通訊輪詢完成進入 PLC 與負載刷新
+        const settleTicks =
+          step.action === 'SET_WEIGHT' || step.action === 'SET_DSW' ? 3 : 2;
+        const pulseRes = advanceTicks(HEADLESS_DT_MS * settleTicks, false);
         if (pulseRes.fatal !== undefined) {
           pulseRes.fatal.stepIndex = stepIdx;
           primaryTotal += 1;

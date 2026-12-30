@@ -1249,6 +1249,9 @@
 .gx-token-box.span-5 {
   grid-template-columns: repeat(5, 1fr);
 }
+.gx-token-box.span-6 {
+  grid-template-columns: repeat(6, 1fr);
+}
 .gx-token-box.is-cmp-contact {
   border-color: #38bdf8;
 }
