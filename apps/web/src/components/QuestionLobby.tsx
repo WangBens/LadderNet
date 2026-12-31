@@ -68,8 +68,7 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     summary:
       'FX3U-32MR 搭配正反轉外部常閉互鎖、PL1/PL2 經 MC 輔助接點、10 秒預告關門、紅外線活體防夾、§6.4/§6.5 過載與輸出確認鎖定及官方 12 大項 101 點黑箱批改。',
     tags: ['正反轉外部互鎖', 'PL 經 MC 接點', '活體防夾 / TH 過載', '12 大項 101 點批改'],
-    availability: 'ENGINE_READY',
-    statusNote: '核心自動門物理引擎與 108 批改已就緒 · Phase 7.2 開放接線盤與自動門模擬',
+    availability: 'OPEN',
   },
   {
     id: 'q6',

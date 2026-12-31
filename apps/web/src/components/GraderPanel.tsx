@@ -82,6 +82,7 @@ export function GraderPanel({
   const isQ2 = questionId === 'q2';
   const isQ3 = questionId === 'q3';
   const isQ4 = questionId === 'q4';
+  const isQ5 = questionId === 'q5';
   const caseCountLabel = questionUi.functionalCaseCountLabel;
   const complianceClauseLabel = questionUi.complianceClauseLabel;
   const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
@@ -208,6 +209,8 @@ export function GraderPanel({
 
       {activeTab === 'io' ? (
         <IoReferenceTable
+          questionId={questionId}
+          netlist={netlist}
           ioMapping={ioMapping}
           plcInputs={plcInputs}
           plcMemory={plcMemory}
@@ -218,7 +221,13 @@ export function GraderPanel({
       ) : report === null || candidateSummary === null ? (
         <div className="grader-empty">
           <p>按「交卷批改」1 秒完成全項自動檢核：</p>
-          {isQ4 ? (
+          {isQ5 ? (
+            <ul>
+              <li>{complianceClauseLabel} 合規檢查（PL1/PL2 經 MC、MC1↔MC2 外部互鎖、TH 1b NC）</li>
+              <li>官方 壹～拾貳 全部 {caseCountLabel}（手動／自動 10s 預告、2s 反轉、活體防夾 PH、TH/PB3、§6.4 開機過載與 §6.5 輸出確認）</li>
+              <li>主要功能 0 容錯 ＋ 次要功能 101 項（門檻 ≤ {questionUi.testbenchSuite.secondaryMaxAllowed} 項）</li>
+            </ul>
+          ) : isQ4 ? (
             <ul>
               <li>{complianceClauseLabel} 合規檢查（PB4 / TH 1b NC 斷線保護、RS-485 與混壓 COM 隔離）</li>
               <li>官方 壹～伍 全部 {caseCountLabel}（四段料位補償、手動 5s／LS-G、自動殘料 15s＋3 次計量、EMS/TH 與斷電 ≤5s/&gt;5s）</li>

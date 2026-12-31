@@ -1,5 +1,6 @@
 import { Position, type Node, type NodeProps } from '@xyflow/react';
 import {
+  FX3U_32MR_COM_GROUPS,
   FX3U_MR_COMM_COM_GROUPS,
   FX3U_MT_COM_GROUPS,
   FX3U_MT_INPUT_ADDRESSES,
@@ -17,6 +18,7 @@ import {
  * - FX3U_MR（第 1、2 題）：繼電器輸出型（+24V/0V/S/S/X0–X22；下排 C0–C5 AC 220V 黃線）
  * - FX3U_32MT（第 3 題）：電晶體汲極輸出型（隱藏內部 24V/0V；上排 S/S + X0–X17；下排 COM1–COM3 DC 0V 藍線）
  * - FX3U_32MR_COMM（第 4 題）：繼電器混壓通訊型（+24V/0V/S/S/X0–X17；下排 COM1–COM4 混壓 AC/DC；右側 CH2 RS-485 D+/D-/SG）
+ * - FX3U_32MR（第 5 題）：純交流繼電器型（+24V/0V/S/S/X0–X17；下排 COM1–COM4 全 AC 220V 黃線；無 CH2 485）
  */
 export function PlcUnitNode({
   data,
@@ -24,10 +26,11 @@ export function PlcUnitNode({
   const shortSet = new Set(data.shortNodeIds);
   const isMt = data.plcModel === 'FX3U_32MT';
   const isMrComm = data.plcModel === 'FX3U_32MR_COMM';
+  const isMr32 = data.plcModel === 'FX3U_32MR';
   const internalDisabled = !data.allowPlcInternalDc24v;
 
   const inputAddresses: ReadonlyArray<string> =
-    isMt || isMrComm ? FX3U_MT_INPUT_ADDRESSES : PLC_INPUT_ADDRESSES;
+    isMt || isMrComm || isMr32 ? FX3U_MT_INPUT_ADDRESSES : PLC_INPUT_ADDRESSES;
 
   const comGroups: ReadonlyArray<{
     comId: string;
@@ -39,7 +42,9 @@ export function PlcUnitNode({
     ? FX3U_MT_COM_GROUPS.map((g) => ({ ...g, isDcGroup: true }))
     : isMrComm
       ? FX3U_MR_COMM_COM_GROUPS.map((g) => ({ ...g, isDcGroup: g.domainHint === 'DC' }))
-      : PLC_COM_GROUPS.map((g) => ({ ...g, isDcGroup: false }));
+      : isMr32
+        ? FX3U_32MR_COM_GROUPS.map((g) => ({ ...g, isDcGroup: false }))
+        : PLC_COM_GROUPS.map((g) => ({ ...g, isDcGroup: false }));
 
   const topTerminals: Array<{
     id: string;
@@ -185,7 +190,9 @@ export function PlcUnitNode({
                 ? '上排 Sink 漏型輸入 S/S→24V+（藍線 · X5 保留給 C253） ／ 下排 COM1–COM3 電晶體汲極輸出 DC 0V（藍線）'
                 : isMrComm
                   ? '上排 DC 24V 輸入與指撥資料 X14–X17（藍線） ／ 下排 COM1–COM2 AC 220V（黃線）· COM3 DC 指撥選位（藍線） ／ 右側 CH2 RS-485'
-                  : '上排 DC 24V 輸入（藍線 · 內部 24V 與外掛 PSU 雙域隔離） ／ 下排 C0–C5 繼電器輸出 AC 220V（黃線）'}
+                  : isMr32
+                    ? '上排 DC 24V 輸入（藍線 · 內建 +24V/0V 免外掛 PSU） ／ 下排 COM1–COM4 繼電器輸出 AC 220V（黃線）'
+                    : '上排 DC 24V 輸入（藍線 · 內部 24V 與外掛 PSU 雙域隔離） ／ 下排 C0–C5 繼電器輸出 AC 220V（黃線）'}
             </span>
           </div>
           <div className="fx-status-strip">

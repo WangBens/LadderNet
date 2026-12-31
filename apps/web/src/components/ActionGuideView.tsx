@@ -4,6 +4,7 @@ import type {
   Q2PlantSnapshot,
   Q3PlantSnapshot,
   Q4PlantSnapshot,
+  Q5PlantSnapshot,
 } from '@laddernet/core-plant';
 import type { PlcMemory } from '@laddernet/core-plc';
 import {
@@ -35,6 +36,7 @@ import type { TutorialStepSpec } from '../data/q1ActionGuideData.js';
 import type { Q2TutorialStepSpec } from '../data/q2ActionGuideData.js';
 import type { Q3TutorialStepSpec } from '../data/q3ActionGuideData.js';
 import type { Q4TutorialStepSpec } from '../data/q4ActionGuideData.js';
+import type { Q5TutorialStepSpec } from '../data/q5ActionGuideData.js';
 import {
   useSimulationLoop,
   type AnyPlantSnapshot,
@@ -51,6 +53,9 @@ const Q3PlantPanel = lazy(() =>
 const Q4PlantPanel = lazy(() =>
   import('./Q4PlantPanel.js').then((m) => ({ default: m.Q4PlantPanel })),
 );
+const Q5PlantPanel = lazy(() =>
+  import('./Q5PlantPanel.js').then((m) => ({ default: m.Q5PlantPanel })),
+);
 
 type GuideMode = 'tutorial' | 'free';
 type StepPhase = 'AWAIT_ACTION' | 'OBSERVING' | 'STEP_DONE';
@@ -58,7 +63,8 @@ type AnyTutorialStep =
   | TutorialStepSpec
   | Q2TutorialStepSpec
   | Q3TutorialStepSpec
-  | Q4TutorialStepSpec;
+  | Q4TutorialStepSpec
+  | Q5TutorialStepSpec;
 
 interface ActionGuideViewProps {
   questionId?: string;
@@ -79,11 +85,18 @@ function isQ4Snapshot(snap: AnyPlantSnapshot): snap is Q4PlantSnapshot {
   return 'weightKg' in snap;
 }
 
+function isQ5Snapshot(snap: AnyPlantSnapshot): snap is Q5PlantSnapshot {
+  return 'door' in snap;
+}
+
 function evalStepCompleted(
   step: AnyTutorialStep,
   snap: AnyPlantSnapshot,
   mem: PlcMemory | null,
 ): boolean {
+  if (isQ5Snapshot(snap)) {
+    return (step as Q5TutorialStepSpec).isCompleted(snap, mem);
+  }
   if (isQ4Snapshot(snap)) {
     return (step as Q4TutorialStepSpec).isCompleted(snap, mem);
   }
@@ -103,6 +116,9 @@ function evalActiveRubricRow(
 ): number | null {
   if (!step.getActiveRubricRowIndex) {
     return step.rubricRowIndices[0] ?? null;
+  }
+  if (isQ5Snapshot(snap)) {
+    return (step as Q5TutorialStepSpec).getActiveRubricRowIndex!(snap, mem);
   }
   if (isQ4Snapshot(snap)) {
     return (step as Q4TutorialStepSpec).getActiveRubricRowIndex!(snap, mem);
@@ -130,6 +146,7 @@ export function ActionGuideView({
   const isQ2 = questionId === 'q2';
   const isQ3 = questionId === 'q3';
   const isQ4 = questionId === 'q4';
+  const isQ5 = questionId === 'q5';
   const guideHmiConfig = questionUi.goldenHmi ?? questionUi.builtinHmi ?? null;
   const {
     otherDefectRules,
@@ -314,7 +331,8 @@ export function ActionGuideView({
     if (
       !isQ2Snapshot(sim.plantSnapshot) &&
       !isQ3Snapshot(sim.plantSnapshot) &&
-      !isQ4Snapshot(sim.plantSnapshot)
+      !isQ4Snapshot(sim.plantSnapshot) &&
+      !isQ5Snapshot(sim.plantSnapshot)
     ) {
       if (sim.plantSnapshot.controls.pb2Pressed) {
         sim.fastForwardMs(160);
@@ -351,7 +369,7 @@ export function ActionGuideView({
       const nextIdx = stepIdx + 1;
       const nextStep = currentUnit.steps[nextIdx]!;
 
-      if (!isQ2 && !isQ3 && !isQ4) {
+      if (!isQ2 && !isQ3 && !isQ4 && !isQ5) {
         const q1Snap = sim.plantSnapshot as Q1PlantSnapshot;
         if (nextStep.id === 'u4-s2-double-unlock' && !q1Snap.loads.MC2) {
           sim.resetMachine({ restartRun: true, paused: true });
@@ -384,7 +402,7 @@ export function ActionGuideView({
     } else if (!isLastUnit) {
       initTutorialUnit(unitIdx + 1);
     }
-  }, [isLastStepInUnit, isLastUnit, stepIdx, currentUnit, sim, initTutorialUnit, unitIdx, isQ2, isQ3, isQ4]);
+  }, [isLastStepInUnit, isLastUnit, stepIdx, currentUnit, sim, initTutorialUnit, unitIdx, isQ2, isQ3, isQ4, isQ5]);
 
   const handleJumpToStep = useCallback(
     (targetStepIdx: number) => {
@@ -647,9 +665,23 @@ export function ActionGuideView({
           </div>
         )}
 
-        {/* 跨題機台操作盤：Q1 輸送帶門板 vs Q2 雙泵水塔＋HMI vs Q3 滾珠螺桿滑台 vs Q4 粉料秤重系統 */}
+        {/* 跨題機台操作盤：Q1 輸送帶門板 vs Q2 雙泵水塔＋HMI vs Q3 滾珠螺桿滑台 vs Q4 粉料秤重系統 vs Q5 自動門開閉 */}
         <div ref={plantWrapRef} className="guide-plant-wrap">
-          {isQ4 && isQ4Snapshot(sim.plantSnapshot) && guideHmiConfig ? (
+          {isQ5 && isQ5Snapshot(sim.plantSnapshot) ? (
+            <Suspense fallback={<div className="stage-suspense-card">載入第 5 題自動門模擬台…</div>}>
+              <Q5PlantPanel
+                snapshot={sim.plantSnapshot}
+                isRunning={sim.isRunning}
+                isPaused={sim.isPaused}
+                highlightedTarget={highlightedTarget}
+                highlightHint={highlightHint}
+                minMomentaryPulseMs={160}
+                buzzerSoundEnabled={sim.buzzerSoundEnabled}
+                onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+                onAction={handlePanelAction}
+              />
+            </Suspense>
+          ) : isQ4 && isQ4Snapshot(sim.plantSnapshot) && guideHmiConfig ? (
             <Suspense fallback={<div className="stage-suspense-card">載入第 4 題粉料秤重模擬台…</div>}>
               <Q4PlantPanel
                 snapshot={sim.plantSnapshot}
@@ -702,7 +734,8 @@ export function ActionGuideView({
             />
           ) : !isQ2Snapshot(sim.plantSnapshot) &&
             !isQ3Snapshot(sim.plantSnapshot) &&
-            !isQ4Snapshot(sim.plantSnapshot) ? (
+            !isQ4Snapshot(sim.plantSnapshot) &&
+            !isQ5Snapshot(sim.plantSnapshot) ? (
             <PlantPanel
               snapshot={sim.plantSnapshot}
               isRunning={sim.isRunning}
@@ -721,13 +754,15 @@ export function ActionGuideView({
           devices={questionUi.watchDevices}
           plcMemory={sim.plcMemory}
           title={
-            isQ4
-              ? '秤重計時／3 次計數：'
-              : isQ3
-                ? '關鍵計時／手搖輪：'
-                : isQ2
-                  ? '關鍵計時／計數：'
-                  : '積算計時：'
+            isQ5
+              ? '自動門計時／輸出確認：'
+              : isQ4
+                ? '秤重計時／3 次計數：'
+                : isQ3
+                  ? '關鍵計時／手搖輪：'
+                  : isQ2
+                    ? '關鍵計時／計數：'
+                    : '積算計時：'
           }
         />
       </section>

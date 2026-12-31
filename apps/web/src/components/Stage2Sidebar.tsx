@@ -2,6 +2,7 @@ import type { HmiScreenConfig, PlcMemory } from '@laddernet/core-plc';
 import type {
   CommWiringStatus,
   IoMappingReport,
+  Netlist,
   ServoWiringStatus,
 } from '@laddernet/core-wiring';
 import {
@@ -13,6 +14,8 @@ import {
 import { IoReferenceTable } from './IoReferenceTable.js';
 
 interface Stage2SidebarProps {
+  questionId?: string;
+  netlist?: Netlist;
   ioMapping: IoMappingReport;
   plcInputs: Record<string, boolean>;
   plcMemory: PlcMemory | null;
@@ -30,6 +33,8 @@ interface Stage2SidebarProps {
 }
 
 export function Stage2Sidebar({
+  questionId,
+  netlist,
   ioMapping,
   plcInputs,
   plcMemory,
@@ -94,6 +99,8 @@ export function Stage2Sidebar({
 
       {/* 即時 I/O（與 HMI）接線對照表 */}
       <IoReferenceTable
+        questionId={questionId}
+        netlist={netlist}
         ioMapping={ioMapping}
         plcInputs={plcInputs}
         plcMemory={plcMemory}

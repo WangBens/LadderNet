@@ -1,0 +1,546 @@
+/* =========================================================================
+ * Phase 7.2：01300 第五題「自動門開閉控制」（01300-10802105）單屏擬真樣式
+ * - 嚴守全站 Q1–Q6 單屏 5 條準則：1440×900 與 1536×743 皆 0px 垂直捲動、0px WatchBar 裁切
+ * - 上方寬幅自動門機構 SVG（viewBox 1040×158，水平覆蓋 ≥ 92%，門洞直接點擊切換 PH）
+ * - 下方 64:36 雙欄：左 1:1 操作門板、右三層盤內 DIN 鋁軌（NFB+CB1/CB2 → MC1/MC2 → 置中獨立 TH 9A）
+ * ========================================================================= */
+
+.plant-panel.is-q5-panel,
+.stage-0-guide-layout .plant-panel.is-q5-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px 8px 4px;
+}
+
+.q5-door-stage {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 6px 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.q5-door-telemetry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-height: 20px;
+}
+.q5-door-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.q5-door-title-group strong {
+  font-size: 12px;
+  color: #f1f5f9;
+}
+.q5-state-pill {
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: #cbd5e1;
+}
+.q5-state-pill.is-open {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: #22c55e;
+  color: #86efac;
+}
+.q5-state-pill.is-close {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+.q5-state-pill.is-danger {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: #ef4444;
+  color: #fecaca;
+}
+.q5-state-pill.is-poweroff {
+  background: rgba(71, 85, 105, 0.32);
+  border-color: #64748b;
+  color: #e2e8f0;
+}
+
+.q5-door-readouts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.q5-tele-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #0c1322;
+  border: 1px solid #26354f;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.q5-tele-chip b {
+  color: #e2e8f0;
+}
+.q5-tele-chip.is-lit-green {
+  border-color: rgba(34, 197, 94, 0.7);
+  color: #86efac;
+}
+.q5-tele-chip.is-lit-green b {
+  color: #4ade80;
+}
+.q5-tele-chip.is-lit-amber {
+  border-color: rgba(245, 158, 11, 0.7);
+  color: #fde68a;
+}
+.q5-tele-chip.is-lit-amber b {
+  color: #fbbf24;
+}
+.q5-tele-chip.is-lit-red {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: rgba(127, 29, 29, 0.28);
+  color: #fecaca;
+}
+.q5-tele-chip.is-lit-red b {
+  color: #fca5a5;
+}
+
+/* 寬幅自動門機構 SVG（viewBox 1040×142，高寬比 7.32:1 確保 1536×743 亦滿幅零黑邊） */
+.q5-door-svg {
+  width: 100%;
+  height: clamp(134px, 19.5vh, 170px);
+  display: block;
+}
+.stage-0-guide-layout .q5-door-svg {
+  height: clamp(114px, 16.5vh, 148px);
+}
+
+.q5-ph-doorway-hit {
+  cursor: pointer;
+  outline: none;
+}
+.q5-ph-doorway-hit:hover {
+  fill: rgba(249, 115, 22, 0.08);
+}
+.q5-ph-doorway-hit.is-highlighted {
+  stroke: #fb923c;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+
+/* 下方 64:36 單屏雙欄 */
+.plant-hardware-bay.is-q5-bay,
+.stage-0-guide-layout .plant-hardware-bay.is-q5-bay {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 64fr) minmax(308px, 36fr);
+  gap: 8px;
+  align-items: stretch;
+}
+
+/* 左區：1:1 官方操作門板 */
+.control-door-panel.is-q5-door,
+.stage-0-guide-layout .control-door-panel.is-q5-door {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px 7px;
+  min-height: 0;
+  background: #172030;
+  border: 1.5px solid var(--border-strong);
+  box-shadow: none;
+}
+
+/* 門板上排：VM+VS ｜ AM+AS ｜ PH 活體感測切換卡 */
+.q5-door-top-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(146px, 1.04fr);
+  gap: 8px;
+  align-items: stretch;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(11, 17, 32, 0.52);
+  border: 1px solid #26354f;
+}
+
+.q5-meter-unit {
+  display: grid;
+  grid-template-columns: minmax(76px, 1fr) minmax(66px, 0.85fr);
+  gap: 6px;
+  align-items: center;
+}
+
+/* 門板 PH 紅外線活體感測切換卡 */
+.q5-ph-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: #0c1322;
+  border: 1px solid #334155;
+}
+.q5-ph-card.is-active {
+  border-color: rgba(239, 68, 68, 0.78);
+  background: rgba(69, 10, 10, 0.34);
+}
+.q5-ph-card-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+.q5-ph-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1.5px solid #475569;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 120ms ease;
+}
+.q5-ph-toggle-btn:hover {
+  border-color: #38bdf8;
+}
+.q5-ph-toggle-btn.is-triggered {
+  border-color: #ef4444;
+  background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%);
+  color: #fef2f2;
+}
+.q5-ph-led {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #475569;
+  border: 1px solid #94a3b8;
+  flex-shrink: 0;
+}
+.q5-ph-toggle-btn.is-triggered .q5-ph-led {
+  background: #f87171;
+  border-color: #fecaca;
+}
+.q5-ph-btn-text {
+  white-space: nowrap;
+}
+.q5-ph-sub {
+  font-size: 9.5px;
+  color: #94a3b8;
+  text-align: center;
+  line-height: 1.15;
+}
+
+/* 門板中排（5 件：PL1–PL4 + BZ）與底排（4 件：COS + PB1–PB3） */
+.q5-door-mid-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+  justify-items: center;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(11, 17, 32, 0.52);
+  border: 1px solid #26354f;
+}
+
+.q5-door-bot-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  justify-items: center;
+  padding: 6px 12px;
+  border-radius: 7px;
+  background: rgba(11, 17, 32, 0.52);
+  border: 1px solid #26354f;
+}
+
+.q5-door-slot,
+.is-q5-door .door-slot {
+  flex: none;
+  max-width: none;
+  width: 100%;
+  gap: 2px;
+}
+.is-q5-door .bz-mode-chip {
+  white-space: nowrap;
+  padding: 1px 6px;
+}
+.is-q5-door .hw-shield {
+  width: 100%;
+  max-width: 78px;
+  padding: 3px 4px 5px;
+  gap: 3px;
+}
+.is-q5-door .hw-dome-lamp,
+.is-q5-door .hw-buzzer-grille {
+  width: 34px;
+  height: 34px;
+}
+.is-q5-door .hw-push-bezel {
+  width: 40px;
+  height: 40px;
+  padding: 3.5px;
+}
+.is-q5-door .hw-push-cap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  transition: transform 65ms ease, box-shadow 65ms ease;
+}
+.is-q5-door .hw-rotary-knob.is-cos .knob-bezel {
+  width: 34px;
+  height: 34px;
+}
+.is-q5-door .hw-sub-state.is-auto-text {
+  color: #7dd3fc;
+}
+
+/* PB2 紅色立體 30φ 押扣（與 PB1 綠、PB3 黃組成標準三色門板） */
+.hw-push-bezel.is-red .hw-push-cap {
+  background: radial-gradient(circle at 35% 30%, #fca5a5 0%, #ef4444 52%, #b91c1c 100%);
+  border: 1.5px solid #991b1b;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55), inset 0 2px 3px rgba(255, 255, 255, 0.48);
+}
+.hw-push-bezel.is-red.is-pressed .hw-push-cap {
+  transform: scale(0.9) translateY(1.5px);
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(239, 68, 68, 0.6);
+}
+
+/* === 右區：三層盤內 DIN 鋁軌器具（NFB+CB1/CB2 → MC1/MC2 → 獨立置中共用 TH 9A） === */
+.din-apparatus-panel.is-q5-din,
+.stage-0-guide-layout .din-apparatus-panel.is-q5-din {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px 7px 6px;
+  min-height: 0;
+  border: 1.5px solid var(--border-strong);
+  box-shadow: none;
+}
+
+/* 上軌：NFB ＋ CB1 ＋ CB2 */
+.din-rail-row.is-q5-top-rail {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(86px, 1.05fr) minmax(0, 0.95fr) minmax(0, 0.95fr);
+  gap: 6px;
+  align-items: stretch;
+}
+.is-q5-din .hw-mccb {
+  min-width: 82px;
+  max-width: 112px;
+}
+.is-q5-din .mccb-body {
+  padding: 3px 4px 4px;
+  gap: 2px;
+}
+.is-q5-din .mccb-lever-well {
+  height: 40px;
+}
+.is-q5-din .din-breaker.is-1p {
+  min-width: 0;
+  width: 100%;
+  padding: 4px 5px;
+  gap: 2px;
+}
+
+/* 中軌：並排 MC1 / MC2（含 §6.5 強制吸合撥片，確保 Shihlin / 21NC / 22NC 零裁切） */
+.din-rail-row.is-q5-mc-rail {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}
+.is-q5-din .hw-mcth-unit {
+  width: 100%;
+  max-width: none;
+}
+.is-q5-din .hw-mcth-unit.is-compact .mc-front-faceplate {
+  padding: 4px 3px;
+}
+.is-q5-din .hw-mcth-unit.is-compact .mc-face-center {
+  grid-template-columns: minmax(0, 0.84fr) 24px minmax(0, 1.12fr);
+  gap: 1.5px;
+}
+.is-q5-din .hw-mcth-unit.is-compact .mc-plunger-well {
+  height: 34px;
+}
+.is-q5-din .hw-mcth-unit.is-compact .mc-plunger-block {
+  width: 15px;
+  height: 12px;
+}
+.is-q5-din .hw-mcth-unit.is-compact .mc-right-aux {
+  font-size: 6px;
+  overflow: visible;
+}
+.is-q5-din .hw-mcth-unit.is-compact .mc-shihlin-mark {
+  font-size: 6.4px;
+  letter-spacing: -0.25px;
+}
+.is-q5-din .mc-force-tab {
+  font-size: 9.5px;
+  padding: 2.5px 4px;
+}
+
+/* 下軌：單顆置中獨立積熱電驛 TH 9A（明確保護共用馬達 M） */
+.din-rail-row.is-q5-th-rail {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.hw-mcth-unit.is-th-standalone {
+  width: min(100%, 236px);
+  max-width: 236px;
+}
+.hw-th-chassis.is-standalone {
+  width: 100%;
+}
+.th-shared-motor-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #93c5fd;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  white-space: nowrap;
+}
+.is-q5-din .hw-th-chassis.is-standalone .th-body-controls.is-two-btn {
+  padding: 4px 6px;
+  gap: 6px;
+}
+.is-q5-din .hw-th-chassis.is-standalone .th-trip-big-btn,
+.is-q5-din .hw-th-chassis.is-standalone .th-reset-big-btn {
+  min-height: 36px;
+  padding: 3px 6px;
+}
+
+/* 較矮視口（1536×743）：關卡 3 與關卡 0 皆保底 0px 垂直捲動 ＋ 0px WatchBar 裁切 ＋ 三層 DIN 器具不壓扁 */
+@media (max-height: 820px) {
+  .q5-door-svg {
+    height: 132px;
+  }
+  .stage-0-guide-layout .q5-door-svg {
+    height: 112px;
+  }
+  .control-door-panel.is-q5-door,
+  .stage-0-guide-layout .control-door-panel.is-q5-door {
+    gap: 4px;
+    padding: 4px 8px 5px;
+  }
+  .q5-door-top-row {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .q5-door-mid-row,
+  .q5-door-bot-row {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .is-q5-door .hw-dome-lamp,
+  .is-q5-door .hw-buzzer-grille {
+    width: 28px;
+    height: 28px;
+  }
+  .is-q5-door .hw-push-bezel {
+    width: 34px;
+    height: 34px;
+    padding: 3px;
+  }
+  .is-q5-door .hw-rotary-knob.is-cos .knob-bezel {
+    width: 28px;
+    height: 28px;
+  }
+  .is-q5-door .hw-nameplate-top {
+    font-size: 9.5px;
+  }
+  .is-q5-door .hw-sub-state {
+    font-size: 8.8px;
+  }
+  .q5-ph-toggle-btn {
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+  .din-apparatus-panel.is-q5-din,
+  .stage-0-guide-layout .din-apparatus-panel.is-q5-din {
+    gap: 3px;
+    padding: 4px 6px;
+  }
+  .is-q5-din .mccb-lever-well {
+    height: 30px;
+  }
+  .is-q5-din .mccb-rating {
+    font-size: 7px;
+  }
+  .is-q5-din .din-breaker.is-1p {
+    padding: 2.5px 4px;
+  }
+  .is-q5-din .breaker-lever-slot {
+    height: 20px;
+  }
+  .is-q5-din .mc-screw-strip {
+    padding: 1.5px 4px;
+  }
+  .is-q5-din .hw-mcth-unit.is-compact .mc-front-faceplate {
+    padding: 2.5px 3px;
+  }
+  .is-q5-din .hw-mcth-unit.is-compact .mc-plunger-well {
+    height: 28px;
+  }
+  .is-q5-din .mc-force-bar {
+    padding: 2px 3px;
+  }
+  .is-q5-din .mc-force-tab {
+    font-size: 8.8px;
+    padding: 1.5px 3px;
+  }
+  .is-q5-din .hw-th-chassis.is-standalone .th-head-strip {
+    padding: 2.5px 6px;
+  }
+  .is-q5-din .hw-th-chassis.is-standalone .th-body-controls.is-two-btn {
+    padding: 3px 5px;
+    gap: 5px;
+  }
+  .is-q5-din .hw-th-chassis.is-standalone .th-trip-big-btn,
+  .is-q5-din .hw-th-chassis.is-standalone .th-reset-big-btn {
+    min-height: 28px;
+    padding: 2px 4px;
+  }
+  .is-q5-din .hw-th-chassis.is-standalone .th-btn-sub {
+    font-size: 8px;
+  }
+}

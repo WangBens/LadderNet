@@ -52,17 +52,20 @@ export function WiringAuditPanel({
   onSkipWiringToStage2,
 }: WiringAuditPanelProps) {
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
+  const hasExternalPsu = questionUi.hasExternalPsu ?? true;
   const hasHmiPowerUnit = questionUi.hasHmiPowerUnit ?? questionUi.hasHmi;
   const hasServoDrive = questionUi.hasServoDrive ?? false;
   const hasLoadCellModule = questionUi.hasLoadCellModule ?? false;
   const questionNoLabel =
-    questionId === 'q4'
-      ? '第 4 題'
-      : questionId === 'q3'
-        ? '第 3 題'
-        : questionId === 'q2'
-          ? '第 2 題'
-          : '第 1 題';
+    questionId === 'q5'
+      ? '第 5 題'
+      : questionId === 'q4'
+        ? '第 4 題'
+        : questionId === 'q3'
+          ? '第 3 題'
+          : questionId === 'q2'
+            ? '第 2 題'
+            : '第 1 題';
   const wiredInputCount = liveIoMapping.inputs.filter((i) => i.wired).length;
   const wiredOutputCount = liveIoMapping.outputs.filter((o) => o.wired).length;
   const internalDcViolation = !allowPlcInternalDc24v && liveIoMapping.usesPlcInternalDc24v;
@@ -133,24 +136,33 @@ export function WiringAuditPanel({
             {liveIoMapping.plcAcPowered ? 'AC 220V 已受電' : '尚未接 L / N'}
           </strong>
         </div>
-        <div className="audit-summary-row">
-          <span>DC 24V POWER</span>
-          <strong
-            className={
-              internalDcViolation
-                ? 'is-bad'
+        {hasExternalPsu ? (
+          <div className="audit-summary-row">
+            <span>DC 24V POWER</span>
+            <strong
+              className={
+                internalDcViolation
+                  ? 'is-bad'
+                  : liveIoMapping.psuAcPowered
+                    ? 'is-ok'
+                    : 'is-muted'
+              }
+            >
+              {internalDcViolation
+                ? '誤接 PLC 內部 24V'
                 : liveIoMapping.psuAcPowered
-                  ? 'is-ok'
-                  : 'is-muted'
-            }
-          >
-            {internalDcViolation
-              ? '誤接 PLC 內部 24V'
-              : liveIoMapping.psuAcPowered
-                ? 'DC 24V 輸出中'
-                : '尚未接 AC L / N'}
-          </strong>
-        </div>
+                  ? 'DC 24V 輸出中'
+                  : '尚未接 AC L / N'}
+            </strong>
+          </div>
+        ) : (
+          <div className="audit-summary-row">
+            <span>PLC 內建 DC 24V</span>
+            <strong className={liveIoMapping.plcAcPowered ? 'is-ok' : 'is-muted'}>
+              {liveIoMapping.plcAcPowered ? '內建 +24V/0V 就緒' : '待接 PLC AC 220V'}
+            </strong>
+          </div>
+        )}
         {questionUi.hasSafetyRelay ? (
           <div className="audit-summary-row">
             <span>安全電驛 XPS-AF</span>
@@ -318,7 +330,22 @@ export function WiringAuditPanel({
         {presentation === null ? (
           <div className="audit-guide">
             <p>完成配線後按「審核外部接線」，4 大必過重點：</p>
-            {questionId === 'q3' ? (
+            {questionId === 'q5' ? (
+              <ul>
+                <li>
+                  <strong>交流受電與純 AC COM</strong>：<code>AC 220V</code> 黃線接 PLC <code>L/N</code> 與 <code>COM1–COM3</code>；輸入採 PLC 內建 <code>+24V/0V</code> 藍線（免外掛 PSU）。
+                </li>
+                <li>
+                  <strong>PL1 / PL2 經 MC (§6.1)</strong>：<code>PL1</code> 經 <code>MC1a-2 // MC1b-2</code>、<code>PL2</code> 經 <code>MC2a-2 // MC2b-2</code>（禁 PLC 直驅）。
+                </li>
+                <li>
+                  <strong>外部常閉互鎖 (§6.2)</strong>：<code>MC1</code> 串 <code>CB1 → MC2b-1</code>、<code>MC2</code> 串 <code>CB2 → MC1b-1</code>。
+                </li>
+                <li>
+                  <strong>TH 1b 與回授 (§6.3 / §6.5)</strong>：<code>TH</code> 必採常閉 <code>b</code> 接點，<code>MC1a-1</code>/<code>MC2a-1</code> 獨立接回 PLC <code>X</code> 點。
+                </li>
+              </ul>
+            ) : questionId === 'q3' ? (
               <ul>
                 <li>
                   <strong>電晶體汲極架構</strong>：<code>FX3U-32MT</code> 須採 <code>S/S → PSU 24V+</code>、<code>COM1–COM3 → PSU 0V</code>（全數控制迴路藍線，僅 PLC/PSU 受電黃線）。

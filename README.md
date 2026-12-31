@@ -11,7 +11,7 @@
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0ea5e9?style=for-the-badge&logo=githubpages&logoColor=white)](https://wangbens.github.io/LadderNet/)
 [![CI Status](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml)
-[![Tests](https://img.shields.io/badge/Vitest-214%20Passed%20(46%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
+[![Tests](https://img.shields.io/badge/Vitest-240%20Passed%20(53%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20%7C%20Zero%20any-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](#架構設計與核心原則)
 [![Zero Backend](https://img.shields.io/badge/Architecture-100%25%20Client--Side-facc15?style=for-the-badge&logo=vite&logoColor=black)](#系統架構)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
@@ -41,15 +41,15 @@
 
 ## ✨ 題庫大廳與多階段互動學習閉環
 
-網站開機即進入 **「01300 工業配線乙級 · 題庫大廳」**，已完整開放 **第 1 題「自動啟閉控制（4 關卡）」**、**第 2 題「兩部抽水機控制（含 7 吋 HMI · 5 關卡）」**、**第 3 題「多段行程教導運轉定位與顯示控制（FX3U-32MT + 士林 SDE-010A2 + 內建雙頁 HMI · 4 關卡）」** 與 **第 4 題「粉料秤重控制系統（FX3U-32MR 混壓 + 永宏 FBs-1HLC5 CH2 RS-485 + 4 位 BCD 指撥 DSW + 圖 4-7 內建 HMI · 4 關卡）」**，每題皆按題按關卡 Code Splitting 動態拆包並獨立自動存檔於本機 `localStorage`（`laddernet:workspace:v1:<questionId>`），重整或切題零遺失：
+網站開機即進入 **「01300 工業配線乙級 · 題庫大廳」**，已完整開放 **第 1 題「自動啟閉控制（4 關卡）」**、**第 2 題「兩部抽水機控制（含 7 吋 HMI · 5 關卡）」**、**第 3 題「多段行程教導運轉定位與顯示控制（FX3U-32MT + 士林 SDE-010A2 + 內建雙頁 HMI · 4 關卡）」**、**第 4 題「粉料秤重控制系統（FX3U-32MR 混壓 + 永宏 FBs-1HLC5 CH2 RS-485 + 4 位 BCD 指撥 DSW + 圖 4-7 內建 HMI · 4 關卡）」** 與 **第 5 題「自動門開閉控制（FX3U-32MR 免外掛 PSU + 2a2b 正反轉外部常閉互鎖 + PL1/PL2 經 MC + 紅外線活體防夾 PH + §6.4/§6.5 · 4 關卡）」**，每題皆按題按關卡 Code Splitting 動態拆包並獨立自動存檔於本機 `localStorage`（`laddernet:workspace:v1:<questionId>`），重整或切題零遺失：
 
 | 關卡 | 功能模組 | 核心能力與亮點 |
 | :---: | :--- | :--- |
 | **關卡 0** | **🧭 題目動作導覽與工廠實務** | 獨立黃金沙盒，零污染練習進度；支援 **互動步驟教學**（動作前自動暫停、發光框選目標元件、點擊即刻 LIVE 續跑、右側單步對照官方評分表與「工廠為什麼這樣設計？」）與 **自由探索模式**（含官方全項評分總覽、`Space` 定格與 `1x/2x/4x` 倍速）。 |
-| **關卡 1** | **🔌 外部接線盤（電氣符號 CAD）** | 擬真 **FX3G/3U MR（`C0–C5`）**、**FX3U-32MT 電晶體汲極（`COM1–COM3`）** 與 **FX3U-32MR 混壓通訊型（`COM1–COM4` ＋ 右側 CH2 RS-485）**、**直立藍框 `DC 24V POWER`**、**`XPS-AF` 安全電驛（Q1）** / **7 吋 `HMI` 電源座（Q2–Q4）** / **士林 `SDE-010A2` 伺服驅動器（Q3）** / **永宏 `FBs-1HLC5` 稱重模組與 4 位 BCD `DSW` 指撥模組（Q4）**；支援 **AC 220V 黃線 / DC 24V 藍線**、硬體避讓、`14px` 異電位分軌、`6px` 圓弧跳線、同電位 MST 共用母線與三態外部接線審核（Q1 10 項 / Q2 9 項 / Q3 10 項 / Q4 10 項）。 |
+| **關卡 1** | **🔌 外部接線盤（電氣符號 CAD）** | 擬真 **FX3G/3U MR（`C0–C5`）**、**FX3U-32MT 電晶體汲極（`COM1–COM3`）**、**FX3U-32MR 混壓通訊型（`COM1–COM4` ＋ 右側 CH2 RS-485）** 與 **FX3U-32MR 純交流繼電器型（免外掛 PSU，2 座常駐主體）**、**直立藍框 `DC 24V POWER`**、**`XPS-AF` 安全電驛（Q1）** / **7 吋 `HMI` 電源座（Q2–Q4）** / **士林 `SDE-010A2` 伺服驅動器（Q3）** / **永宏 `FBs-1HLC5` 稱重模組與 4 位 BCD `DSW` 指撥模組（Q4）**；支援 **AC 220V 黃線 / DC 24V 藍線**、2a2b 獨立 `a/b` 輔助接點與對照型 `PH` 符號、硬體避讓、`14px` 異電位分軌、`6px` 圓弧跳線、同電位 MST 共用母線與三態外部接線審核（Q1–Q5 9～10 項）。 |
 | **關卡 2 (Q2)** | **🖥️ 7 吋全彩 HMI 視覺設計器** | 第 2 題專屬 800×480 等比縮放觸控畫面設計器，支援課本 2-9 描圖參考線、10px 吸附拖曳與縮放、`zundo` 50 步復原、位元指示燈（`PL1–PL6`/`EMS`）、按鈕（`PB1`/`PB2`，嚴格限綁內部 `M` 區）、三段切換開關（`COS1` 支援 **脈衝計數器 `M3+C0`** 與 **3-Bit 直綁** 雙模式）、14 處文字與姓名崗位即時連動及 5 項官方合規審核。 |
 | **關卡 2/3** | **🪜 GX Works2 12 欄階梯圖編輯器** | 無縫一整片工作表、**12 欄金屬漸層多詞元指令方塊**（含 4 格比較 `CMP`、5 格定位 `[DDRVA/DDRVI/DZRN]` 與 `[DSW]`、6 格通訊 `[ADPRW]`、`[SET][S0]`、`[STL][S0]`、`[OUT][T250][K50]`、`[ZRST]`）、**8 色循環 `STL` 連續左邊框**、**免指令前綴簡寫直打**（`x1`→常開、`y1`→線圈、`t250 k50`→積算計時器）、**實體軟元件中文註解開關**、`Ctrl+方向鍵` 拉收線、`F4` 自動壓縮、專屬頁內 `Ctrl+F` 搜尋、**跨題階梯圖 `.json` 無損匯出／匯入**與右側即時 I/O（及 HMI／伺服／RS-485）雙對照表。 |
-| **關卡 3/4** | **🏭 1:1 擬真電盤模擬、自動批改與 AI 除錯** | 共用擬真工業器具庫（方形拉絲梅花旋鈕 `VS`/`AS`、東元 3P 黑色 `NFB`、士林 `S-P16` 接觸器直結 `TH`、百葉孔 `BZ`、黃底紅蘑菇頭 `PB6`/`EMS`/`PB4`、純旋轉 `MPG` 手搖輪、4 位 BCD 指撥 `ThumbwheelSwitch` 與荷重元 `LoadCellVrKnob`）；支援 **Q1 三段輸送帶（11 大項）**、**Q2 蓄水池／雙泵／水塔與手撥雙球浮球（9 大項）**、**Q3 滾珠螺桿定位滑台＋圖三經典雙頁 HMI（9 大項 107 點）** 與 **Q4 粉料儲料桶／秤重桶／氣壓閘門＋圖 4-7 內建 HMI＋斷電 3s/10s 實測（5 大項 55 點）**，全站雙視口單屏免捲動並附 **BYOK 跨層 AI 除錯助教**。 |
+| **關卡 3/4** | **🏭 1:1 擬真電盤模擬、自動批改與 AI 除錯** | 共用擬真工業器具庫（方形拉絲梅花旋鈕 `VS`/`AS`、東元 3P 黑色 `NFB`、士林 `S-P16` 接觸器直結或獨立 `TH`、百葉孔 `BZ`、黃底紅蘑菇頭 `PB6`/`EMS`/`PB4`、純旋轉 `MPG` 手搖輪、4 位 BCD 指撥 `ThumbwheelSwitch` 與荷重元 `LoadCellVrKnob`）；支援 **Q1 三段輸送帶（11 大項）**、**Q2 蓄水池／雙泵／水塔與手撥雙球浮球（9 大項）**、**Q3 滾珠螺桿定位滑台＋圖三經典雙頁 HMI（9 大項 107 點）**、**Q4 粉料儲料桶／秤重桶／氣壓閘門＋圖 4-7 內建 HMI＋斷電 3s/10s 實測（5 大項 55 點）** 與 **Q5 自動門皮帶傳動／門洞直點活體感測 `PH`／共用 `TH 9A`＋§6.4/§6.5 實測（12 大項 101 點）**，全站雙視口單屏免捲動並附 **BYOK 跨層 AI 除錯助教**。 |
 
 > 
 > | 關卡 0：動作導覽與評分對照 | 關卡 1：課本級正交接線與 MST 共用母線 |
@@ -71,23 +71,23 @@ LadderNet 的核心哲學是 **「絕不在任何物理引擎、批改器或測�
 flowchart TB
     subgraph UI["apps/web (React + Vite + Zustand/Immer/zundo + React Flow · 按題拆包)"]
         LOB["題庫大廳 + 分題自動存檔<br/>QuestionLobby + localStorage"]
-        S0["關卡 0：動作導覽<br/>ActionGuideView (Q1 – Q4)"]
+        S0["關卡 0：動作導覽<br/>ActionGuideView (Q1 – Q5)"]
         S1["關卡 1：外部接線 CAD<br/>WiringBoard + 14px 分軌/避障/跳線"]
         SHMI["關卡 2 (Q2)：7 吋 HMI 設計器<br/>HmiDesigner + HmiLiveScreen"]
         S2["關卡 2/3：12 欄階梯圖<br/>LadderEditor + 註解 + Ctrl+F + JSON 匯出/入"]
-        S3["關卡 3/4：1:1 擬真電盤與批改<br/>Q1–Q4 PlantPanel + GraderPanel"]
+        S3["關卡 3/4：1:1 擬真電盤與批改<br/>Q1–Q5 PlantPanel + GraderPanel"]
     end
 
     subgraph CORE["Pure TypeScript Core Packages (Zero DOM · Zero any · Deterministic)"]
         CW["@laddernet/core-wiring<br/>雙電源域求解 · 伺服 CN1 / 光電<br/>CH2 RS-485 / 4 位 DSW · I/O 反推"]
         CP["@laddernet/core-plc<br/>FX3G/3U VM · 定位 DDRVA/DZRN · DSW/ADPRW<br/>停電保持與確定性 RTC · T250-T255 · HMI 引擎"]
-        CPL["@laddernet/core-plant<br/>Q1 輸送帶 · Q2 雙泵水塔<br/>Q3 伺服滑台 · Q4 粉料秤重＋FBs-1HLC5"]
-        CG["@laddernet/core-grader<br/>20ms 閉迴路批改器<br/>Q1 11 / Q2 9 / Q3 9(107) / Q4 5(55)"]
+        CPL["@laddernet/core-plant<br/>Q1 輸送帶 · Q2 雙泵水塔 · Q3 伺服滑台<br/>Q4 粉料秤重＋FBs-1HLC5 · Q5 自動門機構"]
+        CG["@laddernet/core-grader<br/>20ms 閉迴路批改器<br/>Q1 11 / Q2 9 / Q3 9(107) / Q4 5(55) / Q5 12(101)"]
         CS["@laddernet/core-slicer<br/>跨層反向靜態切片器<br/>靜態錯誤提示 · FNV-1a 指紋"]
     end
 
     subgraph DATA["Question Plugins & AI Pipeline"]
-        DQ["@laddernet/questions<br/>Q1 – Q4 黃金接線 · 黃金/內建 HMI<br/>傳統與步進 STL 黃金解 · Testbench"]
+        DQ["@laddernet/questions<br/>Q1 – Q5 黃金接線 · 黃金/內建 HMI<br/>傳統與步進 STL 黃金解 · Testbench"]
         AI["ai-pipeline/<br/>Node NDJSON Batch CLI<br/>Python 變異器 (550+ 驗證樣本)"]
     end
 

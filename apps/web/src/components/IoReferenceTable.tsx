@@ -1,7 +1,9 @@
+import { validateWiringStage } from '@laddernet/core-grader';
 import type { HmiScreenConfig, PlcMemory } from '@laddernet/core-plc';
 import type {
   CommWiringStatus,
   IoMappingReport,
+  Netlist,
   ServoWiringStatus,
 } from '@laddernet/core-wiring';
 import { useMemo } from 'react';
@@ -13,6 +15,8 @@ import {
 } from '../utils/deviceComments.js';
 
 interface IoReferenceTableProps {
+  questionId?: string;
+  netlist?: Netlist;
   ioMapping: IoMappingReport;
   plcInputs: Record<string, boolean>;
   plcMemory: PlcMemory | null;
@@ -41,6 +45,8 @@ function categoryTag(cat: HmiBindingCategory): string {
 }
 
 export function IoReferenceTable({
+  questionId,
+  netlist,
   ioMapping,
   plcInputs,
   plcMemory,
@@ -54,6 +60,24 @@ export function IoReferenceTable({
     () => extractHmiDeviceBindings(hmiConfig),
     [hmiConfig],
   );
+  const q5Protection = useMemo(() => {
+    if (questionId !== 'q5' || netlist === undefined) return null;
+    const res = validateWiringStage(netlist, 'q5');
+    const byId = new Map(res.checks.map((c) => [c.id, c.passed]));
+    const mc1FbWired = ioMapping.inputs.some(
+      (i) => i.wired && i.contacts.some((c) => c.componentId === 'MC1'),
+    );
+    const mc2FbWired = ioMapping.inputs.some(
+      (i) => i.wired && i.contacts.some((c) => c.componentId === 'MC2'),
+    );
+    return {
+      plViaMc: byId.get('CHECK_Q5_PL_VIA_MC') === true,
+      interlock: byId.get('CHECK_Q5_MC_INTERLOCK') === true,
+      thNc: byId.get('CHECK_Q5_TH_FAILSAFE_NC') === true,
+      outputConfirm:
+        byId.get('CHECK_Q5_SERIES_BREAKERS') === true && mc1FbWired && mc2FbWired,
+    };
+  }, [questionId, netlist, ioMapping.inputs]);
 
   return (
     <div className="io-reference-pane">
@@ -145,6 +169,24 @@ export function IoReferenceTable({
             {commChannel.dswWired
               ? `${commChannel.dswDataStartX}/${commChannel.dswStrobeStartY}`
               : '未完成'}
+          </span>
+        </div>
+      )}
+
+      {/* 第 5 題專屬：§6.1–§6.5 硬體互鎖與保護即時狀態帶 */}
+      {q5Protection !== null && (
+        <div className="io-servo-strip" aria-label="第五題互鎖與安全保護狀態">
+          <span className={`io-com-chip ${q5Protection.plViaMc ? 'is-ok' : ''}`}>
+            §6.1 PL經MC:{q5Protection.plViaMc ? '✓' : '待檢'}
+          </span>
+          <span className={`io-com-chip ${q5Protection.interlock ? 'is-ok' : ''}`}>
+            §6.2 外部互鎖:{q5Protection.interlock ? '✓' : '待檢'}
+          </span>
+          <span className={`io-com-chip ${q5Protection.thNc ? 'is-ok' : ''}`}>
+            §6.3 TH 1b:{q5Protection.thNc ? '✓' : '待檢'}
+          </span>
+          <span className={`io-com-chip ${q5Protection.outputConfirm ? 'is-ok' : ''}`}>
+            §6.5 回授/CB:{q5Protection.outputConfirm ? '✓' : '待檢'}
           </span>
         </div>
       )}

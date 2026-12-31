@@ -3,6 +3,7 @@ import type {
   Q2PlantSnapshot,
   Q3PlantSnapshot,
   Q4PlantSnapshot,
+  Q5PlantSnapshot,
 } from '@laddernet/core-plant';
 import type { PlcMemory } from '@laddernet/core-plc';
 import {
@@ -45,6 +46,7 @@ import {
 import { getQuestionUi } from '../questions/registry.js';
 import type { AddWireResult } from '../store/useWorkspaceStore.js';
 import {
+  FX3U_32MR_COM_GROUPS,
   FX3U_MR_COMM_COM_GROUPS,
   FX3U_MT_COM_GROUPS,
   FX3U_MT_INPUT_ADDRESSES,
@@ -89,7 +91,12 @@ interface WiringBoardProps {
   hmiPolarityReversed: boolean;
   allowPlcInternalDc24v: boolean;
   plcMemory: PlcMemory | null;
-  plantSnapshot: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot | Q4PlantSnapshot;
+  plantSnapshot:
+    | Q1PlantSnapshot
+    | Q2PlantSnapshot
+    | Q3PlantSnapshot
+    | Q4PlantSnapshot
+    | Q5PlantSnapshot;
   onSetActiveWireColor: (color: WireColor) => void;
   onPlaceComponent: (
     id: WiringComponentId,
@@ -133,22 +140,35 @@ const SUBSTANTIVE_WIRING_ERROR_CODES = new Set([
 
 type WiringConfirmKind = 'CLEAR' | 'LOAD_GOLDEN' | 'SKIP_TO_STAGE2';
 
+type AnyWiringPlantSnapshot =
+  | Q1PlantSnapshot
+  | Q2PlantSnapshot
+  | Q3PlantSnapshot
+  | Q4PlantSnapshot
+  | Q5PlantSnapshot;
+
 function isQ1Snapshot(
-  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot | Q4PlantSnapshot,
+  snap: AnyWiringPlantSnapshot,
 ): snap is Q1PlantSnapshot {
   return 'safetyRelay' in snap;
 }
 
 function isQ3Snapshot(
-  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot | Q4PlantSnapshot,
+  snap: AnyWiringPlantSnapshot,
 ): snap is Q3PlantSnapshot {
   return 'slide' in snap;
 }
 
 function isQ4Snapshot(
-  snap: Q1PlantSnapshot | Q2PlantSnapshot | Q3PlantSnapshot | Q4PlantSnapshot,
+  snap: AnyWiringPlantSnapshot,
 ): snap is Q4PlantSnapshot {
   return 'weightKg' in snap;
+}
+
+function isQ5Snapshot(
+  snap: AnyWiringPlantSnapshot,
+): snap is Q5PlantSnapshot {
+  return 'door' in snap;
 }
 
 function WiringBoardInner({
@@ -315,27 +335,32 @@ function WiringBoardInner({
   }, [placedById, selectedCompId]);
 
   const plcModel = questionUi.plcModel ?? 'FX3U_MR';
+  const hasExternalPsu = questionUi.hasExternalPsu ?? true;
   const hasHmiPowerUnit = questionUi.hasHmiPowerUnit ?? questionUi.hasHmi;
   const hasServoDrive = questionUi.hasServoDrive ?? false;
   const hasLoadCellModule = questionUi.hasLoadCellModule ?? false;
   const hasThumbwheelModule = questionUi.hasThumbwheelModule ?? false;
   const questionNoLabel =
-    questionId === 'q4'
-      ? '第 4 題'
-      : questionId === 'q3'
-        ? '第 3 題'
-        : questionId === 'q2'
-          ? '第 2 題'
-          : '第 1 題';
+    questionId === 'q5'
+      ? '第 5 題'
+      : questionId === 'q4'
+        ? '第 4 題'
+        : questionId === 'q3'
+          ? '第 3 題'
+          : questionId === 'q2'
+            ? '第 2 題'
+            : '第 1 題';
 
   const pinToNodeIdMap = useMemo(() => {
     const map = new Map<string, string>();
     map.set('pwr_ac_l', 'ac_power_source');
     map.set('pwr_ac_n', 'ac_power_source');
-    map.set('psu_ac_l', 'psu_unit');
-    map.set('psu_ac_n', 'psu_unit');
-    map.set('psu_dc_pos', 'psu_unit');
-    map.set('psu_dc_gnd', 'psu_unit');
+    if (hasExternalPsu) {
+      map.set('psu_ac_l', 'psu_unit');
+      map.set('psu_ac_n', 'psu_unit');
+      map.set('psu_dc_pos', 'psu_unit');
+      map.set('psu_dc_gnd', 'psu_unit');
+    }
     if (questionUi.hasSafetyRelay) {
       map.set('sr_dc_pos', 'sr_unit');
       map.set('sr_dc_gnd', 'sr_unit');
@@ -403,6 +428,18 @@ function WiringBoardInner({
           map.set(`plc_${yAddr.toLowerCase()}`, 'plc_unit');
         }
       }
+    } else if (plcModel === 'FX3U_32MR') {
+      map.set('pwr_24v', 'plc_unit');
+      map.set('pwr_0v', 'plc_unit');
+      for (const addr of FX3U_MT_INPUT_ADDRESSES) {
+        map.set(`plc_${addr.toLowerCase()}`, 'plc_unit');
+      }
+      for (const grp of FX3U_32MR_COM_GROUPS) {
+        map.set(grp.comId, 'plc_unit');
+        for (const yAddr of grp.outputs) {
+          map.set(`plc_${yAddr.toLowerCase()}`, 'plc_unit');
+        }
+      }
     } else {
       map.set('pwr_24v', 'plc_unit');
       map.set('pwr_0v', 'plc_unit');
@@ -427,6 +464,7 @@ function WiringBoardInner({
   }, [
     placedComponents,
     questionUi.hasSafetyRelay,
+    hasExternalPsu,
     hasHmiPowerUnit,
     hasServoDrive,
     hasLoadCellModule,
@@ -437,46 +475,60 @@ function WiringBoardInner({
 
   const getDeviceActive = useCallback(
     (id: WiringComponentId): boolean => {
-      if (isQ1Snapshot(plantSnapshot)) {
-        if (isQ4Snapshot(plantSnapshot)) {
+      if (isQ5Snapshot(plantSnapshot)) {
         const c = plantSnapshot.controls;
         const l = plantSnapshot.loads;
+        const mc1On = l.MC1 || c.forceMc1Closed;
+        const mc2On = l.MC2 || c.forceMc2Closed;
         switch (id) {
-          case 'LT1':
-            return c.lt1Full;
-          case 'LT2':
-            return c.lt2Full;
-          case 'LT3':
-            return c.lt3Full;
-          case 'COS5':
-            return plantSnapshot.gateClosed;
+          case 'COS':
+            return c.cosPosition === '2';
           case 'PB1':
             return c.pb1Pressed;
           case 'PB2':
             return c.pb2Pressed;
           case 'PB3':
             return c.pb3Pressed;
-          case 'PB4':
-            return c.pb4EmsLatched;
+          case 'LS1':
+            return plantSnapshot.ls1Active;
+          case 'LS2':
+            return plantSnapshot.ls2Active;
+          case 'PH':
+            return c.personPresent;
           case 'TH':
             return !c.thTripped;
-          case 'BZ':
-            return l.BZ;
+          case 'CB1':
+            return c.cb1On;
+          case 'CB2':
+            return c.cb2On;
+          case 'MC1':
+          case 'MC1_FB':
+          case 'MC1_NO2':
+          case 'MC1_NC2':
+          case 'MC1_IL':
+            return mc1On;
+          case 'MC2':
+          case 'MC2_FB':
+          case 'MC2_NO2':
+          case 'MC2_NC2':
+          case 'MC2_IL':
+            return mc2On;
           case 'PL1':
             return l.PL1;
           case 'PL2':
             return l.PL2;
           case 'PL3':
             return l.PL3;
-          case 'MC1':
-            return l.MC1;
-          case 'MC2':
-            return l.MC2;
+          case 'PL4':
+            return l.PL4;
+          case 'BZ':
+            return l.BZ;
           default:
             return false;
         }
       }
-      const c = plantSnapshot.controls;
+      if (isQ1Snapshot(plantSnapshot)) {
+        const c = plantSnapshot.controls;
         const l = plantSnapshot.loads;
         switch (id) {
           case 'PB2':
@@ -520,45 +572,7 @@ function WiringBoardInner({
         }
       }
       if (isQ3Snapshot(plantSnapshot)) {
-        if (isQ4Snapshot(plantSnapshot)) {
         const c = plantSnapshot.controls;
-        const l = plantSnapshot.loads;
-        switch (id) {
-          case 'LT1':
-            return c.lt1Full;
-          case 'LT2':
-            return c.lt2Full;
-          case 'LT3':
-            return c.lt3Full;
-          case 'COS5':
-            return plantSnapshot.gateClosed;
-          case 'PB1':
-            return c.pb1Pressed;
-          case 'PB2':
-            return c.pb2Pressed;
-          case 'PB3':
-            return c.pb3Pressed;
-          case 'PB4':
-            return c.pb4EmsLatched;
-          case 'TH':
-            return !c.thTripped;
-          case 'BZ':
-            return l.BZ;
-          case 'PL1':
-            return l.PL1;
-          case 'PL2':
-            return l.PL2;
-          case 'PL3':
-            return l.PL3;
-          case 'MC1':
-            return l.MC1;
-          case 'MC2':
-            return l.MC2;
-          default:
-            return false;
-        }
-      }
-      const c = plantSnapshot.controls;
         const s = plantSnapshot.slide;
         const l = plantSnapshot.loads;
         switch (id) {
@@ -777,11 +791,13 @@ function WiringBoardInner({
     ],
   );
 
-  const cosPosForCanvas: '1' | '2' = isQ1Snapshot(plantSnapshot)
+  const cosPosForCanvas: '1' | '2' = isQ5Snapshot(plantSnapshot)
     ? plantSnapshot.controls.cosPosition
-    : isQ3Snapshot(plantSnapshot) || isQ4Snapshot(plantSnapshot)
-      ? '1'
-      : plantSnapshot.controls.cos2Position;
+    : isQ1Snapshot(plantSnapshot)
+      ? plantSnapshot.controls.cosPosition
+      : isQ3Snapshot(plantSnapshot) || isQ4Snapshot(plantSnapshot)
+        ? '1'
+        : plantSnapshot.controls.cos2Position;
   const safeReadyForCanvas = isQ1Snapshot(plantSnapshot)
     ? plantSnapshot.safetyRelay.safeReady
     : false;
@@ -859,14 +875,16 @@ function WiringBoardInner({
         });
       }
 
-      fixedNodes.push({
-        id: 'psu_unit',
-        type: 'psuUnit',
-        position: hasServoDrive || hasLoadCellModule ? { x: -182, y: 186 } : { x: -112, y: 188 },
-        draggable: false,
-        selectable: false,
-        data: { psuAcPowered, shortNodeIds },
-      });
+      if (hasExternalPsu) {
+        fixedNodes.push({
+          id: 'psu_unit',
+          type: 'psuUnit',
+          position: hasServoDrive || hasLoadCellModule ? { x: -182, y: 186 } : { x: -112, y: 188 },
+          draggable: false,
+          selectable: false,
+          data: { psuAcPowered, shortNodeIds },
+        });
+      }
 
       if (hasHmiPowerUnit) {
         fixedNodes.push({
@@ -995,6 +1013,7 @@ function WiringBoardInner({
     [
       questionId,
       questionUi.hasSafetyRelay,
+      hasExternalPsu,
       hasHmiPowerUnit,
       hasServoDrive,
       hasLoadCellModule,

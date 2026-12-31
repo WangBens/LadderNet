@@ -15,6 +15,7 @@ import {
   McCoilSymbolSvg,
   MpgSymbolSvg,
   PbSymbolSvg,
+  PhotoContactSymbolSvg,
   PhotoSensorSymbolSvg,
   PlSymbolSvg,
   SrContactSymbolSvg,
@@ -123,8 +124,8 @@ export function ElectricalSymbolNode({
     );
   }
 
-  // 1.5 直式水塔浮球液位開關（LS1D / LS1U）與第 4 題儲料桶料位偵測器（LT1–LT3）
-  if (spec.kind === 'FLOAT' || spec.kind === 'LEVEL_SW') {
+  // 1.5 直式水塔浮球液位開關（LS1D / LS1U）、第 4 題儲料桶料位偵測器（LT1–LT3）與第 5 題對照型光電感測器接點（PH）
+  if (spec.kind === 'FLOAT' || spec.kind === 'LEVEL_SW' || spec.kind === 'PHOTO_CONTACT') {
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
     return (
@@ -141,7 +142,9 @@ export function ElectricalSymbolNode({
           isShort={shortSet.has(pinA)}
           title={`${spec.shortLabel} 上端點 A`}
         />
-        {spec.kind === 'LEVEL_SW' ? (
+        {spec.kind === 'PHOTO_CONTACT' ? (
+          <PhotoContactSymbolSvg label={spec.shortLabel} active={data.active} />
+        ) : spec.kind === 'LEVEL_SW' ? (
           <LevelSwitchSymbolSvg label={spec.shortLabel} active={data.active} />
         ) : (
           <FloatSwitchSymbolSvg label={spec.shortLabel} active={data.active} />
@@ -436,14 +439,24 @@ export function ElectricalSymbolNode({
     );
   }
 
-  // 3. 直式 MC1-a ~ MC3-a 常開輔助接點符號
+  // 3. 直式 MC 2a2b 獨立輔助接點符號（支援常開 a 與常閉 b 斜線）
   if (spec.kind === 'MC_AUX') {
     const pinA = spec.pinIds[0]!;
     const pinB = spec.pinIds[1]!;
+    const auxType: 'NO' | 'NC' = spec.goldenContactType ?? 'NO';
+    const auxIdx = spec.auxContactIndex ?? 0;
+    const termPair =
+      auxType === 'NC'
+        ? auxIdx === 1
+          ? ['41', '42']
+          : ['21', '22']
+        : auxIdx === 1
+          ? ['33', '34']
+          : ['13', '14'];
     const pinCls = spec.zone === 'input' ? 'is-dc-pin' : 'is-ac-pin';
     return (
       <div
-        className={`elec-node kind-mc-aux ${data.active ? 'is-live' : ''} ${selected ? 'is-selected' : ''}`}
+        className={`elec-node kind-mc-aux ${auxType === 'NC' ? 'is-mc-nc' : ''} ${data.active ? 'is-live' : ''} ${selected ? 'is-selected' : ''}`}
         title={`${spec.title}（點擊選取拖移或右上角 × 刪除）`}
       >
         {selectionOverlay}
@@ -454,16 +467,20 @@ export function ElectricalSymbolNode({
           className={`top is-symbol-pin ${pinCls}`}
           style={{ left: '50%' }}
           isShort={shortSet.has(pinA)}
-          title={`${spec.shortLabel} 上端點 (13)`}
+          title={`${spec.shortLabel} 上端點 (${termPair[0]})`}
         />
-        <McAuxSymbolSvg label={spec.shortLabel} active={data.active} />
+        <McAuxSymbolSvg
+          label={spec.shortLabel}
+          contactType={auxType}
+          active={data.active}
+        />
         <TerminalHandle
           pinId={pinB}
           position={Position.Bottom}
           className={`bottom is-symbol-pin ${pinCls}`}
           style={{ left: '50%' }}
           isShort={shortSet.has(pinB)}
-          title={`${spec.shortLabel} 下端點 (14)`}
+          title={`${spec.shortLabel} 下端點 (${termPair[1]})`}
         />
       </div>
     );

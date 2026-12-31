@@ -13,8 +13,10 @@ interface ContactorThermalStackProps {
   tripped?: boolean;
   /** Phase 5.2：隱藏下方銅腳與積熱電驛（供第 3 題獨立 MC1 直流電磁接觸器複用） */
   hideThermal?: boolean;
-  /** 選配：Q2 §7.4(1) 接觸器強制吸合測試（PLC 未輸出卻吸合） */
+  /** 選配：Q2 §7.4(1) / Q5 §6.5(2) 接觸器強制吸合測試（PLC 未輸出卻吸合） */
   forceClosed?: boolean;
+  /** 強制吸合條文代號（預設 '§7.4'，第 5 題傳 '§6.5'） */
+  forceClauseLabel?: string;
   onToggleForceClosed?: () => void;
   onTripTh?: () => void;
   onResetTh?: () => void;
@@ -43,6 +45,7 @@ export function ContactorThermalStack({
   tripped = false,
   hideThermal = false,
   forceClosed,
+  forceClauseLabel = '§7.4',
   onToggleForceClosed,
   onTripTh,
   onResetTh,
@@ -136,9 +139,9 @@ export function ContactorThermalStack({
               type="button"
               className={`mc-force-tab ${forceClosed ? 'is-forced' : ''}`}
               onClick={onToggleForceClosed}
-              title={`模擬「PLC 未輸出但 ${mcCode} 異常強制吸合」（§7.4(1) 輸出確認故障測試）`}
+              title={`模擬「PLC 未輸出但 ${mcCode} 異常強制吸合」（${forceClauseLabel} 輸出確認故障測試）`}
             >
-              {forceClosed ? '⚡ 強制吸合中（點釋放）' : '⚡ 強制吸合 (§7.4)'}
+              {forceClosed ? '⚡ 強制吸合中（點釋放）' : `⚡ 強制吸合 (${forceClauseLabel})`}
             </button>
           </div>
         )}
@@ -211,6 +214,101 @@ export function ContactorThermalStack({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+interface ThermalOverloadBlockProps {
+  thCode?: string;
+  ratedAmps?: number;
+  motorTag: string;
+  tripped: boolean;
+  onTripTh: () => void;
+  onResetTh: () => void;
+  testHighlighted?: boolean;
+  testCallout?: ReactNode;
+  resetHighlighted?: boolean;
+  resetCallout?: ReactNode;
+}
+
+/**
+ * 獨立置中積熱電驛 TH 本體（供第 5 題單顆共用 TH 9A 保護單一正反轉馬達 M）：
+ * 沿用與 ContactorThermalStack 完全一致之士林 TH 直立雙大鈕外觀（紅 TRIP ＋ 藍 RST ＋ OK/TRIP 燈），
+ * 不橫跨 MC1/MC2 亦不因三層鋁軌而壓扁。
+ */
+export function ThermalOverloadBlock({
+  thCode = 'TH',
+  ratedAmps = 9,
+  motorTag,
+  tripped,
+  onTripTh,
+  onResetTh,
+  testHighlighted = false,
+  testCallout,
+  resetHighlighted = false,
+  resetCallout,
+}: ThermalOverloadBlockProps) {
+  return (
+    <div
+      className={`hw-mcth-unit is-th-standalone ${tripped ? 'is-th-tripped' : ''}`}
+      title={`${thCode} (${ratedAmps}A) 積熱電驛 · ${motorTag}：${tripped ? '已過載跳脫' : '正常待機'}`}
+    >
+      <div className="hw-th-chassis is-standalone">
+        <div className="th-head-strip">
+          <div className="th-id-group">
+            <span className="th-code-label">{thCode}</span>
+            <span className="th-rating-chip">{ratedAmps}A</span>
+            <span className="th-shared-motor-tag">{motorTag}</span>
+          </div>
+          <span className={`th-status-flag ${tripped ? 'is-tripped' : ''}`}>
+            <i className="th-status-dot" aria-hidden="true" />
+            {tripped ? 'TRIP 跳脫' : 'OK 正常'}
+          </span>
+        </div>
+
+        <div className="th-body-controls is-two-btn">
+          <div
+            data-guide-target="TH_TEST"
+            className={`th-ctrl-slot ${testHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
+          >
+            {testCallout}
+            <button
+              type="button"
+              className={`th-trip-big-btn ${tripped ? 'is-tripped' : ''}`}
+              onClick={onTripTh}
+              title={`按下 ${thCode} TRIP 鈕模擬電動機過載跳脫`}
+              aria-label={`${thCode} TRIP 測試跳脫`}
+            >
+              <span className="th-btn-title">TRIP</span>
+              <span className="th-btn-sub">{tripped ? '已跳脫' : '過載測試'}</span>
+            </button>
+          </div>
+
+          <div
+            data-guide-target="TH_RESET"
+            className={`th-ctrl-slot ${resetHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
+          >
+            {resetCallout}
+            <button
+              type="button"
+              className={`th-reset-big-btn ${tripped ? 'is-actionable' : ''}`}
+              onClick={onResetTh}
+              title={`按下 ${thCode} 藍色立體 RST 鈕復歸`}
+              aria-label={`${thCode} RESET 復歸`}
+            >
+              <span className="th-btn-title">RST</span>
+              <span className="th-btn-sub">藍色復歸</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="mc-screw-strip bottom" aria-hidden="true">
+          <span className="brass-screw is-small" />
+          <span className="brass-screw is-small" />
+          <span className="brass-screw is-small" />
+          <span className="brass-screw is-small" />
+        </div>
+      </div>
     </div>
   );
 }

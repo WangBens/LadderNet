@@ -69,6 +69,45 @@ const INPUT_SHORT_NAMES: Record<string, string> = {
   PB3: 'PB3出料',
   PB4: 'PB4急停',
   TH: 'TH過載',
+  // Phase 7.2：第 5 題實體輸入預設短名
+  LS1: 'LS1全開',
+  LS2: 'LS2全閉',
+  PH: 'PH活體',
+};
+
+const Q5_INPUT_SHORT_NAMES: Record<string, string> = {
+  COS: 'COS手/自',
+  PB1: 'PB1開門',
+  PB2: 'PB2關門',
+  PB3: 'PB3復歸',
+  LS1: 'LS1全開',
+  LS2: 'LS2全閉',
+  PH: 'PH活體',
+  TH: 'TH過載',
+  MC1: 'MC1a回授',
+  MC2: 'MC2a回授',
+};
+
+const Q5_OUTPUT_SHORT_NAMES: Record<string, string> = {
+  BZ: 'BZ警報',
+  PL1: 'PL1開門',
+  PL2: 'PL2關門',
+  PL3: 'PL3自動',
+  PL4: 'PL4故障',
+  MC1: 'MC1開門',
+  MC2: 'MC2關門',
+};
+
+const Q5_INTERNAL_COMMENTS: Record<string, string> = {
+  M0: '運轉過載',
+  M1: '按PB3消音',
+  M2: '開機過載',
+  M3: '光電防夾',
+  M50: '輸出鎖定',
+  T23: '停2秒',
+  T30: '預告10秒',
+  T34: '停2秒',
+  T50: '輸出確認',
 };
 
 const OUTPUT_SHORT_NAMES: Record<string, string> = {
@@ -159,21 +198,29 @@ export function buildDeviceCommentMap(
   hmiConfig?: HmiScreenConfig | null,
   servoChannel?: ServoWiringStatus | null,
   commChannel?: CommWiringStatus | null,
+  questionId?: string,
 ): Record<string, string> {
   const map: Record<string, string> = {};
+  const isQ5 = questionId === 'q5';
+  const inputDict = isQ5
+    ? { ...INPUT_SHORT_NAMES, ...Q5_INPUT_SHORT_NAMES }
+    : INPUT_SHORT_NAMES;
+  const outputDict = isQ5
+    ? { ...OUTPUT_SHORT_NAMES, ...Q5_OUTPUT_SHORT_NAMES }
+    : OUTPUT_SHORT_NAMES;
 
   for (const inp of ioMapping.inputs) {
     if (!inp.wired) continue;
     const first = inp.contacts[0];
     if (first !== undefined) {
-      const base = INPUT_SHORT_NAMES[first.componentId] ?? first.componentId;
+      const base = inputDict[first.componentId] ?? first.componentId;
       map[inp.address] = base;
     } else if (inp.chainLabel.trim() !== '') {
       const trimmed = inp.chainLabel.trim();
-      const matched = Object.keys(INPUT_SHORT_NAMES).find((k) =>
+      const matched = Object.keys(inputDict).find((k) =>
         trimmed.toUpperCase().includes(k),
       );
-      map[inp.address] = matched ? INPUT_SHORT_NAMES[matched]! : trimmed.slice(0, 7);
+      map[inp.address] = matched ? inputDict[matched]! : trimmed.slice(0, 7);
     }
   }
 
@@ -181,13 +228,21 @@ export function buildDeviceCommentMap(
     if (!out.wired) continue;
     const firstLoad = out.loadIds[0];
     if (firstLoad !== undefined) {
-      map[out.address] = OUTPUT_SHORT_NAMES[firstLoad] ?? firstLoad;
+      map[out.address] = outputDict[firstLoad] ?? firstLoad;
     } else if (out.chainLabel.trim() !== '') {
       const trimmed = out.chainLabel.trim();
-      const matched = Object.keys(OUTPUT_SHORT_NAMES).find((k) =>
+      const matched = Object.keys(outputDict).find((k) =>
         trimmed.toUpperCase().includes(k),
       );
-      map[out.address] = matched ? OUTPUT_SHORT_NAMES[matched]! : trimmed.slice(0, 7);
+      map[out.address] = matched ? outputDict[matched]! : trimmed.slice(0, 7);
+    }
+  }
+
+  if (isQ5) {
+    for (const [dev, text] of Object.entries(Q5_INTERNAL_COMMENTS)) {
+      if (map[dev] === undefined) {
+        map[dev] = text;
+      }
     }
   }
 

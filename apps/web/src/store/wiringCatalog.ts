@@ -71,6 +71,33 @@ export type Q4ComponentId =
   | 'MC1'
   | 'MC2';
 
+export type Q5ComponentId =
+  | 'COS'
+  | 'PB1'
+  | 'PB2'
+  | 'PB3'
+  | 'LS1'
+  | 'LS2'
+  | 'PH'
+  | 'TH'
+  | 'MC1_FB'
+  | 'MC2_FB'
+  | 'BZ'
+  | 'MC1_NO2'
+  | 'MC1_NC2'
+  | 'MC2_NO2'
+  | 'MC2_NC2'
+  | 'PL1'
+  | 'PL2'
+  | 'PL3'
+  | 'PL4'
+  | 'CB1'
+  | 'CB2'
+  | 'MC2_IL'
+  | 'MC1_IL'
+  | 'MC1'
+  | 'MC2';
+
 export type Q1DeviceKind =
   | 'PB'
   | 'TH'
@@ -84,6 +111,7 @@ export type Q1DeviceKind =
   | 'FLOAT'
   | 'BREAKER'
   | 'PHOTO_SENSOR'
+  | 'PHOTO_CONTACT'
   | 'MPG'
   | 'COS_3POS'
   | 'LEVEL_SW'
@@ -109,6 +137,8 @@ export interface Q1ComponentCatalogItem {
   cos3PinLabels?: [string, string];
   /** MC 線圈電壓域（預設 AC220V；第 3 題 MC1 為 DC24V） */
   coilVoltage?: 'AC220V' | 'DC24V';
+  /** MC 2a2b 多組輔助接點索引（0 = 第一組 13-14/21-22；1 = 第二組 33-34/41-42） */
+  auxContactIndex?: number;
   defaultPos: { x: number; y: number };
   pinIds: string[];
 }
@@ -155,6 +185,19 @@ export const FX3U_MR_COMM_COM_GROUPS: ReadonlyArray<{
   { comId: 'plc_com2', comGroup: 'COM2', label: 'COM2', domainHint: 'AC', outputs: ['Y4', 'Y5', 'Y6', 'Y7'] },
   { comId: 'plc_com3', comGroup: 'COM3', label: 'COM3', domainHint: 'DC', outputs: ['Y10', 'Y11', 'Y12', 'Y13'] },
   { comId: 'plc_com4', comGroup: 'COM4', label: 'COM4', domainHint: 'AC', outputs: ['Y14', 'Y15', 'Y16', 'Y17'] },
+];
+
+/** 三菱 FX3U-32MR 純交流繼電器型輸出共用端分組（第 5 題：COM1–COM4 全數 AC 220V 黃線，無 CH2 485） */
+export const FX3U_32MR_COM_GROUPS: ReadonlyArray<{
+  comId: string;
+  comGroup: string;
+  label: string;
+  outputs: ReadonlyArray<string>;
+}> = [
+  { comId: 'plc_com1', comGroup: 'COM1', label: 'COM1', outputs: ['Y0', 'Y1', 'Y2', 'Y3'] },
+  { comId: 'plc_com2', comGroup: 'COM2', label: 'COM2', outputs: ['Y4', 'Y5', 'Y6', 'Y7'] },
+  { comId: 'plc_com3', comGroup: 'COM3', label: 'COM3', outputs: ['Y10', 'Y11', 'Y12', 'Y13'] },
+  { comId: 'plc_com4', comGroup: 'COM4', label: 'COM4', outputs: ['Y14', 'Y15', 'Y16', 'Y17'] },
 ];
 
 /**

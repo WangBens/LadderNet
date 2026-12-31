@@ -554,6 +554,7 @@ export function McAuxSymbolSvg({
 }) {
   const stroke = active ? '#facc15' : '#e2e8f0';
   const shortCode = label.replace(/-(a|b)$/i, '');
+  const isCompactLabel = shortCode.length > 4;
   return (
     <svg viewBox="0 0 46 68" overflow="visible" className="elec-svg elec-svg-vaux" aria-hidden="true">
       <line x1="23" y1="2" x2="23" y2="24" stroke={stroke} strokeWidth="2.2" />
@@ -565,15 +566,74 @@ export function McAuxSymbolSvg({
       )}
       <text
         x="26.5"
-        y="55"
+        y="54"
         textAnchor="start"
-        fill={active ? '#fef08a' : '#fde68a'}
-        fontSize="11.5"
+        fill={active ? '#fef08a' : contactType === 'NC' ? '#fca5a5' : '#fde68a'}
+        fontSize={isCompactLabel ? '9.6' : '11.5'}
         fontWeight="800"
         fontFamily="monospace"
         style={LABEL_HALO_STYLE}
       >
         {shortCode}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * 第 5 題對照型紅外線光電感測器直式接點符號（對齊圖 5-3 PHS 標準橢圓外框＋垂直 1a 常開接點＋入射光箭頭）：
+ * 寬 48px × 高 76px，上下端點垂直對齊 x=24 = 50%
+ */
+export function PhotoContactSymbolSvg({
+  label = 'PH',
+  active = false,
+}: {
+  label?: string;
+  active?: boolean;
+}) {
+  const stroke = active ? '#fb923c' : '#e2e8f0';
+  const beamColor = active ? '#f87171' : '#38bdf8';
+  return (
+    <svg viewBox="0 0 48 76" overflow="visible" className="elec-svg elec-svg-vswitch" aria-hidden="true">
+      <line x1="24" y1="2" x2="24" y2="17" stroke={stroke} strokeWidth="2.1" />
+      <line x1="24" y1="59" x2="24" y2="74" stroke={stroke} strokeWidth="2.1" />
+      {/* 標準橢圓外框 */}
+      <rect
+        x="11"
+        y="17"
+        width="26"
+        height="42"
+        rx="13"
+        fill={active ? '#2c1614' : '#0b1120'}
+        stroke={stroke}
+        strokeWidth="1.8"
+      />
+      {/* 內部常開 1a 接點 */}
+      <circle cx="24" cy="24" r="3.4" fill="#0b1120" stroke={stroke} strokeWidth="1.9" />
+      <circle cx="24" cy="52" r="3.4" fill="#0b1120" stroke={stroke} strokeWidth="1.9" />
+      <line
+        x1="24"
+        y1="48.5"
+        x2={active ? '23.5' : '16.5'}
+        y2="26.5"
+        stroke={stroke}
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      {/* 左側入射紅外線小箭頭 */}
+      <line x1="2" y1="31" x2="9" y2="34" stroke={beamColor} strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="2" y1="41" x2="9" y2="44" stroke={beamColor} strokeWidth="1.5" strokeLinecap="round" />
+      <text
+        x="40"
+        y="42"
+        textAnchor="start"
+        fill={active ? '#fdba74' : '#7dd3fc'}
+        fontSize="10.5"
+        fontWeight="800"
+        fontFamily="monospace"
+        style={LABEL_HALO_STYLE}
+      >
+        {label}
       </text>
     </svg>
   );

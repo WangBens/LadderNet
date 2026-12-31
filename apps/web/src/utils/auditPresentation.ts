@@ -72,7 +72,23 @@ export function classifyWiringAuditResult(
 
   // 邊界防呆 #1：嚴格依 questionId 分離各題正常待機輸入向量（絕不覆蓋 Q1 CB2=true）
   const normalInputs: Record<string, boolean> =
-    auditResult.questionId === 'q4'
+    auditResult.questionId === 'q5'
+      ? {
+          NFB: true,
+          COS: false,
+          PB1: false,
+          PB2: false,
+          PB3: false,
+          LS1: false,
+          LS2: false,
+          PH: false,
+          TH: false,
+          CB1: false,
+          CB2: false,
+          MC1: false,
+          MC2: false,
+        }
+      : auditResult.questionId === 'q4'
       ? {
           NFB: true,
           LT1: true,
@@ -137,7 +153,19 @@ export function classifyWiringAuditResult(
               MC3: false,
             };
   const actuatedInputs: Record<string, boolean> =
-    auditResult.questionId === 'q4'
+    auditResult.questionId === 'q5'
+      ? {
+          ...normalInputs,
+          COS: true,
+          PB1: true,
+          PB2: true,
+          PB3: true,
+          LS1: true,
+          LS2: true,
+          PH: true,
+          TH: true,
+        }
+      : auditResult.questionId === 'q4'
       ? {
           ...normalInputs,
           LT1: false,
@@ -488,6 +516,81 @@ export function classifyWiringAuditResult(
     }
   }
 
+  // 5.7 第 5 題專屬結構化錯誤旗標（區分「空白／未接完待辦」與「TH 誤接 NO / PL 直驅 / 缺互鎖 / CB 未串聯」）
+  let q5ThWrongNo = false;
+  let q5PlViaMcError = false;
+  let q5McInterlockError = false;
+  let q5SeriesBreakerError = false;
+  let q5AcLoadError = false;
+  if (auditResult.questionId === 'q5' && !hasCriticalDiag) {
+    if (canProbeInputs) {
+      const thNormal = solveWiring(netlist, { ...normalInputs, TH: false }, {});
+      const thTripped = solveWiring(netlist, { ...normalInputs, TH: true }, {});
+      if (!recordsEqual(thNormal.plcInputs, thTripped.plcInputs)) {
+        const thCheck = runComplianceChecks(netlist, {
+          clauseLabel: '§6 其它規定',
+          failSafeNcComponents: ['TH'],
+        });
+        q5ThWrongNo = thCheck.failures.length > 0;
+      }
+    }
+    if (canProbeOutputs) {
+      // PL1/PL2 是否由 PLC 直接旁路點亮（排除未接線情境）
+      const plDirectComp = runComplianceChecks(netlist, {
+        clauseLabel: '§6 其它規定',
+        plMcViaContactsPairs: [
+          { lampId: 'PL1', contactorId: 'MC1' },
+          { lampId: 'PL2', contactorId: 'MC2' },
+        ],
+      });
+      const anyPlWired =
+        solveWiring(netlist, { ...normalInputs, MC1: true }, allYTrue).plantLoads.PL1 === true ||
+        solveWiring(netlist, { ...normalInputs, MC1: false }, allYTrue).plantLoads.PL1 === true ||
+        solveWiring(netlist, { ...normalInputs, MC2: true }, allYTrue).plantLoads.PL2 === true ||
+        solveWiring(netlist, { ...normalInputs, MC2: false }, allYTrue).plantLoads.PL2 === true;
+      q5PlViaMcError =
+        anyPlWired &&
+        plDirectComp.failures.some((f) => f.failCode === 'ERR_PL_DIRECT_PLC_DRIVE');
+
+      // MC1/MC2 外部互鎖錯誤：對向吸合時該 MC 仍得電（未接線時不得電，屬 pending）
+      const mc1WhenMc2On = solveWiring(
+        netlist,
+        { ...normalInputs, MC1: false, MC2: true },
+        allYTrue,
+      ).plantLoads.MC1 === true;
+      const mc2WhenMc1On = solveWiring(
+        netlist,
+        { ...normalInputs, MC1: true, MC2: false },
+        allYTrue,
+      ).plantLoads.MC2 === true;
+      q5McInterlockError = mc1WhenMc2On || mc2WhenMc1On;
+
+      // CB1/CB2 串聯錯誤：斷路器跳開（actuated=true）時對應 MC 仍得電
+      const cb1TrippedMc1On = solveWiring(
+        netlist,
+        { ...normalInputs, CB1: true, MC1: false, MC2: false },
+        allYTrue,
+      ).plantLoads.MC1 === true;
+      const cb2TrippedMc2On = solveWiring(
+        netlist,
+        { ...normalInputs, CB2: true, MC1: false, MC2: false },
+        allYTrue,
+      ).plantLoads.MC2 === true;
+      q5SeriesBreakerError = cb1TrippedMc1On || cb2TrippedMc2On;
+
+      // Q5 負載常時通電或 COM 錯電源域
+      const q5IdleOff = solveWiring(netlist, normalInputs, {});
+      const q5StuckOn = spec.requiredLoads.some((l) => q5IdleOff.plantLoads[l] === true);
+      const q5WrongDomain = liveIoMapping.outputs.some(
+        (o) =>
+          o.loadIds.some((l) => spec.requiredLoads.includes(l)) &&
+          o.powerDomain !== 'AC' &&
+          o.powerDomain !== 'NONE',
+      );
+      q5AcLoadError = q5StuckOn || q5WrongDomain || hasLoadStructuralError;
+    }
+  }
+
   // 6. 逐項對映三態
   const classified: ClassifiedAuditCheck[] = auditResult.checks.map((item) => {
     if (item.passed) {
@@ -501,7 +604,26 @@ export function classifyWiringAuditResult(
         break;
       case 'CHECK_PLC_AND_PSU_POWER':
       case 'CHECK_POWER_SUPPLY':
+      case 'CHECK_PLC_AC_POWER':
         isError = hasCriticalDiag || internalDcViolation;
+        break;
+      case 'CHECK_Q5_REQUIRED_INPUTS':
+        isError = hasCriticalDiag || hasSharedInputConflict;
+        break;
+      case 'CHECK_Q5_TH_FAILSAFE_NC':
+        isError = hasCriticalDiag || q5ThWrongNo;
+        break;
+      case 'CHECK_Q5_AC_LOADS':
+        isError = hasCriticalDiag || q5AcLoadError;
+        break;
+      case 'CHECK_Q5_PL_VIA_MC':
+        isError = hasCriticalDiag || q5PlViaMcError;
+        break;
+      case 'CHECK_Q5_MC_INTERLOCK':
+        isError = hasCriticalDiag || q5McInterlockError;
+        break;
+      case 'CHECK_Q5_SERIES_BREAKERS':
+        isError = hasCriticalDiag || q5SeriesBreakerError;
         break;
       case 'CHECK_FX3U_MT_SINK_AND_HMI':
         isError =

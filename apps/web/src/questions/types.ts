@@ -22,6 +22,10 @@ import type {
   Q4OfficialRubricItem,
   Q4TutorialUnitSpec,
 } from '../data/q4ActionGuideData.js';
+import type {
+  Q5OfficialRubricItem,
+  Q5TutorialUnitSpec,
+} from '../data/q5ActionGuideData.js';
 import type { Q1RagRuleEntry } from '../data/q1KnowledgeBase.js';
 import type {
   PlacedComponentState,
@@ -42,6 +46,7 @@ export interface QuestionActionGuideBundle {
     | Q2OfficialRubricItem
     | Q3OfficialRubricItem
     | Q4OfficialRubricItem
+    | Q5OfficialRubricItem
   >;
   rubricById: Readonly<
     Record<
@@ -50,6 +55,7 @@ export interface QuestionActionGuideBundle {
       | Q2OfficialRubricItem
       | Q3OfficialRubricItem
       | Q4OfficialRubricItem
+      | Q5OfficialRubricItem
     >
   >;
   tutorialUnits: ReadonlyArray<
@@ -57,6 +63,7 @@ export interface QuestionActionGuideBundle {
     | Q2TutorialUnitSpec
     | Q3TutorialUnitSpec
     | Q4TutorialUnitSpec
+    | Q5TutorialUnitSpec
   >;
 }
 
@@ -82,8 +89,10 @@ export interface QuestionUiDefinition {
   title: string;
   /** PLC 主體標題橫幅（如 FX 3G/3U MR PLC -- 第一題 / FX3U-32MT 電晶體型 -- 第三題） */
   plcBannerLabel: string;
-  /** PLC 硬體機型：繼電器輸出型（FX3U_MR，Q1/Q2）、電晶體汲極型（FX3U_32MT，Q3）或繼電器混壓通訊型（FX3U_32MR_COMM，Q4） */
-  plcModel?: 'FX3U_MR' | 'FX3U_32MT' | 'FX3U_32MR_COMM';
+  /** PLC 硬體機型：繼電器輸出型（FX3U_MR，Q1/Q2）、電晶體汲極型（FX3U_32MT，Q3）、繼電器混壓通訊型（FX3U_32MR_COMM，Q4）或純交流繼電器型（FX3U_32MR，Q5） */
+  plcModel?: 'FX3U_MR' | 'FX3U_32MT' | 'FX3U_32MR_COMM' | 'FX3U_32MR';
+  /** 關卡 1 接線盤是否顯示外掛直流電源供應器 DC 24V POWER（預設 true；第 5 題直接用 PLC 內建 24V 設 false） */
+  hasExternalPsu?: boolean;
   /** 本題是否含安全電驛模組 XPS-AF（第 1 題為 true，其餘為 false） */
   hasSafetyRelay: boolean;
   /** 本題是否含獨立「繪製 7 吋 HMI」關卡（僅第 2 題為 true，啟用 5 階段流程；第 3、4 題為 false） */

@@ -10,6 +10,7 @@ import type {
   Q2PlantSnapshot,
   Q3PlantSnapshot,
   Q4PlantSnapshot,
+  Q5PlantSnapshot,
 } from '@laddernet/core-plant';
 import {
   CompileError,
@@ -36,7 +37,8 @@ export type AnyPlantSnapshot =
   | Q1PlantSnapshot
   | Q2PlantSnapshot
   | Q3PlantSnapshot
-  | Q4PlantSnapshot;
+  | Q4PlantSnapshot
+  | Q5PlantSnapshot;
 
 export interface SimulationLoopOptions {
   /** 是否於掛載時自動啟動待機（供獨立「題目動作導覽」沙盒使用） */

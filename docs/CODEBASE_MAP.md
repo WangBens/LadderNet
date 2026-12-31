@@ -39,11 +39,11 @@
 | **`packages/core-slicer`** | 跨層反向靜態程式切片器、跨層診斷提示與 FNV-1a 快取指紋 | `src/slicer.ts`、`src/hints.ts`、`src/hash.ts` |
 | **`data/questions`** | 各題官方基準資料（`golden-netlist.json`、`golden-ladder*.json`、`golden-hmi.json` / `builtin-hmi.json`、`testbench.json`） | `q1/`、`q2/`、`q3/`、`q4/`、`q5/`，`src/index.ts` 統一純 ES 匯出（`sideEffects: false`） |
 | **`docs`** | 系統契約、每題官方 Ground Truth 與架構規則（Single Source of Truth） | `AGENT_RULES.md`、`SPEC.md`、`ISA_AND_CONTRACTS.md`、`Q1_GROUND_TRUTH.md`、`Q2_GROUND_TRUTH.md`、`Q3_GROUND_TRUTH.md`、`Q4_GROUND_TRUTH.md`、`Q5_GROUND_TRUTH.md`、`CODEBASE_MAP.md` |
-| **`apps/web/src/questions`** | 按題動態 `import()` 延遲載入之題目 UI 定義（確保題庫大廳首屏零預載） | `types.ts`、`registry.ts`、`q1Definition.ts`、`q2Definition.ts`、`q3Definition.ts`、`q4Definition.ts` |
-| **`apps/web/src/store`** | Zustand + Immer + Zundo 狀態（接線／階梯圖／Q2 HMI）、元件託盤目錄、分題 `localStorage` 自動存檔 | `useWorkspaceStore.ts`、`useHmiStore.ts`、`gridEditOps.ts`、`wiringCatalog.ts`、`q3WiringCatalog.ts`、`q4WiringCatalog.ts`、`workspacePersistence.ts` |
-| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體與各題機台面板 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`Q4PlantPanel.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx` |
+| **`apps/web/src/questions`** | 按題動態 `import()` 延遲載入之題目 UI 定義（確保題庫大廳首屏零預載） | `types.ts`、`registry.ts`、`q1Definition.ts`、`q2Definition.ts`、`q3Definition.ts`、`q4Definition.ts`、`q5Definition.ts` |
+| **`apps/web/src/store`** | Zustand + Immer + Zundo 狀態（接線／階梯圖／Q2 HMI）、元件託盤目錄、分題 `localStorage` 自動存檔 | `useWorkspaceStore.ts`、`useHmiStore.ts`、`gridEditOps.ts`、`wiringCatalog.ts`、`q3WiringCatalog.ts`、`q4WiringCatalog.ts`、`q5WiringCatalog.ts`、`workspacePersistence.ts` |
+| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體與各題機台面板 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`Q4PlantPanel.tsx`、`Q5PlantPanel.tsx`、`AutoDoorSvg.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx` |
 | **`apps/web/src/utils`** | 正交智慧佈線（MST 共用母線／避障分軌／圓弧跨線）、接線三態審核呈現、批改人話摘要、軟元件實體註解 | `wireGeometry.ts` → `wire-bus.ts`、`wire-avoidance.ts`、`wire-arcs.ts`；`auditPresentation.ts`、`graderPresentation.ts`、`deviceComments.ts` |
-| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`q4-plant.css`、`guide.css`、`ai-debug.css` |
+| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`q4-plant.css`、`q5-plant.css`、`guide.css`、`ai-debug.css` |
 
 ---
 

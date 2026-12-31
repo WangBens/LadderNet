@@ -162,7 +162,7 @@ export interface PlcUnitNodeData extends Record<string, unknown> {
   plcAcPowered: boolean;
   allowPlcInternalDc24v: boolean;
   plcBannerLabel: string;
-  plcModel: 'FX3U_MR' | 'FX3U_32MT' | 'FX3U_32MR_COMM';
+  plcModel: 'FX3U_MR' | 'FX3U_32MT' | 'FX3U_32MR_COMM' | 'FX3U_32MR';
   commChannel?: CommWiringStatus;
 }
 
