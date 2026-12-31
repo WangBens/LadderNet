@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   astToGrid,
+  compileLadderToDsl,
   gridToAst,
+  PlcVM,
   type LadderProgram,
 } from '@laddernet/core-plc';
 import type { Netlist } from '@laddernet/core-wiring';
@@ -208,4 +210,136 @@ describe('Phase 6.1: 第 4 題「粉料秤重控制系統」外部接線審核�
       expect(auditTh.checks.find((c) => c.id === 'CHECK_Q4_FAILSAFE_NC')?.passed).toBe(false);
     },
   );
+
+  it('Hardening P1 反例 7：不同輸入共用同一 X 端子（PB1/PB2 併接 X6，或 PB1 衝突 DSW 資料線 X14）→ 接線審核必敗並列出衝突端子', () => {
+    // 1. PB2 併接至 X6（與 PB1 共用）
+    const sharedPbNet: Netlist = cloneJson(q4GoldenNetlist);
+    sharedPbNet.edges = sharedPbNet.edges.map((e) =>
+      e.id === 'e_pb2_x7' ? { ...e, to: 'plc_x6' } : e,
+    );
+    const auditShared = validateWiringStage(sharedPbNet, 'q4');
+    expect(auditShared.passed).toBe(false);
+    const fieldCheck = auditShared.checks.find((c) => c.id === 'CHECK_Q4_FIELD_INPUTS');
+    expect(fieldCheck?.passed).toBe(false);
+    expect(fieldCheck?.detail).toContain('X6');
+
+    // 2. PB1 誤接至 DSW 資料線 X14
+    const dswCollisionNet: Netlist = cloneJson(q4GoldenNetlist);
+    dswCollisionNet.edges = dswCollisionNet.edges.map((e) =>
+      e.id === 'e_pb1_x6' ? { ...e, to: 'plc_x14' } : e,
+    );
+    const auditDsw = validateWiringStage(dswCollisionNet, 'q4');
+    expect(auditDsw.passed).toBe(false);
+    expect(auditDsw.checks.find((c) => c.id === 'CHECK_Q4_FIELD_INPUTS')?.detail).toContain('X14');
+  });
+
+  it(
+    'Hardening P1 反例 8：RTC 小時乘數 MUL D8015 K3600 篡改為 K3 → 跨分跨時斷電（10:59:57→11:00:00）必判不合格',
+    { timeout: 15000 },
+    () => {
+      const badHourMul: LadderProgram = cloneJson(q4GoldenLadderStl);
+      const r0 = badHourMul.rungs.find((r) => r.rungIndex === 0);
+      if (r0 !== undefined) {
+        for (const br of r0.outputs) {
+          if (br.output.type === 'COIL_MATH' && br.output.s1 === 'D8015' && br.output.s2 === 'K3600') {
+            br.output.s2 = 'K3';
+          }
+        }
+      }
+      const report = runTestbench(q4GoldenNetlist, badHourMul, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(report.passed).toBe(false);
+      expect(report.failures.some((f) => f.failCode === 'ERR_Q4_OUTAGE_UNDER_5S_RESUME')).toBe(
+        true,
+      );
+    },
+  );
+
+  it(
+    'Hardening P1 反例 9：RTC 分鐘乘數 MUL D8014 K60 篡改為 K1 → 跨分跨時斷電（10:59:57→11:00:00）必判不合格',
+    { timeout: 15000 },
+    () => {
+      const badMinMul: LadderProgram = cloneJson(q4GoldenLadderStl);
+      const r0 = badMinMul.rungs.find((r) => r.rungIndex === 0);
+      if (r0 !== undefined) {
+        for (const br of r0.outputs) {
+          if (br.output.type === 'COIL_MATH' && br.output.s1 === 'D8014' && br.output.s2 === 'K60') {
+            br.output.s2 = 'K1';
+          }
+        }
+      }
+      const report = runTestbench(q4GoldenNetlist, badMinMul, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(report.passed).toBe(false);
+      expect(report.failures.some((f) => f.failCode === 'ERR_Q4_OUTAGE_UNDER_5S_RESUME')).toBe(
+        true,
+      );
+    },
+  );
+
+  it(
+    'Hardening P1 反例 10：寫死 D1 補償基準 K1000 不依指撥 DSW (D0) 動態換算 → Case 壹 SET_DSW 1255 必判不合格',
+    { timeout: 15000 },
+    () => {
+      const hardcodedD1: LadderProgram = cloneJson(q4GoldenLadderStl);
+      const r20 = hardcodedD1.rungs.find((r) => r.rungIndex === 20);
+      if (r20 !== undefined) {
+        for (const br of r20.outputs) {
+          if (br.output.type === 'COIL_MATH' && br.output.s1 === 'D0') {
+            br.output.s1 = 'K1000';
+          }
+        }
+      }
+      const report = runTestbench(q4GoldenNetlist, hardcodedD1, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(report.passed).toBe(false);
+      expect(report.failures.some((f) => f.failCode === 'ERR_Q4_COMP_DSW_DYNAMIC_20')).toBe(true);
+    },
+  );
+
+  it('Hardening P0：驗證 Q4 跨午夜斷電 23:59:55→00:00:05 判定 >5s、>163.8kg DDIV 無溢位與 S20 直按 PB2 進 S22', () => {
+    const vm = new PlcVM(compileLadderToDsl(q4GoldenLadderStl));
+    vm.setRtcClock(23, 59, 54);
+    vm.setDswValue(2000); // 200.0 kg × 20% = 40000 (> 32767 16-bit 上限)
+    // 模擬 LT1–LT3 全滿 (X0/X1/X2=true)、COS4=1 手動 (X3=true)、閘門關妥 (X5=false)、PB4/TH NC 正常 (X11/X12=true)
+    const baseIn = {
+      X0: true,
+      X1: true,
+      X2: true,
+      X3: true,
+      X4: false,
+      X5: false,
+      X6: false,
+      X7: false,
+      X10: false,
+      X11: true,
+      X12: true,
+    };
+    vm.step(baseIn, 20);
+    vm.step(baseIn, 20);
+    // 驗證 >163.8kg DDIV 無溢位：2000 - 400 = 1600
+    expect(vm.readDataRegister(0)).toBe(2000);
+    expect(vm.readDataRegister(1)).toBe(1600);
+
+    // 驗證 Rung 31 (STL S20)：閘門關妥 (/X5)、M21 就緒、高於 LT3 (M2) 直接按 PB2 (X7) 進入 S22
+    vm.writeHmiBit('M21', true);
+    vm.step({ ...baseIn, X7: true }, 20);
+    expect(vm.getMemorySnapshot().S[22]).toBe(true);
+
+    // 切入 S21 手動出料（D212=K2, M500=true）於 23:59:55 斷電 10s → 00:00:05 必須判定 >5s 進入 S45 鎖定
+    vm.step({ ...baseIn, X10: true }, 20);
+    for (let i = 0; i < 50; i += 1) {
+      vm.step(baseIn, 20);
+    }
+    expect(vm.readDataRegister(212)).toBe(2);
+    expect(vm.getMemorySnapshot().M[500]).toBe(true);
+    vm.powerCycle(10000);
+    vm.step(baseIn, 20);
+    expect(vm.readDataRegister(240, true)).toBe(10);
+    expect(vm.getMemorySnapshot().M[501]).toBe(true);
+    expect(vm.getMemorySnapshot().S[45]).toBe(true);
+  });
 });

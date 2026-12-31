@@ -382,6 +382,13 @@ function runSingleCase(
   const questionCore = getQuestionCore(questionId);
   const plant = questionCore.createPlant();
   const vm = new PlcVM(instructions);
+  if (testCase.initialRtcClock !== undefined) {
+    vm.setRtcClock(
+      testCase.initialRtcClock.hour,
+      testCase.initialRtcClock.minute,
+      testCase.initialRtcClock.second,
+    );
+  }
   const hmiBridge =
     hmiConfig !== undefined ? new HmiRuntimeBridge(hmiConfig) : undefined;
   let lastPlcOutputs: Record<string, boolean> = {};

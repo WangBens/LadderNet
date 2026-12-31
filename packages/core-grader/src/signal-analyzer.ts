@@ -425,23 +425,31 @@ export function evaluateExtendedSignalWindow(
           });
         }
       } else {
+        const oppositeDir = sExp.direction === 'RIGHT' ? 'LEFT' : 'RIGHT';
         const matchDirCount = movingTicks.filter(
           (t) => t.slide?.direction === sExp.direction,
         ).length;
-        if (matchDirCount === 0) {
+        const oppositeDirCount = movingTicks.filter(
+          (t) => t.slide?.direction === oppositeDir,
+        ).length;
+        const isMajority =
+          movingTicks.length > 0 && matchDirCount * 2 > movingTicks.length;
+        if (movingTicks.length === 0 || oppositeDirCount > 0 || !isMajority) {
           failures.push({
             caseName: ctx.caseName,
             stepIndex: ctx.stepIndex,
             timeMs: ctx.timeMs,
             tier: ctx.tier,
             failCode: ctx.failCode,
-            errorMsg: `${ctx.errorMsg}（滑台未朝預期方向移動）`,
+            errorMsg: `${ctx.errorMsg}（滑台未穩定朝預期方向移動）`,
             failedComponent: 'SLIDE',
-            expected: `移動方向 ${sExp.direction}`,
+            expected: `移動方向 ${sExp.direction}（無反向且佔有效移動多數）`,
             actual:
               movingTicks.length === 0
                 ? '全程靜止 (STOP)'
-                : `實際方向 ${movingTicks[0]?.slide?.direction ?? 'STOP'}`,
+                : oppositeDirCount > 0
+                  ? `偵測到 ${oppositeDirCount}/${movingTicks.length} 步反向移動 (${oppositeDir})`
+                  : `預期方向僅佔 ${matchDirCount}/${movingTicks.length} 步`,
           });
         }
       }
@@ -452,13 +460,19 @@ export function evaluateExtendedSignalWindow(
       const movingRpms = ticks
         .map((t) => t.slide?.rpm ?? 0)
         .filter((r) => r > 0.5);
-      const bestMatch =
-        movingRpms.length > 0
-          ? movingRpms.reduce((best, r) =>
-              Math.abs(r - sExp.rpm!) < Math.abs(best - sExp.rpm!) ? r : best,
-            )
-          : 0;
-      if (movingRpms.length === 0 || Math.abs(bestMatch - sExp.rpm) > tol) {
+      const sortedRpms = [...movingRpms].sort((a, b) => a - b);
+      const medianRpm =
+        sortedRpms.length > 0 ? sortedRpms[Math.floor(sortedRpms.length / 2)]! : 0;
+      const inTolCount = movingRpms.filter(
+        (r) => Math.abs(r - sExp.rpm!) <= tol,
+      ).length;
+      const matchRatio =
+        movingRpms.length > 0 ? inTolCount / movingRpms.length : 0;
+      if (
+        movingRpms.length === 0 ||
+        Math.abs(medianRpm - sExp.rpm) > tol ||
+        matchRatio < 0.5
+      ) {
         failures.push({
           caseName: ctx.caseName,
           stepIndex: ctx.stepIndex,
@@ -467,11 +481,11 @@ export function evaluateExtendedSignalWindow(
           failCode: ctx.failCode,
           errorMsg: `${ctx.errorMsg}（滑台實測速度不符）`,
           failedComponent: 'SLIDE',
-          expected: `實測速度 ${sExp.rpm} ± ${tol} rpm`,
+          expected: `實測速度中位數 ${sExp.rpm} ± ${tol} rpm（多數匹配）`,
           actual:
             movingRpms.length === 0
               ? '實測速度 0 rpm（未移動）'
-              : `最接近實測速度 ${bestMatch.toFixed(1)} rpm`,
+              : `實測中位數 ${medianRpm.toFixed(1)} rpm（容差內占比 ${Math.round(matchRatio * 100)}%）`,
         });
       }
     }

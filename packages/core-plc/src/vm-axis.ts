@@ -285,13 +285,17 @@ export function finalizeScanAxes(
   mem: PlcMemory,
   axes: Record<1 | 2, PositioningAxisRuntime>,
   drivenPosSteps: Set<number>,
+  isStepStlDisabled?: (step: number) => boolean,
 ): void {
+  const isStepInactive = (step: number): boolean =>
+    !drivenPosSteps.has(step) || (isStepStlDisabled !== undefined && isStepStlDisabled(step));
+
   for (const axisId of [1, 2] as const) {
     const st = axes[axisId];
     const fwdLimBit = axisId === 1 ? 8343 : 8353;
     const revLimBit = axisId === 1 ? 8344 : 8354;
     const stopBit = axisId === 1 ? 8349 : 8359;
-    if (st.activeStep !== null && !drivenPosSteps.has(st.activeStep)) {
+    if (st.activeStep !== null && isStepInactive(st.activeStep)) {
       stopAxisRuntime(mem, axes, axisId, false);
     } else if (
       st.busy &&
@@ -303,7 +307,7 @@ export function finalizeScanAxes(
       stopAxisRuntime(mem, axes, axisId, true);
     } else if (
       st.completeLatchedStep !== null &&
-      !drivenPosSteps.has(st.completeLatchedStep)
+      isStepInactive(st.completeLatchedStep)
     ) {
       st.completeLatchedStep = null;
       if (st.ownsM8029) {

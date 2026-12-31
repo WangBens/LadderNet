@@ -654,10 +654,10 @@ export const Q4_TUTORIAL_UNITS: ReadonlyArray<Q4TutorialUnitSpec> = [
         actionPrompt:
           '目前正處於 MC2/PL2 開閘出料中（計量約 20 kg），PLC 已將出料旗標 M500 與 RTC 秒數寫入停電保持區。請點右側「斷電 3s 復電」測試短暫瞬斷。',
         observePrompt:
-          '復電後計算停電時間 3 秒 ≤ 5 秒，PLC 立即自動恢復 MC2/PL2 續排至 0.0 kg 後自動關閘（可點「快轉完成」）。',
+          '復電後計算停電時間 3 秒 ≤ 5 秒，PLC 立即自動恢復 MC2/PL2 續排至 0.0 kg，並銜接 5 秒延遲倒數（D3）後自動關閘（可點「快轉完成」）。',
         autoPauseBeforeAction: true,
         autoDemoActions: [{ action: 'POWER_CYCLE_OUTAGE', target: 'NFB', value: 3000, advanceMs: 160 }],
-        fastForwardMs: 2200,
+        fastForwardMs: 7500,
         isActionTriggered: (a) => a === 'POWER_CYCLE_OUTAGE',
         isCompleted: (snap) => snap.weightKg <= 0.1 && !snap.loads.MC2 && snap.gateClosed,
         factoryWhy: {

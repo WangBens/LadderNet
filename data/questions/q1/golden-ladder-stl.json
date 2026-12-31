@@ -127,10 +127,12 @@
     },
     {
       "rungIndex": 11,
-      "comment": "S20 待機按 PB1（NC 接點 X1 斷開）：無過載時置位 M101 並轉移至清料第 1 段 S31",
+      "comment": "S20 待機按 PB1（NC 接點 X1 斷開）：須 SR 正常 (X6)、非急停遮罩 (S80) 且無過載，始置位 M101 並轉移至清料第 1 段 S31",
       "condition": {
         "type": "SERIES",
         "children": [
+          { "type": "CONTACT_NO", "operand": "X6" },
+          { "type": "CONTACT_NO", "operand": "S80" },
           { "type": "CONTACT_NO", "operand": "M100" },
           { "type": "CONTACT_NC", "operand": "M102" },
           { "type": "CONTACT_NC", "operand": "X1" }
@@ -143,10 +145,12 @@
     },
     {
       "rungIndex": 12,
-      "comment": "S20 待機按 PB2（NO 接點 X2 閉合）：無過載時轉移至啟動第 1 段 S21",
+      "comment": "S20 待機按 PB2（NO 接點 X2 閉合）：須 SR 正常 (X6)、非急停遮罩 (S80) 且無過載，始轉移至啟動第 1 段 S21",
       "condition": {
         "type": "SERIES",
         "children": [
+          { "type": "CONTACT_NO", "operand": "X6" },
+          { "type": "CONTACT_NO", "operand": "S80" },
           { "type": "CONTACT_NO", "operand": "M100" },
           { "type": "CONTACT_NC", "operand": "M102" },
           { "type": "CONTACT_NO", "operand": "X2" }

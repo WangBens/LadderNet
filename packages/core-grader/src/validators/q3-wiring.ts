@@ -244,27 +244,72 @@ export function validateQ3WiringStage(
         : emsComp.failures.map((f) => f.errorMsg).join('；'),
   });
 
-  // 8. 3 段切換開關 COS1（單步/連續/定點）與 COS2（×1/×10/×100）
+  // 8. 3 段切換開關 COS1（單步/連續/定點）、COS2（×1/×10/×100）與全輸入點獨立性（禁止共用同一 X 端子或佔用 MPG X3/X4）
   const cosErrors: string[] = [];
   if (powerOk) {
-    for (const compId of ['COS1_1', 'COS1_2', 'COS2_1', 'COS2_2']) {
+    const xToInputs = new Map<string, string[]>([
+      ['X3', ['MPG_A']],
+      ['X4', ['MPG_B']],
+    ]);
+    const cosRequired = new Set(['COS1_1', 'COS1_2', 'COS2_1', 'COS2_2']);
+    const allProbedInputs = [
+      'COS1_1',
+      'COS1_2',
+      'COS2_1',
+      'COS2_2',
+      'DOG',
+      'LSL',
+      'LSR',
+      'RDY',
+      'EMS',
+    ];
+    for (const compId of allProbedInputs) {
       const offRes = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
       const onRes = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
-      const changed = Object.keys(offRes.plcInputs).some(
-        (k) => offRes.plcInputs[k] !== onRes.plcInputs[k],
+      const xKeys = new Set([
+        ...Object.keys(offRes.plcInputs),
+        ...Object.keys(onRes.plcInputs),
+      ]);
+      const changed: string[] = [];
+      for (const xKey of xKeys) {
+        if (Boolean(offRes.plcInputs[xKey]) !== Boolean(onRes.plcInputs[xKey])) {
+          changed.push(xKey);
+        }
+      }
+      changed.sort();
+      if (changed.length === 0) {
+        if (cosRequired.has(compId)) {
+          cosErrors.push(`缺少 ${compId} 接線至 PLC 輸入點`);
+        }
+      } else {
+        for (const xAddr of changed) {
+          const list = xToInputs.get(xAddr) ?? [];
+          list.push(compId);
+          xToInputs.set(xAddr, list);
+        }
+      }
+    }
+    const sharedInputConflicts: string[] = [];
+    for (const [xAddr, comps] of xToInputs.entries()) {
+      if (comps.length > 1) {
+        sharedInputConflicts.push(`${comps.join(' / ')} 共用 ${xAddr}`);
+      }
+    }
+    if (sharedInputConflicts.length > 0) {
+      cosErrors.push(
+        `偵測到多個輸入共用同一輸入點：${sharedInputConflicts.join('；')}，請分別接至獨立 X 點`,
       );
-      if (!changed) cosErrors.push(`缺少 ${compId} 接線至 PLC 輸入點`);
     }
   } else {
     cosErrors.push('請先完成電源接線');
   }
   checks.push({
     id: 'CHECK_Q3_COS1_COS2',
-    title: '三段切換開關 COS1（模式）與 COS2（手搖輪倍率）',
+    title: '三段切換開關 COS1／COS2 與全輸入點獨立性（不共用 X 端子）',
     passed: powerOk && cosErrors.length === 0,
     detail:
       powerOk && cosErrors.length === 0
-        ? 'COS1（0單步/1連續/2定點）與 COS2（×1/×10/×100）四組接點均已獨立接入 PLC'
+        ? 'COS1（0單步/1連續/2定點）、COS2（×1/×10/×100）與全部感測器／急停／伺服 RDY 均獨立接入不同 X 點且未佔用 MPG X3/X4'
         : cosErrors.join('；'),
   });
 

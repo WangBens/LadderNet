@@ -15,12 +15,16 @@
     },
     {
       "rungIndex": 1,
-      "comment": "冷開機／復電脈波 M8002：啟動常駐掃描 S1(指撥補償) 與 S2(Modbus 稱重)，並計算 32-bit 停電經過秒數 D240/D241",
+      "comment": "冷開機／復電脈波 M8002：啟動常駐掃描 S1(指撥補償) 與 S2(Modbus 稱重)，並計算 32-bit 停電經過秒數 D240/D241（若跨午夜 D240<0 補加 86400 秒）",
       "condition": { "type": "CONTACT_NO", "operand": "M8002" },
       "outputs": [
         { "output": { "type": "COIL_SET", "operand": "S1" } },
         { "output": { "type": "COIL_SET", "operand": "S2" } },
-        { "output": { "type": "COIL_MATH", "op": "SUB", "is32Bit": true, "s1": "D238", "s2": "D210", "d": "D240" } }
+        { "output": { "type": "COIL_MATH", "op": "SUB", "is32Bit": true, "s1": "D238", "s2": "D210", "d": "D240" } },
+        {
+          "condition": { "type": "CONTACT_CMP", "op": "<", "is32Bit": true, "s1": "D240", "s2": "K0" },
+          "output": { "type": "COIL_MATH", "op": "ADD", "is32Bit": true, "s1": "D240", "s2": "K86400", "d": "D240" }
+        }
       ]
     },
     {
@@ -270,11 +274,11 @@
     },
     {
       "rungIndex": 20,
-      "comment": "切斷值 D1 = D0 - trunc(D0 × D10 / 100)（先乘後除，小數截斷）",
+      "comment": "切斷值 D1 = D0 - trunc(D0 × D10 / 100)（採 32-bit DDIV 防 D0>163.8kg 乘 20% 溢位）",
       "condition": { "type": "CONTACT_NO", "operand": "M8000" },
       "outputs": [
         { "output": { "type": "COIL_MATH", "op": "MUL", "s1": "D0", "s2": "D10", "d": "D12" } },
-        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D12", "s2": "K100", "d": "D20" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "is32Bit": true, "s1": "D12", "s2": "K100", "d": "D20" } },
         { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "D0", "s2": "D20", "d": "D1" } }
       ]
     },
@@ -394,21 +398,38 @@
     },
     {
       "rungIndex": 31,
-      "comment": "=== 手動模式 S20：按 PB3 (X10) 開閘出料，或閘門關妥直接按 PB2 (X7) 進入手動計量 ===",
+      "comment": "=== 手動模式 S20：按 PB3 (X10) 開閘出料，或閘門關妥 (/X5)、已讀值 (M21)、高於 LT3 (M2) 按 PB2 (X7) 進入手動計量 ===",
       "stlState": "S20",
-      "condition": { "type": "CONTACT_NO", "operand": "X10" },
-      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S21" } }]
+      "condition": null,
+      "outputs": [
+        {
+          "condition": { "type": "CONTACT_NO", "operand": "X10" },
+          "output": { "type": "COIL_SET", "operand": "S21" }
+        },
+        {
+          "condition": {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "X5" },
+              { "type": "CONTACT_NO", "operand": "M21" },
+              { "type": "CONTACT_NO", "operand": "M2" },
+              { "type": "CONTACT_NO", "operand": "X7" }
+            ]
+          },
+          "output": { "type": "COIL_SET", "operand": "S22" }
+        }
+      ]
     },
     {
       "rungIndex": 32,
-      "comment": "手動 S21：出料閘門開啟 [MC2, PL2]，計量值=0 且閘門開 (X5) 後計時 5 秒（D3 倒數）關閘轉 S22",
+      "comment": "手動 S21：出料閘門開啟 [MC2, PL2]（來源碼 D212=K2 區分手動出料），計量值=0 且閘門開 (X5) 後計時 5 秒（D3 倒數）關閘轉 S22",
       "stlState": "S21",
       "condition": null,
       "outputs": [
         { "output": { "type": "COIL_OUT", "operand": "Y5" } },
         { "output": { "type": "COIL_OUT", "operand": "Y2" } },
         { "output": { "type": "COIL_SET", "operand": "M500" } },
-        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D212" } }
+        { "output": { "type": "COIL_MOV", "s": "K2", "d": "D212" } }
       ]
     },
     {
@@ -765,6 +786,33 @@
     },
     {
       "rungIndex": 63,
+      "comment": "S44 手動出料來源（D212=K2）：歸零且閘門開 (X5) 後銜接 5 秒延遲關閘（T44 K50 / D3 倒數）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M21" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" },
+          { "type": "CONTACT_NO", "operand": "X5" },
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D212", "s2": "K2" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T44", "preset": 50 } },
+        { "output": { "type": "COIL_MATH", "op": "SUB", "s1": "K50", "s2": "T44", "d": "D30" } },
+        { "output": { "type": "COIL_MATH", "op": "DIV", "s1": "D30", "s2": "K10", "d": "D3" } }
+      ]
+    },
+    {
+      "rungIndex": 64,
+      "condition": { "type": "CONTACT_NO", "operand": "T44" },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M500" } },
+        { "output": { "type": "COIL_MOV", "s": "K0", "d": "D3" } },
+        { "output": { "type": "COIL_SET", "operand": "S0" } }
+      ]
+    },
+    {
+      "rungIndex": 65,
       "comment": "=== 斷電復電 S45（>5 秒復電）：不自動續排、不啟動 15s，鎖定等待直接按 PB3 (X10) 進入清料 ===",
       "stlState": "S45",
       "condition": null,
@@ -774,7 +822,7 @@
       ]
     },
     {
-      "rungIndex": 64,
+      "rungIndex": 66,
       "condition": {
         "type": "SERIES",
         "children": [
@@ -785,8 +833,8 @@
       "outputs": [{ "output": { "type": "COIL_SET", "operand": "S46" } }]
     },
     {
-      "rungIndex": 65,
-      "comment": "=== 斷電復電 S46（>5 秒按 PB3 清料）：開閘 [MC2, PL2]，待 M21 就緒且 D2=0 後續開 5 秒（D3 倒數）關閘復歸 ===",
+      "rungIndex": 67,
+      "comment": "=== 斷電復電 S46（>5 秒按 PB3 清料）：開閘 [MC2, PL2]，待 M21 就緒、D2=0 且閘門開 (X5) 後續開 5 秒（D3 倒數）關閘復歸 ===",
       "stlState": "S46",
       "condition": null,
       "outputs": [
@@ -796,12 +844,13 @@
       ]
     },
     {
-      "rungIndex": 66,
+      "rungIndex": 68,
       "condition": {
         "type": "SERIES",
         "children": [
           { "type": "CONTACT_NO", "operand": "M21" },
-          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" }
+          { "type": "CONTACT_CMP", "op": "=", "s1": "D2", "s2": "K0" },
+          { "type": "CONTACT_NO", "operand": "X5" }
         ]
       },
       "outputs": [
@@ -811,7 +860,7 @@
       ]
     },
     {
-      "rungIndex": 67,
+      "rungIndex": 69,
       "condition": { "type": "CONTACT_NO", "operand": "T46" },
       "outputs": [
         { "output": { "type": "COIL_RST", "operand": "M500" } },
@@ -821,7 +870,7 @@
       ]
     },
     {
-      "rungIndex": 68,
+      "rungIndex": 70,
       "comment": "步進流程結束返回主母線",
       "isRet": true,
       "condition": null,

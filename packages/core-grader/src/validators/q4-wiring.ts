@@ -201,29 +201,98 @@ export function validateQ4WiringStage(
         : safetyComp.failures.map((f) => f.errorMsg).join('；'),
   });
 
-  // 8. 現場開關與按鈕接入 PLC（LT1–LT3 / COS4 / COS5 / PB1–PB3）
+  // 8. 現場開關與按鈕獨立接入 PLC（LT1–LT3 / COS4 / COS5 / PB1–PB3，並檢查含 PB4/TH 與 DSW 資料 X 無共用衝突）
   const missingInputs: string[] = [];
+  const sharedInputConflicts: string[] = [];
   if (powerOk) {
-    const requiredSw = ['LT1', 'LT2', 'LT3', 'COS4_1', 'COS4_2', 'COS5', 'PB1', 'PB2', 'PB3'];
-    for (const compId of requiredSw) {
+    const xToInputs = new Map<string, string[]>();
+    if (cc?.dswDataStartX !== null && cc?.dswDataStartX !== undefined) {
+      const startOct = Number.parseInt(cc.dswDataStartX.slice(1), 8);
+      if (Number.isFinite(startOct)) {
+        const bitWeights = [1, 2, 4, 8];
+        for (let i = 0; i < 4; i += 1) {
+          const xAddr = `X${(startOct + i).toString(8)}`;
+          xToInputs.set(xAddr, [`DSW_BIT_${bitWeights[i]}`]);
+        }
+      }
+    }
+
+    const requiredSw = new Set([
+      'LT1',
+      'LT2',
+      'LT3',
+      'COS4_1',
+      'COS4_2',
+      'COS5',
+      'PB1',
+      'PB2',
+      'PB3',
+    ]);
+    const allProbedInputs = [
+      'LT1',
+      'LT2',
+      'LT3',
+      'COS4_1',
+      'COS4_2',
+      'COS5',
+      'PB1',
+      'PB2',
+      'PB3',
+      'PB4',
+      'TH',
+    ];
+    for (const compId of allProbedInputs) {
       const sOff = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
       const sOn = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
-      const changed = Object.keys(sOff.plcInputs).some(
-        (k) => sOff.plcInputs[k] !== sOn.plcInputs[k],
-      );
-      if (!changed) missingInputs.push(compId);
+      const xKeys = new Set([
+        ...Object.keys(sOff.plcInputs),
+        ...Object.keys(sOn.plcInputs),
+      ]);
+      const changed: string[] = [];
+      for (const xKey of xKeys) {
+        if (Boolean(sOff.plcInputs[xKey]) !== Boolean(sOn.plcInputs[xKey])) {
+          changed.push(xKey);
+        }
+      }
+      changed.sort();
+      if (changed.length === 0) {
+        if (requiredSw.has(compId)) {
+          missingInputs.push(compId);
+        }
+      } else {
+        for (const xAddr of changed) {
+          const list = xToInputs.get(xAddr) ?? [];
+          list.push(compId);
+          xToInputs.set(xAddr, list);
+        }
+      }
+    }
+    for (const [xAddr, comps] of xToInputs.entries()) {
+      if (comps.length > 1) {
+        sharedInputConflicts.push(`${comps.join(' / ')} 共用 ${xAddr}`);
+      }
     }
   }
+  const fieldInputsPassed =
+    powerOk && missingInputs.length === 0 && sharedInputConflicts.length === 0;
   checks.push({
     id: 'CHECK_Q4_FIELD_INPUTS',
-    title: '現場輸入元件（LT1–LT3 / COS4 / COS5 / PB1–PB3）',
-    passed: powerOk && missingInputs.length === 0,
-    detail:
-      powerOk && missingInputs.length === 0
-        ? '儲料桶位準 LT1–LT3、COS4、閘門限位 LS-G (COS5) 與 PB1–PB3 皆已正確接入 PLC'
-        : !powerOk
-          ? '請先完成電源與 S/S 接線'
-          : `以下輸入元件尚未正確接入 PLC：${missingInputs.join('、')}`,
+    title: '現場輸入元件獨立接入（LT1–LT3 / COS4 / COS5 / PB1–PB3，不共用 X 端子）',
+    passed: fieldInputsPassed,
+    detail: fieldInputsPassed
+      ? '儲料桶位準 LT1–LT3、COS4、閘門限位 LS-G (COS5)、PB1–PB4 與 TH 皆獨立接入不同 X 點且未與 DSW 資料線衝突'
+      : !powerOk
+        ? '請先完成電源與 S/S 接線'
+        : [
+            missingInputs.length > 0
+              ? `以下輸入元件尚未正確接入 PLC：${missingInputs.join('、')}`
+              : '',
+            sharedInputConflicts.length > 0
+              ? `偵測到多個輸入共用同一輸入點：${sharedInputConflicts.join('；')}，請分別接至獨立 X 點`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('；'),
   });
 
   // 9. 交流輸出負載獨立驅動（MC1 / MC2 / PL1–PL3 / BZ）

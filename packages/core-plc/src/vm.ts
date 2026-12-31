@@ -40,6 +40,7 @@ import {
   createCommRuntime,
   executeAdprwInstruction,
   executeDswInstruction,
+  rtcClockToElapsedMs,
   syncRtcRegisters,
   type PlcCommRuntime,
 } from './vm-comm.js';
@@ -458,6 +459,7 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
 export class PlcVM {
   private readonly program: CompiledVmInstruction[];
   private readonly stlBlocks: Map<number, StlBlockOwned>;
+  private readonly posStepOwnerStl: Map<number, number>;
   private readonly hasStlBlocks: boolean;
   private readonly evalStack: boolean[] = [];
   private prevStlActive: Set<number>;
@@ -469,7 +471,9 @@ export class PlcVM {
 
   constructor(instructions: ReadonlyArray<PlcInstruction>) {
     this.program = instructions.map(validateAndPrepareInstruction);
-    this.stlBlocks = this.indexStlBlocks();
+    const indexed = this.indexStlBlocks();
+    this.stlBlocks = indexed.blocks;
+    this.posStepOwnerStl = indexed.posStepOwnerStl;
     this.hasStlBlocks = this.stlBlocks.size > 0;
     this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
@@ -518,6 +522,13 @@ export class PlcVM {
    */
   public setDswValue(value: number): void {
     this.comm.dswValue = Number.isFinite(value) ? Math.trunc(value) : 0;
+  }
+
+  /**
+   * 確定性設定 FX3U 內部即時鐘（D8013–D8019）之起始時分秒（純整數偏移，零系統時鐘依賴）。
+   */
+  public setRtcClock(hour: number, minute: number, second: number): void {
+    syncRtcRegisters(this.mem, rtcClockToElapsedMs(hour, minute, second));
   }
 
   public isPowered(): boolean {
@@ -717,8 +728,12 @@ export class PlcVM {
     this.seedProgramOutputs();
   }
 
-  private indexStlBlocks(): Map<number, StlBlockOwned> {
+  private indexStlBlocks(): {
+    blocks: Map<number, StlBlockOwned>;
+    posStepOwnerStl: Map<number, number>;
+  } {
     const map = new Map<number, StlBlockOwned>();
+    const posStepOwnerStl = new Map<number, number>();
     let curStl: number | null = null;
 
     for (const inst of this.program) {
@@ -739,6 +754,10 @@ export class PlcVM {
         continue;
       }
       if (curStl === null) continue;
+
+      if (inst.op === 'DDRVI' || inst.op === 'DDRVA' || inst.op === 'DZRN') {
+        posStepOwnerStl.set(inst.step, curStl);
+      }
 
       const owned = map.get(curStl)!;
       if (inst.op === 'OUT' && inst.target !== undefined && inst.target.family !== 'S') {
@@ -773,7 +792,7 @@ export class PlcVM {
       }
     }
 
-    return map;
+    return { blocks: map, posStepOwnerStl };
   }
 
   private seedProgramOutputs(): void {
@@ -1473,7 +1492,10 @@ export class PlcVM {
       this.mem.M[8029] = false;
       this.comm.adprwOwnsM8029 = false;
     }
-    finalizeScanAxes(this.mem, this.axes, drivenPosSteps);
+    finalizeScanAxes(this.mem, this.axes, drivenPosSteps, (step) => {
+      const ownerStl = this.posStepOwnerStl.get(step);
+      return ownerStl !== undefined && this.mem.S[ownerStl] !== true;
+    });
 
     // === 階段 2 收尾：已關閉 STL 狀態區間之普通 OUT / TMR / PLS / PLF 自動清除（保留 SET、CNT 與積算 T） ===
     if (hasStlBlocks) {

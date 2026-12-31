@@ -54,7 +54,7 @@ export function createCommRuntime(): PlcCommRuntime {
 }
 
 /**
- * 確定性同步 FX3U 內部即時鐘特殊暫存器 D8013–D8019（純算術，零 Date.now() 依賴）：
+ * 確定性同步 FX3U 內部即時鐘特殊暫存器 D8013–D8019（純算術，零系統時鐘依賴）：
  * - D8013: 秒 (0..59)
  * - D8014: 分 (0..59)
  * - D8015: 時 (0..23)
@@ -63,6 +63,16 @@ export function createCommRuntime(): PlcCommRuntime {
  * - D8018: 年 (00..99)
  * - D8019: 星期 (0=日..6=六)
  */
+export function rtcClockToElapsedMs(hour: number, minute: number, second: number): number {
+  const h = ((Math.trunc(hour) % 24) + 24) % 24;
+  const m = ((Math.trunc(minute) % 60) + 60) % 60;
+  const s = ((Math.trunc(second) % 60) + 60) % 60;
+  const targetSec = h * 3600 + m * 60 + s;
+  const baseSec = RTC_BASE_HOUR * 3600;
+  const offsetSec = targetSec >= baseSec ? targetSec - baseSec : 86400 + targetSec - baseSec;
+  return offsetSec * 1000;
+}
+
 export function syncRtcRegisters(mem: PlcMemory, rtcElapsedMs: number): void {
   const safeMs = Number.isFinite(rtcElapsedMs) && rtcElapsedMs > 0 ? rtcElapsedMs : 0;
   mem.rtcElapsedMs = safeMs;

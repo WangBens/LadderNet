@@ -454,4 +454,102 @@ describe('Phase 5.1 core-plc Q3 ISA、二補數四則運算、雙軸定位與多
     // 嚴禁 HMI 寫入系統定位暫存器 D8350
     expect(() => vm.writeHmiRegister('D8350', 100, true)).toThrow();
   });
+
+  it('跨 STL 定位完成轉移（STL S10 → S11）於本掃描尾端清除 M8029，排在前面的並行 STL S5 下一掃描讀到必為 false', () => {
+    const program: LadderProgram = {
+      rungs: [
+        // 開機同時啟動並行 STL S5（排在前面）與 STL S10（排在後面）
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'M8002' },
+          outputs: [
+            { output: { type: 'COIL_SET', operand: 'S5' } },
+            { output: { type: 'COIL_SET', operand: 'S10' } },
+          ],
+        },
+        // 排在前面的並行 STL S5：若讀到殘留 M8029 就會誤觸發 M500
+        {
+          rungIndex: 1,
+          stlState: 'S5',
+          condition: { type: 'CONTACT_NO', operand: 'M8029' },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'M500' } }],
+        },
+        // 排在後面的 STL S10：單掃描完成 DDRVI（40 pulses @ 2000Hz / 20ms）並以 M8029 轉移 S11
+        {
+          rungIndex: 2,
+          stlState: 'S10',
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [
+            {
+              output: {
+                type: 'COIL_POS',
+                mode: 'DDRVI',
+                s1: 'K40',
+                s2: 'K2000',
+                pulseOut: 'Y1',
+                dirOut: 'Y5',
+              },
+            },
+          ],
+        },
+        {
+          rungIndex: 3,
+          condition: { type: 'CONTACT_NO', operand: 'M8029' },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'S11' } }],
+        },
+        {
+          rungIndex: 4,
+          stlState: 'S11',
+          condition: { type: 'CONTACT_NO', operand: 'M8000' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'M501' } }],
+        },
+        {
+          rungIndex: 5,
+          isRet: true,
+          condition: null,
+          outputs: [],
+        },
+      ],
+    };
+
+    const vm = new PlcVM(compileLadderToDsl(program));
+    // Scan 1：M8002 同時啟用 S5 與 S10，S10 在本掃描完成定位並轉入 S11（離開 S10 時 S10 失能）
+    vm.step({ X0: true }, 20);
+    const snap1 = vm.getMemorySnapshot();
+    expect(snap1.S[5]).toBe(true);
+    expect(snap1.S[10]).toBe(false);
+    expect(snap1.S[11]).toBe(true);
+    // 本掃描尾端因 S10 已失能，M8029 必須已清除
+    expect(snap1.M[8029]).toBe(false);
+    expect(snap1.M[500]).toBeFalsy();
+
+    // Scan 2：排在前面的 STL S5 執行時，看到的 M8029 必為 false（絕不可誤觸發 M500）
+    vm.step({ X0: true }, 20);
+    const snap2 = vm.getMemorySnapshot();
+    expect(snap2.M[8029]).toBe(false);
+    expect(snap2.M[500]).toBeFalsy();
+    expect(snap2.M[501]).toBe(true);
+  });
+
+  it('setRtcClock() 支援設定任意虛擬起始時分秒，並於 powerCycle 跨分跨時精確遞增', () => {
+    const vm = new PlcVM(compileLadderToDsl({ rungs: [] }));
+    vm.setRtcClock(10, 59, 42);
+    expect(vm.readDataRegister(8015)).toBe(10);
+    expect(vm.readDataRegister(8014)).toBe(59);
+    expect(vm.readDataRegister(8013)).toBe(42);
+
+    // 推進 16s → 10:59:58
+    for (let i = 0; i <= 800; i += 1) {
+      vm.step({}, 20);
+    }
+    expect(vm.readDataRegister(8015)).toBe(10);
+    expect(vm.readDataRegister(8014)).toBe(59);
+    expect(vm.readDataRegister(8013)).toBe(58);
+
+    // 斷電 3s → 11:00:01（同時跨分與跨時）
+    vm.powerCycle(3000);
+    expect(vm.readDataRegister(8015)).toBe(11);
+    expect(vm.readDataRegister(8014)).toBe(0);
+    expect(vm.readDataRegister(8013)).toBe(1);
+  });
 });

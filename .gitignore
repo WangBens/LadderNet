@@ -12,3 +12,4 @@ Thumbs.db
 ai-pipeline/output/
 ai-pipeline/**/__pycache__/
 *.pyc
+audit_batches/

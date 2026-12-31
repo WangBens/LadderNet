@@ -66,10 +66,18 @@ export interface TestbenchStep {
   errorMsg?: string;
 }
 
+export interface VirtualRtcClock {
+  hour: number;
+  minute: number;
+  second: number;
+}
+
 export interface TestbenchCase {
   questionId: string;
   caseId?: string;
   caseName: string;
+  /** 選填：於本測試案例開始前設定確定性虛擬 RTC 起始時分秒（如 10:59:42 以測試跨分跨時斷電） */
+  initialRtcClock?: VirtualRtcClock;
   steps: TestbenchStep[];
 }
 

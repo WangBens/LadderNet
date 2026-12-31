@@ -42,7 +42,8 @@ describe('01300 Question 2 (兩部抽水機控制) Golden Assets & Negative Muta
     expect(report.primaryFailed).toBe(0);
     expect(report.secondaryFailed).toBe(0);
     expect(report.primaryTotal).toBeGreaterThan(20);
-    expect(report.secondaryTotal).toBeGreaterThan(20);
+    expect(report.secondaryTotal).toBe(30);
+    expect(report.secondaryMaxAllowed).toBe(6);
   });
 
   it('Phase 4.3: traditional non-STL q2GoldenLadder passes 9/9 with BOTH 3-Bit Direct HMI and Pulse-Counter HMI (Safeguard #1)', () => {
@@ -212,6 +213,70 @@ describe('01300 Question 2 (兩部抽水機控制) Golden Assets & Negative Muta
       report.failures.some(
         (f) => f.failCode === 'ERR_TH_NOT_FAILSAFE_NC' && f.failedComponent === 'TH1',
       ),
+    ).toBe(true);
+  });
+
+  it('Hardening P1: catches single-side deletion of CB2 output-confirm branch (Y2 & !X12)', () => {
+    const mutated = cloneLadder(q2GoldenLadderStl);
+    const r6 = mutated.rungs.find((r) => r.rungIndex === 6);
+    if (r6?.condition?.type === 'SERIES' && r6.condition.children[0]?.type === 'PARALLEL') {
+      // 僅刪除 index=2（Y2 & !X12），保留 CB1 / FORCE_MC1 / FORCE_MC2
+      r6.condition.children[0].children = r6.condition.children[0].children.filter(
+        (_, idx) => idx !== 2,
+      );
+    }
+    const report = runTestbench(q2GoldenNetlist, mutated, q2TestbenchSuite, {
+      hmiConfig: q2GoldenHmi,
+    });
+    expect(report.passed).toBe(false);
+    expect(report.failures.some((f) => f.failCode === 'ERR_Q2_OUTPUT_CONFIRM_CB2')).toBe(true);
+  });
+
+  it('Hardening P1: catches single-side deletion of FORCE_MC1 output-confirm branch (!Y1 & X11)', () => {
+    const mutated = cloneLadder(q2GoldenLadderStl);
+    const r6 = mutated.rungs.find((r) => r.rungIndex === 6);
+    if (r6?.condition?.type === 'SERIES' && r6.condition.children[0]?.type === 'PARALLEL') {
+      // 僅刪除 index=1（!Y1 & X11），保留 CB1 / CB2 / FORCE_MC2
+      r6.condition.children[0].children = r6.condition.children[0].children.filter(
+        (_, idx) => idx !== 1,
+      );
+    }
+    const report = runTestbench(q2GoldenNetlist, mutated, q2TestbenchSuite, {
+      hmiConfig: q2GoldenHmi,
+    });
+    expect(report.passed).toBe(false);
+    expect(
+      report.failures.some(
+        (f) =>
+          f.failCode === 'ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC1' ||
+          f.failCode === 'ERR_Q2_FORCE_MC1_STAYS_LOCKED',
+      ),
+    ).toBe(true);
+  });
+
+  it('Hardening P1: catches single-side deletion of TH2 unrunning trip branch (LDF X14 & !Y2 & !X12)', () => {
+    const mutated = cloneLadder(q2GoldenLadderStl);
+    const r5 = mutated.rungs.find((r) => r.rungIndex === 5);
+    if (r5?.condition?.type === 'SERIES' && r5.condition.children[0]?.type === 'PARALLEL') {
+      // 僅刪除 index=1（TH2 未運轉檢核），保留 TH1 側
+      r5.condition.children[0].children = [r5.condition.children[0].children[0]!];
+    }
+    const report = runTestbench(q2GoldenNetlist, mutated, q2TestbenchSuite, {
+      hmiConfig: q2GoldenHmi,
+    });
+    expect(report.passed).toBe(false);
+    expect(report.failures.some((f) => f.failCode === 'ERR_Q2_UNRUNNING_TH2_LOCK')).toBe(true);
+  });
+
+  it('Hardening P1: catches single-side deletion of §7.2 NFB cold-restart TH unreset flash (Rung 3)', () => {
+    const mutated = cloneLadder(q2GoldenLadderStl);
+    // 移除開機 M8002 & !M34 -> SET S200，讓 TH1 未復歸重啟無法閃爍 PL3
+    mutated.rungs = mutated.rungs.filter((r) => r.rungIndex !== 3);
+    const report = runTestbench(q2GoldenNetlist, mutated, q2TestbenchSuite, {
+      hmiConfig: q2GoldenHmi,
+    });
+    expect(
+      report.failures.some((f) => f.failCode === 'ERR_Q2_TH_UNRESET_NFB_REBOOT_FLASH'),
     ).toBe(true);
   });
 });

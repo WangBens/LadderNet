@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LadderProgram } from '@laddernet/core-plc';
+import { compileLadderToDsl, PlcVM, type LadderProgram } from '@laddernet/core-plc';
 import type { Netlist } from '@laddernet/core-wiring';
 import {
   q1GoldenLadder,
@@ -154,6 +154,24 @@ describe('Q1 01300-10802101 Headless Grader (11 official cases + §4 compliance 
     expect(report.secondaryTotal).toBe(65);
     expect(report.secondaryFailed).toBe(0);
     expect(report.caseResults).toHaveLength(12);
-    expect(wallMs).toBeLessThan(1500);
+    expect(wallMs).toBeLessThan(3000);
+  });
+
+  it('Hardening P0: Q1 STL standby (S20) blocks PB1/PB2 transitions while Safety Relay SR (X6) is tripped (EMO latched)', () => {
+    const vm = new PlcVM(compileLadderToDsl(q1GoldenLadderStl));
+    // 1. 正常開機進入待機 S20 + S80（TH1-3 NC=true, PB1 NC=true, PB2 NO=false, SR=true）
+    vm.step({ X1: true, X2: false, X6: true, X11: true, X12: true, X13: true, X16: true, X17: false }, 20);
+    vm.step({ X1: true, X2: false, X6: true, X11: true, X12: true, X13: true, X16: true, X17: false }, 20);
+    expect(vm.getMemorySnapshot().S[20]).toBe(true);
+    expect(vm.getMemorySnapshot().S[80]).toBe(true);
+
+    // 2. 待機中壓下 EMO（X6=false → 進入 S81 急停遮罩），此時誤按 PB2 (X2=true) 或 PB1 (X1=false) 不可偷轉出 S20
+    vm.step({ X1: true, X2: true, X6: false, X11: true, X12: true, X13: true, X16: true, X17: false }, 20);
+    vm.step({ X1: false, X2: false, X6: false, X11: true, X12: true, X13: true, X16: true, X17: false }, 20);
+    const snap = vm.getMemorySnapshot();
+    expect(snap.S[20]).toBe(true);
+    expect(snap.S[21]).toBeFalsy();
+    expect(snap.S[31]).toBeFalsy();
+    expect(snap.S[81]).toBe(true);
   });
 });

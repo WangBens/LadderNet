@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   astToGrid,
+  compileLadderToDsl,
   gridToAst,
+  PlcVM,
   type LadderProgram,
 } from '@laddernet/core-plc';
 import type { Netlist } from '@laddernet/core-wiring';
@@ -224,4 +226,75 @@ describe('Phase 7.1: 第 5 題「自動門開閉控制」外部接線、108 官�
       ).toBe(true);
     },
   );
+
+  it(
+    'Hardening P1 反例 7（§6.5 單側缺失）：僅刪除 !Y12 & X10（FORCE_MC2）輸出確認分支 → 項次 拾貳必判不合格',
+    { timeout: 15000 },
+    () => {
+      const noForceMc2Prog = cloneJson<LadderProgram>(q5GoldenLadderStl);
+      const r0 = noForceMc2Prog.rungs.find((r) => r.rungIndex === 0);
+      if (r0?.condition?.type === 'PARALLEL') {
+        // 僅刪除 index=3（!Y12 & X10），保留其餘 3 支分支
+        r0.condition.children = r0.condition.children.filter((_, idx) => idx !== 3);
+      }
+
+      const report = runTestbench(q5GoldenNetlist, noForceMc2Prog, q5TestbenchSuite);
+      expect(report.passed).toBe(false);
+      expect(report.failures.some((f) => f.failCode === 'ERR_Q5_12_4_FORCE_MC2_LOCKOUT')).toBe(
+        true,
+      );
+    },
+  );
+
+  it(
+    'Hardening P1 反例 8（10s 預告提前關門）：將 T30 由 K100 篡改為 K80 (8.0s) → 項次 伍 ~8.5s 時間窗必判不合格',
+    { timeout: 15000 },
+    () => {
+      const earlyCloseProg = cloneJson<LadderProgram>(q5GoldenLadderStl);
+      const r46 = earlyCloseProg.rungs.find((r) => r.rungIndex === 46);
+      if (r46?.outputs[0]?.output.type === 'COIL_TMR') {
+        r46.outputs[0].output.preset = 80;
+      }
+
+      const report = runTestbench(q5GoldenNetlist, earlyCloseProg, q5TestbenchSuite);
+      expect(report.passed).toBe(false);
+      expect(report.failures.some((f) => f.failCode === 'ERR_Q5_5_2_PRECLOSE_BEFORE_10S')).toBe(
+        true,
+      );
+    },
+  );
+
+  it('Hardening P0：S32 自動全開 10s 預告與 S20 手動按 PB2 皆須受門口光電 !X6 保護不夾人', () => {
+    const vm = new PlcVM(compileLadderToDsl(q5GoldenLadderStl));
+    // 1. COS=1 手動、門全開 (LS1 ON → X4=false, X5=true)、TH 正常 (X15=true)、門口有人遮斷光電 (X6=true)
+    const baseManualOpen = {
+      X0: false,
+      X1: false,
+      X2: false,
+      X3: false,
+      X4: false,
+      X5: true,
+      X6: true,
+      X7: false,
+      X10: false,
+      X15: true,
+    };
+    vm.step(baseManualOpen, 20);
+    vm.step(baseManualOpen, 20);
+    expect(vm.getMemorySnapshot().S[20]).toBe(true);
+    // 門口有人時按 PB2 (X2=true) 不可進入手動關門 S22
+    vm.step({ ...baseManualOpen, X2: true }, 20);
+    expect(vm.getMemorySnapshot().S[22]).toBeFalsy();
+
+    // 2. 全開切 COS=2 自動進入 S32（10s 預告），門口持續有人 (X6=true) 達 12s 皆不可啟動關門 S33
+    const autoPreCloseBlocked = { ...baseManualOpen, X0: true, X6: true };
+    for (let i = 0; i < 600; i += 1) {
+      vm.step(autoPreCloseBlocked, 20);
+    }
+    expect(vm.getMemorySnapshot().S[32]).toBe(true);
+    expect(vm.getMemorySnapshot().S[33]).toBeFalsy();
+    // 即使在 S32 門口有人時按 PB2 (X2=true) 亦不可關門
+    vm.step({ ...autoPreCloseBlocked, X2: true }, 20);
+    expect(vm.getMemorySnapshot().S[33]).toBeFalsy();
+  });
 });

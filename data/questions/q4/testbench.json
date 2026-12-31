@@ -53,7 +53,11 @@
           "failCode": "ERR_Q4_COMP_LT2",
           "errorMsg": "壹-2：LT2+LT3 滿位時（12% 補償）切斷值 D1 須為 88.0 kg 且計量值 D2 顯示 50.0 kg"
         },
-        { "action": "SET_SWITCH", "target": "LT1", "value": "1" },
+        {
+          "action": "SET_SWITCH",
+          "target": "LT1",
+          "value": "1"
+        },
         {
           "action": "SET_WEIGHT",
           "target": "VR",
@@ -70,6 +74,43 @@
           "secondaryWeight": 1,
           "failCode": "ERR_Q4_COMP_LT1",
           "errorMsg": "壹-3：LT1–LT3 全滿時（20% 補償）切斷值 D1 須為 80.0 kg 且計量值 D2 顯示 75.0 kg"
+        },
+        {
+          "action": "SET_DSW",
+          "target": "DSW",
+          "value": 1255,
+          "primaryExpect": {
+            "registers": {
+              "D0": { "value": 1255 },
+              "D1": { "value": 1004, "tolerance": 1 }
+            }
+          },
+          "failCode": "ERR_Q4_COMP_DSW_DYNAMIC_20",
+          "errorMsg": "壹-附(1)：將指撥改設 125.5 kg（LT1 20% 補償）時，D0 須為 1255 且切斷值 D1 須動態重算為 100.4 kg（防寫死常數）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "LT1",
+          "value": "2",
+          "primaryExpect": {
+            "registers": {
+              "D1": { "value": 1105, "tolerance": 1 }
+            }
+          },
+          "failCode": "ERR_Q4_COMP_DSW_DYNAMIC_12",
+          "errorMsg": "壹-附(2)：指撥 125.5 kg 且 LT2 滿位（12% 補償）時，切斷值 D1 須動態重算為 110.5 kg"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "LT2",
+          "value": "2",
+          "primaryExpect": {
+            "registers": {
+              "D1": { "value": 1180, "tolerance": 1 }
+            }
+          },
+          "failCode": "ERR_Q4_COMP_DSW_DYNAMIC_6",
+          "errorMsg": "壹-附(3)：指撥 125.5 kg 且僅 LT3 滿位（6% 補償）時，切斷值 D1 須動態重算為 118.0 kg"
         }
       ]
     },
@@ -764,7 +805,8 @@
     {
       "questionId": "q4",
       "caseId": "伍",
-      "caseName": "伍、出料時斷電（≤5 秒自動續排 vs >5 秒鎖定按 PB3 清料後 5 秒關閘）",
+      "caseName": "伍、出料時斷電（≤5 秒自動續排跨分跨時 vs >5 秒鎖定按 PB3 清料後 5 秒關閘）",
+      "initialRtcClock": { "hour": 10, "minute": 59, "second": 42 },
       "steps": [
         { "action": "SET_DSW", "target": "DSW", "value": 1000 },
         { "action": "SET_SWITCH", "target": "LT1", "value": "2" },
@@ -818,9 +860,25 @@
             "registers": { "D3": { "value": 0 } },
             "hmiBits": { "M1": true, "M2": true }
           },
-          "secondaryWeight": 2,
+          "secondaryWeight": 1,
           "failCode": "ERR_Q4_OUTAGE_OVER_5S_LOCK",
           "errorMsg": "伍-3：出料 10kg 時斷電 10 秒（>5 秒）復電，不可自動續排且不啟動 15 秒殘料計時，須等待按 PB3"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false },
+            "registers": { "D3": { "value": 0 } }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q4_OUTAGE_OVER_5S_PB1_BLOCKED",
+          "errorMsg": "伍-3(附)：超時斷電鎖定期間未按 PB3 清料前，按 PB1 必須無作用（MC1/MC2/PL1/PL2 OFF）"
         },
         {
           "action": "PRESS",

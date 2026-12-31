@@ -108,7 +108,7 @@
     {
       "questionId": "q3",
       "caseId": "參",
-      "caseName": "參、寸動單步進給與按住 TC(4.0s) 轉連續進給（JOG+ / JOG-）",
+      "caseName": "參、寸動單步進給（5mm/10mm、JOG+/JOG-）與按住 TC(4.0s) 轉連續進給",
       "steps": [
         { "waitMs": 5200 },
         { "action": "SET_REGISTER", "target": "D100", "value": 75 },
@@ -125,12 +125,58 @@
             "registers": { "D124": { "value": 50, "tolerance": 3 } },
             "windowMs": 600
           },
-          "secondaryWeight": 3,
+          "secondaryWeight": 2,
           "failCode": "ERR_Q3_JOG_PLUS_STEP",
           "errorMsg": "短按 JOG+ 未以 75rpm 精準進給 +5.0 mm"
         },
+        { "action": "PRESS", "target": "JOG-", "durationMs": 100 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "LEFT", "rpm": 75, "rpmTolerance": 12, "targetPosMm": 50.0, "toleranceMm": 0.6 },
+            "windowMs": 600
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 0, "tolerance": 3 } },
+            "windowMs": 600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_JOG_MINUS_STEP",
+          "errorMsg": "短按 JOG- 未以 75rpm 精準反向進給 -5.0 mm"
+        },
+        { "action": "PRESS", "target": "MOVE_STEP", "durationMs": 80 },
+        { "action": "PRESS", "target": "JOG+", "durationMs": 100 },
+        {
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "RIGHT", "rpm": 75, "rpmTolerance": 12, "targetPosMm": 60.0, "toleranceMm": 0.6 },
+            "windowMs": 1100
+          },
+          "secondaryExpect": {
+            "registers": { "D110": { "value": 10 }, "D124": { "value": 100, "tolerance": 3 } },
+            "windowMs": 1100
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_JOG_PLUS_STEP_10MM",
+          "errorMsg": "切換移動量為 10mm 後短按 JOG+ 未精準進給 +10.0 mm（防寫死 K1000）"
+        },
         { "action": "PRESS", "target": "JOG+" },
-        { "waitMs": 4200 },
+        {
+          "waitMs": 1500,
+          "primaryExpect": {
+            "loads": { "MC1": true },
+            "slide": { "direction": "STOP", "targetPosMm": 70.0, "toleranceMm": 0.6 },
+            "windowMs": 600
+          },
+          "secondaryExpect": {
+            "registers": { "D108": { "value": 40 } },
+            "windowMs": 600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_JOG_BEFORE_TC_PREMATURE",
+          "errorMsg": "長按 JOG+ 未滿 TC(4.0s)（於 ~2.0s）完成單步後須維持停止，不可提前啟動連續進給"
+        },
+        { "waitMs": 2200 },
         {
           "primaryExpect": {
             "loads": { "MC1": true },
@@ -138,10 +184,10 @@
             "windowMs": 800
           },
           "secondaryExpect": {
-            "slide": { "minPosMm": 72.0 },
+            "slide": { "minPosMm": 86.0 },
             "windowMs": 800
           },
-          "secondaryWeight": 3,
+          "secondaryWeight": 2,
           "failCode": "ERR_Q3_JOG_PLUS_CONT",
           "errorMsg": "長按 JOG+ 超過 TC(4.0s) 後未切換為 120rpm 連續右行"
         },
@@ -168,10 +214,10 @@
             "windowMs": 800
           },
           "secondaryExpect": {
-            "slide": { "maxPosMm": 70.0 },
+            "slide": { "maxPosMm": 75.0 },
             "windowMs": 800
           },
-          "secondaryWeight": 4,
+          "secondaryWeight": 3,
           "failCode": "ERR_Q3_JOG_MINUS_CONT",
           "errorMsg": "長按 JOG- 超過 TC(4.0s) 後未切換為 120rpm 連續左行"
         },
@@ -337,6 +383,9 @@
         },
         { "waitMs": 1200 },
 
+        { "action": "SET_REGISTER", "target": "D100", "value": 75 },
+        { "action": "SET_REGISTER", "target": "D108", "value": 40 },
+        { "action": "PRESS", "target": "MOVE_STEP", "durationMs": 80 },
         { "action": "MPG_TURN", "target": "MPG", "value": 240 },
         {
           "waitMs": 600,
@@ -348,9 +397,42 @@
             "hmiBits": { "M351": true, "M350": false },
             "windowMs": 200
           },
-          "secondaryWeight": 2,
+          "secondaryWeight": 1,
           "failCode": "ERR_Q3_LSR_PROTECT",
           "errorMsg": "觸及右極限 LSR 須立即停止右行並顯示右極限警報(M351)"
+        },
+        { "action": "PRESS", "target": "JOG+", "durationMs": 120 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "minPosMm": 319.5 },
+            "hmiBits": { "M351": true },
+            "windowMs": 400
+          },
+          "failCode": "ERR_Q3_LSR_JOG_PLUS_BLOCKED",
+          "errorMsg": "位於右極限 LSR 時按 JOG+ 必須無效並維持右極限停止"
+        },
+        { "action": "PRESS", "target": "JOG-", "durationMs": 120 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "LEFT", "expectMoved": true },
+            "windowMs": 600
+          },
+          "failCode": "ERR_Q3_LSR_JOG_MINUS_ESCAPE",
+          "errorMsg": "位於右極限 LSR 時按 JOG- 須可反向左移點動脫離"
+        },
+        {
+          "waitMs": 400,
+          "primaryExpect": {
+            "slide": { "maxPosMm": 318.0 },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M351": false, "M350": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_LSR_JOG_MINUS_ESCAPE",
+          "errorMsg": "位於右極限 LSR 時按 JOG- 須可反向點動脫離並清除右極限警報(M351)"
         },
 
         { "action": "MPG_TURN", "target": "MPG", "value": -720 },
@@ -365,9 +447,42 @@
             "registers": { "D124": { "value": -200, "tolerance": 20 } },
             "windowMs": 200
           },
-          "secondaryWeight": 2,
+          "secondaryWeight": 1,
           "failCode": "ERR_Q3_LSL_PROTECT_NEG",
           "errorMsg": "反向脫離右極限並觸及左極限 LSL 須停止左行、顯示左極限警報(M350)且 D124 正確顯示負位置"
+        },
+        { "action": "PRESS", "target": "JOG-", "durationMs": 120 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "maxPosMm": -19.5 },
+            "hmiBits": { "M350": true },
+            "windowMs": 400
+          },
+          "failCode": "ERR_Q3_LSL_JOG_MINUS_BLOCKED",
+          "errorMsg": "位於左極限 LSL 時按 JOG- 必須無效並維持左極限停止"
+        },
+        { "action": "PRESS", "target": "JOG+", "durationMs": 120 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "RIGHT", "expectMoved": true },
+            "windowMs": 600
+          },
+          "failCode": "ERR_Q3_LSL_JOG_PLUS_ESCAPE",
+          "errorMsg": "位於左極限 LSL 時按 JOG+ 須可正向點動脫離"
+        },
+        {
+          "waitMs": 400,
+          "primaryExpect": {
+            "slide": { "minPosMm": -18.0 },
+            "windowMs": 200
+          },
+          "secondaryExpect": {
+            "hmiBits": { "M350": false, "M351": false },
+            "windowMs": 200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_LSL_JOG_PLUS_ESCAPE",
+          "errorMsg": "位於左極限 LSL 時按 JOG+ 須可正向點動脫離並清除左極限警報(M350)"
         }
       ]
     },
@@ -538,17 +653,17 @@
     {
       "questionId": "q3",
       "caseId": "柒",
-      "caseName": "柒、連續運轉自動循環（T1/T2/T3/T0）與途中按 STOP 回原點停機",
+      "caseName": "柒、連續運轉自動循環（互異 T0/T1/T2/T3 停留時間驗證）與途中按 STOP 回原點停機",
       "steps": [
         { "action": "SET_SLIDE_POS", "target": "SLIDE", "value": 30 },
         { "waitMs": 5200 },
         { "action": "SET_REGISTER", "target": "D121", "value": 600 },
         { "action": "SET_REGISTER", "target": "D122", "value": 300 },
         { "action": "SET_REGISTER", "target": "D123", "value": 900 },
-        { "action": "SET_REGISTER", "target": "D135", "value": 20 },
+        { "action": "SET_REGISTER", "target": "D135", "value": 15 },
         { "action": "SET_REGISTER", "target": "D136", "value": 20 },
-        { "action": "SET_REGISTER", "target": "D137", "value": 20 },
-        { "action": "SET_REGISTER", "target": "D138", "value": 20 },
+        { "action": "SET_REGISTER", "target": "D137", "value": 30 },
+        { "action": "SET_REGISTER", "target": "D138", "value": 25 },
         { "action": "SET_REGISTER", "target": "D141", "value": 120 },
         { "action": "SET_REGISTER", "target": "D142", "value": 120 },
         { "action": "SET_REGISTER", "target": "D143", "value": 120 },
@@ -557,21 +672,105 @@
 
         { "action": "SET_SWITCH", "target": "COS1", "value": "1" },
         { "action": "PRESS", "target": "START", "durationMs": 80 },
-        { "waitMs": 3200 },
+        { "waitMs": 4400 },
         {
           "primaryExpect": {
             "slide": { "direction": "STOP", "targetPosMm": 60.0, "toleranceMm": 0.6 },
-            "windowMs": 400
+            "windowMs": 200
           },
           "secondaryExpect": {
             "registers": { "D109": { "value": 1 }, "D124": { "value": 600, "tolerance": 5 } },
+            "windowMs": 200
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_AUTO_DWELL_B_T1",
+          "errorMsg": "連續運轉到達 B 後須停留 T1(2.0s)（未滿 2.0s 不可提前離站）"
+        },
+        { "waitMs": 600 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "LEFT", "rpm": 120, "rpmTolerance": 12, "expectMoved": true },
+            "windowMs": 600
+          },
+          "secondaryExpect": {
+            "registers": { "D136": { "value": 20 } },
+            "windowMs": 600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_AUTO_LEAVE_B_AFTER_T1",
+          "errorMsg": "停留 T1(2.0s) 屆滿後須準時往 C 移動（防 T1/T2 對調）"
+        },
+        { "waitMs": 2500 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 30.0, "toleranceMm": 0.6 },
             "windowMs": 400
           },
-          "secondaryWeight": 4,
-          "failCode": "ERR_Q3_AUTO_DWELL_B",
-          "errorMsg": "連續運轉到達 B 後須停留 T1 時間"
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 300, "tolerance": 5 } },
+            "windowMs": 400
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_AUTO_DWELL_C_T2",
+          "errorMsg": "到達 C 後須停留滿 T2(3.0s)（於 ~2.3s 時不可提前離站，防 T1/T2 對調）"
         },
-        { "waitMs": 18100 },
+        { "waitMs": 1100 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "RIGHT", "rpm": 120, "rpmTolerance": 12, "expectMoved": true },
+            "windowMs": 600
+          },
+          "secondaryExpect": {
+            "registers": { "D137": { "value": 30 } },
+            "windowMs": 600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_AUTO_LEAVE_C_AFTER_T2",
+          "errorMsg": "停留 T2(3.0s) 屆滿後須準時往 D 移動"
+        },
+        { "waitMs": 3900 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 90.0, "toleranceMm": 0.6 },
+            "windowMs": 300
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 900, "tolerance": 5 } },
+            "windowMs": 300
+          },
+          "secondaryWeight": 2,
+          "failCode": "ERR_Q3_AUTO_DWELL_D_T3",
+          "errorMsg": "到達 D 後須停留滿 T3(2.5s)（未滿 2.5s 不可提前離站）"
+        },
+        { "waitMs": 800 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "LEFT", "rpm": 150, "rpmTolerance": 12, "expectMoved": true },
+            "windowMs": 600
+          },
+          "secondaryExpect": {
+            "registers": { "D138": { "value": 25 } },
+            "windowMs": 600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_AUTO_LEAVE_D_AFTER_T3",
+          "errorMsg": "停留 T3(2.5s) 屆滿後須準時回原點 A（防誤用 T2=3.0s）"
+        },
+        { "waitMs": 5600 },
+        {
+          "primaryExpect": {
+            "slide": { "direction": "STOP", "targetPosMm": 0.0, "toleranceMm": 0.5 },
+            "windowMs": 300
+          },
+          "secondaryExpect": {
+            "registers": { "D124": { "value": 0, "tolerance": 1 } },
+            "windowMs": 300
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q3_AUTO_DWELL_A_T0",
+          "errorMsg": "回到原點 A 後須停留 T0(1.5s) 再啟第 2 循環"
+        },
+        { "waitMs": 800 },
         {
           "primaryExpect": {
             "slide": { "direction": "RIGHT", "rpm": 120, "rpmTolerance": 12, "expectMoved": true },
@@ -581,11 +780,11 @@
             "hmiFlashing": { "M191": { "hz": 1 } },
             "windowMs": 1600
           },
-          "secondaryWeight": 4,
+          "secondaryWeight": 2,
           "failCode": "ERR_Q3_AUTO_SECOND_CYCLE",
-          "errorMsg": "連續運轉完成首輪回原點並停留 T0 後，須自動啟動第 2 循環往 B"
+          "errorMsg": "連續運轉完成首輪回原點並停留 T0(1.5s) 後，須準時自動啟動第 2 循環往 B"
         },
-        { "waitMs": 3300 },
+        { "waitMs": 3100 },
         { "action": "PRESS", "target": "STOP", "durationMs": 80 },
         {
           "primaryExpect": {
@@ -596,11 +795,11 @@
             "hmiBits": { "M354": false },
             "windowMs": 800
           },
-          "secondaryWeight": 4,
+          "secondaryWeight": 2,
           "failCode": "ERR_Q3_AUTO_STOP_NO_IMMEDIATE_HALT",
           "errorMsg": "柒-13：連續運轉途中按 STOP 不可中途急停，須完成本循環（B→C→D→A）"
         },
-        { "waitMs": 14000 },
+        { "waitMs": 15500 },
         {
           "primaryExpect": {
             "slide": { "direction": "STOP", "targetPosMm": 0.0, "toleranceMm": 0.5 },
@@ -611,7 +810,7 @@
             "hmiBits": { "M190": false, "M191": false },
             "windowMs": 2600
           },
-          "secondaryWeight": 4,
+          "secondaryWeight": 2,
           "failCode": "ERR_Q3_AUTO_STOP_FINISH_AT_A",
           "errorMsg": "按 STOP 完成本循環回到原點 A (0.0mm) 後須停機且不再進入下一循環"
         }

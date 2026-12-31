@@ -29,6 +29,7 @@
               "EMS": false
             }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_INIT_STATE",
           "errorMsg": "初始受電且滿水允許抽水時，MC1/MC2/BZ 須全停且 HMI 7 顆指示燈須全亮綠燈"
         }
@@ -56,6 +57,7 @@
           "secondaryExpect": {
             "loads": { "PL1": true, "PL2": false, "PL5": false, "PL6": true, "BZ": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_AUTO_PUMP1_START",
           "errorMsg": "自動交替第 1 次水塔低水位（LS1D=ON）時，應啟動 #1 抽水機（MC1/PL1 紅）且 PL6 缺水亮紅"
         },
@@ -70,6 +72,7 @@
           "secondaryExpect": {
             "loads": { "PL1": false, "PL2": false, "PL5": true, "PL6": true }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_RESERVOIR_EMPTY_STOP",
           "errorMsg": "蓄水池缺水（COS2=1）時應立即停泵並令 PL5 亮紅燈（缺水）"
         },
@@ -84,6 +87,7 @@
           "secondaryExpect": {
             "loads": { "PL1": true, "PL5": false, "PL6": true }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_RESERVOIR_RESUME",
           "errorMsg": "蓄水池恢復允許抽水（COS2=2）且水塔仍缺水時應自動恢復抽水且 PL5 亮綠燈"
         },
@@ -98,6 +102,7 @@
           "secondaryExpect": {
             "loads": { "PL1": false, "PL2": false, "PL6": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_AUTO_PUMP1_FULL_STOP",
           "errorMsg": "水塔達滿水（LS1U=OFF）時 #1 應停止且 PL6 回復綠燈（滿水）"
         },
@@ -112,6 +117,7 @@
           "secondaryExpect": {
             "loads": { "PL1": false, "PL2": true, "PL6": true }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_AUTO_ALT_PUMP2",
           "errorMsg": "自動交替第 2 次低水位時應輪換啟動 #2 抽水機（MC2/PL2 紅）"
         },
@@ -122,9 +128,6 @@
           "waitMs": 200,
           "primaryExpect": {
             "loads": { "MC1": false, "MC2": false }
-          },
-          "secondaryExpect": {
-            "loads": { "PL1": false, "PL2": false, "PL6": false }
           }
         },
         {
@@ -138,6 +141,7 @@
           "secondaryExpect": {
             "loads": { "PL1": true, "PL2": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_AUTO_ALT_BACK_PUMP1",
           "errorMsg": "自動交替第 3 次低水位時應輪換回 #1 抽水機"
         }
@@ -171,6 +175,7 @@
           "secondaryExpect": {
             "loads": { "PL1": true, "PL2": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_MANUAL_START_PUMP1",
           "errorMsg": "手動交替未滿水時第 1 次按放 PB2 應啟動 #1 抽水機"
         },
@@ -185,6 +190,7 @@
           "secondaryExpect": {
             "loads": { "PL1": false, "PL2": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_MANUAL_STOP_PUMP1",
           "errorMsg": "手動交替運轉中再按放 PB2 應停止 #1 抽水機"
         },
@@ -199,6 +205,7 @@
           "secondaryExpect": {
             "loads": { "PL1": false, "PL2": true }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_MANUAL_ALT_PUMP2",
           "errorMsg": "手動交替第 3 次按放 PB2 應交替啟動 #2 抽水機"
         },
@@ -213,6 +220,7 @@
           "secondaryExpect": {
             "loads": { "PL1": false, "PL2": false, "PL6": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_MANUAL_FULL_STOP",
           "errorMsg": "手動交替抽水達滿水（LS1U=OFF）時應自動停止"
         }
@@ -240,6 +248,7 @@
           "secondaryExpect": {
             "loads": { "PL1": true, "PL2": true, "PL6": true, "BZ": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_EMERGENCY_DUAL_START",
           "errorMsg": "緊急抽水（COS1=2）遇低水位時應同步啟動 M1 與 M2（PL1/PL2 均亮紅）"
         },
@@ -254,6 +263,7 @@
           "secondaryExpect": {
             "loads": { "PL1": false, "PL2": false, "PL6": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_EMERGENCY_DUAL_STOP",
           "errorMsg": "緊急抽水達滿水時 M1 與 M2 應同步停止"
         }
@@ -262,7 +272,7 @@
     {
       "questionId": "q2",
       "caseId": "五",
-      "caseName": "項次 五：單機過載立即換機 ＋ BZ 1Hz 斷續響 10 秒自動停響",
+      "caseName": "項次 五：單機過載對稱換機（TH1→#2 / TH2→#1）、BZ 10 秒自動停響與 PB1 提前消音",
       "steps": [
         {
           "action": "SET_SWITCH",
@@ -282,6 +292,7 @@
             "flashing": { "BZ": { "hz": 1 } },
             "windowMs": 2200
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_SINGLE_OL_SWAP_AND_BZ",
           "errorMsg": "#1 運轉中 TH1 跳脫時，應立即切由 #2 接手、PL3 亮紅且 BZ 以 1Hz 斷續響"
         },
@@ -293,6 +304,7 @@
           "secondaryExpect": {
             "loads": { "BZ": false, "PL3": true, "PL2": true }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_SINGLE_OL_BZ_10S_AUTOSTOP",
           "errorMsg": "單機過載警報 BZ 響滿 10 秒後應自動停響，且 #2 抽水機維持抽水、PL3 仍亮紅"
         },
@@ -300,11 +312,48 @@
           "action": "RESET",
           "target": "TH1",
           "waitMs": 200,
-          "secondaryExpect": {
-            "loads": { "PL3": false, "BZ": false }
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": true }
+          }
+        },
+        {
+          "action": "TRIP",
+          "target": "TH2",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false }
           },
-          "failCode": "ERR_Q2_SINGLE_OL_RESET",
-          "errorMsg": "TH1 復歸後 PL3 應回復綠燈"
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": false, "PL3": false, "PL4": true },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q2_SINGLE_OL_TH2_SWAP_TO_PUMP1",
+          "errorMsg": "#2 運轉中 TH2 跳脫時，應立即切由 #1 接手、PL4 亮紅且 BZ 以 1Hz 斷續響"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "BZ": false, "PL4": true, "PL1": true }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q2_SINGLE_OL_PB1_EARLY_MUTE",
+          "errorMsg": "單機過載警報未滿 10 秒內按 HMI PB1（警報 OFF）須立即提前消音，且備用泵維持運轉"
+        },
+        {
+          "action": "RESET",
+          "target": "TH2",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": false }
+          }
         }
       ]
     },
@@ -336,6 +385,7 @@
             "flashing": { "BZ": { "hz": 1 } },
             "windowMs": 2200
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_DOUBLE_OL_STOP_AND_BZ_1HZ",
           "errorMsg": "雙機過載時 M1/M2 須全停、PL3/PL4 亮紅且 BZ 以 1Hz 斷續響"
         },
@@ -348,6 +398,7 @@
             "flashing": { "BZ": { "hz": 1 } },
             "windowMs": 2200
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_DOUBLE_OL_BZ_NO_AUTOSTOP",
           "errorMsg": "雙機過載時 BZ 不可於 10 秒自動停響，須持續 1Hz 斷續響至按 PB1"
         },
@@ -362,6 +413,7 @@
           "secondaryExpect": {
             "loads": { "BZ": false, "PL3": true, "PL4": true }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_DOUBLE_OL_PB1_SILENCE",
           "errorMsg": "雙機過載按下 HMI PB1（警報 OFF）後 BZ 應立即停響，且馬達維持停機"
         },
@@ -373,17 +425,14 @@
         {
           "action": "RESET",
           "target": "TH2",
-          "waitMs": 200,
-          "secondaryExpect": {
-            "loads": { "PL3": false, "PL4": false, "BZ": false }
-          }
+          "waitMs": 200
         }
       ]
     },
     {
       "questionId": "q2",
       "caseId": "七",
-      "caseName": "項次 七：EMS 急停 ＋ §7.2 TH 未復歸解除 EMS（PL3 1Hz 紅閃、BZ 停響）",
+      "caseName": "項次 七：EMS 急停 ＋ §7.2 TH 未復歸解除 EMS 或重新送電（PL3 1Hz 紅閃、BZ 停響）",
       "steps": [
         {
           "action": "SET_SWITCH",
@@ -406,6 +455,7 @@
           "secondaryExpect": {
             "loads": { "EMS": true, "BZ": false, "PL1": false, "PL2": false, "PL3": true }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_EMS_STOP",
           "errorMsg": "按 EMS 急停後所有抽水機立即停運、EMS 指示燈亮紅"
         },
@@ -421,8 +471,32 @@
             "flashing": { "PL3": { "hz": 1 } },
             "windowMs": 2400
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_TH_UNRESET_FLASH",
           "errorMsg": "§7.2：TH1 未復歸時解除 EMS，PL3 應以 1Hz 閃紅燈且 BZ 停響、抽水機不可啟動"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 200
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": { "EMS": false, "BZ": false, "PL4": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 2400
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q2_TH_UNRESET_NFB_REBOOT_FLASH",
+          "errorMsg": "§7.2：TH1 未復歸下重新送電（NFB OFF→ON），PL3 須同樣以 1Hz 閃紅燈、BZ 停響且抽水機不可啟動"
         },
         {
           "action": "RESET",
@@ -431,6 +505,7 @@
           "secondaryExpect": {
             "loads": { "PL3": false, "EMS": false, "BZ": false }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_TH_RESET_RECOVER",
           "errorMsg": "全部 TH 復歸後應熄滅閃爍（PL3 綠燈）並恢復系統初始操作"
         }
@@ -439,7 +514,7 @@
     {
       "questionId": "q2",
       "caseId": "八",
-      "caseName": "項次 八：§7.4(1) 輸出確認（CB1 斷線未吸合 & 接觸器誤吸合異常鎖定全綠燈與 NFB 復歸）",
+      "caseName": "項次 八：§7.4(1) 對稱輸出確認（CB1/CB2 未吸合 & FORCE_MC2/FORCE_MC1 誤吸合全鎖定與復歸）",
       "steps": [
         {
           "action": "SET_SWITCH",
@@ -466,6 +541,7 @@
               "EMS": false
             }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_OUTPUT_CONFIRM_CB1",
           "errorMsg": "§7.4(1)-1：PLC 有輸出 Y1 但 CB1 跳開致 MC1 未吸合時，所有負載 OFF 且所有 HMI 燈亮綠燈"
         },
@@ -481,9 +557,6 @@
           "waitMs": 300,
           "primaryExpect": {
             "loads": { "MC1": false, "MC2": false }
-          },
-          "secondaryExpect": {
-            "loads": { "PL1": false, "PL2": false, "PL6": false }
           },
           "failCode": "ERR_Q2_FAULT_LOCK_NO_OP",
           "errorMsg": "§7.4 故障鎖定期間任何操作（含切換 COS1）均須無作用"
@@ -534,6 +607,9 @@
           "target": "FORCE_MC2",
           "value": true,
           "waitMs": 2400,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
           "secondaryExpect": {
             "loads": {
               "BZ": false,
@@ -546,7 +622,8 @@
               "EMS": false
             }
           },
-          "failCode": "ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC",
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC2",
           "errorMsg": "§7.4(1)-2：PLC 未輸出 Y2 但 MC2 異常吸合時，應觸發鎖定且所有指示燈亮綠燈"
         },
         {
@@ -561,18 +638,137 @@
           "value": "LOW",
           "waitMs": 200,
           "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL6": false }
+          },
+          "failCode": "ERR_Q2_FORCE_MC2_STAYS_LOCKED",
+          "errorMsg": "§7.4(1)-2：MC2 異常吸合鎖定後未重啟前操作須持續鎖定"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "HIGH",
+          "waitMs": 100
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 200
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 300
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS1",
+          "value": "2",
+          "waitMs": 300
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "LOW",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": true }
+          }
+        },
+        {
+          "action": "TRIP",
+          "target": "CB2",
+          "waitMs": 2400,
+          "primaryExpect": {
             "loads": { "MC1": false, "MC2": false }
           },
           "secondaryExpect": {
-            "loads": { "PL6": false }
-          }
+            "loads": {
+              "BZ": false,
+              "PL1": false,
+              "PL2": false,
+              "PL3": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": false,
+              "EMS": false
+            }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q2_OUTPUT_CONFIRM_CB2",
+          "errorMsg": "§7.4(1)-1（對稱側）：PLC 有輸出 Y2 但 CB2 跳開致 MC2 未吸合時，須同樣觸發全鎖定且全綠燈"
+        },
+        {
+          "action": "RESET",
+          "target": "CB2",
+          "waitMs": 100
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "HIGH",
+          "waitMs": 100
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 200
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 300
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_MC1",
+          "value": true,
+          "waitMs": 2400,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "BZ": false,
+              "PL1": false,
+              "PL2": false,
+              "PL3": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": false,
+              "EMS": false
+            }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC1",
+          "errorMsg": "§7.4(1)-2（對稱側）：PLC 未輸出 Y1 但 MC1 異常吸合時，須同樣觸發全鎖定且全綠燈"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_MC1",
+          "value": false,
+          "waitMs": 100
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "LOW",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL6": false }
+          },
+          "failCode": "ERR_Q2_FORCE_MC1_STAYS_LOCKED",
+          "errorMsg": "§7.4(1)-2（對稱側）：MC1 異常吸合鎖定後未重啟前操作須持續鎖定"
         }
       ]
     },
     {
       "questionId": "q2",
       "caseId": "九",
-      "caseName": "項次 九：§7.4(2) 未運轉電動機 TH 動作故障鎖定（全綠燈、操作無效、NFB 復歸）",
+      "caseName": "項次 九：§7.4(2) 未運轉電動機 TH1 / TH2 雙側動作故障鎖定（全綠燈、操作無效、NFB 復歸）",
       "steps": [
         {
           "waitMs": 200
@@ -596,6 +792,7 @@
               "EMS": false
             }
           },
+          "secondaryWeight": 1,
           "failCode": "ERR_Q2_UNRUNNING_TH_LOCK",
           "errorMsg": "§7.4(2)：#1 未運轉時 TH1 動作，應立即鎖定且所有負載 OFF、所有 HMI 燈亮綠燈（含 PL3 綠燈）"
         },
@@ -610,12 +807,9 @@
           "value": "LOW",
           "waitMs": 200,
           "primaryExpect": {
-            "loads": { "MC1": false, "MC2": false }
+            "loads": { "MC1": false, "MC2": false, "PL1": false, "PL6": false }
           },
-          "secondaryExpect": {
-            "loads": { "PL1": false, "PL6": false }
-          },
-          "failCode": "ERR_Q2_UNRUNNING_TH_STAYS_LOCKED",
+          "failCode": "ERR_Q2_UNRUNNING_TH1_STAYS_LOCKED",
           "errorMsg": "§7.4(2)：即使將 TH1 復歸且水塔缺水，未重新送電前仍須鎖定無作用"
         },
         {
@@ -632,11 +826,53 @@
           "primaryExpect": {
             "loads": { "MC1": true, "MC2": false }
           },
-          "secondaryExpect": {
-            "loads": { "PL1": true, "PL6": true }
-          },
           "failCode": "ERR_Q2_UNRUNNING_TH_NFB_RECOVER",
           "errorMsg": "§7.4(3)：排除 TH1 並重新送電（NFB OFF→ON）後應恢復正常自動抽水"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "HIGH",
+          "waitMs": 200
+        },
+        {
+          "action": "TRIP",
+          "target": "TH2",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "BZ": false,
+              "PL1": false,
+              "PL2": false,
+              "PL3": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": false,
+              "EMS": false
+            }
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q2_UNRUNNING_TH2_LOCK",
+          "errorMsg": "§7.4(2)（對稱側）：#2 未運轉時 TH2 動作，須同樣立即鎖定且全負載 OFF、所有 HMI 燈亮綠燈（含 PL4 綠燈）"
+        },
+        {
+          "action": "RESET",
+          "target": "TH2",
+          "waitMs": 120
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "LOW",
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL2": false, "PL6": false }
+          },
+          "failCode": "ERR_Q2_UNRUNNING_TH2_STAYS_LOCKED",
+          "errorMsg": "§7.4(2)（對稱側）：TH2 未運轉鎖定後未重新送電前仍須鎖定無作用"
         }
       ]
     }

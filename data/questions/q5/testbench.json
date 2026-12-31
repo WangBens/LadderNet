@@ -326,7 +326,17 @@
           "errorMsg": "伍-2(1)：門全開（LS1 ON）後須停轉並進入 10 秒預告（PL1 亮、PL3 1Hz 閃爍）"
         },
         {
-          "waitMs": 8100,
+          "waitMs": 5600,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 1400
+          },
+          "failCode": "ERR_Q5_5_2_PRECLOSE_BEFORE_10S",
+          "errorMsg": "伍-2(時間窗防偷過)：10 秒預告於 ~8.5s 處 MC2 必須尚未關門且 PL3 仍維持 1Hz 閃爍（防 T30 設為 K80/K90 提前關門）"
+        },
+        {
+          "waitMs": 1100,
           "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
           "secondaryExpect": {
             "loads": { "PL1": true, "PL3": true, "PL4": false, "BZ": false },
@@ -1381,6 +1391,34 @@
           "secondaryWeight": 1,
           "failCode": "ERR_Q5_12_3_RESTART_RECOVER",
           "errorMsg": "拾貳-3（§6.5）：重啟 PLC（NFB OFF→ON）後應解除鎖定恢復初始狀態"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "DOOR_POS",
+          "value": 0,
+          "waitMs": 120,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false, "PL2": true } }
+        },
+        {
+          "action": "PRESS",
+          "target": "FORCE_MC2",
+          "durationMs": 500,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false }
+          },
+          "failCode": "ERR_Q5_12_4_FORCE_MC2_LOCKOUT",
+          "errorMsg": "拾貳-附(1)（§6.5）：PLC 未輸出 Y12 卻壓下 MC2 閉合桿，須同樣觸發輸出確認全鎖定（含 PL2 全熄）"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL1": false, "PL2": false }
+          },
+          "failCode": "ERR_Q5_12_5_FORCE_MC2_LOCKED_NOOP",
+          "errorMsg": "拾貳-附(2)（§6.5）：FORCE_MC2 輸出確認鎖定期間按 PB1 須無作用且全滅"
         }
       ]
     }

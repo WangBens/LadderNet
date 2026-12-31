@@ -311,12 +311,13 @@
     },
     {
       "rungIndex": 16,
-      "comment": "手動待機：按 PB2、未全閉且無過載／防夾鎖定 → 手動關門 S22",
+      "comment": "手動待機：按 PB2、未全閉、門口無人遮斷光電 (!X6) 且無過載／防夾鎖定 → 手動關門 S22",
       "condition": {
         "type": "SERIES",
         "children": [
           { "type": "CONTACT_NO", "operand": "X2" },
           { "type": "CONTACT_NO", "operand": "X5" },
+          { "type": "CONTACT_NC", "operand": "X6" },
           { "type": "CONTACT_NC", "operand": "M0" },
           { "type": "CONTACT_NC", "operand": "M3" }
         ]
@@ -638,12 +639,13 @@
     },
     {
       "rungIndex": 46,
-      "comment": "10s 預告計時 T30 K100（遇過載 M0 或活體 M3 暫停歸零）",
+      "comment": "10s 預告計時 T30 K100（遇過載 M0、活體鎖定 M3 或門口光電遮斷 X6 暫停歸零）",
       "condition": {
         "type": "SERIES",
         "children": [
           { "type": "CONTACT_NC", "operand": "M0" },
-          { "type": "CONTACT_NC", "operand": "M3" }
+          { "type": "CONTACT_NC", "operand": "M3" },
+          { "type": "CONTACT_NC", "operand": "X6" }
         ]
       },
       "outputs": [
@@ -667,19 +669,25 @@
     },
     {
       "rungIndex": 48,
-      "comment": "10s 屆滿或預告期按 PB2（無故障下）→ 進入自動關門 S33（對齊柒 2、捌 6）",
+      "comment": "10s 屆滿或預告期按 PB2（無故障且門口無人遮斷光電 !X6）→ 進入自動關門 S33（對齊柒 2、捌 6）",
       "condition": {
-        "type": "PARALLEL",
+        "type": "SERIES",
         "children": [
-          { "type": "CONTACT_NO", "operand": "T30" },
           {
-            "type": "SERIES",
+            "type": "PARALLEL",
             "children": [
-              { "type": "CONTACT_NO", "operand": "X2" },
-              { "type": "CONTACT_NC", "operand": "M0" },
-              { "type": "CONTACT_NC", "operand": "M3" }
+              { "type": "CONTACT_NO", "operand": "T30" },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "X2" },
+                  { "type": "CONTACT_NC", "operand": "M0" },
+                  { "type": "CONTACT_NC", "operand": "M3" }
+                ]
+              }
             ]
-          }
+          },
+          { "type": "CONTACT_NC", "operand": "X6" }
         ]
       },
       "outputs": [

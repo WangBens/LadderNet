@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateSignalWindow } from '../src/signal-analyzer.js';
+import {
+  evaluateExtendedSignalWindow,
+  evaluateSignalWindow,
+  type ExtendedSampleTick,
+} from '../src/signal-analyzer.js';
 
 describe('core-grader signal-analyzer (steady, 1Hz flash, anti-phase alternating)', () => {
   const make1HzWindow = (inPhase: boolean): Array<Record<string, boolean>> => {
@@ -67,5 +71,80 @@ describe('core-grader signal-analyzer (steady, 1Hz flash, anti-phase alternating
     expect(
       evaluateSignalWindow(samples, { flashing: { STEADY: { hz: 1 } } }, 20, ctx).length,
     ).toBeGreaterThan(0);
+  });
+
+  it('Hardening P1: slide.direction rejects reverse-direction ticks and slide.rpm rejects single-tick fluke', () => {
+    const ctx = {
+      caseName: 'slide-test',
+      stepIndex: 0,
+      timeMs: 0,
+      tier: 'PRIMARY' as const,
+      failCode: 'ERR_SLIDE',
+      errorMsg: '滑台嚴格檢核',
+    };
+
+    const makeSlideTick = (
+      posMm: number,
+      dir: 'RIGHT' | 'LEFT' | 'STOP',
+      rpm: number,
+    ): ExtendedSampleTick => ({
+      loads: {},
+      slide: {
+        positionMm: posMm,
+        rpm,
+        direction: dir,
+        screwAngleDeg: 0,
+        dogActive: false,
+        lslActive: false,
+        lsrActive: false,
+        servoReady: true,
+        servoMainPower: true,
+        opcPowered: true,
+      },
+    });
+
+    // 1. 方向視窗中只要混入反向移動 tick，即使有正向 tick 也必判失敗
+    const mixedDirTicks: ExtendedSampleTick[] = [
+      makeSlideTick(10, 'RIGHT', 75),
+      makeSlideTick(11, 'RIGHT', 75),
+      makeSlideTick(10.5, 'LEFT', 75),
+      makeSlideTick(11.5, 'RIGHT', 75),
+    ];
+    const dirFailures = evaluateExtendedSignalWindow(
+      mixedDirTicks,
+      { slide: { direction: 'RIGHT' } },
+      20,
+      ctx,
+    );
+    expect(dirFailures.length).toBeGreaterThan(0);
+    expect(dirFailures[0]?.actual).toContain('反向移動');
+
+    // 2. 速度視窗若僅 1 個 tick 巧合命中 75rpm、其餘 9 個 tick 皆為 150rpm，中位數／多數匹配必判失敗
+    const flukeRpmTicks: ExtendedSampleTick[] = [
+      makeSlideTick(10, 'RIGHT', 75),
+      ...Array.from({ length: 9 }, (_, i) => makeSlideTick(11 + i, 'RIGHT', 150)),
+    ];
+    const rpmFailures = evaluateExtendedSignalWindow(
+      flukeRpmTicks,
+      { slide: { direction: 'RIGHT', rpm: 75, rpmTolerance: 12 } },
+      20,
+      ctx,
+    );
+    expect(rpmFailures.length).toBeGreaterThan(0);
+    expect(rpmFailures[0]?.actual).toContain('150.0');
+
+    // 3. 穩定多數 75rpm（僅尾步減速 30rpm）應正常通過
+    const steadyRpmTicks: ExtendedSampleTick[] = [
+      ...Array.from({ length: 9 }, (_, i) => makeSlideTick(10 + i * 0.25, 'RIGHT', 75)),
+      makeSlideTick(12.3, 'RIGHT', 30),
+    ];
+    expect(
+      evaluateExtendedSignalWindow(
+        steadyRpmTicks,
+        { slide: { direction: 'RIGHT', rpm: 75, rpmTolerance: 12 } },
+        20,
+        ctx,
+      ),
+    ).toHaveLength(0);
   });
 });

@@ -595,7 +595,14 @@
               { "type": "CONTACT_NO", "operand": "M20" }
             ]
           },
-          { "type": "CONTACT_NC", "operand": "X7" }
+          { "type": "CONTACT_NC", "operand": "X7" },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M111" },
+              { "type": "CONTACT_CMP", "op": "<=", "is32Bit": true, "s1": "D104", "s2": "K0" }
+            ]
+          }
         ]
       },
       "outputs": [
@@ -674,7 +681,14 @@
               { "type": "CONTACT_NO", "operand": "M26" }
             ]
           },
-          { "type": "CONTACT_NC", "operand": "X6" }
+          { "type": "CONTACT_NC", "operand": "X6" },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "M112" },
+              { "type": "CONTACT_CMP", "op": "<=", "is32Bit": true, "s1": "D104", "s2": "K0" }
+            ]
+          }
         ]
       },
       "outputs": [
@@ -982,20 +996,23 @@
     },
     {
       "rungIndex": 64,
-      "condition": {
-        "type": "PARALLEL",
-        "children": [
-          { "type": "CONTACT_NO", "operand": "M8029" },
-          { "type": "CONTACT_NC", "operand": "X6" }
-        ]
-      },
+      "comment": "S16 正常完成原點復歸（M8029）→ 進入原點停留 S17",
+      "condition": { "type": "CONTACT_NO", "operand": "M8029" },
       "outputs": [
         { "output": { "type": "COIL_SET", "operand": "S17" } }
       ]
     },
-
     {
       "rungIndex": 65,
+      "comment": "S16 回原點誤觸左極限（!X6）→ 強制停機退回 S0 待命（不可誤入 S17 續跑）",
+      "condition": { "type": "CONTACT_NC", "operand": "X6" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S0" } }
+      ]
+    },
+
+    {
+      "rungIndex": 66,
       "comment": "STL S17 回到原點 A（T0 = D135）：連續模式未按 STOP/切 COS1 則停 T0 後續跑 S10，否則立即回 S0 停機",
       "stlState": "S17",
       "condition": {
@@ -1011,7 +1028,7 @@
       ]
     },
     {
-      "rungIndex": 66,
+      "rungIndex": 67,
       "condition": {
         "type": "PARALLEL",
         "children": [
@@ -1039,7 +1056,7 @@
       ]
     },
     {
-      "rungIndex": 67,
+      "rungIndex": 68,
       "condition": {
         "type": "PARALLEL",
         "children": [
@@ -1071,7 +1088,7 @@
     },
 
     {
-      "rungIndex": 68,
+      "rungIndex": 69,
       "comment": "步進階梯圖結束返回主母線",
       "isRet": true,
       "condition": null,
