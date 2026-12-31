@@ -71,6 +71,9 @@ export function runComplianceChecks(
     LT3: true,
     LS1D: false,
     LS1U: false,
+    LS1: false,
+    LS2: false,
+    PH: false,
     TH: false,
     TH1: false,
     TH2: false,
@@ -81,7 +84,7 @@ export function runComplianceChecks(
     MC3: false,
   };
 
-  // 1. §4.1 PL1~PL3 不得脫離 MC 輔助接點由 PLC 直驅
+  // 1. §4.1 PL1~PL3 不得脫離 MC 輔助接點由 PLC 直驅（Q1：單純串接 MCa）
   if (config.plMcPairs !== undefined) {
     for (let i = 0; i < config.plMcPairs.length; i += 1) {
       const pair = config.plMcPairs[i];
@@ -104,6 +107,120 @@ export function runComplianceChecks(
           failedComponent: pair.lampId,
           expected: `${pair.contactorId}=OFF 時 ${pair.lampId} 必須為 OFF`,
           actual: `${pair.lampId} 被 PLC 直接點亮 (ON)`,
+        });
+      }
+    }
+  }
+
+  // 1B. §6.1 PL1/PL2 須經對應 MC 輔助接點（Q5：同時容許單輸出 MCa//MCb 與雙輸出 MCa+MCb，禁止 PLC 直驅）
+  // 嚴格保留外部螺絲共線跨接：僅將 contactorId 的內部 NO/NC 接點邏輯斷開（保留 CONTACT_PIN 節點與所有導線邊）
+  if (config.plMcViaContactsPairs !== undefined) {
+    for (const pair of config.plMcViaContactsPairs) {
+      total += 1;
+
+      const whenMcOn = solveWiring(
+        netlist,
+        { ...baseNormalInputs, [pair.contactorId]: true },
+        allYTrue,
+      );
+      const openedMcNetlist: Netlist = {
+        nodes: netlist.nodes.map((n) =>
+          n.type === 'CONTACT_PIN' && n.componentId === pair.contactorId
+            ? { ...n, componentId: undefined }
+            : n,
+        ),
+        edges: netlist.edges,
+      };
+      const whenAllMcContactsOpen = solveWiring(
+        openedMcNetlist,
+        { ...baseNormalInputs, [pair.contactorId]: false },
+        allYTrue,
+      );
+
+      if (whenAllMcContactsOpen.plantLoads[pair.lampId] === true) {
+        failures.push({
+          caseName,
+          stepIndex: total - 1,
+          timeMs: 0,
+          tier: 'PRIMARY',
+          failCode: 'ERR_PL_DIRECT_PLC_DRIVE',
+          errorMsg: `${pair.lampId} 違反 §6.1 規定：存在未經 ${pair.contactorId} 實體輔助接點即由 PLC 輸出直接點亮之路徑（須經 ${pair.contactorId} 輔助接點控制）`,
+          failedComponent: pair.lampId,
+          expected: `邏輯斷開 ${pair.contactorId} 全部內部接點時 ${pair.lampId} 必須熄滅`,
+          actual: `${pair.lampId} 繞過 ${pair.contactorId} 接點仍被 PLC 直接點亮`,
+        });
+      } else if (whenMcOn.plantLoads[pair.lampId] !== true) {
+        failures.push({
+          caseName,
+          stepIndex: total - 1,
+          timeMs: 0,
+          tier: 'PRIMARY',
+          failCode: 'ERR_PL_DIRECT_PLC_DRIVE',
+          errorMsg: `${pair.lampId} 違反 §6.1 規定：當 ${pair.contactorId} 吸合運轉時無法透過 ${pair.contactorId}a 常開輔助接點點亮`,
+          failedComponent: pair.lampId,
+          expected: `${pair.contactorId}=ON 時 ${pair.lampId} 應可經 ${pair.contactorId}a 點亮`,
+          actual: `${pair.contactorId}=ON 時 ${pair.lampId} 無法點亮（疑缺接 ${pair.contactorId}a 輔點）`,
+        });
+      }
+    }
+  }
+
+  // 1C. §6.2 接觸器雙向外部常閉硬體互鎖（Q5：MC1 串 MC2b、MC2 串 MC1b）
+  if (config.mcInterlockPairs !== undefined) {
+    for (const [mcA, mcB] of config.mcInterlockPairs) {
+      total += 1;
+      const bothIdle = solveWiring(
+        netlist,
+        { ...baseNormalInputs, [mcA]: false, [mcB]: false },
+        allYTrue,
+      );
+      const bEnergized = solveWiring(
+        netlist,
+        { ...baseNormalInputs, [mcA]: false, [mcB]: true },
+        allYTrue,
+      );
+      const aEnergized = solveWiring(
+        netlist,
+        { ...baseNormalInputs, [mcA]: true, [mcB]: false },
+        allYTrue,
+      );
+
+      if (bothIdle.plantLoads[mcA] !== true || bothIdle.plantLoads[mcB] !== true) {
+        const unwired = [
+          bothIdle.plantLoads[mcA] !== true ? mcA : '',
+          bothIdle.plantLoads[mcB] !== true ? mcB : '',
+        ]
+          .filter(Boolean)
+          .join('、');
+        failures.push({
+          caseName,
+          stepIndex: total - 1,
+          timeMs: 0,
+          tier: 'PRIMARY',
+          failCode: 'ERR_MC_INTERLOCK_MISSING',
+          errorMsg: `${unwired} 線圈尚未構成完整交流受控迴路，無法驗證 §6.2 外部硬體互鎖`,
+          failedComponent: unwired || mcA,
+          expected: `${mcA} 與 ${mcB} 互鎖閉合且 PLC 輸出 ON 時皆可受電`,
+          actual: `${unwired} 無法受電`,
+        });
+      } else if (bEnergized.plantLoads[mcA] === true || aEnergized.plantLoads[mcB] === true) {
+        const missingSides: string[] = [];
+        if (bEnergized.plantLoads[mcA] === true) {
+          missingSides.push(`${mcA} 線圈未串接 ${mcB}b 常閉互鎖`);
+        }
+        if (aEnergized.plantLoads[mcB] === true) {
+          missingSides.push(`${mcB} 線圈未串接 ${mcA}b 常閉互鎖`);
+        }
+        failures.push({
+          caseName,
+          stepIndex: total - 1,
+          timeMs: 0,
+          tier: 'PRIMARY',
+          failCode: 'ERR_MC_INTERLOCK_MISSING',
+          errorMsg: `違反 §6.2 規定（${mcA} 與 ${mcB} 須做外部連鎖）：${missingSides.join('；')}`,
+          failedComponent: bEnergized.plantLoads[mcA] === true ? mcA : mcB,
+          expected: `${mcB}=ON 時 ${mcA} 必斷電，且 ${mcA}=ON 時 ${mcB} 必斷電`,
+          actual: missingSides.join('；'),
         });
       }
     }

@@ -78,8 +78,12 @@ export interface ComplianceCheckConfig {
   clauseLabel?: string;
   /** 自訂合規案例名稱（預設依 clauseLabel 組合） */
   caseName?: string;
-  /** §4.1 PL1~PL3 不得脫離對應 MC 輔助接點由 PLC 單獨直驅 */
+  /** §4.1 PL1~PL3 不得脫離對應 MC 常開輔助接點由 PLC 單獨直驅（Q1） */
   plMcPairs?: Array<{ lampId: string; contactorId: string }>;
+  /** §6.1 PL1/PL2 運轉指示須經對應 MC 輔助接點（同時容許 MCa//MCb 並聯與雙輸出 MCa+MCb，禁止 PLC 直驅；Q5） */
+  plMcViaContactsPairs?: Array<{ lampId: string; contactorId: string }>;
+  /** §6.2 接觸器外部常閉硬體互鎖（例 ['MC1', 'MC2']：任一方吸合時另一方線圈必斷電；Q5） */
+  mcInterlockPairs?: Array<[string, string]>;
   /** §4.4 急停開關不得直連 PLC 輸入點，須經安全電驛 */
   emoForbiddenDirectIds?: string[];
   /** §4.2 / §7 / §9 保護開關須為 NC 斷線即跳脫（同時防範未接線誤判） */

@@ -24,6 +24,11 @@ export {
   Q4PlantModel,
   type Q4ModbusSlaveDevice,
 } from './q4-plant.js';
+export {
+  Q5_DOOR_SPEED_PCT_PER_SEC,
+  Q5_MOTOR_CURRENT_A,
+  Q5PlantModel,
+} from './q5-plant.js';
 export { SafetyRelayModel } from './safety-relay.js';
 export type {
   AmmeterSelector,
@@ -48,6 +53,11 @@ export type {
   Q4Cos4Position,
   Q4LoadsState,
   Q4PlantSnapshot,
+  Q5ControlInputs,
+  Q5DoorDirection,
+  Q5DoorState,
+  Q5LoadsState,
+  Q5PlantSnapshot,
   SafetyRelayState,
   SelectorPosition,
   SlideDirection,

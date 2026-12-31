@@ -71,6 +71,68 @@ export interface Q4PlantSnapshot {
   m1AngleDeg: number;
 }
 
+export type Q5DoorDirection = 'OPENING' | 'CLOSING' | 'STOP';
+
+export interface Q5ControlInputs {
+  nfbOn: boolean;
+  /** CB1 串接於 MC1 線圈之 1P 3A 測試斷路器（true=閉合正常、false=跳開切斷） */
+  cb1On: boolean;
+  /** CB2 串接於 MC2 線圈之 1P 3A 測試斷路器（true=閉合正常、false=跳開切斷） */
+  cb2On: boolean;
+  /** 兩段模式切換開關 COS：'1'=手動關門（預設）、'2'=自動關門 */
+  cosPosition: SelectorPosition;
+  vsPosition: VoltmeterSelector;
+  asPosition: AmmeterSelector;
+  /** PB1 開門按鈕（自復式） */
+  pb1Pressed: boolean;
+  /** PB2 關門按鈕（自復式） */
+  pb2Pressed: boolean;
+  /** PB3 警報復歸按鈕（自復式） */
+  pb3Pressed: boolean;
+  /** PH 紅外線活體感測器：true=有人／活體接近、false=無障礙 */
+  personPresent: boolean;
+  /** TH 積熱電驛（9A 1b NC）：true=過載跳脫、false=正常 */
+  thTripped: boolean;
+  /** §6.5(2) 輸出確認故障注入：手動押下 MC1 閉合桿（PLC 未輸出卻吸合） */
+  forceMc1Closed: boolean;
+  /** §6.5(2) 輸出確認故障注入：手動押下 MC2 閉合桿（PLC 未輸出卻吸合） */
+  forceMc2Closed: boolean;
+  /** 選用覆寫：LS1 全開極限開關（null=純物理門位連動 >=100%） */
+  forceLs1: boolean | null;
+  /** 選用覆寫：LS2 全閉極限開關（null=純物理門位連動 <=0%） */
+  forceLs2: boolean | null;
+}
+
+export interface Q5LoadsState {
+  MC1: boolean;
+  MC2: boolean;
+  PL1: boolean;
+  PL2: boolean;
+  PL3: boolean;
+  PL4: boolean;
+  BZ: boolean;
+}
+
+export interface Q5DoorState {
+  /** 自動門開度百分比 0..100（0=全閉 LS2 ON、100=全開 LS1 ON）；NFB OFF 停電期間保持不變 */
+  doorPosition: number;
+  direction: Q5DoorDirection;
+  motorRunning: boolean;
+  motorAngleDeg: number;
+  /** 若 MC1 與 MC2 同時激磁（違反 §6.2 正反轉互鎖），鎖定硬體錯誤並停止門體移動 */
+  interlockFault: boolean;
+}
+
+export interface Q5PlantSnapshot {
+  controls: Q5ControlInputs;
+  loads: Q5LoadsState;
+  door: Q5DoorState;
+  ls1Active: boolean;
+  ls2Active: boolean;
+  voltageReadoutV: number;
+  currentReadoutA: number;
+}
+
 export type Q3Cos1Position = '0' | '1' | '2';
 export type Q3Cos2Position = '1' | '0' | '2';
 export type SlideDirection = 'RIGHT' | 'LEFT' | 'STOP';

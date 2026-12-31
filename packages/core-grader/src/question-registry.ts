@@ -3,6 +3,7 @@ import {
   Q2PlantModel,
   Q3PlantModel,
   Q4PlantModel,
+  Q5PlantModel,
   type PlantModel,
 } from '@laddernet/core-plant';
 
@@ -194,11 +195,53 @@ const Q4_CORE_DEFINITION: QuestionCoreDefinition = {
   createPlant: () => new Q4PlantModel(),
 };
 
+const Q5_WIRING_SPEC: QuestionWiringSpec = {
+  powerSpec: {
+    questionId: 'q5',
+    requiresExternalPsu: false,
+    allowPlcInternalDc24v: true,
+    requiresSrDcPower: false,
+    requiresHmiDcPower: false,
+    plcOutputType: 'RELAY',
+    loadPowerDomains: {
+      BZ: 'AC',
+      PL1: 'AC',
+      PL2: 'AC',
+      PL3: 'AC',
+      PL4: 'AC',
+      MC1: 'AC',
+      MC2: 'AC',
+    },
+  },
+  requiredInputs: ['COS', 'PB1', 'PB2', 'PB3', 'LS1', 'LS2', 'PH', 'MC1', 'MC2', 'TH'],
+  requiredLoads: ['BZ', 'PL1', 'PL2', 'PL3', 'PL4', 'MC1', 'MC2'],
+  motorLoads: ['MC1', 'MC2'],
+  alarmLoadsKeepAliveOnSrOff: [],
+  plMcPairs: [],
+  seriesBreakerLoads: [
+    { breakerId: 'CB1', loadId: 'MC1' },
+    { breakerId: 'CB2', loadId: 'MC2' },
+  ],
+  emoForbiddenDirectIds: [],
+  failSafeNcComponents: ['TH'],
+};
+
+const Q5_CORE_DEFINITION: QuestionCoreDefinition = {
+  questionId: 'q5',
+  code: '01300 乙級第一站 · 第五題',
+  title: '第五題：自動門開閉控制',
+  complianceClauseLabel: '§6 其它規定',
+  functionalCaseCount: 12,
+  wiringSpec: Q5_WIRING_SPEC,
+  createPlant: () => new Q5PlantModel(),
+};
+
 const coreRegistry = new Map<string, QuestionCoreDefinition>([
   [Q1_CORE_DEFINITION.questionId, Q1_CORE_DEFINITION],
   [Q2_CORE_DEFINITION.questionId, Q2_CORE_DEFINITION],
   [Q3_CORE_DEFINITION.questionId, Q3_CORE_DEFINITION],
   [Q4_CORE_DEFINITION.questionId, Q4_CORE_DEFINITION],
+  [Q5_CORE_DEFINITION.questionId, Q5_CORE_DEFINITION],
 ]);
 
 export function registerQuestionCore(def: QuestionCoreDefinition): void {

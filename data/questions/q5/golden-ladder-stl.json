@@ -1,0 +1,820 @@
+{
+  "rungs": [
+    {
+      "rungIndex": 0,
+      "comment": "§6.5 輸出確認不一致監測（Y11≠X7 或 Y12≠X10 持續 0.3s 判定故障）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "Y11" },
+              { "type": "CONTACT_NC", "operand": "X7" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "Y11" },
+              { "type": "CONTACT_NO", "operand": "X7" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "Y12" },
+              { "type": "CONTACT_NC", "operand": "X10" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NC", "operand": "Y12" },
+              { "type": "CONTACT_NO", "operand": "X10" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T50", "preset": 3 } }
+      ]
+    },
+    {
+      "rungIndex": 1,
+      "comment": "§6.5 輸出確認故障鎖定 M50：全部狀態、負載、指示燈與警報強制 OFF 至重啟",
+      "condition": { "type": "CONTACT_NO", "operand": "T50" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M50" } },
+        { "output": { "type": "COIL_ZRST", "start": "S0", "end": "S199" } },
+        { "output": { "type": "COIL_ZRST", "start": "M0", "end": "M10" } },
+        { "output": { "type": "COIL_ZRST", "start": "Y0", "end": "Y17" } }
+      ]
+    },
+    {
+      "rungIndex": 2,
+      "comment": "運轉中 TH 過載鎖定 M0（一般階梯讀取 S 接點排除停轉狀態；受 /M8002、/M2、/M50 封鎖）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X15" },
+          { "type": "CONTACT_NC", "operand": "S0" },
+          { "type": "CONTACT_NC", "operand": "S20" },
+          { "type": "CONTACT_NC", "operand": "S23" },
+          { "type": "CONTACT_NC", "operand": "S30" },
+          { "type": "CONTACT_NC", "operand": "S32" },
+          { "type": "CONTACT_NC", "operand": "S34" },
+          { "type": "CONTACT_NC", "operand": "M8002" },
+          { "type": "CONTACT_NC", "operand": "M2" },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "M0" } }
+      ]
+    },
+    {
+      "rungIndex": 3,
+      "comment": "過載復歸條件：須 TH 已復歸（X15 ON）且門全開（LS1 ON / X4 OFF）始解除 M0",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X15" },
+          { "type": "CONTACT_NC", "operand": "X4" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_RST", "operand": "M0" } }
+      ]
+    },
+    {
+      "rungIndex": 4,
+      "comment": "過載期間按 PB3 消音鎖定 M1（受 /M50 封鎖）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M0" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X3" },
+              { "type": "CONTACT_NO", "operand": "M1" }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M1" } }
+      ]
+    },
+    {
+      "rungIndex": 5,
+      "comment": "§6.4 開機過載鎖定 M2（TH 未復歸重啟即鎖定至 TH 復歸；受 /M50 封鎖）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X15" },
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M8002" },
+              { "type": "CONTACT_NO", "operand": "M2" }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M2" } }
+      ]
+    },
+    {
+      "rungIndex": 6,
+      "comment": "關門中紅外線活體防夾鎖定 M3（維持至門全開 LS1 ON 且活體離開；受 /M50 封鎖）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          {
+            "type": "PARALLEL",
+            "children": [
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "X6" },
+                  {
+                    "type": "PARALLEL",
+                    "children": [
+                      { "type": "CONTACT_NO", "operand": "S22" },
+                      { "type": "CONTACT_NO", "operand": "S33" }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M3" },
+                  {
+                    "type": "PARALLEL",
+                    "children": [
+                      { "type": "CONTACT_NO", "operand": "X4" },
+                      { "type": "CONTACT_NO", "operand": "X6" }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "M3" } }
+      ]
+    },
+    {
+      "rungIndex": 7,
+      "comment": "蜂鳴器 BZ（Y0）：活體防夾恆響 / 運轉過載未消音恆響 / 開機過載 1Hz 斷續響（受 /M50 封鎖）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M3" },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M0" },
+                  { "type": "CONTACT_NC", "operand": "M1" },
+                  { "type": "CONTACT_NC", "operand": "M2" }
+                ]
+              },
+              {
+                "type": "SERIES",
+                "children": [
+                  { "type": "CONTACT_NO", "operand": "M2" },
+                  { "type": "CONTACT_NO", "operand": "M8013" }
+                ]
+              }
+            ]
+          },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y0" } }
+      ]
+    },
+    {
+      "rungIndex": 8,
+      "comment": "故障指示 PL4（Y4）：PB3 消音且 TH 尚未復歸期間 1Hz 閃爍（對齊玖 11；受 /M50 封鎖）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M1" },
+          { "type": "CONTACT_NC", "operand": "X15" },
+          { "type": "CONTACT_NO", "operand": "M8013" },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y4" } }
+      ]
+    },
+    {
+      "rungIndex": 9,
+      "comment": "開機脈波初始化步進狀態 S0",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M8002" },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S0" } }
+      ]
+    },
+
+    {
+      "rungIndex": 10,
+      "comment": "STL S0：初始待機（開機過載 M2 期間停於 S0 確保所有指示燈全熄與操作封鎖）",
+      "stlState": "S0",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_ZRST", "start": "S20", "end": "S199" } }
+      ]
+    },
+    {
+      "rungIndex": 11,
+      "comment": "COS=1 手動且無開機過載 M2 / 輸出故障 M50 → 進入 S20",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X0" },
+          { "type": "CONTACT_NC", "operand": "M2" },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S20" } }
+      ]
+    },
+    {
+      "rungIndex": 12,
+      "comment": "COS=2 自動且無開機過載 M2 / 輸出故障 M50 → 進入 S30",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X0" },
+          { "type": "CONTACT_NC", "operand": "M2" },
+          { "type": "CONTACT_NC", "operand": "M50" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S30" } }
+      ]
+    },
+
+    {
+      "rungIndex": 13,
+      "comment": "STL S20：手動模式待機（全開 LS1 ON 亮 PL1）",
+      "stlState": "S20",
+      "condition": { "type": "CONTACT_NC", "operand": "X4" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 14,
+      "comment": "手動待機：全閉 LS2 ON 亮 PL2",
+      "condition": { "type": "CONTACT_NC", "operand": "X5" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 15,
+      "comment": "手動待機：按 PB1 且未全開 → 手動開門 S21",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X1" },
+          { "type": "CONTACT_NO", "operand": "X4" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S21" } }
+      ]
+    },
+    {
+      "rungIndex": 16,
+      "comment": "手動待機：按 PB2、未全閉且無過載／防夾鎖定 → 手動關門 S22",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NO", "operand": "X5" },
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S22" } }
+      ]
+    },
+    {
+      "rungIndex": 17,
+      "comment": "手動全開下 COS 切至 2（自動）→ 立即進入 10s 預告關門 S32（對齊柒 6）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X0" },
+          { "type": "CONTACT_NC", "operand": "X4" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S32" } }
+      ]
+    },
+    {
+      "rungIndex": 18,
+      "comment": "手動非全開下 COS 切至 2 → 自動待機 S30",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X0" },
+          { "type": "CONTACT_NO", "operand": "X4" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S30" } }
+      ]
+    },
+
+    {
+      "rungIndex": 19,
+      "comment": "STL S21：手動正轉開門（MC1 激磁）",
+      "stlState": "S21",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y11" } }
+      ]
+    },
+    {
+      "rungIndex": 20,
+      "comment": "手動開門：PL1 1Hz 閃爍（經 MC1a）",
+      "condition": { "type": "CONTACT_NO", "operand": "M8013" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 21,
+      "comment": "手動開門：離開 LS2 前維持 PL2 亮，LS2 OFF 即滅",
+      "condition": { "type": "CONTACT_NC", "operand": "X5" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 22,
+      "comment": "手動開門：抵全開 LS1 ON → 返回 S20",
+      "condition": { "type": "CONTACT_NC", "operand": "X4" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S20" } }
+      ]
+    },
+    {
+      "rungIndex": 23,
+      "comment": "手動開門中途 COS 切至 2 → 無縫轉入自動開門 S31",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X0" },
+          { "type": "CONTACT_NO", "operand": "X4" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S31" } }
+      ]
+    },
+
+    {
+      "rungIndex": 24,
+      "comment": "STL S22：手動反轉關門（MC2 激磁）",
+      "stlState": "S22",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y12" } }
+      ]
+    },
+    {
+      "rungIndex": 25,
+      "comment": "手動關門：PL2 1Hz 閃爍（經 MC2a）",
+      "condition": { "type": "CONTACT_NO", "operand": "M8013" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 26,
+      "comment": "手動關門：離開 LS1 前維持 PL1 亮，LS1 OFF 即滅",
+      "condition": { "type": "CONTACT_NC", "operand": "X4" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 27,
+      "comment": "手動關門：抵全閉 LS2 ON → 返回 S20",
+      "condition": { "type": "CONTACT_NC", "operand": "X5" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S20" } }
+      ]
+    },
+    {
+      "rungIndex": 28,
+      "comment": "手動關門遇過載 M0 或活體防夾 M3 → 立即反轉開門 S21（無 2s 延時）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M0" },
+          { "type": "CONTACT_NO", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S21" } }
+      ]
+    },
+    {
+      "rungIndex": 29,
+      "comment": "手動關門中按 PB1 → 立即停轉進入 2s 延時 S23（對齊參 10）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X1" },
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S23" } }
+      ]
+    },
+    {
+      "rungIndex": 30,
+      "comment": "手動關門中途 COS 切至 2 → 無縫轉入自動關門 S33（對齊肆 2）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X0" },
+          { "type": "CONTACT_NO", "operand": "X5" },
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M3" },
+          { "type": "CONTACT_NC", "operand": "X1" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S33" } }
+      ]
+    },
+
+    {
+      "rungIndex": 31,
+      "comment": "STL S23：手動關門按 PB1 後停轉 2 秒（T23 K20）",
+      "stlState": "S23",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T23", "preset": 20 } }
+      ]
+    },
+    {
+      "rungIndex": 32,
+      "comment": "手動 2s 延時屆滿 → 啟動開門 S21",
+      "condition": { "type": "CONTACT_NO", "operand": "T23" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S21" } }
+      ]
+    },
+    {
+      "rungIndex": 33,
+      "comment": "手動 2s 停轉中途 COS 切至 2 → 轉入 S34",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X0" },
+          { "type": "CONTACT_NC", "operand": "T23" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S34" } }
+      ]
+    },
+
+    {
+      "rungIndex": 34,
+      "comment": "STL S30：自動模式待機（恆亮自動指示 PL3）",
+      "stlState": "S30",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y3" } }
+      ]
+    },
+    {
+      "rungIndex": 35,
+      "comment": "自動待機：全開 LS1 ON 亮 PL1",
+      "condition": { "type": "CONTACT_NC", "operand": "X4" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 36,
+      "comment": "自動待機：全閉 LS2 ON 亮 PL2",
+      "condition": { "type": "CONTACT_NC", "operand": "X5" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 37,
+      "comment": "自動待機：按 PB1 且未全開 → 自動開門 S31",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X1" },
+          { "type": "CONTACT_NO", "operand": "X4" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S31" } }
+      ]
+    },
+    {
+      "rungIndex": 38,
+      "comment": "自動待機（中途復電）：按 PB2、未全閉且無故障 → 自動關門 S33（對齊陸 9）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X2" },
+          { "type": "CONTACT_NO", "operand": "X5" },
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S33" } }
+      ]
+    },
+    {
+      "rungIndex": 39,
+      "comment": "自動待機下 COS 切至 1 → 手動待機 S20",
+      "condition": { "type": "CONTACT_NC", "operand": "X0" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S20" } }
+      ]
+    },
+
+    {
+      "rungIndex": 40,
+      "comment": "STL S31：自動正轉開門（MC1 激磁 ＋ PL3 恆亮）",
+      "stlState": "S31",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y11" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y3" } }
+      ]
+    },
+    {
+      "rungIndex": 41,
+      "comment": "自動開門：PL1 1Hz 閃爍（經 MC1a）",
+      "condition": { "type": "CONTACT_NO", "operand": "M8013" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 42,
+      "comment": "自動開門：離開 LS2 前維持 PL2 亮，LS2 OFF 即滅",
+      "condition": { "type": "CONTACT_NC", "operand": "X5" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 43,
+      "comment": "自動開門：抵全開 LS1 ON → 進入 10s 預告關門 S32",
+      "condition": { "type": "CONTACT_NC", "operand": "X4" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S32" } }
+      ]
+    },
+    {
+      "rungIndex": 44,
+      "comment": "自動開門中途 COS 切至 1 → 熄 PL3 無縫續開 S21（對齊柒 4）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X0" },
+          { "type": "CONTACT_NO", "operand": "X4" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S21" } }
+      ]
+    },
+
+    {
+      "rungIndex": 45,
+      "comment": "STL S32：自動全開 10 秒預告關門（PL1 恆亮）",
+      "stlState": "S32",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 46,
+      "comment": "10s 預告計時 T30 K100（遇過載 M0 或活體 M3 暫停歸零）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_TMR", "operand": "T30", "preset": 100 } }
+      ]
+    },
+    {
+      "rungIndex": 47,
+      "comment": "預告期間 PL3 1Hz 閃爍；過載 M0 或活體 M3 鎖定期間 PL3 恆亮不閃",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M0" },
+          { "type": "CONTACT_NO", "operand": "M3" },
+          { "type": "CONTACT_NO", "operand": "M8013" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y3" } }
+      ]
+    },
+    {
+      "rungIndex": 48,
+      "comment": "10s 屆滿或預告期按 PB2（無故障下）→ 進入自動關門 S33（對齊柒 2、捌 6）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "T30" },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X2" },
+              { "type": "CONTACT_NC", "operand": "M0" },
+              { "type": "CONTACT_NC", "operand": "M3" }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S33" } }
+      ]
+    },
+    {
+      "rungIndex": 49,
+      "comment": "預告期間 COS 切至 1 → 返回手動待機 S20",
+      "condition": { "type": "CONTACT_NC", "operand": "X0" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S20" } }
+      ]
+    },
+
+    {
+      "rungIndex": 50,
+      "comment": "STL S33：自動反轉關門（MC2 激磁 ＋ PL3 恆亮）",
+      "stlState": "S33",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y12" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y3" } }
+      ]
+    },
+    {
+      "rungIndex": 51,
+      "comment": "自動關門：PL2 1Hz 閃爍（經 MC2a）",
+      "condition": { "type": "CONTACT_NO", "operand": "M8013" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 52,
+      "comment": "自動關門：離開 LS1 前維持 PL1 亮（對齊伍 2(2)），LS1 OFF 即滅",
+      "condition": { "type": "CONTACT_NC", "operand": "X4" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y1" } }
+      ]
+    },
+    {
+      "rungIndex": 53,
+      "comment": "自動關門：抵全閉 LS2 ON → 返回自動待機 S30",
+      "condition": { "type": "CONTACT_NC", "operand": "X5" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S30" } }
+      ]
+    },
+    {
+      "rungIndex": 54,
+      "comment": "自動關門遇過載 M0 或活體防夾 M3 → 立即反轉開門 S31（對齊捌 10、捌 14）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M0" },
+          { "type": "CONTACT_NO", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S31" } }
+      ]
+    },
+    {
+      "rungIndex": 55,
+      "comment": "自動關門中按 PB1 → 立即停轉進入 2s 延時 S34（對齊柒 3）",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X1" },
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M3" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S34" } }
+      ]
+    },
+    {
+      "rungIndex": 56,
+      "comment": "自動關門中途 COS 切至 1 → 熄 PL3 無縫續關 S22",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X0" },
+          { "type": "CONTACT_NO", "operand": "X5" },
+          { "type": "CONTACT_NC", "operand": "M0" },
+          { "type": "CONTACT_NC", "operand": "M3" },
+          { "type": "CONTACT_NC", "operand": "X1" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S22" } }
+      ]
+    },
+
+    {
+      "rungIndex": 57,
+      "comment": "STL S34：自動關門按 PB1 後停轉 2 秒（PL3 亮 ＋ T34 K20）",
+      "stlState": "S34",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y3" } },
+        { "output": { "type": "COIL_TMR", "operand": "T34", "preset": 20 } }
+      ]
+    },
+    {
+      "rungIndex": 58,
+      "comment": "自動 2s 延時屆滿 → 啟動開門 S31",
+      "condition": { "type": "CONTACT_NO", "operand": "T34" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S31" } }
+      ]
+    },
+    {
+      "rungIndex": 59,
+      "comment": "自動 2s 停轉中途 COS 切至 1 → 轉入 S23",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X0" },
+          { "type": "CONTACT_NC", "operand": "T34" }
+        ]
+      },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S23" } }
+      ]
+    },
+
+    {
+      "rungIndex": 60,
+      "comment": "步進流程結束返回主母線",
+      "isRet": true,
+      "condition": null,
+      "outputs": []
+    }
+  ]
+}

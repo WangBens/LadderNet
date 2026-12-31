@@ -1,0 +1,1388 @@
+{
+  "questionId": "q5",
+  "title": "01300 乙級第一站第五題：自動門開閉控制（01300-10802105）官方 12 大項黑箱批改",
+  "secondaryMaxAllowed": 21,
+  "complianceChecks": {
+    "clauseLabel": "§6 其它規定",
+    "plMcViaContactsPairs": [
+      { "lampId": "PL1", "contactorId": "MC1" },
+      { "lampId": "PL2", "contactorId": "MC2" }
+    ],
+    "mcInterlockPairs": [["MC1", "MC2"]],
+    "failSafeNcComponents": ["TH"]
+  },
+  "cases": [
+    {
+      "questionId": "q5",
+      "caseId": "壹",
+      "caseName": "項次 壹：受電部分、初始待機與輸入確認",
+      "steps": [
+        {
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false }
+          },
+          "failCode": "ERR_Q5_POWER_STANDBY",
+          "errorMsg": "NFB 送電初始待機時，MC1 與 MC2 必須維持停止（OFF）"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "貳",
+      "caseName": "項次 貳：手動開門、手動關門動作（COS=1）",
+      "steps": [
+        {
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL2": true, "PL1": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_2_1_IDLE_CLOSED",
+          "errorMsg": "貳-1：COS=1 且門全閉（LS2 ON）時應亮 PL2，其餘指示燈與馬達 OFF"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL1": { "hz": 1 } },
+            "loads": { "PL2": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_2_2_MANUAL_OPEN",
+          "errorMsg": "貳-2：手動按 PB1 開門時，M 應正轉（MC1 ON）、PL1 1Hz 閃爍且 LS2 OFF 後 PL2 熄"
+        },
+        {
+          "waitMs": 2800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_2_3_FULL_OPEN",
+          "errorMsg": "貳-3：門抵全開（LS1 ON）時，M 應停轉且 PL1 轉恆亮"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL2": { "hz": 1 } },
+            "loads": { "PL1": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_2_4_MANUAL_CLOSE",
+          "errorMsg": "貳-4：手動按 PB2 關門時，M 應反轉（MC2 ON）、PL2 1Hz 閃爍且 LS1 OFF 後 PL1 熄"
+        },
+        {
+          "waitMs": 2800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL2": true, "PL1": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_2_5_FULL_CLOSED",
+          "errorMsg": "貳-5：門抵全閉（LS2 ON）時，M 應停轉且 PL2 轉恆亮"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "參",
+      "caseName": "項次 參：手動門中途停電復電 ＋ 關門中按 PB1 停 2 秒反轉開門",
+      "steps": [
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL1": { "hz": 1 } },
+            "loads": { "PL2": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_1_OPEN",
+          "errorMsg": "參-1：手動按 PB1 開門應正轉且 PL1 閃爍"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_2_NFB_OFF",
+          "errorMsg": "參-2：開門中途 NFB OFF 停電時，馬達與指示燈須全滅"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_3_NFB_ON_MID",
+          "errorMsg": "參-3：門停於中途復電（NFB ON）時，COS=1 待機無燈亮且馬達不動"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL1": { "hz": 1 } },
+            "loads": { "PL2": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_4_RESUME_OPEN",
+          "errorMsg": "參-4：門中途復電後按 PB1 應可繼續正轉開門且 PL1 閃爍"
+        },
+        {
+          "waitMs": 1600,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_5_LS1_ON",
+          "errorMsg": "參-5：門抵全開（LS1 ON）後應停轉亮 PL1"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL2": { "hz": 1 } },
+            "loads": { "PL1": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_6_CLOSE",
+          "errorMsg": "參-6：按 PB2 反轉關門應激磁 MC2 且 PL2 閃爍"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_7_NFB_OFF2",
+          "errorMsg": "參-7：關門中途 NFB OFF 停電時須全滅"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_8_NFB_ON2",
+          "errorMsg": "參-8：關門中途復電（NFB ON）時，COS=1 應待機全滅"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL2": { "hz": 1 } },
+            "loads": { "PL1": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_9_RESUME_CLOSE",
+          "errorMsg": "參-9：門中途復電後按 PB2 應可繼續反轉關門且 PL2 閃爍"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 1500 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1500
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_10_1_2S_PAUSE",
+          "errorMsg": "參-10(1)：關門進行中按 PB1，必須立即停止關門並維持停轉 2 秒（2 秒內不可提前啟動開門）"
+        },
+        {
+          "waitMs": 600,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL1": { "hz": 1 } },
+            "loads": { "PL2": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_10_2_OPEN_AFTER_2S",
+          "errorMsg": "參-10(2)：停轉滿 2 秒後，須自動轉為正轉開門（MC1 ON、PL1 閃爍）"
+        },
+        {
+          "waitMs": 2600,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_3_11_LS1_ON",
+          "errorMsg": "參-11：反轉開門抵全開（LS1 ON）時應停轉亮 PL1"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "肆",
+      "caseName": "項次 肆：手動關門中途將 COS 切至 2（自動）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "DOOR_POS",
+          "value": 100,
+          "waitMs": 200
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL2": { "hz": 1 } },
+            "loads": { "PL1": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_4_1_MANUAL_CLOSE",
+          "errorMsg": "肆-1：手動按 PB2 關門應反轉且 PL2 閃爍"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_4_2_COS_TO_AUTO",
+          "errorMsg": "肆-2：關門中途 COS 切至 2，應立即點亮 PL3 並持續反轉關門（PL2 閃爍）"
+        },
+        {
+          "waitMs": 1600,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL2": true, "PL3": true, "PL1": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_4_3_LS2_ON",
+          "errorMsg": "肆-3：抵全閉（LS2 ON）時應停轉並同時點亮 PL3、PL2"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "伍",
+      "caseName": "項次 伍：手動開門、自動關門動作（COS=2，10 秒預告）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "waitMs": 200
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_5_1_AUTO_OPEN",
+          "errorMsg": "伍-1：自動模式按 PB1 開門應正轉、PL3 亮、PL1 閃爍"
+        },
+        {
+          "waitMs": 2700
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_5_2_1_PRECLOSE_10S",
+          "errorMsg": "伍-2(1)：門全開（LS1 ON）後須停轉並進入 10 秒預告（PL1 亮、PL3 1Hz 閃爍）"
+        },
+        {
+          "waitMs": 8100,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL3": true, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_5_2_2_AUTO_CLOSE_START",
+          "errorMsg": "伍-2(2)：預告滿 10 秒自動啟動反轉關門（MC2 ON、PL2 閃、PL3 轉恆亮且 LS1 未離前 PL1 亮）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": "AUTO",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_5_3_LS1_OFF",
+          "errorMsg": "伍-3：離開全開極限（LS1 OFF）後 PL1 須熄滅、維持 PL3 亮與 PL2 閃爍關門"
+        },
+        {
+          "waitMs": 1800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL2": true, "PL3": true, "PL1": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_5_4_LS2_ON",
+          "errorMsg": "伍-4：門抵全閉（LS2 ON）時應停轉並亮 PL2、PL3"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "陸",
+      "caseName": "項次 陸：自動模式門中途停電復電（PB1 開門自動關 / PB2 關門）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "waitMs": 200
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_1_OPEN",
+          "errorMsg": "陸-1：自動模式按 PB1 開門應正轉、PL3 亮、PL1 閃爍"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_2_NFB_OFF",
+          "errorMsg": "陸-2：自動開門中途停電（NFB OFF）須全滅"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL3": true, "PL1": false, "PL2": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_3_NFB_ON",
+          "errorMsg": "陸-3：自動模式中途復電（NFB ON）須亮 PL3 且馬達待機"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_4_RESUME_OPEN",
+          "errorMsg": "陸-4：復電後按 PB1 應續行自動開門（PL3 亮、PL1 閃、M 正轉）"
+        },
+        {
+          "waitMs": 1280
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_5_1_PRECLOSE",
+          "errorMsg": "陸-5(1)：復電開門抵 LS1 ON 應進入 10 秒預告關門（PL1 亮、PL3 閃）"
+        },
+        {
+          "waitMs": 8000,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL3": true, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_5_2_AUTO_CLOSE",
+          "errorMsg": "陸-5(2)：10 秒屆滿應自動反轉關門（PL1/PL3 亮、PL2 閃、M 反轉）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": "AUTO",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_6_LS1_OFF",
+          "errorMsg": "陸-6：LS1 OFF 後 PL1 滅、PL3 亮、PL2 閃爍關門"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_7_NFB_OFF2",
+          "errorMsg": "陸-7：自動關門中途 NFB OFF 須全滅"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL3": true, "PL1": false, "PL2": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_8_NFB_ON2",
+          "errorMsg": "陸-8：自動關門中途復電（NFB ON）須亮 PL3"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_9_RESUME_CLOSE",
+          "errorMsg": "陸-9：中途復電後按 PB2 應可繼續關門（PL3 亮、PL2 閃、M 反轉）"
+        },
+        {
+          "waitMs": 800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL2": true, "PL3": true, "PL1": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_6_10_LS2_ON",
+          "errorMsg": "陸-10：抵全閉 LS2 ON 後應停轉亮 PL2、PL3"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "柒",
+      "caseName": "項次 柒：<10s 按 PB2 立刻關、關門按 PB1 2s 反轉、開門切 COS=1、全開切 COS=2",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "waitMs": 200
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_1_OPEN",
+          "errorMsg": "柒-1：自動模式按 PB1 開門應正轉、PL3 亮、PL1 閃"
+        },
+        {
+          "waitMs": 2800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_2_1_PRECLOSE_EARLY",
+          "errorMsg": "柒-2(1)：門抵 LS1 進入 10s 預告（<10s 期間 PL1 亮、PL3 閃）"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 2600 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 2600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_2_2_EARLY_PB2_CLOSE",
+          "errorMsg": "柒-2(2)：預告 <10s 內按 PB2 應立即反轉關門（PL3 恆亮、PL2 閃、M 反轉）"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 1500 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "PL2": false, "PL4": false, "BZ": false },
+            "windowMs": 1500
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_3_1_AUTO_2S_PAUSE",
+          "errorMsg": "柒-3(1)：自動關門中按 PB1 須立刻停轉 2 秒並維持 PL3 亮"
+        },
+        {
+          "waitMs": 600,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_3_2_AUTO_OPEN_AFTER_2S",
+          "errorMsg": "柒-3(2)：停轉滿 2 秒後須自動正轉開門（PL3 亮、PL1 閃、M 正轉）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "1",
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": false, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_4_COS_TO_MANUAL_MID",
+          "errorMsg": "柒-4：自動開門中途切 COS=1，PL3 須立即熄滅且 M 繼續正轉開門（PL1 閃）"
+        },
+        {
+          "waitMs": 600,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_5_MANUAL_STOP_LS1",
+          "errorMsg": "柒-5：抵全開 LS1 ON 後應依手動模式停止於全開亮 PL1（不自動關門）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": true,
+          "waitMs": 40
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_6_1_FULL_OPEN_COS_AUTO",
+          "errorMsg": "柒-6(1)：門全開時切 COS=2 須立即啟動 10 秒預告關門（PL1 亮、PL3 1Hz 閃）"
+        },
+        {
+          "waitMs": 8200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL3": true, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_6_2_AUTO_CLOSE_START",
+          "errorMsg": "柒-6(2)：10 秒屆滿自動反轉關門（PL1/PL3 亮、PL2 閃、M 反轉）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": "AUTO",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_7_LS1_OFF",
+          "errorMsg": "柒-7：LS1 OFF 後 PL1 滅、PL3 亮、PL2 閃爍關門"
+        },
+        {
+          "waitMs": 1800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL2": true, "PL3": true, "PL1": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_7_8_LS2_ON",
+          "errorMsg": "柒-8：抵全閉 LS2 ON 後應停轉亮 PL2、PL3"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "捌",
+      "caseName": "項次 捌：自動關門操作 — 開／關門遇活體接近復歸 ＋ TH 跳脫復歸",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "waitMs": 200
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL2": false, "PL4": false, "BZ": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_1_OPEN",
+          "errorMsg": "捌-1：自動模式按 PB1 開門應正轉、PL3 亮、PL1 閃"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "PH",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "PL3": true, "BZ": false, "PL4": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_2_PH_OPEN_IGNORE",
+          "errorMsg": "捌-2：開門進行中活體接近應無作用（BZ 不可響、繼續正轉開門）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "PH",
+          "value": false,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "PL3": true, "BZ": false, "PL4": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_3_PH_LEAVE_IGNORE",
+          "errorMsg": "捌-3：開門進行中活體離開應無作用（繼續正轉開門）"
+        },
+        {
+          "action": "TRIP",
+          "target": "TH",
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "BZ": true, "PL4": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_4_TH_TRIP_OPEN",
+          "errorMsg": "捌-4：開門中 TH 跳脫，應續開至全開、PL3/BZ 恆亮鳴響且 PL1 閃爍"
+        },
+        {
+          "waitMs": 1100
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "PL3": true, "BZ": true, "PL2": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_5_LS1_TH_HOLD",
+          "errorMsg": "捌-5：TH 跳脫開抵 LS1 ON 時應停轉，PL1、PL3、BZ 皆恆 ON（PL3 不閃）"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "PL3": true, "BZ": true, "PL2": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_6_PB2_BLOCKED",
+          "errorMsg": "捌-6：TH 未復歸時按 PB2 應無作用（維持 PL1、PL3、BZ ON）"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL3": true, "BZ": false, "PL2": false },
+            "flashing": { "PL4": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_7_PB3_MUTE",
+          "errorMsg": "捌-7：按 PB3 後 BZ 須停響、PL4 1Hz 閃爍，維持 PL1、PL3 亮"
+        },
+        {
+          "action": "RESET",
+          "target": "TH",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "BZ": false, "PL4": false, "PL2": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_8_1_TH_RESET_PRECLOSE",
+          "errorMsg": "捌-8(1)：全開狀態下 TH 復歸，PL4 熄滅並開始 10 秒預告關門（PL1 亮、PL3 閃）"
+        },
+        {
+          "waitMs": 8200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL3": true, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_8_2_AUTO_CLOSE",
+          "errorMsg": "捌-8(2)：10 秒屆滿應自動反轉關門（PL1/PL3 亮、PL2 閃、M 反轉）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": "AUTO",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1600 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "PL4": false, "BZ": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_9_LS1_OFF",
+          "errorMsg": "捌-9：LS1 OFF 後 PL1 滅、PL3 亮、PL2 閃爍關門"
+        },
+        {
+          "action": "TRIP",
+          "target": "TH",
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "BZ": true, "PL2": false, "PL4": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_10_CLOSE_TH_REVERSE",
+          "errorMsg": "捌-10：關門中 TH 跳脫，須立即變更為開門（MC1 ON、PL3/BZ ON、PL1 閃）"
+        },
+        {
+          "action": "RESET",
+          "target": "TH",
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "BZ": true, "PL4": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_11_MID_TH_RESET_KEEP_BZ",
+          "errorMsg": "捌-11（2019 紅字細則）：開門中途復歸 TH，在未抵 LS1 前 BZ 仍須續響且續開門"
+        },
+        {
+          "waitMs": 600
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "BZ": false, "PL4": false, "PL2": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_12_1_LS1_CLEAR_BZ",
+          "errorMsg": "捌-12(1)：抵 LS1 ON 且 TH 已復歸，BZ 立即停響並進入 10 秒預告關門（PL1 亮、PL3 閃）"
+        },
+        {
+          "waitMs": 8100,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL3": true, "BZ": false, "PL4": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_12_2_AUTO_CLOSE",
+          "errorMsg": "捌-12(2)：10 秒屆滿自動反轉關門（PL1/PL3 亮、PL2 閃、M 反轉）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": "AUTO",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1600 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "BZ": false, "PL4": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1600
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_13_LS1_OFF",
+          "errorMsg": "捌-13：LS1 OFF 後 PL1 滅、PL3 亮、PL2 閃爍關門"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "PH",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "BZ": true, "PL2": false, "PL4": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_14_PH_REVERSE",
+          "errorMsg": "捌-14：自動關門中活體接近，BZ 響並立即變更為正轉開門（PL1 閃、PL3 亮）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "PH",
+          "value": false,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "BZ": true, "PL2": false, "PL4": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_15_PH_LEAVE_KEEP_BZ",
+          "errorMsg": "捌-15（2019 紅字細則）：開門中途活體離開，未抵 LS1 前 BZ 仍須續響且續開門"
+        },
+        {
+          "waitMs": 600
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "BZ": false, "PL4": false, "PL2": false },
+            "flashing": { "PL3": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_16_1_LS1_CLEAR_PH_BZ",
+          "errorMsg": "捌-16(1)：抵 LS1 ON 且活體已離，BZ 停響並進入 10 秒預告關門（PL1 亮、PL3 閃）"
+        },
+        {
+          "waitMs": 8100,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL3": true, "BZ": false, "PL4": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_16_2_AUTO_CLOSE",
+          "errorMsg": "捌-16(2)：10 秒屆滿自動反轉關門（PL1/PL3 亮、PL2 閃、M 反轉）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "FORCE_LS1",
+          "value": "AUTO",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL3": true, "PL1": false, "BZ": false, "PL4": false },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_17_LS1_OFF",
+          "errorMsg": "捌-17：LS1 OFF 後 PL1 滅、PL3 亮、PL2 閃爍關門"
+        },
+        {
+          "waitMs": 1800,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL2": true, "PL3": true, "PL1": false, "BZ": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_8_18_LS2_ON",
+          "errorMsg": "捌-18：抵全閉 LS2 ON 後應停轉亮 PL2、PL3"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "玖",
+      "caseName": "項次 玖：手動關門操作 — 開／關門遇活體接近復歸 ＋ TH 跳脫與 PB3 消音",
+      "steps": [
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL1": { "hz": 1 } },
+            "loads": { "PL2": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_1_OPEN",
+          "errorMsg": "玖-1：手動模式（COS=1）按 PB1 開門應正轉、PL1 閃"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "PH",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "BZ": false, "PL3": false, "PL4": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_2_PH_OPEN_IGNORE",
+          "errorMsg": "玖-2：手動開門中活體接近應無作用（BZ 不響）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "PH",
+          "value": false,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "BZ": false, "PL3": false, "PL4": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_3_PH_LEAVE_IGNORE",
+          "errorMsg": "玖-3：手動開門中活體離開應無作用"
+        },
+        {
+          "action": "TRIP",
+          "target": "TH",
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "BZ": true, "PL3": false, "PL4": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_4_TH_OPEN",
+          "errorMsg": "玖-4：手動開門中 TH 跳脫，BZ 響且繼續開門（PL1 閃）"
+        },
+        {
+          "waitMs": 1200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "BZ": true, "PL2": false, "PL3": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_5_LS1_BZ",
+          "errorMsg": "玖-5：抵全開 LS1 ON 時應停轉且 PL1、BZ 恆 ON"
+        },
+        {
+          "action": "RESET",
+          "target": "TH",
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "BZ": false, "PL2": false, "PL3": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_6_TH_RESET",
+          "errorMsg": "玖-6：全開下 TH 復歸後 BZ 須停響，維持 PL1 亮"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "BZ": false, "PL2": false, "PL3": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_7_PB1_NOOP",
+          "errorMsg": "玖-7：門全開時按 PB1 應無作用（維持 PL1 亮、馬達停）"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "flashing": { "PL2": { "hz": 1 } },
+            "loads": { "PL1": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_8_CLOSE",
+          "errorMsg": "玖-8：按 PB2 反轉關門應激磁 MC2 且 PL2 閃爍"
+        },
+        {
+          "action": "TRIP",
+          "target": "TH",
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 200 },
+          "secondaryExpect": { "loads": { "BZ": true, "PL2": false, "PL3": false, "PL4": false }, "windowMs": 200 },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_9_CLOSE_TH_REVERSE",
+          "errorMsg": "玖-9：手動關門中 TH 跳脫，須立即變更為正轉開門且 BZ 響"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "BZ": false, "PL2": false, "PL3": false },
+            "flashing": { "PL1": { "hz": 1 }, "PL4": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_10_PB3_MID_OPEN",
+          "errorMsg": "玖-10：開門中途按 PB3，BZ 須停響且 PL1、PL4 同閃、繼續正轉開門"
+        },
+        {
+          "action": "RESET",
+          "target": "TH",
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 400 },
+          "secondaryExpect": {
+            "loads": { "BZ": false, "PL4": false, "PL2": false, "PL3": false },
+            "windowMs": 400
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_11_TH_RESET_PL4_OFF",
+          "errorMsg": "玖-11：按 PB3 後開門中途復歸 TH，PL4 須立即熄滅且 BZ 不響、續正轉開門"
+        },
+        {
+          "waitMs": 600,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_12_LS1_ON",
+          "errorMsg": "玖-12：抵全開 LS1 ON 後應停轉亮 PL1"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL2": { "hz": 1 } },
+            "loads": { "PL1": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_13_CLOSE2",
+          "errorMsg": "玖-13：再按 PB2 反轉關門應激磁 MC2 且 PL2 閃爍"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "PH",
+          "value": true,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "BZ": true, "PL2": false, "PL3": false, "PL4": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_14_PH_REVERSE",
+          "errorMsg": "玖-14：手動關門中活體接近，BZ 響並立即變更為正轉開門（PL1 閃）"
+        },
+        {
+          "waitMs": 600,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "BZ": true, "PL2": false, "PL3": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_15_LS1_PH_STILL_BZ",
+          "errorMsg": "玖-15（2019 紅字細則）：抵全開 LS1 ON 而活體尚未離開，應停轉亮 PL1 且 BZ 續響"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "PH",
+          "value": false,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "BZ": false, "PL2": false, "PL3": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_9_16_PH_LEAVE_CLEAR",
+          "errorMsg": "玖-16：活體離開後 BZ 立即停響，恢復全開正常狀態（PL1 亮）"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "拾",
+      "caseName": "項次 拾：M 停轉下 TH 跳脫 → 未復歸即重新啟動（§6.4）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "DOOR_POS",
+          "value": 100,
+          "waitMs": 200
+        },
+        {
+          "action": "TRIP",
+          "target": "TH",
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "BZ": false, "PL2": false, "PL3": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_10_1_STOP_TH_NOOP",
+          "errorMsg": "拾-1：電動機未運轉狀態下 TH 因外力跳脫應無作用（維持 PL1 亮、BZ 不響）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_10_2_NFB_OFF",
+          "errorMsg": "拾-2：NFB OFF 停電時所有負載與指示燈須全熄"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 120,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 2000 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_10_3_BOOT_TH_LOCK",
+          "errorMsg": "拾-3（§6.4）：TH 未復歸下重新啟動 PLC，須指示燈全熄且 BZ 1Hz 斷續響"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_10_4_BOOT_TH_BLOCK_PB",
+          "errorMsg": "拾-4（§6.4）：開機過載鎖定期間按 PB1、PB2 均須無作用，維持全燈熄且 BZ 斷續響"
+        },
+        {
+          "action": "RESET",
+          "target": "TH",
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "BZ": false, "PL2": false, "PL3": false, "PL4": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_10_5_TH_RESET_RECOVER",
+          "errorMsg": "拾-5（§6.4）：TH 復歸後 BZ 須停響並恢復正常操作狀態（全開亮 PL1）"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "拾壹",
+      "caseName": "項次 拾壹：輸出確認測試之一（§6.5(1) PLC 有輸出 → MC 未同步動作）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "DOOR_POS",
+          "value": 100,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": true, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_1_INIT_OPEN",
+          "errorMsg": "拾壹-1：COS=1 門全開待機應亮 PL1"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": true }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL2": { "hz": 1 } },
+            "loads": { "PL1": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_2_CLOSE_RUN",
+          "errorMsg": "拾壹-2：按 PB2 反轉關門應激磁 MC2 且 PL2 閃爍"
+        },
+        {
+          "action": "TRIP",
+          "target": "CB2",
+          "waitMs": 600,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_3_CB2_LOCKOUT",
+          "errorMsg": "拾壹-3（§6.5）：MC2 運轉中 CB2 OFF 未同步動作，所有負載、指示燈與警報須全部 OFF"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_4_LOCKED_NOOP",
+          "errorMsg": "拾壹-4（§6.5）：輸出確認故障鎖定後按 PB1、PB2 均須無作用且全滅"
+        },
+        {
+          "action": "RESET",
+          "target": "CB2",
+          "waitMs": 60
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 120
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_5_CB2_RESTART",
+          "errorMsg": "拾壹-5：投入 CB2 並重啟 PLC（NFB OFF→ON）後應解除鎖定恢復待機"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "primaryExpect": { "loads": { "MC1": true, "MC2": false }, "windowMs": 1200 },
+          "secondaryExpect": {
+            "flashing": { "PL1": { "hz": 1 } },
+            "loads": { "PL2": false, "PL3": false, "PL4": false, "BZ": false },
+            "windowMs": 1200
+          },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_6_OPEN_RUN",
+          "errorMsg": "拾壹-6：重啟後按 PB1 應正常正轉開門（MC1 ON、PL1 閃）"
+        },
+        {
+          "action": "TRIP",
+          "target": "CB1",
+          "waitMs": 600,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_7_CB1_LOCKOUT",
+          "errorMsg": "拾壹-7（§6.5）：MC1 運轉中 CB1 OFF 未同步動作，所有負載、指示燈與警報須全部 OFF"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_8_CB1_LOCKED_NOOP",
+          "errorMsg": "拾壹-8（§6.5）：CB1 故障鎖定後按 PB1、PB2 均須無作用且全滅"
+        },
+        {
+          "action": "RESET",
+          "target": "CB1",
+          "waitMs": 60
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 120
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_11_9_CB1_RESTART",
+          "errorMsg": "拾壹-9：投入 CB1 並重啟 PLC 後應恢復正常待機"
+        }
+      ]
+    },
+    {
+      "questionId": "q5",
+      "caseId": "拾貳",
+      "caseName": "項次 拾貳：輸出確認測試之二（§6.5(2) PLC 沒有輸出 → MC 閉合桿動作）",
+      "steps": [
+        {
+          "waitMs": 200
+        },
+        {
+          "action": "PRESS",
+          "target": "FORCE_MC1",
+          "durationMs": 500,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_12_1_FORCE_MC_LOCKOUT",
+          "errorMsg": "拾貳-1（§6.5）：PLC 未輸出卻壓下未動作 MC 閉合桿，須觸發輸出確認鎖定使全部負載與指示燈 OFF"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_12_2_FORCE_LOCKED_NOOP",
+          "errorMsg": "拾貳-2（§6.5）：輸出確認鎖定期間按 PB2、PB1 均須無作用且全滅"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": false,
+          "waitMs": 120
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "NFB",
+          "value": true,
+          "waitMs": 200,
+          "primaryExpect": { "loads": { "MC1": false, "MC2": false } },
+          "secondaryExpect": { "loads": { "PL1": false, "PL2": false, "PL3": false, "PL4": false, "BZ": false } },
+          "secondaryWeight": 1,
+          "failCode": "ERR_Q5_12_3_RESTART_RECOVER",
+          "errorMsg": "拾貳-3（§6.5）：重啟 PLC（NFB OFF→ON）後應解除鎖定恢復初始狀態"
+        }
+      ]
+    }
+  ]
+}

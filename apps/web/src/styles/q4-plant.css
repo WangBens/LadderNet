@@ -123,20 +123,29 @@
   box-shadow: none;
 }
 
-/* 門板雙半區：左大尺寸圖 4-7 7" HMI ｜ 右 4 列整齊立體實體元件 */
+/* 門板雙半區：左 圖 4-7 7" HMI ＋ 正下方 COS1–3(LT1–3) ｜ 右 4 列寬敞立體實體元件 */
 .q4-door-main-split {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 0.96fr) minmax(356px, 1.18fr);
+  grid-template-columns: minmax(0, 1.04fr) minmax(320px, 1.08fr);
   gap: 8px;
   align-items: stretch;
+}
+
+.q4-door-left-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
 }
 
 .q4-hmi-bay {
   width: 100%;
   max-width: min(100%, 440px);
-  margin: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -144,6 +153,64 @@
 }
 .q4-hmi-bay > * {
   width: 100%;
+}
+
+/* HMI 正下方置中橫排三段料位開關 COS1(LT1) / COS2(LT2) / COS3(LT3) */
+.q4-hmi-lt-row {
+  width: 100%;
+  max-width: min(100%, 272px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: start;
+  justify-items: center;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(11, 17, 32, 0.52);
+  border: 1px solid #26354f;
+}
+.q4-hmi-lt-row .door-slot {
+  flex: none;
+  max-width: none;
+  width: 100%;
+  gap: 1.5px;
+}
+.q4-hmi-lt-row .hw-nameplate-top {
+  font-size: 9.5px;
+  line-height: 1.1;
+}
+.q4-hmi-lt-row .hw-sub-state {
+  font-size: 9px;
+  line-height: 1.05;
+}
+.q4-hmi-lt-row .hw-sub-state.is-ok-text {
+  color: #6ee7b7;
+}
+.q4-hmi-lt-row .hw-sub-state.is-danger-text {
+  color: #fca5a5;
+}
+.q4-hmi-lt-row .hw-shield {
+  width: 100%;
+  max-width: 72px;
+  padding: 2px 3px 3px;
+  gap: 2px;
+}
+.q4-hmi-lt-row .cos-top-marks {
+  gap: 1.5px;
+  padding: 0 1px;
+}
+.q4-hmi-lt-row .cos-mark-btn {
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+}
+.q4-hmi-lt-row .hw-shield-code {
+  font-size: 8px;
+  letter-spacing: 0;
+}
+.q4-hmi-lt-row .hw-rotary-knob.is-cos .knob-bezel {
+  width: 28px;
+  height: 28px;
 }
 
 /* 右半區 4 列整齊立體元件網格 */
@@ -422,7 +489,7 @@
   color: #94a3b8;
 }
 
-/* 第 3 列：5 顆立體旋轉開關 COS1–COS5 */
+/* 第 3 列：旋轉開關（Phase 7.1 移出 COS1–3 至 HMI 下方後，右側採寬敞雙欄 COS4 / COS5） */
 .q4-row-rotaries {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -430,8 +497,13 @@
   align-items: start;
   justify-items: center;
 }
+.q4-row-rotaries.is-two-col {
+  grid-template-columns: repeat(2, minmax(0, 120px));
+  justify-content: center;
+  gap: 14px;
+}
 .q4-row-rotaries .hw-shield {
-  max-width: 72px;
+  max-width: 78px;
 }
 .q4-row-rotaries .cos-top-marks {
   gap: 1.5px;
@@ -673,11 +745,36 @@
   .stage-0-guide-layout .q4-weigh-svg {
     height: 92px;
   }
+  .q4-door-left-col {
+    gap: 4px;
+  }
   .q4-hmi-bay {
-    max-width: min(100%, 402px);
+    max-width: min(100%, 400px);
   }
   .stage-0-guide-layout .q4-hmi-bay {
-    max-width: min(100%, 356px);
+    max-width: min(100%, 352px);
+  }
+  .q4-hmi-lt-row {
+    padding: 3px 6px;
+    gap: 4px;
+    max-width: min(100%, 248px);
+  }
+  .q4-hmi-lt-row .hw-nameplate-top {
+    font-size: 9px;
+  }
+  .q4-hmi-lt-row .hw-sub-state {
+    font-size: 8.5px;
+  }
+  .q4-hmi-lt-row .hw-rotary-knob.is-cos .knob-bezel {
+    width: 24px;
+    height: 24px;
+  }
+  .stage-0-guide-layout .q4-hmi-lt-row {
+    padding: 2px 6px;
+  }
+  .stage-0-guide-layout .q4-hmi-lt-row .hw-rotary-knob.is-cos .knob-bezel {
+    width: 22px;
+    height: 22px;
   }
   .q4-door-controls-stack {
     gap: 2.5px;

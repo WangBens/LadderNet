@@ -63,12 +63,12 @@ const COS4_OPTIONS: ReadonlyArray<{
 type MomentaryPb = 'PB1' | 'PB2' | 'PB3';
 
 /**
- * 01300 第四題「粉料秤重控制系統」單屏 1:1 擬真機台操作台（Phase 6.2.2）：
+ * 01300 第四題「粉料秤重控制系統」單屏 1:1 擬真機台操作台（Phase 6.2.2 / 7.1）：
  * - 上方飽滿寬幅粉料秤重 SVG 動畫（儲料桶 LT1–3 / M1 下料 / 計量桶 / 氣壓缸 MC2 / LS-G / 讀數卡）；
- * - 下左控制箱門板（~72% 寬）：左半放大圖 4-7 7" 內建 HMI，右半採 4 列整齊立體工業元件網格：
- *   第 1 列 30φ 菲涅耳燈 PL1–3 ＋ BZ；第 2 列 4 位 BCD 指撥 DSW ＋ 純旋轉荷重元 VR；
- *   第 3 列 5 顆立體旋轉開關 COS1–COS5；第 4 列 30φ 金屬環押扣 PB1–3 ＋ 黃底紅蘑菇頭 PB4；
- * - 下右盤內 DIN 鋁軌（~28% 寬）：移除 FBs-1HLC5 卡片，頂排 NFB ＋ 斷電 3s/10s，底排左 MC1+TH 15A、右獨立 MC2。
+ * - 下左控制箱門板（~72% 寬）：
+ *   * 左半：大尺寸圖 4-7 7" 內建 HMI ＋ 正下方置中橫排 3 顆料位開關 COS1(LT1) / COS2(LT2) / COS3(LT3)；
+ *   * 右半：4 列寬敞立體工業元件（PL1–3＋BZ / 指撥 DSW＋旋轉 VR / COS4 模式＋COS5 LS-G / PB1–3＋PB4）；
+ * - 下右盤內 DIN 鋁軌（~28% 寬）：頂排 NFB ＋ 斷電 3s/10s，底排左 MC1+TH 15A、右獨立 MC2。
  */
 export function Q4PlantPanel({
   snapshot,
@@ -269,77 +269,24 @@ export function Q4PlantPanel({
             </div>
           </header>
 
-          {/* 門板雙半區：左 圖 4-7 7" HMI 吃滿垂直高度 ｜ 右 4 列整齊立體工業元件 */}
+          {/* 門板雙半區：左 圖 4-7 7" HMI ＋ 正下方 COS1–3 (LT1–3) ｜ 右 4 列寬敞立體工業元件 */}
           <div className="q4-door-main-split">
-            {/* 左半區：大尺寸圖 4-7 預置 7 吋 HMI */}
-            <div className="q4-hmi-bay">
-              <HmiLiveScreen
-                config={hmiConfig}
-                snapshot={hmiSnapshot}
-                powered={hmiPowered}
-                interactive={isRunning}
-                minMomentaryPulseMs={minMomentaryPulseMs}
-                highlightedTarget={highlightedTarget}
-                highlightHint={highlightHint}
-                onAction={onAction}
-              />
-            </div>
-
-            {/* 右半區：4 列整齊立體工業元件網格 */}
-            <div className="q4-door-controls-stack">
-              {/* 第 1 列：30φ 菲涅耳金屬環指示燈 PL1–PL3 ＋ 共用擬真百葉孔 BZ */}
-              <div className="q4-row-lamps" aria-label="第 1 列：指示燈 PL1–PL3 與警報蜂鳴器 BZ">
-                {(
-                  [
-                    { code: 'PL1', title: '下料中', on: loads.PL1, tone: 'q4-green' },
-                    { code: 'PL2', title: '出料中', on: loads.PL2, tone: 'q4-amber' },
-                    { code: 'PL3', title: '警報', on: loads.PL3, tone: 'q4-red' },
-                  ] as const
-                ).map((lamp) => (
-                  <div
-                    key={lamp.code}
-                    className="door-slot q4-grid-slot"
-                    title={`${lamp.code} ${lamp.title}：${lamp.on ? '亮' : '滅'}`}
-                  >
-                    <span className="hw-nameplate-top">{lamp.title}</span>
-                    <div className={`hw-shield ${lamp.on ? 'is-lit-frame' : ''}`}>
-                      <span className="hw-shield-code">{lamp.code}</span>
-                      <div className={`hw-dome-lamp tone-${lamp.tone} ${lamp.on ? 'is-lit' : ''}`}>
-                        <span className="dome-fresnel" aria-hidden="true" />
-                        <span className="dome-specular" aria-hidden="true" />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-
-                <PanelBuzzer
-                  sounding={loads.BZ}
-                  mode={bzVisualMode}
-                  nameplate="警報"
-                  code="BZ"
-                  tooltip="EMS 0.5s 斷續響（COS4=0 消音亮 PL3）；TH 過載恆響至復歸"
+            {/* 左半區：大尺寸圖 4-7 7" HMI ＋ 正下方置中橫排 COS1(LT1) / COS2(LT2) / COS3(LT3) */}
+            <div className="q4-door-left-col">
+              <div className="q4-hmi-bay">
+                <HmiLiveScreen
+                  config={hmiConfig}
+                  snapshot={hmiSnapshot}
+                  powered={hmiPowered}
+                  interactive={isRunning}
+                  minMomentaryPulseMs={minMomentaryPulseMs}
+                  highlightedTarget={highlightedTarget}
+                  highlightHint={highlightHint}
+                  onAction={onAction}
                 />
               </div>
 
-              {/* 第 2 列：數值輸入（純 4 位立體 BCD 指撥 DSW ＋ 純多圈旋轉輪盤 VR） */}
-              <div className="q4-row-numeric" aria-label="第 2 列：4 位指撥開關 DSW 與荷重元 VR 旋鈕">
-                <ThumbwheelSwitch
-                  value={controls.dswValue}
-                  highlighted={isTarget('DSW')}
-                  callout={renderCallout('DSW')}
-                  onChange={(nextVal) => onAction('SET_DSW', 'DSW', nextVal)}
-                />
-                <LoadCellVrKnob
-                  weightKg={snapshot.weightKg}
-                  vrTurns={snapshot.vrTurns}
-                  highlighted={isTarget('VR')}
-                  callout={renderCallout('VR')}
-                  onChangeWeightKg={(nextKg) => onAction('SET_WEIGHT', 'WEIGHT_KG', nextKg)}
-                />
-              </div>
-
-              {/* 第 3 列：5 顆立體擬真旋轉切換開關（COS1/LT1、COS2/LT2、COS3/LT3、COS4 模式、COS5/LS-G） */}
-              <div className="q4-row-rotaries" aria-label="第 3 列：五顆立體旋轉開關 COS1–COS5">
+              <div className="q4-hmi-lt-row" aria-label="儲料桶三段料位旋轉開關 COS1–COS3 (LT1–LT3)">
                 {(
                   [
                     { id: 'LT1', cos: 'COS1', label: '高位 LT1', full: controls.lt1Full },
@@ -396,7 +343,64 @@ export function Q4PlantPanel({
                     </span>
                   </div>
                 ))}
+              </div>
+            </div>
 
+            {/* 右半區：4 列寬敞立體工業元件網格 */}
+            <div className="q4-door-controls-stack">
+              {/* 第 1 列：30φ 菲涅耳金屬環指示燈 PL1–PL3 ＋ 共用擬真百葉孔 BZ */}
+              <div className="q4-row-lamps" aria-label="第 1 列：指示燈 PL1–PL3 與警報蜂鳴器 BZ">
+                {(
+                  [
+                    { code: 'PL1', title: '下料中', on: loads.PL1, tone: 'q4-green' },
+                    { code: 'PL2', title: '出料中', on: loads.PL2, tone: 'q4-amber' },
+                    { code: 'PL3', title: '警報', on: loads.PL3, tone: 'q4-red' },
+                  ] as const
+                ).map((lamp) => (
+                  <div
+                    key={lamp.code}
+                    className="door-slot q4-grid-slot"
+                    title={`${lamp.code} ${lamp.title}：${lamp.on ? '亮' : '滅'}`}
+                  >
+                    <span className="hw-nameplate-top">{lamp.title}</span>
+                    <div className={`hw-shield ${lamp.on ? 'is-lit-frame' : ''}`}>
+                      <span className="hw-shield-code">{lamp.code}</span>
+                      <div className={`hw-dome-lamp tone-${lamp.tone} ${lamp.on ? 'is-lit' : ''}`}>
+                        <span className="dome-fresnel" aria-hidden="true" />
+                        <span className="dome-specular" aria-hidden="true" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                <PanelBuzzer
+                  sounding={loads.BZ}
+                  mode={bzVisualMode}
+                  nameplate="警報"
+                  code="BZ"
+                  tooltip="EMS 0.5s 斷續響（COS4=0 消音亮 PL3）；TH 過載恆響至復歸"
+                />
+              </div>
+
+              {/* 第 2 列：數值輸入（純 4 位立體 BCD 指撥 DSW ＋ 純多圈旋轉輪盤 VR） */}
+              <div className="q4-row-numeric" aria-label="第 2 列：4 位指撥開關 DSW 與荷重元 VR 旋鈕">
+                <ThumbwheelSwitch
+                  value={controls.dswValue}
+                  highlighted={isTarget('DSW')}
+                  callout={renderCallout('DSW')}
+                  onChange={(nextVal) => onAction('SET_DSW', 'DSW', nextVal)}
+                />
+                <LoadCellVrKnob
+                  weightKg={snapshot.weightKg}
+                  vrTurns={snapshot.vrTurns}
+                  highlighted={isTarget('VR')}
+                  callout={renderCallout('VR')}
+                  onChangeWeightKg={(nextKg) => onAction('SET_WEIGHT', 'WEIGHT_KG', nextKg)}
+                />
+              </div>
+
+              {/* 第 3 列：寬敞雙欄旋轉開關（COS4 模式 1/0/2 ＋ COS5/LS-G 閘門限位） */}
+              <div className="q4-row-rotaries is-two-col" aria-label="第 3 列：模式切換 COS4 與限位開關 COS5 (LS-G)">
                 {/* COS4 三段模式旋鈕（1手動 / 0BZ停 / 2自動） */}
                 <div
                   data-guide-target="COS4"

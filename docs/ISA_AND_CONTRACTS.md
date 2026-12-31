@@ -704,3 +704,16 @@ Antigravity 完成 Phase 1 後，以下測試案例必須全數實作並通過�
 - **批改與測試契約（`packages/core-grader`）**：
   - `PhysicalActionType` / `TestbenchStep` 新增 `SET_DSW`、`SET_WEIGHT`、`POWER_CYCLE_OUTAGE`；
   - 新增 `validators/q4-wiring.ts`（10 項審核）與 `data/questions/q4/` 黃金資產（壹～伍 5 大項、55 次要功能、容許錯誤 ≤ 11）。
+
+---
+
+## 9. Phase 7.1 擴充契約（第 5 題一般階梯 `S` 接點、`§6.1/§6.2` 硬體合規與自動門模型）
+
+- **一般階梯讀取步進狀態接點（`packages/core-plc` & `packages/core-slicer`）**：
+  - `assertReadableBitOperand`、`compileLadderToDsl`、`PlcVM`、`gridToAst`、`evaluateGridPowerFlow` 與 `sliceForFailure` 完整支援於非 `STL` 主母線一般階梯以 `LD/LDI/AND/ANI/OR/ORI` 讀取 `S0–S599` 步進狀態接點（例如 `LDI S0 AND LDI S20 AND LDI S30 AND LDI S32` 判定馬達運轉中）。
+- **硬體合規契約擴充（`packages/core-grader/src/compliance.ts`）**：
+  - `ComplianceCheckConfig.plMcViaContactsPairs`（`§6.1`）：以「`MC=ON` 時可點亮 ＋ 邏輯斷開 `MC` 全部內部 NO/NC 接點（保留外部螺絲共線跨接）後不可點亮」數學等價驗證，同時放行單輸出並聯 `Y → (MCa // MCb) → PL` 與雙輸出 `Ya → MCa → PL` ＋ `Yb → MCb → PL`，嚴格攔截 PLC 直驅（`ERR_PL_DIRECT_PLC_DRIVE`）；
+  - `ComplianceCheckConfig.mcInterlockPairs`（`§6.2`）：驗證雙向外部常閉硬體互鎖（`MC2=ON ⇒ MC1=OFF`、`MC1=ON ⇒ MC2=OFF`，且雙方 `OFF` 時均可正常激磁），缺失回報 `ERR_MC_INTERLOCK_MISSING`。
+- **第 5 題物理模型與批改（`packages/core-plant` & `packages/core-grader`）**：
+  - 新增 `Q5PlantModel`（`doorPosition 0..100%` 停電保持、`LS1/LS2` 極限與選用覆寫、`PH` 活體感測、`TH 9A 1b`、`CB1/CB2` 線圈串接測試斷路器、`FORCE_MC1/MC2`、`MC1 && MC2` 同時激磁互鎖錯誤鎖定）；
+  - 新增 `validators/q5-wiring.ts`（10 項審核，PLC 內部 DC 24V 無須外掛 PSU）與 `data/questions/q5/` 黃金資產（`合規` ＋ `壹～拾貳` 12 大項、101 次要功能、容許錯誤 ≤ 21）。

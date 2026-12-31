@@ -18,6 +18,9 @@ import q4BuiltinHmiJson from '../q4/builtin-hmi.json' with { type: 'json' };
 import q4GoldenLadderStlJson from '../q4/golden-ladder-stl.json' with { type: 'json' };
 import q4GoldenNetlistJson from '../q4/golden-netlist.json' with { type: 'json' };
 import q4TestbenchJson from '../q4/testbench.json' with { type: 'json' };
+import q5GoldenLadderStlJson from '../q5/golden-ladder-stl.json' with { type: 'json' };
+import q5GoldenNetlistJson from '../q5/golden-netlist.json' with { type: 'json' };
+import q5TestbenchJson from '../q5/testbench.json' with { type: 'json' };
 
 export const q1GoldenNetlist: Netlist = goldenNetlistJson as Netlist;
 export const q1GoldenLadder: LadderProgram = goldenLadderJson as LadderProgram;
@@ -39,3 +42,7 @@ export const q4GoldenNetlist: Netlist = q4GoldenNetlistJson as Netlist;
 export const q4BuiltinHmi: HmiScreenConfig = q4BuiltinHmiJson as HmiScreenConfig;
 export const q4GoldenLadderStl: LadderProgram = q4GoldenLadderStlJson as LadderProgram;
 export const q4TestbenchSuite: TestbenchSuite = q4TestbenchJson as TestbenchSuite;
+
+export const q5GoldenNetlist: Netlist = q5GoldenNetlistJson as Netlist;
+export const q5GoldenLadderStl: LadderProgram = q5GoldenLadderStlJson as LadderProgram;
+export const q5TestbenchSuite: TestbenchSuite = q5TestbenchJson as TestbenchSuite;
