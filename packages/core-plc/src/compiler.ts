@@ -533,6 +533,27 @@ export function compileLadderToDsl(program: LadderProgram): PlcInstruction[] {
     op: 'END',
   });
 
+  // FX3U 硬體規格驗證：單一階梯內巢狀 MPS 堆疊深度不可超過 11 層
+  let curRung = -1;
+  let mpsDepth = 0;
+  for (const inst of raw) {
+    if (inst.op === 'STL' || inst.op === 'RET' || inst.op === 'END' || inst.rungIndex !== curRung) {
+      mpsDepth = 0;
+      curRung = inst.rungIndex;
+    }
+    if (inst.op === 'MPS') {
+      mpsDepth += 1;
+      if (mpsDepth > 11) {
+        throw new CompileError(
+          `第 ${inst.rungIndex} 條階梯之 MPS 分支堆疊深度超過 FX3U 硬體上限（11 層）`,
+          inst.rungIndex,
+        );
+      }
+    } else if (inst.op === 'MPP' && mpsDepth > 0) {
+      mpsDepth -= 1;
+    }
+  }
+
   return raw.map((inst, step): PlcInstruction => {
     const built: PlcInstruction = {
       step,

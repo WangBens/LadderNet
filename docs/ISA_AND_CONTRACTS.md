@@ -419,10 +419,10 @@ export interface CounterState {
 export interface PlcMemory {
   X: Record<string, boolean>;        // X0~X37（八進位）
   Y: Record<string, boolean>;        // Y0~Y37（八進位）
-  M: Record<number, boolean>;        // M0~M499 + 特殊繼電器 M8000, M8002, M8011~M8014
+  M: Record<number, boolean>;        // M0~M1023（含停電保持 M500~M1023）+ 特殊繼電器 M8000, M8002, M8003, M8011~M8014
   S: Record<number, boolean>;        // S0~S599（三菱 FX3G/FX3U 步進狀態，相容 ZRST S10 S500 與 STL S300）
   T: Record<number, TimerState>;     // T0~T199 (100ms 通用), T200~T245 (10ms 通用), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
-  C: Record<number, CounterState>;   // C0~C63（16-bit 計數器）
+  C: Record<number, CounterState>;   // C0~C199（C100~C199 停電保持）+ C253（32-bit 停電保持高速計數器）
   D: Record<number, number>;         // D0~D255（預留資料暫存器）
   edgePrev: Record<number, boolean>; // 以 instruction.step 為鍵，儲存邊緣偵測上一週期狀態
   elapsedMs: number;                 // 累計模擬時間（ms）
@@ -441,6 +441,7 @@ export interface PlcMemory {
 | :--- | :--- |
 | **M8000** | 處於 RUN 模式時恆為 `true` |
 | **M8002** | 僅在 `scanCount === 0`（第一個掃描週期）為 `true`，之後恆為 `false` |
+| **M8003** | 初始脈衝反向（`!M8002`）：冷開機首掃描 `false`，第 2 掃描起恆為 `true` |
 | **M8011** | 10ms 時鐘脈波：`Math.floor(elapsedMs / 5) % 2 === 0` |
 | **M8012** | 100ms 時鐘脈波：`Math.floor(elapsedMs / 50) % 2 === 0` |
 | **M8013** | **1s 時鐘脈波（500ms ON / 500ms OFF）**：`Math.floor(elapsedMs / 500) % 2 === 0` |
@@ -637,8 +638,10 @@ export interface CrossLayerHint {
 
 export interface SliceOptions {
   questionId?: string;
-  /** 步進狀態（S0–S99）反向展開最大跳數上限，防止循環 SFC 拉入整份程式（預設 2） */
+  /** 步進狀態（S0–S599）反向展開最大跳數上限，防止循環 SFC 拉入整份程式（預設 2） */
   maxStlHops?: number;
+  /** 選填：7 吋 HMI 畫面組態（用於反查 Q2 虛擬指示燈／按鈕／三段開關，及 Q3/Q4 內建 HMI 數值與警報位元） */
+  hmiConfig?: HmiScreenConfig | null;
 }
 
 export interface DebugSlice {
@@ -689,13 +692,13 @@ Antigravity 完成 Phase 1 後，以下測試案例必須全數實作並通過�
 
 ---
 
-## 8. Phase 6.1 擴充契約（第 4 題稱重通訊 ISA、停電保持與確定性 RTC）
+## 8. Phase 6.1 擴充契約（第 4 題秤重通訊 ISA、停電保持與確定性 RTC）
 
 - **軟元件與常數擴充（`packages/core-plc`）**：
   - 十六進位常數 `H0..HFFFF`（32-bit 至 `HFFFFFFFF`）；
   - 特殊通訊繼電器 `M8411`（受電 ON）、CH1/CH2 通訊參數暫存器 `D8400/D8401/D8420/D8421`（16-bit 可寫）、確定性即時鐘 `D8013–D8019`（唯讀，純算術推進零系統時鐘依賴）；
   - `M8011` 10ms 時鐘脈衝於 `dtMs >= 10`（含標準 `20ms`）改依 `scanCount` 奇偶交替以防 Nyquist 混疊；
-  - FX3U 停電保持區（`M500–M599`、`S500–S599`、`D200–D511`、`T246–T255`）於 `PlcVM.powerCycle(outageDurationMs?)` 完整保留並推進 RTC，`PlcVM.hardReset()` 全清空。
+  - FX3U 停電保持區（`M500–M1023`、`S500–S599`、`C100–C199`、`C253`、`D200–D511`、`T246–T255`）於 `PlcVM.powerCycle(outageDurationMs?)` 完整保留並推進 RTC，`PlcVM.hardReset()` 全清空。
 - **新增指令與零 DOM 從站介面**：
   - `COIL_DSW`（FNC 72 `DSW S D1 D2 K1|K2`，5 格輸出）與 `COIL_ADPRW`（FNC 276 `ADPRW S S1 S2 S3 S4/D`，6 格輸出，支援 `H3`/`H6` 與獨立 `adprwOwnsM8029` 所有權隔離）；
   - `ModbusSlaveDevice` 與 `PlcCommChannelStatus` 介面，供 `Q4PlantModel`（內建 `FBs-1HLC5` 站號 1、19200 bps、`K2306/42307` 2-word 輸出 `weightKg×100`）掛接。

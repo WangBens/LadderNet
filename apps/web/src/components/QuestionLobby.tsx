@@ -48,8 +48,8 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     stationLabel: '01300 乙級第一站 · 第三題',
     title: '多段行程教導運轉定位與顯示控制',
     summary:
-      '三菱 FX3U-32MT 搭配士林 SDE-010A2 伺服驅動器、DDRVA / DZRN 定位控制、C253 手搖輪寸動、教導記憶（A/B/C/D）與官方 9 大項 107 點黑箱批改。',
-    tags: ['FX3U-32MT 定位', 'DDRVA / DZRN', 'C253 手搖輪', '9 大項 107 點批改'],
+      '三菱 FX3U-32MT 搭配士林 SDE-010A2 伺服驅動器、DDRVA / DZRN 定位控制、C253 手搖輪寸動、教導記憶（A/B/C/D）與官方 9 大項（次要 107 項）黑箱批改。',
+    tags: ['FX3U-32MT 定位', 'DDRVA / DZRN', 'C253 手搖輪', '9 大項 · 次要 107 項'],
     availability: 'OPEN',
   },
   {
@@ -57,8 +57,8 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     stationLabel: '01300 乙級第一站 · 第四題',
     title: '粉料秤重控制系統',
     summary:
-      'FX3U-32MR 搭配永宏 FBs-1HLC5 稱重模組（CH2 RS-485 ADPRW）、4 位 BCD 指撥 DSW、四段料位補償、出料斷電 ≤5s/>5s 保持與官方 5 大項 55 點黑箱批改。',
-    tags: ['DSW 指撥開關', 'ADPRW Modbus', '停電保持 RTC', '5 大項 55 點批改'],
+      'FX3U-32MR 搭配永宏 FBs-1HLC5 秤重模組（CH2 RS-485 ADPRW）、4 位 BCD 指撥 DSW、四段料位補償、出料斷電 ≤5s/>5s 保持與官方 5 大項（次要 55 項）黑箱批改。',
+    tags: ['DSW 指撥開關', 'ADPRW Modbus', '停電保持 RTC', '5 大項 · 次要 55 項'],
     availability: 'OPEN',
   },
   {
@@ -66,8 +66,8 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     stationLabel: '01300 乙級第一站 · 第五題',
     title: '自動門開閉控制',
     summary:
-      'FX3U-32MR 搭配正反轉外部常閉互鎖、PL1/PL2 經 MC 輔助接點、10 秒預告關門、紅外線活體防夾、§6.4/§6.5 過載與輸出確認鎖定及官方 12 大項 101 點黑箱批改。',
-    tags: ['正反轉外部互鎖', 'PL 經 MC 接點', '活體防夾 / TH 過載', '12 大項 101 點批改'],
+      'FX3U-32MR 搭配正反轉外部常閉互鎖、PL1/PL2 經 MC 輔助接點、10 秒預告關門、紅外線活體防夾、§6.4/§6.5 過載與輸出確認鎖定及官方 12 大項（次要 101 項）黑箱批改。',
+    tags: ['正反轉外部互鎖', 'PL 經 MC 接點', '活體防夾 / TH 過載', '12 大項 · 次要 101 項'],
     availability: 'OPEN',
   },
   {

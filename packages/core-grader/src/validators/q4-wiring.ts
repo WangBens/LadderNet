@@ -142,16 +142,16 @@ export function validateQ4WiringStage(
         : comErrors.join('；'),
   });
 
-  // 5. FBs-1HLC5 稱重模組 DC 24V 與 CH2 RS-485（D+ / D- / SG）
+  // 5. FBs-1HLC5 秤重模組 DC 24V 與 CH2 RS-485（D+ / D- / SG）
   const commErrors: string[] = [];
   if (cc === undefined) {
-    commErrors.push('畫布尚未配置 FBs-1HLC5 稱重模組與 CH2 RS-485 端子');
+    commErrors.push('畫布尚未配置 FBs-1HLC5 秤重模組與 CH2 RS-485 端子');
   } else {
     if (!cc.modulePowered) {
       commErrors.push(
         cc.modulePolarityReversed
-          ? '稱重模組 FBs-1HLC5 DC 24V 電源極性反接'
-          : '稱重模組 FBs-1HLC5 尚未接入 DC 24V 電源（24V+ / 0V）',
+          ? '秤重模組 FBs-1HLC5 DC 24V 電源極性反接'
+          : '秤重模組 FBs-1HLC5 尚未接入 DC 24V 電源（24V+ / 0V）',
       );
     }
     if (cc.polarityReversed) {
@@ -167,7 +167,7 @@ export function validateQ4WiringStage(
   }
   checks.push({
     id: 'CHECK_LOADCELL_RS485',
-    title: '稱重模組 FBs-1HLC5 供電與 CH2 RS-485 通訊（D+/D-/SG）',
+    title: '秤重模組 FBs-1HLC5 供電與 CH2 RS-485 通訊（D+/D-/SG）',
     passed: powerOk && commErrors.length === 0,
     detail:
       powerOk && commErrors.length === 0
@@ -359,7 +359,7 @@ export function validateQ4WiringStage(
     title: '交直流控制線色規範（AC 黃線 / DC・RS-485・DSW 藍線）',
     passed: wireColorsPassed,
     detail: wireColorsPassed
-      ? '交流負載與受電均採黃線，直流輸入、稱重通訊、指撥選位與 HMI 均採藍線'
+      ? '交流負載與受電均採黃線，直流輸入、秤重通訊、指撥選位與 HMI 均採藍線'
       : colorDiags.slice(0, 3).map((d) => d.message).join('；') || '畫布尚無導線或線色不符',
   });
 

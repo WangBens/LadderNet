@@ -359,16 +359,24 @@ export function GraderPanel({
           )}
 
           {/* 3. 下方 11 大項（與 §4 合規項）預設全部摺疊為精簡單行清單，點擊任一項才展開 */}
-          <div className="case-list-heading">
-            <span>各測項檢核結果（點擊展開細節）</span>
-            <span className="case-list-counter">
-              完全通過 {candidateSummary.fullyPassedFunctionalCount}/
-              {candidateSummary.functionalCaseCount} 項
-              {candidateSummary.secondaryOnlyFailedCaseCount > 0
-                ? `（另 ${candidateSummary.secondaryOnlyFailedCaseCount} 項僅次錯）`
-                : ''}
-            </span>
-          </div>
+          {(() => {
+            const complianceCaseCount = report.caseResults.filter(isComplianceCase).length;
+            return (
+              <div className="case-list-heading">
+                <span>各測項檢核結果（點擊展開細節）</span>
+                <span className="case-list-counter">
+                  功能 {candidateSummary.fullyPassedFunctionalCount}/
+                  {candidateSummary.functionalCaseCount} 大項全過
+                  {candidateSummary.secondaryOnlyFailedCaseCount > 0
+                    ? `（另 ${candidateSummary.secondaryOnlyFailedCaseCount} 項僅次錯）`
+                    : ''}
+                  {complianceCaseCount > 0
+                    ? `（另含硬體／HMI 合規 ${complianceCaseCount} 項）`
+                    : ''}
+                </span>
+              </div>
+            );
+          })()}
 
           <div className="case-list">
             {report.caseResults.map((c) => {
@@ -485,6 +493,7 @@ export function GraderPanel({
           <AiDebugModal
             failure={aiModalState.failure}
             questionId={questionId}
+            hmiConfig={hmiConfig}
             netlist={netlist}
             program={program}
             initialOpenSettings={aiModalState.openSettings}

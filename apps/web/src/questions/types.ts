@@ -101,7 +101,7 @@ export interface QuestionUiDefinition {
   hasHmiPowerUnit?: boolean;
   /** 關卡 1 接線盤是否顯示士林 SDE-010A2 伺服驅動器 CN1 端子組（第 3 題為 true） */
   hasServoDrive?: boolean;
-  /** 關卡 1 接線盤是否顯示永宏 FBs-1HLC5 稱重模組（第 4 題為 true） */
+  /** 關卡 1 接線盤是否顯示永宏 FBs-1HLC5 秤重模組（第 4 題為 true） */
   hasLoadCellModule?: boolean;
   /** 關卡 1 接線盤是否顯示 4 位 BCD 指撥開關模組 DSW（第 4 題為 true） */
   hasThumbwheelModule?: boolean;

@@ -13,3 +13,5 @@ ai-pipeline/output/
 ai-pipeline/**/__pycache__/
 *.pyc
 audit_batches/
+review_bundle/
+pack-for-review.mjs

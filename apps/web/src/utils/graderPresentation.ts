@@ -95,7 +95,7 @@ const COMPONENT_LABELS: Record<string, string> = {
   LS2: 'LS2（門全閉極限開關）',
   PH: 'PH（紅外線活體感測器）',
   DSW: 'DSW（4 位 BCD 指撥開關）',
-  LOADCELL: 'FBs-1HLC5 稱重模組（RS-485）',
+  LOADCELL: 'FBs-1HLC5 秤重模組（RS-485）',
   D0: 'HMI 設定值顯示（D0）',
   D1: 'HMI 切斷值顯示（D1）',
   D2: 'HMI 計量值顯示（D2）',
@@ -104,7 +104,7 @@ const COMPONENT_LABELS: Record<string, string> = {
   SYSTEM: '系統整體狀態',
 };
 
-const FAIL_CODE_LABELS: Record<string, string> = {
+export const FAIL_CODE_LABELS: Readonly<Record<string, string>> = {
   // 接線與供電診斷
   SHORT_CIRCUIT: '直流電源短路',
   AC_SHORT_CIRCUIT: '交流電源短路',
@@ -116,8 +116,8 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   MISSING_SR_DC_POWER: '安全電驛尚未接 DC 24V',
   MISSING_HMI_DC_POWER: 'HMI 尚未接外掛 DC 24V',
   MISSING_SS_POWER: 'PLC 共用端 S/S 尚未供電',
-  MISSING_LOADCELL_POWER: '稱重模組 FBs-1HLC5 尚未接 DC 24V 電源',
-  LOADCELL_POLARITY_REVERSED: '稱重模組 FBs-1HLC5 DC 24V 電源極性反接',
+  MISSING_LOADCELL_POWER: '秤重模組 FBs-1HLC5 尚未接 DC 24V 電源',
+  LOADCELL_POLARITY_REVERSED: '秤重模組 FBs-1HLC5 DC 24V 電源極性反接',
   RS485_SHORT_CIRCUIT: 'RS-485 通訊線 D+ 與 D- 短路',
   RS485_POLARITY_REVERSED: 'RS-485 通訊線 D+ 與 D- 極性接反',
   MISSING_RS485_WIRING: 'PLC CH2 與 FBs-1HLC5 RS-485 尚未接妥',
@@ -127,6 +127,9 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q4_COMP_LT3: '低位準 LT3（6% 補償）切斷值 D1 或計量值 D2 不符',
   ERR_Q4_COMP_LT2: '中位準 LT2（12% 補償）切斷值 D1 不符',
   ERR_Q4_COMP_LT1: '高位準 LT1（20% 補償）切斷值 D1 不符',
+  ERR_Q4_COMP_DSW_DYNAMIC_6: '動態變更指撥設定值時 LT3（6% 補償）切斷值 D1 未正確重算',
+  ERR_Q4_COMP_DSW_DYNAMIC_12: '動態變更指撥設定值時 LT2（12% 補償）切斷值 D1 未正確重算',
+  ERR_Q4_COMP_DSW_DYNAMIC_20: '動態變更指撥設定值時 LT1（20% 補償）切斷值 D1 未正確重算',
   ERR_Q4_MANUAL_PB3_OPEN: '手動按 PB3 未開啟出料閘門 MC2 / PL2',
   ERR_Q4_LSG_INTERLOCK_MANUAL: '出料閘門未關妥（LS-G 未動作）時按 PB2 應禁止下料',
   ERR_Q4_MANUAL_POST_ZERO_5S: '手動出料歸零後 5 秒倒數關閘期間狀態不符',
@@ -139,11 +142,13 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q4_MANUAL_STOP_40: '手動達 LT3 切斷值 C 後 M1/PL1 未停止',
   ERR_Q4_MANUAL_LOW_LT3_BLOCK: '料位低於 LT3（0% 補償）時應鎖住禁止下料',
   ERR_Q4_MANUAL_RESUME_LT3: '恢復 LT3 滿位後手動下料恢復異常',
+  ERR_Q4_MANUAL_CUTOFF_STOP: '手動按住 PB2 達切斷值（D2 ≥ D1）時未強制停止下料',
   ERR_Q4_MANUAL_DISCHARGE_40: '手動出料排空流程狀態不符',
   ERR_Q4_AUTO_RESIDUAL_15S: '自動模式有殘留料時 15 秒倒數或 PB1 封鎖不符',
   ERR_Q4_AUTO_RESIDUAL_DISCHARGE: '殘料 15 秒到未自動開啟 MC2/PL2 排空',
   ERR_Q4_AUTO_RESIDUAL_DONE: '殘料排空歸零後未立即關閘復歸',
   ERR_Q4_AUTO_LSG_START_BLOCK: '閘門未關妥（LS-G 未動作）時按 PB1 應禁止自動計量',
+  ERR_Q4_AUTO_LT2_BLOCK: '自動模式料位低於 LT2 時按 PB1 必須封鎖禁止啟動下料',
   ERR_Q4_AUTO_BATCH1_FILL: '自動第 1 次計量下料（MC1/PL1）不符',
   ERR_Q4_AUTO_BATCH1_WAIT5S: '自動第 1 次下料達切斷值後 5 秒倒數停頓不符',
   ERR_Q4_AUTO_BATCH1_DISCHARGE: '自動第 1 次開閘出料（MC2/PL2）不符',
@@ -169,9 +174,11 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q4_EMS_DISCHARGE_PL3: '出料中急停切 COS4=0 未消音 BZ 或未亮 PL3',
   ERR_Q4_EMS_DISCHARGE_RECOVER_15S: '出料中急停解除復歸後 15 秒殘料清料不符',
   ERR_Q4_TH_OVERLOAD: '積熱電驛 TH 跳脫未全停機、BZ 未連續響或復歸狀態不符',
+  ERR_Q4_TH_RESET_BZ_OFF: '積熱電驛 TH 復歸後警報蜂鳴器 BZ 未立即停響',
   ERR_Q4_OUTAGE_START_DISCHARGE: '停電測試前置開閘出料狀態不符',
   ERR_Q4_OUTAGE_UNDER_5S_RESUME: '出料中斷電 ≤5 秒復電後未自動維持出料（MC2/PL2）',
   ERR_Q4_OUTAGE_OVER_5S_LOCK: '出料中斷電 >5 秒復電後不可自動續排，須鎖定待手動清料',
+  ERR_Q4_OUTAGE_OVER_5S_PB1_BLOCKED: '斷電 >5 秒復電鎖定期間按 PB1 必須無作用',
   ERR_Q4_OUTAGE_OVER_5S_PB3: '斷電 >5 秒復電後於 COS4=2 按 PB3 未開啟出料閘門',
   ERR_Q4_OUTAGE_PB3_HOLD_5S: '斷電 >5 秒手動清料歸零後 5 秒倒數續開不符',
   ERR_Q4_OUTAGE_PB3_RECOVER: '斷電 >5 秒手動清料歸零滿 5 秒後未關閘復歸',
@@ -190,6 +197,7 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_SERVO_SG_MISSING: '伺服 CN1-24 (SG) 未接 0V（SON/RDY 失效）',
   ERR_LIMIT_NOT_FAILSAFE_NC: '左右極限 LSL/LSR 未採 Light-ON 常閉 (NC) 安全接法',
   ERR_LIMIT_NOT_LIGHT_ON_NC: '左右極限 LSL/LSR 未將 L 跨接 V+（Light-ON NC）',
+  ERR_DOG_NOT_DARK_ON_NO: '原點光電 DOG 未採 Dark-ON 常開 (NO) 接法（L 腳須懸空）',
   MPG_X5_CONFLICT: '手搖輪 C253 佔用 X4/X5，嚴禁重複接線至 X5',
   // 第 3 題官方 9 大項
   ERR_Q3_POWER_ON_DELAY_EARLY: '送電未滿 5 秒前 MC1/SON 提前吸合',
@@ -199,6 +207,9 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q3_MOVE_STEP_20: '移動量第 2 次切換未變為 20 mm',
   ERR_Q3_MOVE_STEP_WRAP: '移動量第 3 次切換未循環回 5 mm',
   ERR_Q3_JOG_PLUS_STEP: '短按 JOG+ 單步進給距離或轉速不符',
+  ERR_Q3_JOG_MINUS_STEP: '短按 JOG- 反向單步進給距離或轉速不符',
+  ERR_Q3_JOG_PLUS_STEP_10MM: '切換移動量 10mm 後短按 JOG+ 實走位移不符',
+  ERR_Q3_JOG_BEFORE_TC_PREMATURE: '長按 JOG 未滿 TC 時間前提前啟動高速連續進給',
   ERR_Q3_JOG_PLUS_CONT: '長按 JOG+ 超過 TC 未轉高速連續右行',
   ERR_Q3_JOG_PLUS_STOP: '放開 JOG+ 後滑台未立即停止',
   ERR_Q3_JOG_MINUS_CONT: '長按 JOG- 超過 TC 未轉高速連續左行',
@@ -212,7 +223,11 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q3_SAVE_C: '按 SAVE 存入 C 點或 3 秒閃爍不符',
   ERR_Q3_SAVE_D: '按 SAVE 存入 D 點或 3 秒閃爍不符',
   ERR_Q3_LSR_PROTECT: '觸及右極限 LSR 未停機或未彈出 M351',
+  ERR_Q3_LSR_JOG_PLUS_BLOCKED: '位於右極限 LSR 時按 JOG+ 未禁止越限右行',
+  ERR_Q3_LSR_JOG_MINUS_ESCAPE: '位於右極限 LSR 時按 JOG- 無法反向點動脫離或清除 M351',
   ERR_Q3_LSL_PROTECT_NEG: '觸及左極限 LSL 未停機、未彈 M350 或負值不符',
+  ERR_Q3_LSL_JOG_MINUS_BLOCKED: '位於左極限 LSL 時按 JOG- 未禁止越限左行',
+  ERR_Q3_LSL_JOG_PLUS_ESCAPE: '位於左極限 LSL 時按 JOG+ 無法正向點動脫離或清除 M350',
   ERR_Q3_STEP_MODE_LABEL: 'COS1=0 單步模式顯示不符',
   ERR_Q3_STEP_TO_B: '單步往 B 點速度或 B 閃爍不符',
   ERR_Q3_STEP_AT_B: '單步抵達 B 點停止位置或停閃不符',
@@ -224,6 +239,13 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q3_STEP_ARRIVE_B_MODE_CHANGE: '陸-13：抵達 B 後應停住並轉連續模式顯示',
   ERR_Q3_NON_ORIGIN_START_IGNORED: '陸-14：非原點按 START 必須無作用',
   ERR_Q3_AUTO_DWELL_B: '連續運轉到達 B 後停留時間不符',
+  ERR_Q3_AUTO_DWELL_A_T0: '連續運轉回到原點 A 後未完整停留 T0 時間',
+  ERR_Q3_AUTO_DWELL_B_T1: '連續運轉抵達 B 點後未完整停留 T1 時間',
+  ERR_Q3_AUTO_DWELL_C_T2: '連續運轉抵達 C 點後未完整停留 T2 時間',
+  ERR_Q3_AUTO_DWELL_D_T3: '連續運轉抵達 D 點後未完整停留 T3 時間',
+  ERR_Q3_AUTO_LEAVE_B_AFTER_T1: 'B 點停留 T1 屆滿後未準時往 C 移動',
+  ERR_Q3_AUTO_LEAVE_C_AFTER_T2: 'C 點停留 T2 屆滿後未準時往 D 移動',
+  ERR_Q3_AUTO_LEAVE_D_AFTER_T3: 'D 點停留 T3 屆滿後未準時回原點 A',
   ERR_Q3_AUTO_SECOND_CYCLE: '連續運轉未自動進入第二循環',
   ERR_Q3_AUTO_STOP_NO_IMMEDIATE_HALT: '柒-13：連續運轉按 STOP 不可中途急停',
   ERR_Q3_AUTO_STOP_FINISH_AT_A: '按 STOP 完成本循環回原點後未停機',
@@ -234,7 +256,12 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q3_EMS_5S_RECOVER: '玖-6：解除 EMS 滿 5 秒後 MC1 未重新吸合',
   ERR_Q3_EMS_HOME_RECOVER: '玖-7～9：急停復歸後按 HOME 回原點失敗',
 
-  // HMI 合規
+  // HMI 合規（同時涵蓋 runner.ts 產出之 ERR_HMI_HMI_CHECK_* 完整鍵名與舊別名）
+  ERR_HMI_HMI_CHECK_LAMPS: 'HMI 7 顆位元指示燈（PL1–PL6 / EMS）配置或軟元件綁定不符',
+  ERR_HMI_HMI_CHECK_SWITCHES: 'HMI 位元按鈕（PB1 / PB2）配置不符或違規綁定實體 X',
+  ERR_HMI_HMI_CHECK_COS1: 'HMI 三段切換開關 COS1 設定不符或 M 區位址衝突',
+  ERR_HMI_HMI_CHECK_TEXTS: 'HMI 14 處靜態文字或應檢人姓名／崗位編號未填妥',
+  ERR_HMI_HMI_CHECK_COLORS: 'HMI 配色不符（須為未動作綠、動作／異常紅）',
   ERR_HMI_LAMPS: 'HMI 指示燈配置不符',
   ERR_HMI_SWITCHES: 'HMI 按鈕配置不符',
   ERR_HMI_COS1: 'HMI 三段開關 COS1 設定不符',
@@ -317,19 +344,30 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q2_RESERVOIR_EMPTY_STOP: '蓄水池缺水保護停機不符',
   ERR_Q2_RESERVOIR_RESUME: '蓄水池恢復允許抽水狀態不符',
   ERR_Q2_SINGLE_OL_SWAP_AND_BZ: '單機過載自動換機與 BZ 1Hz 警報不符',
+  ERR_Q2_SINGLE_OL_TH2_SWAP_TO_PUMP1: '#2 運轉中 TH2 跳脫未立即切由 #1 接手或 BZ 警報異常',
+  ERR_Q2_SINGLE_OL_PB1_EARLY_MUTE: '單機過載警報未滿 10 秒按 PB1 無法提前消音',
   ERR_Q2_SINGLE_OL_BZ_10S_AUTOSTOP: '單機過載 BZ 10 秒自動停響不符',
   ERR_Q2_SINGLE_OL_RESET: '單機過載 TH 復歸後狀態不符',
   ERR_Q2_DOUBLE_OL_STOP_AND_BZ_1HZ: '雙機過載全停與 BZ 1Hz 斷續警報不符',
   ERR_Q2_DOUBLE_OL_BZ_NO_AUTOSTOP: '雙機過載 BZ 不可於 10 秒自動停響',
   ERR_Q2_DOUBLE_OL_PB1_SILENCE: '雙機過載按 PB1 無法消音',
   ERR_Q2_TH_UNRESET_FLASH: 'TH 未復歸仍應維持過載燈 1Hz 閃爍',
+  ERR_Q2_TH_UNRESET_NFB_REBOOT_FLASH: '§7.2：TH 未復歸重送電（NFB OFF→ON）未閃紅燈或誤動',
   ERR_Q2_TH_RESET_RECOVER: '雙機 TH 復歸後恢復待機不符',
   ERR_Q2_EMS_STOP: '按 EMS 緊急停止切斷與 HMI 紅燈不符',
   ERR_Q2_OUTPUT_CONFIRM_CB1: '輸出確認異常（CB1 斷開 MC1 未吸合）未鎖定',
+  ERR_Q2_OUTPUT_CONFIRM_CB2: '輸出確認異常（CB2 斷開 MC2 未吸合）未鎖定',
   ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC: '輸出確認異常（MC 意外吸合）未鎖定',
+  ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC1: '輸出確認異常（MC1 意外吸合）未鎖定',
+  ERR_Q2_OUTPUT_CONFIRM_UNEXPECTED_MC2: '輸出確認異常（MC2 意外吸合）未鎖定',
+  ERR_Q2_FORCE_MC1_STAYS_LOCKED: '§7.4(1)：MC1 異常吸合鎖定後未重啟前須持續鎖定',
+  ERR_Q2_FORCE_MC2_STAYS_LOCKED: '§7.4(1)：MC2 異常吸合鎖定後未重啟前須持續鎖定',
   ERR_Q2_FAULT_LOCK_NO_OP: '輸出確認故障鎖定期間應禁止操作',
   ERR_Q2_NFB_REBOOT_RECOVER: '故障排除後 NFB 重新送電復歸不符',
   ERR_Q2_UNRUNNING_TH_LOCK: '未運轉機組 TH 跳脫異常未鎖定',
+  ERR_Q2_UNRUNNING_TH1_STAYS_LOCKED: '§7.4(2)：#1 未運轉 TH1 鎖定後未重啟前不可解除',
+  ERR_Q2_UNRUNNING_TH2_LOCK: '§7.4(2)：#2 未運轉時 TH2 跳脫異常未觸發鎖定',
+  ERR_Q2_UNRUNNING_TH2_STAYS_LOCKED: '§7.4(2)：#2 未運轉 TH2 鎖定後未重啟前不可解除',
   ERR_Q2_UNRUNNING_TH_STAYS_LOCKED: '未運轉 TH 故障鎖定期間不應自行解除',
   ERR_Q2_UNRUNNING_TH_NFB_RECOVER: '未運轉 TH 異常排除後 NFB 重送電復歸不符',
 
@@ -357,6 +395,7 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q5_4_3_LS2_ON: '肆-3：切自動後抵全閉應亮 PL2 與 PL3',
   ERR_Q5_5_1_AUTO_OPEN: '伍-1：自動模式按 PB1 開門狀態不符',
   ERR_Q5_5_2_1_PRECLOSE_10S: '伍-2(1)：抵全開未進入 10 秒預告（PL1 亮、PL3 1Hz 閃）',
+  ERR_Q5_5_2_PRECLOSE_BEFORE_10S: '伍-2：10 秒預告未滿提前關門或 PL3 提前停閃',
   ERR_Q5_5_2_2_AUTO_CLOSE_START: '伍-2(2)：預告滿 10 秒未自動反轉關門',
   ERR_Q5_5_3_LS1_OFF: '伍-3：離開全開極限後 PL1 未滅或關門異常',
   ERR_Q5_5_4_LS2_ON: '伍-4：自動關抵全閉應停轉亮 PL2、PL3',
@@ -436,6 +475,8 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   ERR_Q5_12_1_FORCE_MC_LOCKOUT: '拾貳-1（§6.5）：PLC 未輸出卻壓下 MC 閉合桿未觸發全部 OFF 鎖定',
   ERR_Q5_12_2_FORCE_LOCKED_NOOP: '拾貳-2（§6.5）：強制吸合鎖定後按 PB1/PB2 應無作用',
   ERR_Q5_12_3_RESTART_RECOVER: '拾貳-3（§6.5）：重啟 PLC 後未恢復初始狀態',
+  ERR_Q5_12_4_FORCE_MC2_LOCKOUT: '拾貳（§6.5）：PLC 未輸出卻壓下 MC2 閉合桿未觸發全部 OFF 鎖定',
+  ERR_Q5_12_5_FORCE_MC2_LOCKED_NOOP: '拾貳（§6.5）：FORCE_MC2 鎖定期間按 PB1 應無作用',
 };
 
 /**
@@ -451,7 +492,7 @@ export function translateFailCode(failCode: string): string {
   if (failCode.startsWith('ERR_Q4_')) return '第 4 題粉料秤重動作檢核未過';
   if (failCode.startsWith('ERR_Q5_')) return '第 5 題自動門控制動作檢核未過';
   if (failCode.startsWith('RS485_') || failCode.startsWith('LOADCELL_') || failCode.startsWith('MISSING_DSW')) {
-    return '稱重通訊或指撥接線異常';
+    return '秤重通訊或指撥接線異常';
   }
   if (failCode.startsWith('MISSING_')) return '外部供電或必要接線尚未接妥';
   return '檢核項目未通過';

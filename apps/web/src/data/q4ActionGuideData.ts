@@ -332,7 +332,7 @@ export const Q4_TUTORIAL_UNITS: ReadonlyArray<Q4TutorialUnitSpec> = [
         isCompleted: (snap, mem) =>
           snap.weightKg >= 15 && mem !== null && (mem.D[2] ?? 0) >= 150,
         factoryWhy: {
-          headline: '為什麼稱重模組用 RS-485 Modbus（ADPRW）而不用類比電壓 0–10V？',
+          headline: '為什麼秤重模組用 RS-485 Modbus（ADPRW）而不用類比電壓 0–10V？',
           reason:
             '粉料工廠現場馬達與變頻器電磁雜訊強，類比訊號容易飄移；採用差動訊號 RS-485（D+/D-/SG）以數位封包讀取 FBs-1HLC5 32-bit 42307 顯示值，抗干擾能力高且能直接偵測通訊斷線或極性反接。',
         },

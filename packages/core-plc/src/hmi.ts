@@ -1,4 +1,4 @@
-import { parseDeviceAddress, toInt16 } from './devices.js';
+import { MAX_M_GENERAL, parseDeviceAddress, toInt16 } from './devices.js';
 import type { PlcMemory } from './types.js';
 import type { PlcVM } from './vm.js';
 
@@ -61,7 +61,7 @@ export interface HmiBitSwitchElement {
   /** 黑箱評分與畫面識別代號（例如 PB1, PB2, START, STOP, HOME, SAVE, JOG+, JOG-, MOVE_STEP） */
   targetId: string;
   label: string;
-  /** 寫入目標軟元件（嚴格僅限內部輔助繼電器 M0–M499，禁止綁定實體 X） */
+  /** 寫入目標軟元件（嚴格僅限內部輔助繼電器 M0–M1023，禁止綁定實體 X） */
   device: string;
   mode: 'MOMENTARY' | 'TOGGLE';
   offColor: HmiColor;
@@ -786,7 +786,7 @@ export function validateHmiConfig(
     const mNorm = isWritableM(found.device);
     if (mNorm === null) {
       switchErrors.push(
-        `${reqSw} 綁定「${found.device}」不合法（按鈕僅限寫入內部 M0–M499，不可綁定實體 X）`,
+        `${reqSw} 綁定「${found.device}」不合法（按鈕僅限寫入內部 M0–M${MAX_M_GENERAL}，不可綁定實體 X）`,
       );
     } else {
       const prevOwner = usedWriteM.get(mNorm);
@@ -823,7 +823,7 @@ export function validateHmiConfig(
         const rawDev = cos1.binding.devices[pos] ?? '';
         const mNorm = isWritableM(rawDev);
         if (mNorm === null) {
-          cosErrors.push(`COS1 段位 ${pos} 綁定「${rawDev}」無效（僅限 M0–M499）`);
+          cosErrors.push(`COS1 段位 ${pos} 綁定「${rawDev}」無效（僅限 M0–M${MAX_M_GENERAL}）`);
         } else {
           const prevOwner = usedWriteM.get(mNorm);
           if (prevOwner !== undefined) {
@@ -837,7 +837,7 @@ export function validateHmiConfig(
       const mNorm = isWritableM(cos1.binding.pulseDevice);
       if (mNorm === null) {
         cosErrors.push(
-          `COS1 脈衝位址「${cos1.binding.pulseDevice}」無效（僅限 M0–M499，例：M3）`,
+          `COS1 脈衝位址「${cos1.binding.pulseDevice}」無效（僅限 M0–M${MAX_M_GENERAL}，例：M3）`,
         );
       } else {
         const prevOwner = usedWriteM.get(mNorm);

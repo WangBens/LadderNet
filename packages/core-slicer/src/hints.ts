@@ -31,6 +31,8 @@ function collectConditionContactUsages(
     case 'CONTACT_PULSE_DOWN':
       out.push({ rungIndex, operand: node.operand.trim().toUpperCase(), kind: 'PULSE_DOWN' });
       return;
+    case 'CONTACT_CMP':
+      return;
     case 'INV':
       return;
     case 'SERIES':
@@ -48,6 +50,8 @@ export interface HintDetectionInput {
   relevantInputs: ReadonlyArray<SliceInputWiringSummary>;
   relevantOutputs: ReadonlyArray<SliceOutputWiringSummary>;
   targetOutputs: ReadonlyArray<string>;
+  /** 若失敗目標屬 HMI 虛擬燈號／數值／警報軟元件，設為 true 以免誤報 MISSING_OUTPUT_WIRING */
+  isVirtualHmiTarget?: boolean;
 }
 
 /**
@@ -58,8 +62,16 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
   const hints: CrossLayerHint[] = [];
   const { failure, slicedRungs, relevantInputs, relevantOutputs, targetOutputs } = input;
 
-  // 1. §4 合規失敗直接定位
-  if (
+  // 1. 硬體安全合規失敗直接定位（涵蓋 Q1 §4 / Q2 §7 / Q4 §2 / Q5 §6）
+  if (failure.failCode === 'ERR_MC_INTERLOCK_MISSING') {
+    hints.push({
+      code: 'COMPLIANCE_WIRING_FAULT',
+      severity: 'HIGH',
+      title: '外部配線缺少正反轉接觸器常閉硬體互鎖（§6.2）',
+      detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。請回到「關卡 1：外部接線」，確認 MC1 線圈迴路串接 MC2 常閉輔助接點（MC2b），且 MC2 線圈迴路串接 MC1 常閉輔助接點（MC1b），防止正反轉同時激磁造成主迴路短路。`,
+      relatedDevices: ['MC1', 'MC2'],
+    });
+  } else if (
     failure.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' ||
     failure.failCode === 'ERR_EMO_DIRECT_TO_PLC' ||
     failure.failCode === 'ERR_TH_NOT_FAILSAFE_NC'
@@ -67,14 +79,15 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
     hints.push({
       code: 'COMPLIANCE_WIRING_FAULT',
       severity: 'HIGH',
-      title: '外部配線違反官方 §4 硬體安全規定',
+      title: '外部配線違反官方硬體安全規定',
       detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。此項屬於外部接線盤硬體配置問題，需回到「關卡 1：外部接線」調整實體接點或串接保護。`,
       relatedDevices: [failure.failedComponent],
     });
   }
 
-  // 2. 目標實體負載無對應有效 PLC 輸出接線
+  // 2. 目標實體負載無對應有效 PLC 輸出接線（排除已由 HMI 組態解析之虛擬燈號／元素）
   if (
+    input.isVirtualHmiTarget !== true &&
     targetOutputs.length === 0 &&
     /^(MC|PL|BZ|SV)/i.test(failure.failedComponent)
   ) {
@@ -134,19 +147,19 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
     }
   }
 
-  // 3b. 外部 TH1~TH3 若誤接為 NO 接點（卻在程式中被當成常態導通 NC 使用）
+  // 3b. 外部積熱電驛 TH / TH1~TH3 若誤接為 NO 接點（卻在程式中被當成常態導通 NC 使用）
   for (const inp of relevantInputs) {
     const first = inp.contacts[0];
     if (
       first !== undefined &&
-      /^TH[1-3]$/i.test(first.componentId) &&
+      /^TH[1-3]?$/i.test(first.componentId) &&
       first.contactType === 'NO'
     ) {
       hints.push({
         code: 'NO_CONTACT_EXPECTED_NC',
         severity: 'HIGH',
         title: `積熱電驛 ${first.componentId} 外部誤接常開（NO）`,
-        detail: `${inp.address} 目前連接「${inp.chainLabel}」，依 01300 官方 §4.2 斷線即跳脫（Fail-Safe）規定，TH1–TH3 須接常閉 b 接點（NC），否則正常運轉與過載邏輯皆會顛倒。`,
+        detail: `${inp.address} 目前連接「${inp.chainLabel}」，依 01300 官方斷線即跳脫（Fail-Safe）規定，積熱電驛 ${first.componentId} 須接常閉 b 接點（NC），否則正常運轉與過載邏輯皆會顛倒。`,
         relatedDevices: [inp.address, first.componentId],
       });
     }

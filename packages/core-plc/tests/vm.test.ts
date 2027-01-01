@@ -622,4 +622,154 @@ describe('core-plc PlcVM execution semantics', () => {
     vm.step({ X0: false }, 20);
     expect(vm.getMemorySnapshot().M[8002]).toBe(false);
   });
+
+  it('Hardening v4: FX3U CNT saturates at preset (K0=K1), RST/ZRST C blocks same-scan CNT, M8003, M900, C100/C253 latch, unknown opcode & MPS > 11', () => {
+    // 1. CNT 達設定值後停止累加（K3 上限 3；K0 同 K1 上限 1）
+    const cntProg: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [
+            { output: { type: 'COIL_CNT', operand: 'C0', preset: 3 } },
+            { output: { type: 'COIL_CNT', operand: 'C1', preset: 0 } },
+          ],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'M8003' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+        {
+          rungIndex: 2,
+          condition: { type: 'CONTACT_NO', operand: 'X2' },
+          outputs: [
+            { output: { type: 'COIL_SET', operand: 'M900' } },
+            { output: { type: 'COIL_CNT', operand: 'C100', preset: 5 } },
+          ],
+        },
+        {
+          rungIndex: 3,
+          condition: { type: 'CONTACT_NO', operand: 'M8000' },
+          outputs: [{ output: { type: 'COIL_CNT', operand: 'C253', preset: 1000 } }],
+        },
+      ],
+    };
+    const vm = new PlcVM(compileLadderToDsl(cntProg));
+
+    // 首掃描：M8002=true, M8003=false -> Y0=false；第 1 次上升沿 C0=1, C1=1(done)
+    let out = vm.step({ X0: true, X2: true }, 20);
+    let snap = vm.getMemorySnapshot();
+    expect(snap.M[8002]).toBe(true);
+    expect(snap.M[8003]).toBe(false);
+    expect(out.Y0).toBe(false);
+    expect(snap.C[0]?.acc).toBe(1);
+    expect(snap.C[0]?.done).toBe(false);
+    expect(snap.C[1]?.acc).toBe(1);
+    expect(snap.C[1]?.done).toBe(true);
+    expect(snap.M[900]).toBe(true);
+    expect(snap.C[100]?.acc).toBe(1);
+
+    // 饋入高速計數器 C253 脈波
+    vm.feedHscTicks(253, 42);
+    expect(vm.getMemorySnapshot().C[253]?.acc).toBe(42);
+
+    // 第 2 掃描起 M8003 恆為 true -> Y0=true；連續 5 次上升沿後 C0 仍鎖定在 3、C1 鎖定在 1
+    for (let k = 0; k < 5; k += 1) {
+      vm.step({ X0: false, X2: false }, 20);
+      out = vm.step({ X0: true, X2: false }, 20);
+    }
+    snap = vm.getMemorySnapshot();
+    expect(snap.M[8003]).toBe(true);
+    expect(out.Y0).toBe(true);
+    expect(snap.C[0]?.acc).toBe(3);
+    expect(snap.C[0]?.done).toBe(true);
+    expect(snap.C[1]?.acc).toBe(1);
+    expect(snap.C[1]?.done).toBe(true);
+
+    // powerOff() 熄滅 M8003
+    vm.powerOff(20);
+    expect(vm.getMemorySnapshot().M[8003]).toBe(false);
+
+    // powerCycle() 保留停電保持區 M900 / C100 / C253，清除一般計數器 C0 / C1
+    vm.powerCycle(1000);
+    const afterCycle = vm.getMemorySnapshot();
+    expect(afterCycle.M[900]).toBe(true);
+    expect(afterCycle.C[100]?.acc).toBe(1);
+    expect(afterCycle.C[100]?.prevIn).toBe(false);
+    expect(afterCycle.C[253]?.acc).toBe(42);
+    expect(afterCycle.C[253]?.prevIn).toBe(false);
+    expect(afterCycle.C[0]).toBeUndefined();
+    expect(afterCycle.C[1]).toBeUndefined();
+
+    // 復電首掃描 M8003 再次為 false，次掃描恢復 true
+    vm.step({ X0: false, X2: false }, 20);
+    expect(vm.getMemorySnapshot().M[8003]).toBe(false);
+    vm.step({ X0: false, X2: false }, 20);
+    expect(vm.getMemorySnapshot().M[8003]).toBe(true);
+
+    // 2. M8003 為唯讀系統特殊繼電器，不可寫入線圈
+    expect(() =>
+      compileLadderToDsl({
+        rungs: [
+          {
+            rungIndex: 0,
+            condition: { type: 'CONTACT_NO', operand: 'X0' },
+            outputs: [{ output: { type: 'COIL_OUT', operand: 'M8003' } }],
+          },
+        ],
+      }),
+    ).toThrow(InvalidAddressError);
+
+    // 3. RST C0 / ZRST C2 C3 常 ON 排在 CNT 前方時，同掃描觸發上升沿必須封鎖計數（acc 維持 0）
+    const rstBeforeCnt: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X1' },
+          outputs: [
+            { output: { type: 'COIL_RST', operand: 'C0' } },
+            { output: { type: 'COIL_ZRST', start: 'C2', end: 'C3' } },
+          ],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [
+            { output: { type: 'COIL_CNT', operand: 'C0', preset: 1 } },
+            { output: { type: 'COIL_CNT', operand: 'C2', preset: 1 } },
+          ],
+        },
+      ],
+    };
+    const vmRst = new PlcVM(compileLadderToDsl(rstBeforeCnt));
+    vmRst.step({ X0: false, X1: true }, 20);
+    vmRst.step({ X0: true, X1: true }, 20); // RST 有效下同掃描出現 X0 上升沿
+    expect(vmRst.getMemorySnapshot().C[0]?.acc).toBe(0);
+    expect(vmRst.getMemorySnapshot().C[0]?.done).toBe(false);
+    expect(vmRst.getMemorySnapshot().C[2]?.acc).toBe(0);
+    expect(vmRst.getMemorySnapshot().C[2]?.done).toBe(false);
+
+    // 4. 非法 Opcode 必須明確拋出 VmRuntimeError（絕不靜默略過）
+    const bogusInst = {
+      step: 0,
+      rungIndex: 0,
+      op: 'BOGUS_OP' as unknown as PlcInstruction['op'],
+    };
+    expect(() => new PlcVM([bogusInst, { step: 1, rungIndex: 1, op: 'END' }])).toThrow(
+      VmRuntimeError,
+    );
+
+    // 5. 單條 Rung 連續 MPS 超過 FX3U 11 層硬體上限必須拋出 VmRuntimeError
+    const deepMpsInsts: PlcInstruction[] = [
+      { step: 0, rungIndex: 0, op: 'LD', operand: 'X0' },
+    ];
+    for (let d = 1; d <= 12; d += 1) {
+      deepMpsInsts.push({ step: d, rungIndex: 0, op: 'MPS' });
+    }
+    deepMpsInsts.push({ step: 13, rungIndex: 0, op: 'OUT', operand: 'Y0' });
+    deepMpsInsts.push({ step: 14, rungIndex: 1, op: 'END' });
+    const deepMpsVm = new PlcVM(deepMpsInsts);
+    expect(() => deepMpsVm.step({ X0: true }, 20)).toThrow(VmRuntimeError);
+  });
 });

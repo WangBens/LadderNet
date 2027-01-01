@@ -42,9 +42,9 @@ export type WiringNodeType =
   | 'MPG_VNEG'    // 手搖輪電源 0V（接 DC 0V）
   | 'MPG_A'       // 手搖輪 A 相輸出（固定接 X3 供 C253）
   | 'MPG_B'       // 手搖輪 B 相輸出（固定接 X4 供 C253）
-  // Phase 6.1：稱重模組 FBs-1HLC5、CH2 RS-485 與 4 位 BCD 指撥開關 DSW
-  | 'LOADCELL_VPOS' // 稱重模組 FBs-1HLC5 DC 24V+ 受電端
-  | 'LOADCELL_VNEG' // 稱重模組 FBs-1HLC5 DC 0V 受電端
+  // Phase 6.1：秤重模組 FBs-1HLC5、CH2 RS-485 與 4 位 BCD 指撥開關 DSW
+  | 'LOADCELL_VPOS' // 秤重模組 FBs-1HLC5 DC 24V+ 受電端
+  | 'LOADCELL_VNEG' // 秤重模組 FBs-1HLC5 DC 0V 受電端
   | 'RS485_D_POS'   // RS-485 差動正端 D+（componentId='PLC' 為 PLC CH2；'LOADCELL' 為 FBs-1HLC5）
   | 'RS485_D_NEG'   // RS-485 差動負端 D-
   | 'RS485_SG'      // RS-485 訊號接地 SG / G
@@ -101,7 +101,7 @@ export type WiringDiagnosticCode =
 
 export type PhotoSensorMode = 'LIGHT_ON_NC' | 'DARK_ON_NO' | 'UNPOWERED';
 
-/** Phase 6.1：第 4 題 FBs-1HLC5 稱重模組 RS-485 與 4 位 BCD 指撥開關即時接線狀態 */
+/** Phase 6.1：第 4 題 FBs-1HLC5 秤重模組 RS-485 與 4 位 BCD 指撥開關即時接線狀態 */
 export interface CommWiringStatus {
   modulePowered: boolean;
   modulePolarityReversed: boolean;
@@ -146,6 +146,6 @@ export interface WiringSolveResult {
   plantLoads: Record<string, boolean>; // 輸出給實體面板的負載狀態，例如 { MC1: true, PL1: true }
   /** 僅於 Netlist 包含伺服／光電／MPG 端子時填充，對第 1、2 題維持 undefined */
   servoChannel?: ServoWiringStatus;
-  /** 僅於 Netlist 包含稱重模組 RS-485 或 DSW 指撥開關端子時填充，對第 1～3 題維持 undefined */
+  /** 僅於 Netlist 包含秤重模組 RS-485 或 DSW 指撥開關端子時填充，對第 1～3 題維持 undefined */
   commChannel?: CommWiringStatus;
 }

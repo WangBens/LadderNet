@@ -4,12 +4,20 @@ import {
   q1GoldenLadderStl,
   q1GoldenNetlist,
   q1TestbenchSuite,
+  q2TestbenchSuite,
+  q3GoldenNetlist,
+  q3TestbenchSuite,
+  q4GoldenNetlist,
+  q4TestbenchSuite,
+  q5GoldenNetlist,
+  q5TestbenchSuite,
 } from '@laddernet/questions';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadQuestionUi } from '../src/questions/registry.js';
 import { createEmptyExamNetlist } from '../src/store/useWorkspaceStore.js';
 import { classifyWiringAuditResult } from '../src/utils/auditPresentation.js';
 import {
+  FAIL_CODE_LABELS,
   getCandidateComponentLabel,
   summarizeGradeForCandidate,
   translateFailCode,
@@ -205,5 +213,173 @@ describe('Phase 3.6: candidate-friendly grader summary & Top-2 priority fixes', 
       expect(zh.length).toBeGreaterThan(2);
     }
     expect(getCandidateComponentLabel('FORCE_MC2')).toContain('強制吸合異常');
+  });
+
+  it('Hardening v2: Q3/Q4 shared-X conflicts (incl. MPG X3 & DSW X14) classify as red error, not gray pending', () => {
+    // 1. Q3：COS2_2 併接 X15 與 COS2_1 共用，以及 COS2_1 撞 MPG X3 → CHECK_Q3_COS1_COS2 必為 error
+    const q3Shared: Netlist = cloneJson(q3GoldenNetlist);
+    q3Shared.edges = q3Shared.edges.map((e) =>
+      e.id === 'e_in_cos2_2' ? { ...e, to: 'plc_x15' } : e,
+    );
+    const q3Res = classifyWiringAuditResult(
+      validateWiringStage(q3Shared, 'q3'),
+      q3Shared,
+      extractIoMapping(q3Shared),
+      false,
+    );
+    expect(q3Res.overallState).toBe('error');
+    expect(q3Res.checks.find((c) => c.item.id === 'CHECK_Q3_COS1_COS2')?.severity).toBe('error');
+
+    const q3MpgCollision: Netlist = cloneJson(q3GoldenNetlist);
+    q3MpgCollision.edges = q3MpgCollision.edges.map((e) =>
+      e.id === 'e_in_cos2_1' ? { ...e, to: 'plc_x3' } : e,
+    );
+    const q3MpgRes = classifyWiringAuditResult(
+      validateWiringStage(q3MpgCollision, 'q3'),
+      q3MpgCollision,
+      extractIoMapping(q3MpgCollision),
+      false,
+    );
+    expect(q3MpgRes.overallState).toBe('error');
+    expect(q3MpgRes.checks.find((c) => c.item.id === 'CHECK_Q3_COS1_COS2')?.severity).toBe('error');
+
+    // 2. Q4：PB1 衝突指撥資料線 DSW_BIT_1 (X14) → CHECK_Q4_FIELD_INPUTS 必為 error（不可誤歸為灰色 pending）
+    const q4DswCollision: Netlist = cloneJson(q4GoldenNetlist);
+    q4DswCollision.edges = q4DswCollision.edges.map((e) =>
+      e.id === 'e_pb1_x6' ? { ...e, to: 'plc_x14' } : e,
+    );
+    const q4Res = classifyWiringAuditResult(
+      validateWiringStage(q4DswCollision, 'q4'),
+      q4DswCollision,
+      extractIoMapping(q4DswCollision),
+      true,
+    );
+    expect(q4Res.overallState).toBe('error');
+    expect(q4Res.checks.find((c) => c.item.id === 'CHECK_Q4_FIELD_INPUTS')?.severity).toBe('error');
+  });
+
+  it('Hardening v2: every failCode in q1..q5 testbench.json has an exact Chinese label in FAIL_CODE_LABELS', () => {
+    const allSuites = [
+      q1TestbenchSuite,
+      q2TestbenchSuite,
+      q3TestbenchSuite,
+      q4TestbenchSuite,
+      q5TestbenchSuite,
+    ];
+    const missing: string[] = [];
+    for (const suite of allSuites) {
+      for (const testCase of suite.cases) {
+        for (const step of testCase.steps) {
+          if (step.failCode !== undefined && !(step.failCode in FAIL_CODE_LABELS)) {
+            missing.push(`${suite.questionId}:${step.failCode}`);
+          }
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('Hardening v3: Q5 golden passes CHECK_Q5_AC_LOADS, shared MC1/MC2 output under valid §6.2 interlock classifies as red error, and ERR_DOG_NOT_DARK_ON_NO has exact Chinese label', () => {
+    // 1. Q5 黃金接線（含 §6.2 外部常閉互鎖與 PL1/PL2 輔點）→ CHECK_Q5_AC_LOADS 必為 pass 且無誤判常時通電
+    const q5GoldenRes = classifyWiringAuditResult(
+      validateWiringStage(q5GoldenNetlist, 'q5'),
+      q5GoldenNetlist,
+      extractIoMapping(q5GoldenNetlist),
+      true,
+    );
+    expect(q5GoldenRes.overallState).toBe('pass');
+    expect(q5GoldenRes.checks.find((c) => c.item.id === 'CHECK_Q5_AC_LOADS')?.severity).toBe(
+      'pass',
+    );
+
+    // 2. Q5 保留完整 §6.2 互鎖（MC1↔MC2b、MC2↔MC1b），僅將 MC2 併接與 MC1 共用 Y11 → CHECK_Q5_AC_LOADS 必判紅色 error
+    const q5SharedMcY: Netlist = cloneJson(q5GoldenNetlist);
+    q5SharedMcY.edges = q5SharedMcY.edges.map((e) =>
+      e.id === 'e_y12_cb2' ? { ...e, from: 'plc_y11' } : e,
+    );
+    const q5SharedAudit = validateWiringStage(q5SharedMcY, 'q5');
+    expect(q5SharedAudit.checks.find((c) => c.id === 'CHECK_Q5_MC_INTERLOCK')?.passed).toBe(true);
+    expect(q5SharedAudit.checks.find((c) => c.id === 'CHECK_Q5_AC_LOADS')?.passed).toBe(false);
+
+    const q5SharedRes = classifyWiringAuditResult(
+      q5SharedAudit,
+      q5SharedMcY,
+      extractIoMapping(q5SharedMcY),
+      true,
+    );
+    expect(q5SharedRes.overallState).toBe('error');
+    expect(q5SharedRes.checks.find((c) => c.item.id === 'CHECK_Q5_AC_LOADS')?.severity).toBe(
+      'error',
+    );
+
+    // 3. ERR_DOG_NOT_DARK_ON_NO 須有精準繁中轉譯（不可落回預設泛用文字）
+    const dogLabel = translateFailCode('ERR_DOG_NOT_DARK_ON_NO');
+    expect(dogLabel).toContain('DOG');
+    expect(dogLabel).toContain('Dark-ON');
+    expect(dogLabel).not.toBe('系統檢核異常');
+    expect(dogLabel).not.toBe('ERR_DOG_NOT_DARK_ON_NO');
+  });
+
+  it('Hardening v4: Q5 half-wired PL1 (via MC1a//MC1b) without PL2 stays gray pending on CHECK_Q5_PL_VIA_MC, and ERR_HMI_HMI_CHECK_* map to exact labels', () => {
+    // 1. Q5 僅接妥 PL1（經 MC1a//MC1b）、完全未接 PL2 → CHECK_Q5_PL_VIA_MC 必須是中性灰 pending，不可誤亮紅燈
+    const q5HalfPl: Netlist = cloneJson(q5GoldenNetlist);
+    const pl2EdgeIds = new Set([
+      'e_y2_mc2no2',
+      'e_mc2no2_nc2_a',
+      'e_mc2no2_pl2',
+      'e_mc2nc2_pl2',
+      'e_pl1_pl2',
+      'e_pl2_pl3',
+    ]);
+    q5HalfPl.edges = q5HalfPl.edges.filter((e) => !pl2EdgeIds.has(e.id));
+    // 保持 PL1 與 PL3 之後之中性線 N 連續（跳過尚未接線的 PL2）
+    q5HalfPl.edges.push({
+      id: 'e_pl1_pl3_skip_pl2',
+      from: 'pl1_b',
+      to: 'pl3_b',
+      wireColor: 'AC_YELLOW',
+    });
+
+    const halfAudit = validateWiringStage(q5HalfPl, 'q5');
+    expect(halfAudit.checks.find((c) => c.id === 'CHECK_Q5_PL_VIA_MC')?.passed).toBe(false);
+    const halfRes = classifyWiringAuditResult(
+      halfAudit,
+      q5HalfPl,
+      extractIoMapping(q5HalfPl),
+      true,
+    );
+    expect(halfRes.checks.find((c) => c.item.id === 'CHECK_Q5_PL_VIA_MC')?.severity).toBe(
+      'pending',
+    );
+    expect(halfRes.overallState).toBe('pending');
+
+    // 對照組：若真的將 PL1 直連 Y1（旁路 MC1 輔點），則必須立刻判紅色 error
+    const q5Pl1Direct: Netlist = cloneJson(q5HalfPl);
+    q5Pl1Direct.edges.push({
+      id: 'e_y1_pl1_bypass',
+      from: 'plc_y1',
+      to: 'pl1_a',
+      wireColor: 'AC_YELLOW',
+    });
+    const directRes = classifyWiringAuditResult(
+      validateWiringStage(q5Pl1Direct, 'q5'),
+      q5Pl1Direct,
+      extractIoMapping(q5Pl1Direct),
+      true,
+    );
+    expect(directRes.checks.find((c) => c.item.id === 'CHECK_Q5_PL_VIA_MC')?.severity).toBe(
+      'error',
+    );
+
+    // 2. runner.ts 產出的 5 條 Q2 HMI 單項錯誤碼必須各自精準轉譯，絕不落回泛用字串
+    const lampsLabel = translateFailCode('ERR_HMI_HMI_CHECK_LAMPS');
+    const colorsLabel = translateFailCode('ERR_HMI_HMI_CHECK_COLORS');
+    expect(lampsLabel).toContain('指示燈');
+    expect(lampsLabel).not.toBe('HMI 畫面合規檢核未過');
+    expect(colorsLabel).toContain('配色');
+    expect(colorsLabel).not.toBe('HMI 畫面合規檢核未過');
+    expect(translateFailCode('ERR_HMI_HMI_CHECK_SWITCHES')).toContain('按鈕');
+    expect(translateFailCode('ERR_HMI_HMI_CHECK_COS1')).toContain('COS1');
+    expect(translateFailCode('ERR_HMI_HMI_CHECK_TEXTS')).toContain('文字');
   });
 });

@@ -277,17 +277,40 @@ export function classifyWiringAuditResult(
   let hasInputComplianceError = false;
   if (canProbeInputs) {
     const xOwners = new Map<string, number>();
-    for (const compId of spec.requiredInputs) {
-      const probe = solveWiring(
-        netlist,
-        { ...normalInputs, [compId]: !Boolean(normalInputs[compId]) },
-        {},
-      );
+    const inputsToProbe =
+      auditResult.questionId === 'q3'
+        ? ['COS1_1', 'COS1_2', 'COS2_1', 'COS2_2', 'DOG', 'LSL', 'LSR', 'RDY', 'EMS']
+        : auditResult.questionId === 'q4'
+          ? ['LT1', 'LT2', 'LT3', 'COS4_1', 'COS4_2', 'COS5', 'PB1', 'PB2', 'PB3', 'PB4', 'TH']
+          : spec.requiredInputs;
+
+    if (auditResult.questionId === 'q3') {
+      // Q3 C253 高速計數器保留 X3 (MPG_A) / X4 (MPG_B)
+      xOwners.set('X3', 1);
+      xOwners.set('X4', 1);
+    } else if (
+      auditResult.questionId === 'q4' &&
+      idleSolve.commChannel?.dswDataStartX !== null &&
+      idleSolve.commChannel?.dswDataStartX !== undefined
+    ) {
+      // Q4 4 位 BCD 指撥資料線佔用連續 4 個八進位 X（DSW_BIT_1/2/4/8）
+      const startOct = Number.parseInt(idleSolve.commChannel.dswDataStartX.slice(1), 8);
+      if (Number.isFinite(startOct)) {
+        for (let i = 0; i < 4; i += 1) {
+          const xAddr = `X${(startOct + i).toString(8)}`;
+          xOwners.set(xAddr, (xOwners.get(xAddr) ?? 0) + 1);
+        }
+      }
+    }
+
+    for (const compId of inputsToProbe) {
+      const offRes = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
+      const onRes = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
       for (const xKey of new Set([
-        ...Object.keys(idleSolve.plcInputs),
-        ...Object.keys(probe.plcInputs),
+        ...Object.keys(offRes.plcInputs),
+        ...Object.keys(onRes.plcInputs),
       ])) {
-        if (Boolean(idleSolve.plcInputs[xKey]) !== Boolean(probe.plcInputs[xKey])) {
+        if (Boolean(offRes.plcInputs[xKey]) !== Boolean(onRes.plcInputs[xKey])) {
           xOwners.set(xKey, (xOwners.get(xKey) ?? 0) + 1);
         }
       }
@@ -341,48 +364,120 @@ export function classifyWiringAuditResult(
   let hasSeriesBreakerError = false;
 
   if (canProbeOutputs) {
-    const loadProbeInputs: Record<string, boolean> = {
-      ...normalInputs,
-      SR: true,
-      MC1: true,
-      MC2: true,
-      MC3: true,
-    };
-    const loadsIdle = solveWiring(netlist, loadProbeInputs, {});
-    const stuckOn = spec.requiredLoads.some((l) => loadsIdle.plantLoads[l] === true);
-
     const loadDrivers = new Map<string, string[]>();
-    const yDrivenCount = new Map<string, number>();
     for (const load of spec.requiredLoads) loadDrivers.set(load, []);
-    for (const yAddr of allOutAddrs) {
-      const res = solveWiring(netlist, loadProbeInputs, { [yAddr]: true });
-      let countHere = 0;
-      for (const load of spec.requiredLoads) {
-        if (res.plantLoads[load] === true && loadsIdle.plantLoads[load] !== true) {
-          loadDrivers.get(load)!.push(yAddr);
-          countHere += 1;
-        }
-      }
-      if (countHere > 1) yDrivenCount.set(yAddr, countHere);
-    }
 
-    const sharedY = yDrivenCount.size > 0;
+    let stuckOn = false;
+    let sharedY = false;
     let domainMismatch = false;
     const comDomains = new Map<string, Set<'AC' | 'DC'>>();
-    for (const load of spec.requiredLoads) {
-      const yList = loadDrivers.get(load) ?? [];
-      if (yList.length === 0) continue;
-      const expected = powerSpec.loadPowerDomains[load] ?? 'AC';
-      const mapped = liveIoMapping.outputs.find((o) => o.address === yList[0]);
-      if (mapped !== undefined) {
-        const s = comDomains.get(mapped.comGroup) ?? new Set<'AC' | 'DC'>();
-        s.add(expected);
-        comDomains.set(mapped.comGroup, s);
-        if (mapped.powerDomain !== expected) domainMismatch = true;
+
+    if (auditResult.questionId === 'q5') {
+      // Q5 具 §6.2 外部常閉硬體互鎖（MC1↔MC2b、MC2↔MC1b）：
+      // 比照 q5-wiring.ts 之 probeInputForLoad，每個負載僅採計其對應探測向量，
+      // 避免雙 MC 同時 true 互鎖切斷或輔助接點導通時誤判常時通電
+      const vBase: Record<string, boolean> = { ...normalInputs, MC1: false, MC2: false };
+      const vMc1: Record<string, boolean> = { ...normalInputs, MC1: true, MC2: false };
+      const vMc2: Record<string, boolean> = { ...normalInputs, MC1: false, MC2: true };
+
+      const solvePerVector = (vec: Record<string, boolean>) => {
+        const idle = solveWiring(netlist, vec, {});
+        const byY = new Map<string, ReturnType<typeof solveWiring>>();
+        for (const yAddr of allOutAddrs) {
+          byY.set(yAddr, solveWiring(netlist, vec, { [yAddr]: true }));
+        }
+        return { idle, byY };
+      };
+
+      const probed = {
+        base: solvePerVector(vBase),
+        mc1: solvePerVector(vMc1),
+        mc2: solvePerVector(vMc2),
+      };
+      const yToDrivenLoads = new Map<string, Set<string>>();
+
+      for (const load of spec.requiredLoads) {
+        const vectors =
+          load === 'PL1'
+            ? [probed.mc1, probed.base]
+            : load === 'PL2'
+              ? [probed.mc2, probed.base]
+              : [probed.base];
+        const driverYSet = new Set<string>();
+
+        for (const p of vectors) {
+          if (p.idle.plantLoads[load] === true) {
+            stuckOn = true;
+          }
+          for (const yAddr of allOutAddrs) {
+            const singleRes = p.byY.get(yAddr)!;
+            if (singleRes.plantLoads[load] === true && p.idle.plantLoads[load] !== true) {
+              driverYSet.add(yAddr);
+              const drivenSet = yToDrivenLoads.get(yAddr) ?? new Set<string>();
+              drivenSet.add(load);
+              yToDrivenLoads.set(yAddr, drivenSet);
+            }
+          }
+        }
+
+        const yList = Array.from(driverYSet);
+        loadDrivers.set(load, yList);
+        const expected = powerSpec.loadPowerDomains[load] ?? 'AC';
+        for (const yAddr of yList) {
+          const mapped = liveIoMapping.outputs.find((o) => o.address === yAddr);
+          if (mapped !== undefined) {
+            const s = comDomains.get(mapped.comGroup) ?? new Set<'AC' | 'DC'>();
+            s.add(expected);
+            comDomains.set(mapped.comGroup, s);
+            if (mapped.powerDomain !== expected) domainMismatch = true;
+          }
+        }
       }
-    }
-    for (const s of comDomains.values()) {
-      if (s.size > 1) domainMismatch = true;
+
+      sharedY = Array.from(yToDrivenLoads.values()).some((set) => set.size > 1);
+      for (const s of comDomains.values()) {
+        if (s.size > 1) domainMismatch = true;
+      }
+    } else {
+      const loadProbeInputs: Record<string, boolean> = {
+        ...normalInputs,
+        SR: true,
+        MC1: true,
+        MC2: true,
+        MC3: true,
+      };
+      const loadsIdle = solveWiring(netlist, loadProbeInputs, {});
+      stuckOn = spec.requiredLoads.some((l) => loadsIdle.plantLoads[l] === true);
+
+      const yDrivenCount = new Map<string, number>();
+      for (const yAddr of allOutAddrs) {
+        const res = solveWiring(netlist, loadProbeInputs, { [yAddr]: true });
+        let countHere = 0;
+        for (const load of spec.requiredLoads) {
+          if (res.plantLoads[load] === true && loadsIdle.plantLoads[load] !== true) {
+            loadDrivers.get(load)!.push(yAddr);
+            countHere += 1;
+          }
+        }
+        if (countHere > 1) yDrivenCount.set(yAddr, countHere);
+      }
+
+      sharedY = yDrivenCount.size > 0;
+      for (const load of spec.requiredLoads) {
+        const yList = loadDrivers.get(load) ?? [];
+        if (yList.length === 0) continue;
+        const expected = powerSpec.loadPowerDomains[load] ?? 'AC';
+        const mapped = liveIoMapping.outputs.find((o) => o.address === yList[0]);
+        if (mapped !== undefined) {
+          const s = comDomains.get(mapped.comGroup) ?? new Set<'AC' | 'DC'>();
+          s.add(expected);
+          comDomains.set(mapped.comGroup, s);
+          if (mapped.powerDomain !== expected) domainMismatch = true;
+        }
+      }
+      for (const s of comDomains.values()) {
+        if (s.size > 1) domainMismatch = true;
+      }
     }
 
     hasLoadStructuralError = stuckOn || sharedY || domainMismatch;
@@ -535,7 +630,7 @@ export function classifyWiringAuditResult(
       }
     }
     if (canProbeOutputs) {
-      // PL1/PL2 是否由 PLC 直接旁路點亮（排除未接線情境）
+      // PL1/PL2 是否由 PLC 直接旁路點亮（各自獨立判斷已接線狀態，避免只接妥 PL1 未接 PL2 時誤亮紅燈）
       const plDirectComp = runComplianceChecks(netlist, {
         clauseLabel: '§6 其它規定',
         plMcViaContactsPairs: [
@@ -543,14 +638,23 @@ export function classifyWiringAuditResult(
           { lampId: 'PL2', contactorId: 'MC2' },
         ],
       });
-      const anyPlWired =
+      const pl1Wired =
         solveWiring(netlist, { ...normalInputs, MC1: true }, allYTrue).plantLoads.PL1 === true ||
-        solveWiring(netlist, { ...normalInputs, MC1: false }, allYTrue).plantLoads.PL1 === true ||
+        solveWiring(netlist, { ...normalInputs, MC1: false }, allYTrue).plantLoads.PL1 === true;
+      const pl2Wired =
         solveWiring(netlist, { ...normalInputs, MC2: true }, allYTrue).plantLoads.PL2 === true ||
         solveWiring(netlist, { ...normalInputs, MC2: false }, allYTrue).plantLoads.PL2 === true;
-      q5PlViaMcError =
-        anyPlWired &&
-        plDirectComp.failures.some((f) => f.failCode === 'ERR_PL_DIRECT_PLC_DRIVE');
+      const pl1DirectErr =
+        pl1Wired &&
+        plDirectComp.failures.some(
+          (f) => f.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' && f.failedComponent === 'PL1',
+        );
+      const pl2DirectErr =
+        pl2Wired &&
+        plDirectComp.failures.some(
+          (f) => f.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' && f.failedComponent === 'PL2',
+        );
+      q5PlViaMcError = pl1DirectErr || pl2DirectErr;
 
       // MC1/MC2 外部互鎖錯誤：對向吸合時該 MC 仍得電（未接線時不得電，屬 pending）
       const mc1WhenMc2On = solveWiring(
@@ -645,7 +749,7 @@ export function classifyWiringAuditResult(
         isError = hasCriticalDiag || q3EmsWrongNo;
         break;
       case 'CHECK_Q3_COS1_COS2':
-        isError = hasCriticalDiag;
+        isError = hasCriticalDiag || hasSharedInputConflict;
         break;
       case 'CHECK_Q3_MPG_C253':
         isError = hasCriticalDiag || scIdle?.mpgX5Occupied === true;

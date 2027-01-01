@@ -55,6 +55,7 @@ import {
   type PersistedWorkspaceV1,
 } from '../store/workspacePersistence.js';
 import { buildDeviceCommentMap } from '../utils/deviceComments.js';
+import { summarizeGradeForCandidate } from '../utils/graderPresentation.js';
 import { DeviceWatchBar } from './DeviceWatchBar.js';
 import { GraderPanel } from './GraderPanel.js';
 import { Stage2Sidebar } from './Stage2Sidebar.js';
@@ -508,11 +509,14 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
         },
       );
       setGradeReport(report);
+      const summary = summarizeGradeForCandidate(report);
       recordGradeResult(report.passed, {
         primaryPassed: report.primaryPassed,
         primaryTotal: report.primaryTotal,
         secondaryFailed: report.secondaryFailed,
         secondaryMaxAllowed: report.secondaryMaxAllowed,
+        functionalPassed: summary.fullyPassedFunctionalCount,
+        functionalTotal: summary.functionalCaseCount,
       });
       flushCurrentWorkspace();
       setIsGrading(false);

@@ -29,9 +29,11 @@ describe('core-plc device addressing & octal validation', () => {
       isSpecial: false,
     });
     expect(parseDeviceAddress('M499')?.normalized).toBe('M499');
-    expect(parseDeviceAddress('M599')?.normalized).toBe('M599');
-    expect(parseDeviceAddress('M600')).toBeNull();
+    expect(parseDeviceAddress('M900')?.normalized).toBe('M900');
+    expect(parseDeviceAddress('M1023')?.normalized).toBe('M1023');
+    expect(parseDeviceAddress('M1024')).toBeNull();
     expect(parseDeviceAddress('M8000')?.isSpecial).toBe(true);
+    expect(parseDeviceAddress('M8003')?.isSpecial).toBe(true);
     expect(parseDeviceAddress('M8013')?.isSpecial).toBe(true);
     expect(parseDeviceAddress('M8411')?.isSpecial).toBe(true);
     expect(parseDeviceAddress('M8001')).toBeNull();
@@ -41,8 +43,9 @@ describe('core-plc device addressing & octal validation', () => {
     expect(parseDeviceAddress('S600')).toBeNull();
     expect(parseDeviceAddress('T255')?.normalized).toBe('T255');
     expect(parseDeviceAddress('T256')).toBeNull();
-    expect(parseDeviceAddress('C63')?.normalized).toBe('C63');
-    expect(parseDeviceAddress('C64')).toBeNull();
+    expect(parseDeviceAddress('C100')?.normalized).toBe('C100');
+    expect(parseDeviceAddress('C199')?.normalized).toBe('C199');
+    expect(parseDeviceAddress('C200')).toBeNull();
     expect(parseDeviceAddress('C253')?.normalized).toBe('C253');
     expect(parseDeviceAddress('D599')?.normalized).toBe('D599');
     expect(parseDeviceAddress('D600')).toBeNull();

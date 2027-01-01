@@ -142,7 +142,7 @@ export function IoReferenceTable({
 
       {/* 第 4 題專屬：永宏 FBs-1HLC5 CH2 RS-485 與 4 位 BCD 指撥 DSW 狀態帶 */}
       {commChannel !== null && commChannel !== undefined && (
-        <div className="io-servo-strip" aria-label="稱重模組 RS-485 與 DSW 即時狀態">
+        <div className="io-servo-strip" aria-label="秤重模組 RS-485 與 DSW 即時狀態">
           <span className={`io-com-chip ${commChannel.modulePowered ? 'is-ok' : ''}`}>
             FBs-1HLC5:{commChannel.modulePowered ? '24V✓' : '未供電'}
           </span>

@@ -936,7 +936,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         });
       }
 
-      // 6C. Phase 6.1：稱重模組 FBs-1HLC5 RS-485 與 4 位 BCD 指撥開關狀態計算
+      // 6C. Phase 6.1：秤重模組 FBs-1HLC5 RS-485 與 4 位 BCD 指撥開關狀態計算
       let commChannel: CommWiringStatus | undefined;
       if (hasCommHardware && staticComm !== null) {
         commChannel = evaluateCommChannelStatus({

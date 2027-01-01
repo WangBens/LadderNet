@@ -14,7 +14,7 @@ import {
  * 2. 外掛 DC 24V POWER (psu_ac_l/n, psu_dc_pos/gnd)
  * 3. 7 吋 HMI DC 24V 電源座 (hmi_dc_pos/gnd/g)
  * 4. 三菱 FX3U-32MR 混壓通訊型 PLC（內部 +24V/0V, S/S, X0–X17, COM1–COM4 / Y0–Y17 ＋ CH2 RS-485 D+/D-/SG）
- * 5. 永宏 FBs-1HLC5 稱重模組（24V+/24V-, RS-485 D+/D-/SG）
+ * 5. 永宏 FBs-1HLC5 秤重模組（24V+/24V-, RS-485 D+/D-/SG）
  * 6. 4 位 BCD 指撥開關模組 DSW（資料線 1/2/4/8, 選位線 10^-1 / 10^0 / 10^1 / 10^2）
  *
  * FX3U-32MR 定位於 { x: 130, y: 255 }，上排每格 50px（+24V=227, 0V=277, S/S=327,
@@ -216,7 +216,7 @@ export function createQ4DefaultPlacedComponents(): PlacedComponentState[] {
  * 1. 控制電源 AC 220V (pwr_ac_l / pwr_ac_n)
  * 2. 外掛直流電源供應器 DC 24V POWER (psu_ac_l/n, psu_dc_pos/gnd)
  * 3. 7 吋 HMI DC 24V 電源座 (hmi_dc_pos/gnd/g)
- * 4. 永宏 FBs-1HLC5 稱重模組 (lc_24v/0v, lc_dp/dn/sg)
+ * 4. 永宏 FBs-1HLC5 秤重模組 (lc_24v/0v, lc_dp/dn/sg)
  * 5. 4 位 BCD 指撥開關模組 DSW (dsw_b1/b2/b4/b8, dsw_d0/d1/d2/d3)
  * 6. 三菱 FX3U-32MR 混壓通訊型 PLC (plc_ac_l/n/g, pwr_24v/0v, plc_ss, plc_dp/dn/sg, X0–X17, COM1–COM4 / Y0–Y17)
  */
@@ -232,7 +232,7 @@ export function createQ4BaseNodes(): WiringNode[] {
     { id: 'hmi_dc_gnd', type: 'HMI_DC_GND' },
     { id: 'hmi_dc_g', type: 'HMI_DC_G' },
 
-    // 永宏 FBs-1HLC5 稱重模組（預接 VR 荷重元電橋）
+    // 永宏 FBs-1HLC5 秤重模組（預接 VR 荷重元電橋）
     { id: 'lc_24v', type: 'LOADCELL_VPOS', componentId: 'LOADCELL' },
     { id: 'lc_0v', type: 'LOADCELL_VNEG', componentId: 'LOADCELL' },
     { id: 'lc_dp', type: 'RS485_D_POS', componentId: 'LOADCELL' },

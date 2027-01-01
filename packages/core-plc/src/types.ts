@@ -148,7 +148,7 @@ export interface PlcInstruction {
   is32Bit?: boolean;   // Phase 5.1：接點比較 32 位元旗標
 }
 
-/** Phase 6.1：純 TypeScript 零 DOM 之 Modbus RTU 從站介面（供 FBs-1HLC5 等稱重／通訊模組實作） */
+/** Phase 6.1：純 TypeScript 零 DOM 之 Modbus RTU 從站介面（供 FBs-1HLC5 等秤重／通訊模組實作） */
 export interface ModbusSlaveDevice {
   readonly stationId: number;
   readonly baudRate: number;
@@ -191,7 +191,7 @@ export interface TimerState {
 
 export interface CounterState {
   prevIn: boolean;   // 上一掃描週期驅動條件（用於上升沿判定）
-  acc: number;       // 當前計數值（C0–C63 為 16-bit；C253 為 32-bit 有號）
+  acc: number;       // 當前計數值（C0–C199 為 16-bit；C253 為 32-bit 有號）
   preset: number;    // 設定計數值 K
   done: boolean;     // 達設定值導通狀態
 }
@@ -199,10 +199,10 @@ export interface CounterState {
 export interface PlcMemory {
   X: Record<string, boolean>;        // X0~X37（八進位）
   Y: Record<string, boolean>;        // Y0~Y37（八進位）
-  M: Record<number, boolean>;        // M0~M599（含停電保持 M500~M599）+ 特殊繼電器 M8000+, M8411
+  M: Record<number, boolean>;        // M0~M1023（含停電保持 M500~M1023）+ 特殊繼電器 M8000+, M8411
   S: Record<number, boolean>;        // S0~S599（含停電保持 S500~S599）
   T: Record<number, TimerState>;     // T0~T255（含通用與積算計時器 T246~T255）
-  C: Record<number, CounterState>;   // C0~C63（16-bit）+ C253（32-bit 兩相高速計數器）
+  C: Record<number, CounterState>;   // C0~C199（C100~C199 停電保持）+ C253（32-bit 停電保持高速計數器）
   D: Record<number, number>;         // D0~D599（含停電保持 D200~D511）+ D8013~D8019, D8340/D8350, D8400/D8420
   Z?: Record<number, number>;        // Phase 5.1：Z0~Z7（16-bit 有號變址暫存器）
   edgePrev: Record<number, boolean>; // 以 instruction.step 為鍵，儲存邊緣偵測上一週期狀態

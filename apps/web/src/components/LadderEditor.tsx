@@ -1479,6 +1479,7 @@ export function LadderEditor({
           <div className="gx-shortcut-hints">
             <span><kbd>F5</kbd> 常開</span>
             <span><kbd>F6</kbd> 常閉</span>
+            <span><kbd>Shift+F5/F6</kbd> 並聯</span>
             <span><kbd>F7</kbd> 線圈</span>
             <span><kbd>Ctrl+方向鍵</kbd> 拉/收線</span>
             <span><kbd>Backspace</kbd> 退刪</span>

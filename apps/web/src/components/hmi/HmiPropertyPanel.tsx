@@ -55,7 +55,7 @@ function validateLampDeviceInput(raw: string): string | null {
   if (trimmed === '') return '請填寫監控軟元件（如 Y11、Y15、X6）';
   const parsed = parseDeviceAddress(trimmed);
   if (parsed === null) {
-    return `無效位址「${raw}」：X/Y 須為八進位（不含 8/9），M 為十進位 M0–M499`;
+    return `無效位址「${raw}」：X/Y 須為八進位（不含 8/9），M 為十進位 M0–M1023`;
   }
   if (parsed.family !== 'Y' && parsed.family !== 'X' && parsed.family !== 'M') {
     return `指示燈僅支援監控 Y / X / M 軟元件，不支援 ${parsed.family}`;
@@ -65,16 +65,16 @@ function validateLampDeviceInput(raw: string): string | null {
 
 function validateWritableMInput(raw: string): string | null {
   const trimmed = raw.trim().toUpperCase();
-  if (trimmed === '') return '請填寫內部繼電器 M0–M499（如 M1、M2、M3）';
+  if (trimmed === '') return '請填寫內部繼電器 M0–M1023（如 M1、M2、M3）';
   const parsed = parseDeviceAddress(trimmed);
   if (parsed === null) {
-    return `位址格式錯誤「${raw}」：請輸入 M0–M499`;
+    return `位址格式錯誤「${raw}」：請輸入 M0–M1023`;
   }
   if (parsed.family === 'X') {
-    return `嚴禁寫入實體輸入 ${parsed.normalized}！HMI 按鈕／開關僅能寫入內部輔助繼電器 M0–M499（如 M1、M2）`;
+    return `嚴禁寫入實體輸入 ${parsed.normalized}！HMI 按鈕／開關僅能寫入內部輔助繼電器 M0–M1023（如 M1、M2）`;
   }
   if (parsed.family !== 'M' || parsed.isSpecial) {
-    return `不允許寫入 ${parsed.normalized}：HMI 控制開關僅限一般輔助繼電器 M0–M499`;
+    return `不允許寫入 ${parsed.normalized}：HMI 控制開關僅限一般輔助繼電器 M0–M1023`;
   }
   return null;
 }
@@ -490,7 +490,7 @@ export function HmiPropertyPanel({
                 </div>
 
                 <label className="hmi-field">
-                  <span>寫入軟元件（限內部 M0–M499，嚴禁 X）</span>
+                  <span>寫入軟元件（限內部 M0–M1023，嚴禁 X）</span>
                   <input
                     type="text"
                     className={devErr ? 'is-invalid' : ''}

@@ -1,5 +1,5 @@
 import type { FailureReportItem } from '@laddernet/core-grader';
-import type { LadderProgram } from '@laddernet/core-plc';
+import type { HmiScreenConfig, LadderProgram } from '@laddernet/core-plc';
 import { sliceForFailure, type DebugSlice } from '@laddernet/core-slicer';
 import type { Netlist } from '@laddernet/core-wiring';
 import {
@@ -49,6 +49,7 @@ interface AiDebugModalProps {
   /** null 表示僅開啟 BYOK 端點設定視窗；非 null 表示針對特定失敗項目進行跨層切片與 AI 除錯 */
   failure: FailureReportItem | null;
   questionId: string;
+  hmiConfig?: HmiScreenConfig | null;
   netlist: Netlist;
   program: LadderProgram;
   initialOpenSettings?: boolean;
@@ -58,6 +59,7 @@ interface AiDebugModalProps {
 export function AiDebugModal({
   failure,
   questionId,
+  hmiConfig = null,
   netlist,
   program,
   initialOpenSettings = false,
@@ -83,8 +85,9 @@ export function AiDebugModal({
     return sliceForFailure(netlist, program, failure, {
       questionId,
       maxStlHops: 2,
+      hmiConfig,
     });
-  }, [failure, netlist, program, questionId]);
+  }, [failure, hmiConfig, netlist, program, questionId]);
 
   const ragRule = useMemo(() => {
     if (failure === null) return null;
@@ -416,11 +419,11 @@ export function AiDebugModal({
                       異常元件：<strong>{getCandidateComponentLabel(failure.failedComponent)}</strong>
                     </span>
                     <span>
-                      反查輸出：
+                      反查目標：
                       <code>
                         {slice.targetOutputs.length > 0
                           ? slice.targetOutputs.join(', ')
-                          : '無對應 Y'}
+                          : '無對應軟元件'}
                       </code>
                     </span>
                     <span>

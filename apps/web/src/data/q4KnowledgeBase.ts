@@ -18,8 +18,8 @@ const Q4_RULE_BY_FAIL_CODE: Record<string, Q1RagRuleEntry> = {
     officialRule:
       '設 D0 為指撥設定值（0.1 kg 整數）：高於 LT1 補償 20%（D1 = D0 - D0×20÷100）、達 LT2 補償 12%、達 LT3 補償 6%、低於 LT3 補償 0%（D1 = D0）。不可寫死固定 10% 補償。',
     offlineChecklist: [
-      '確認 DSW X14 Y10 D0 K1 持續由 M8000 驅動，且 ADPRW H1 H3 K2306 K1 D20 正確除以 K10 寫入 D2。',
-      '檢查四段補償階梯：LT1(X0)→K20、/LT1·LT2→K12、/LT1·/LT2·LT3→K6、/LT3→K0，並計算 D1 = D0 - (D0×D10)÷100。',
+      '確認 DSW X14 Y10 D0 K1 持續由 M8000 驅動；秤重模組 FBs-1HLC5 位址 42307（K2306）預設為 2 Word（32-bit），建議以 ADPRW H1 H3 K2306 H2/K2 D100 搭配 DDIV D100 K10 寫入 D2（因滿量程 20000 ≤ 32767，模擬器亦相容 1 Word 的 ADPRW H1 H3 K2306 K1/H1 D100 + DIV K10 寫法）。',
+      '檢查四段補償階梯：LT1(X0)→K20、/LT1·LT2→K12、/LT1·/LT2·LT3→K6、/LT3→K0，並採 32-bit DDIV 計算 D1 = D0 - (D0×D10)÷100。',
     ],
   },
   ERR_Q4_COMP_LT2: {
@@ -35,10 +35,10 @@ const Q4_RULE_BY_FAIL_CODE: Record<string, Q1RagRuleEntry> = {
     section: '官方 項次 壹（LT1 高位準 20% 補償）',
     title: 'LT1 滿位時切斷值 D1 應補償 20% 且 Modbus ADPRW 讀值須正確',
     officialRule:
-      '確認 PLC 已透過 M8411 設定 D8420=H1091（19200 bps, 8-N-1, RS-485）與 D8421=H1（Modbus RTU Master），並以 ADPRW H1 H3 K2306 K2 D20 讀取 FBs-1HLC5 42307 重量值後 ÷10 存入 D2；LT1 滿位補償 20%。',
+      '確認 PLC 已透過 M8411 設定 D8420=H1091（19200 bps, 8-N-1, RS-485）與 D8421=H1（Modbus RTU Master），並以 ADPRW H1 H3 K2306 H2/K2 D100（2 Word 32-bit，搭配 DDIV K10）讀取 FBs-1HLC5 42307 重量值存入 D2（因滿量程 20000 ≤ 32767，模擬器亦相容 1 Word K1/H1 + DIV K10 寫法）；LT1 滿位補償 20%。',
     offlineChecklist: [
       '檢查關卡 1 之 RS-485 D+/D-/SG 是否極性正確、FBs-1HLC5 是否已接入 DC 24V。',
-      '確認 ADPRW 指令讀取站號 H1、功能碼 H3、位址 K2306（42307）與點數 K2。',
+      '確認 ADPRW 指令讀取站號 H1、功能碼 H3、位址 K2306（42307），並依資料長度選擇 H2/K2（配 DDIV）或 H1/K1（配 DIV）。',
     ],
   },
   ERR_Q4_LSG_INTERLOCK_MANUAL: {

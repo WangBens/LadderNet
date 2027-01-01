@@ -269,4 +269,50 @@ describe('Phase 4.1: Per-Question localStorage Workspace Persistence', () => {
     useLadderStore.getState().clearProgram();
     expect(useLadderStore.getState().usedDemoLadder).toBe(false);
   });
+
+  it('Hardening v4: getLobbyProgressSummary displays unified functional-case counts while staying backward-compatible with legacy snapshots', () => {
+    const storage = createMemoryStorage();
+
+    // 1. 新版存檔（含 functionalPassed / functionalTotal）→ 顯示官方大項口徑
+    saveWorkspaceSnapshot(
+      makeSnapshot({
+        questionId: 'q5',
+        wiringStagePassed: true,
+        ladderStagePassed: true,
+        lastGradePassed: true,
+        lastGradeSummary: {
+          primaryPassed: 225,
+          primaryTotal: 225,
+          secondaryFailed: 0,
+          secondaryMaxAllowed: 21,
+          functionalPassed: 12,
+          functionalTotal: 12,
+        },
+      }),
+      storage,
+    );
+    const q5Summary = getLobbyProgressSummary('q5', storage);
+    expect(q5Summary.status).toBe('GRADE_PASSED');
+    expect(q5Summary.detail).toBe('功能 12/12 大項通過 · 次要錯誤 0/21');
+
+    // 2. 舊版存檔（無 functionalPassed / functionalTotal）→ 向下相容並明確標註「主要檢核點」單位
+    saveWorkspaceSnapshot(
+      makeSnapshot({
+        questionId: 'q1',
+        wiringStagePassed: true,
+        ladderStagePassed: true,
+        lastGradePassed: true,
+        lastGradeSummary: {
+          primaryPassed: 157,
+          primaryTotal: 157,
+          secondaryFailed: 2,
+          secondaryMaxAllowed: 13,
+        },
+      }),
+      storage,
+    );
+    const legacySummary = getLobbyProgressSummary('q1', storage);
+    expect(legacySummary.status).toBe('GRADE_PASSED');
+    expect(legacySummary.detail).toBe('主要檢核點 157/157 · 次要錯誤 2/13');
+  });
 });

@@ -15,7 +15,7 @@
     },
     {
       "rungIndex": 1,
-      "comment": "冷開機／復電脈波 M8002：啟動常駐掃描 S1(指撥補償) 與 S2(Modbus 稱重)，並計算 32-bit 停電經過秒數 D240/D241（若跨午夜 D240<0 補加 86400 秒）",
+      "comment": "冷開機／復電脈波 M8002：啟動常駐掃描 S1(指撥補償) 與 S2(Modbus 秤重)，並計算 32-bit 停電經過秒數 D240/D241（若跨午夜 D240<0 補加 86400 秒）",
       "condition": { "type": "CONTACT_NO", "operand": "M8002" },
       "outputs": [
         { "output": { "type": "COIL_SET", "operand": "S1" } },

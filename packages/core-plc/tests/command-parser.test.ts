@@ -632,4 +632,50 @@ describe('Phase 2.8.5: Shorthand Direct-Entry Rules, Anti-Hijack Autocomplete & 
     expect(vm.getMemorySnapshot().T[0]?.done).toBe(true);
     expect(vm.getMemorySnapshot().Y['Y0']).toBe(true);
   });
+
+  it('Hardening v3: blocks Z index registers as bit contacts and allows RST on writable special D registers', () => {
+    // 1. Z 變址暫存器不可作為串聯／並聯／簡寫位元接點（對齊 devices.ts assertReadableBitOperand）
+    for (const raw of ['LD Z0', 'AND Z1', 'OR Z0', 'ORI Z2', 'z0']) {
+      const res = parseLadderCommand(raw);
+      expect(res.ok, `"${raw}" should fail`).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe('READONLY_OR_UNSUPPORTED_TARGET');
+        expect(res.error.message).toContain('D / Z');
+      }
+    }
+
+    // 2. RST 允許寫入定位現在值暫存器（D8340 / D8350）與可寫通訊暫存器（D8400/8401/8420/8421）
+    for (const raw of ['RST D8350', 'RST D8340', 'RST D8420']) {
+      const res = parseLadderCommand(raw);
+      expect(res.ok, `"${raw}" should succeed`).toBe(true);
+      if (res.ok) {
+        expect(res.command).toEqual({
+          kind: 'OUTPUT',
+          mnemonic: 'RST',
+          node: { type: 'COIL_RST', operand: raw.split(' ')[1] },
+        });
+      }
+    }
+
+    // 3. OUT / SET 對 D8350 與 RST 對唯讀 RTC 暫存器（D8013）仍須嚴格攔截
+    const rOutD8350 = parseLadderCommand('OUT D8350');
+    expect(rOutD8350.ok).toBe(false);
+    if (!rOutD8350.ok) {
+      expect(rOutD8350.error.code).toBe('READONLY_OR_UNSUPPORTED_TARGET');
+    }
+
+    const rRstRtc = parseLadderCommand('RST D8013');
+    expect(rRstRtc.ok).toBe(false);
+    if (!rRstRtc.ok) {
+      expect(rRstRtc.error.code).toBe('READONLY_OR_UNSUPPORTED_TARGET');
+    }
+
+    // 4. STL 缺操作數提示對齊 S0–S599
+    const rStlMissing = parseLadderCommand('STL');
+    expect(rStlMissing.ok).toBe(false);
+    if (!rStlMissing.ok) {
+      expect(rStlMissing.error.code).toBe('MISSING_OPERAND');
+      expect(rStlMissing.error.message).toContain('S0–S599');
+    }
+  });
 });

@@ -342,4 +342,155 @@ describe('Phase 6.1: 第 4 題「粉料秤重控制系統」外部接線審核�
     expect(vm.getMemorySnapshot().M[501]).toBe(true);
     expect(vm.getMemorySnapshot().S[45]).toBe(true);
   });
+
+  it(
+    'Hardening v2（任務 1）：雙跨點 RTC 嚴格區分「合法日間寫法 (無 +86400)」與 3 種日間誤算反例（K3600→K3 / K60→K100 / 僅減 D8013）',
+    { timeout: 25000 },
+    () => {
+      // 移除 Rung 1 的跨午夜補正分支（D< D240 K0 -> DADD D240 K86400 D240），模擬合法日間課本寫法
+      const makeDaytimeProgram = (): LadderProgram => {
+        const prog = cloneJson(q4GoldenLadderStl);
+        const r1 = prog.rungs.find((r) => r.rungIndex === 1);
+        if (r1 !== undefined) {
+          r1.outputs = r1.outputs.filter(
+            (b) => !(b.output.type === 'COIL_MATH' && b.output.op === 'ADD' && b.output.s2 === 'K86400'),
+          );
+        }
+        return prog;
+      };
+
+      // 1. 合法日間寫法（K3600 + K60，無 +86400）必須 100% 滿分通過（絕不誤殺！）
+      const daytimeValid = makeDaytimeProgram();
+      const validReport = runTestbench(q4GoldenNetlist, daytimeValid, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(validReport.failures).toEqual([]);
+      expect(validReport.passed).toBe(true);
+      expect(validReport.secondaryTotal).toBe(55);
+
+      // 2. 日間版 K3600 → K3：於第 2 次 10s 跨整點（11:59:55→12:00:05）算出 -3587 ≤ 5 誤續排 → 必敗！
+      const daytimeBadHour = makeDaytimeProgram();
+      const r0Hour = daytimeBadHour.rungs.find((r) => r.rungIndex === 0);
+      for (const br of r0Hour?.outputs ?? []) {
+        if (br.output.type === 'COIL_MATH' && br.output.s1 === 'D8015' && br.output.s2 === 'K3600') {
+          br.output.s2 = 'K3';
+        }
+      }
+      const badHourReport = runTestbench(q4GoldenNetlist, daytimeBadHour, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(badHourReport.passed).toBe(false);
+      expect(
+        badHourReport.failures.some((f) => f.failCode === 'ERR_Q4_OUTAGE_OVER_5S_LOCK'),
+      ).toBe(true);
+
+      // 3. 日間版 K60 → K100：於第 2 次 10s 跨整點算出 -2350 ≤ 5 誤續排 → 必敗！
+      const daytimeBadMin = makeDaytimeProgram();
+      const r0Min = daytimeBadMin.rungs.find((r) => r.rungIndex === 0);
+      for (const br of r0Min?.outputs ?? []) {
+        if (br.output.type === 'COIL_MATH' && br.output.s1 === 'D8014' && br.output.s2 === 'K60') {
+          br.output.s2 = 'K100';
+        }
+      }
+      const badMinReport = runTestbench(q4GoldenNetlist, daytimeBadMin, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(badMinReport.passed).toBe(false);
+      expect(
+        badMinReport.failures.some((f) => f.failCode === 'ERR_Q4_OUTAGE_OVER_5S_LOCK'),
+      ).toBe(true);
+
+      // 4. 日間版只減 D8013（移除 D8015×3600 與 D8014×60）：10s 跨整點算出 5 - 55 = -50 ≤ 5 誤續排 → 必敗！
+      const daytimeSecOnly = makeDaytimeProgram();
+      const r0Sec = daytimeSecOnly.rungs.find((r) => r.rungIndex === 0);
+      if (r0Sec !== undefined) {
+        r0Sec.outputs = [
+          { output: { type: 'COIL_MOV', s: 'D8013', d: 'D238' } },
+          { output: { type: 'COIL_MOV', s: 'K0', d: 'D239' } },
+        ];
+      }
+      const secOnlyReport = runTestbench(q4GoldenNetlist, daytimeSecOnly, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(secOnlyReport.passed).toBe(false);
+      expect(
+        secOnlyReport.failures.some((f) => f.failCode === 'ERR_Q4_OUTAGE_OVER_5S_LOCK'),
+      ).toBe(true);
+    },
+  );
+
+  it(
+    'Hardening v2（任務 2）：ADPRW 1-Word 合法讀法（ADPRW H1 H3 K2306 K1 D100 + 16-bit DIV K10）亦 100% 滿分通過',
+    { timeout: 15000 },
+    () => {
+      const oneWordProg = cloneJson(q4GoldenLadderStl);
+      const r23 = oneWordProg.rungs.find((r) => r.rungIndex === 23);
+      if (r23 !== undefined) {
+        for (const br of r23.outputs) {
+          if (br.output.type === 'COIL_ADPRW') {
+            br.output.count = 'K1';
+          } else if (br.output.type === 'COIL_MATH' && br.output.op === 'DIV') {
+            br.output.is32Bit = false;
+          }
+        }
+      }
+      const report = runTestbench(q4GoldenNetlist, oneWordProg, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(report.failures).toEqual([]);
+      expect(report.passed).toBe(true);
+      expect(report.secondaryTotal).toBe(55);
+      expect(report.secondaryFailed).toBe(0);
+    },
+  );
+
+  it(
+    'Hardening v2（任務 3）：封死 Q4 三大黑箱盲區（手動達切斷值不停 / 自動漏 LT2 封鎖 / TH 復歸 BZ 卡響）',
+    { timeout: 25000 },
+    () => {
+      // 1. 手動下料 S22 移除 (< D2 D1) 切斷條件 → ERR_Q4_MANUAL_CUTOFF_STOP 必敗
+      const noManualCutoff = cloneJson(q4GoldenLadderStl);
+      const r35 = noManualCutoff.rungs.find((r) => r.rungIndex === 35);
+      if (r35?.condition?.type === 'SERIES') {
+        r35.condition.children = r35.condition.children.filter(
+          (c) => !(c.type === 'CONTACT_CMP' && c.s1 === 'D2' && c.s2 === 'D1'),
+        );
+      }
+      const cutoffReport = runTestbench(q4GoldenNetlist, noManualCutoff, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(cutoffReport.passed).toBe(false);
+      expect(
+        cutoffReport.failures.some((f) => f.failCode === 'ERR_Q4_MANUAL_CUTOFF_STOP'),
+      ).toBe(true);
+
+      // 2. 自動待機 S33 移除 LT2 (M1) 檢查 → ERR_Q4_AUTO_LT2_BLOCK 必敗
+      const noAutoLt2 = cloneJson(q4GoldenLadderStl);
+      const r46 = noAutoLt2.rungs.find((r) => r.rungIndex === 46);
+      if (r46?.condition?.type === 'SERIES') {
+        r46.condition.children = r46.condition.children.filter(
+          (c) => !(c.type === 'CONTACT_NO' && c.operand === 'M1'),
+        );
+      }
+      const lt2Report = runTestbench(q4GoldenNetlist, noAutoLt2, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(lt2Report.passed).toBe(false);
+      expect(lt2Report.failures.some((f) => f.failCode === 'ERR_Q4_AUTO_LT2_BLOCK')).toBe(true);
+
+      // 3. TH 過載鎖死 M11（OUT → SET）致 TH 復歸後 BZ 無法停響 → ERR_Q4_TH_RESET_BZ_OFF 必敗
+      const stuckThBz = cloneJson(q4GoldenLadderStl);
+      const r5 = stuckThBz.rungs.find((r) => r.rungIndex === 5);
+      if (r5?.outputs[0]?.output.type === 'COIL_OUT') {
+        r5.outputs[0].output = { type: 'COIL_SET', operand: 'M11' };
+      }
+      const thResetReport = runTestbench(q4GoldenNetlist, stuckThBz, q4TestbenchSuite, {
+        hmiConfig: q4BuiltinHmi,
+      });
+      expect(thResetReport.passed).toBe(false);
+      expect(
+        thResetReport.failures.some((f) => f.failCode === 'ERR_Q4_TH_RESET_BZ_OFF'),
+      ).toBe(true);
+    },
+  );
 });

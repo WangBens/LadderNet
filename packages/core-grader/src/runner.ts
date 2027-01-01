@@ -211,7 +211,7 @@ export function stepClosedLoop<TSnapshot = Q1PlantSnapshot>(
     }
   }
 
-  // Phase 6.1：若為稱重機台，註冊 FBs-1HLC5 從站並同步 4 位指撥值與 RS-485／DSW 接線健康狀態
+  // Phase 6.1：若為秤重機台，註冊 FBs-1HLC5 從站並同步 4 位指撥值與 RS-485／DSW 接線健康狀態
   if (isWeighingCapablePlant(plant)) {
     vm.registerModbusSlave(plant.getModbusSlave());
     vm.setDswValue(plant.getDswValue());
@@ -468,8 +468,21 @@ function runSingleCase(
     const step = testCase.steps[stepIdx];
     if (step === undefined) continue;
 
-    // 1. 執行實體或 HMI 操作動作（特例：POWER_CYCLE_OUTAGE 模擬斷電 outageMs 後復電並推進 RTC）
-    if (step.action === 'POWER_CYCLE_OUTAGE') {
+    // 1. 執行實體或 HMI 操作動作（特例：SET_RTC / POWER_CYCLE_OUTAGE）
+    if (step.action === 'SET_RTC') {
+      if (step.rtcClock !== undefined) {
+        vm.setRtcClock(
+          step.rtcClock.hour,
+          step.rtcClock.minute,
+          step.rtcClock.second,
+        );
+      } else if (typeof step.value === 'string') {
+        const parts = step.value.split(':').map((p) => Number(p));
+        if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+          vm.setRtcClock(parts[0]!, parts[1]!, parts[2]!);
+        }
+      }
+    } else if (step.action === 'POWER_CYCLE_OUTAGE') {
       const rawOutage = typeof step.value === 'number' ? step.value : Number(step.value ?? 0);
       const outageMs = Number.isFinite(rawOutage) && rawOutage > 0 ? rawOutage : 0;
       plant.applyAction('SET_SWITCH', 'NFB', false);

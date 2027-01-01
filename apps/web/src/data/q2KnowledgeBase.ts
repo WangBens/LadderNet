@@ -172,7 +172,7 @@ export function lookupQ2RagRule(failure: FailureReportItem): Q1RagRuleEntry {
         '01300 第二題 HMI 須具備 14 處靜態文字（含應檢人姓名與崗位編號）、7 顆位元指示燈（PL1–PL6, EMS）、2 顆 M 區位元按鈕（PB1, PB2）、1 顆三段切換開關（COS1: 1/0/2），且全頁面按鈕與指示燈皆須「未動作綠、動作或異常紅」。',
       offlineChecklist: [
         '切回「關卡 2：繪製 HMI」，依右側 5 項合規清單逐一修正漏缺文字、位址或顏色。',
-        '確認按鈕 PB1/PB2 與 COS1 僅寫入 M0–M499，不可誤綁實體 X 輸入點。',
+        '確認按鈕 PB1/PB2 與 COS1 僅寫入 M0–M1023，不可誤綁實體 X 輸入點。',
       ],
     };
   }

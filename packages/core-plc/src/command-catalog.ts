@@ -104,8 +104,8 @@ export interface CommandPreviewHint {
   text: string;
 }
 
-export const SHORTHAND_DEVICE_PREFIX_RE = /^[XYMTCSD][0-9]/;
-export const SHORTHAND_DEVICE_TOKEN_RE = /^[XYMTCSD][0-9]+$/;
+export const SHORTHAND_DEVICE_PREFIX_RE = /^[XYMTCSDZ][0-9]/;
+export const SHORTHAND_DEVICE_TOKEN_RE = /^[XYMTCSDZ][0-9]+$/;
 
 /**
  * GX Works2 指令直打自動補全完整目錄（接點、並聯接點、線圈與應用／定位指令）。

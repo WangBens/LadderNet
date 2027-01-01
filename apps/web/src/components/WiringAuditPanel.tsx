@@ -225,7 +225,7 @@ export function WiringAuditPanel({
         {hasLoadCellModule && (
           <>
             <div className="audit-summary-row">
-              <span>稱重 FBs-1HLC5</span>
+              <span>秤重 FBs-1HLC5</span>
               <strong
                 className={
                   commChannel?.polarityReversed ||
@@ -343,6 +343,21 @@ export function WiringAuditPanel({
                 </li>
                 <li>
                   <strong>TH 1b 與回授 (§6.3 / §6.5)</strong>：<code>TH</code> 必採常閉 <code>b</code> 接點，<code>MC1a-1</code>/<code>MC2a-1</code> 獨立接回 PLC <code>X</code> 點。
+                </li>
+              </ul>
+            ) : questionId === 'q4' ? (
+              <ul>
+                <li>
+                  <strong>混壓 COM 分組</strong>：<code>COM1–COM2</code> 接 <code>AC 220V</code> 黃線驅動 <code>BZ/PL/MC</code>；<code>COM3</code> 接與 <code>S/S</code> 同直流域異極藍線供指撥選位。
+                </li>
+                <li>
+                  <strong>FBs-1HLC5 供電與 CH2 RS-485</strong>：外掛 <code>PSU 24V/0V</code> 藍線供電 <code>FBs-1HLC5</code> 與 <code>HMI</code>，並正確連接 <code>CH2 D+ / D- / SG</code>（不可反接或短路）。
+                </li>
+                <li>
+                  <strong>4 位 BCD 指撥 DSW</strong>：<code>DSW</code> 4 點資料線接連續八進位 <code>X</code>（如 <code>X14–X17</code>）、4 點選位線接連續 <code>Y</code>（如 <code>Y10–Y13</code>）。
+                </li>
+                <li>
+                  <strong>Fail-Safe 1b NC (§2)</strong>：緊急停止 <code>PB4 (EMS)</code> 與積熱電驛 <code>TH</code> 均須選用常閉 <code>b</code> 接點達成斷線保護。
                 </li>
               </ul>
             ) : questionId === 'q3' ? (

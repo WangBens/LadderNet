@@ -24,7 +24,7 @@ import type { QuestionUiDefinition } from './types.js';
  * 01300 第四題「粉料秤重控制系統」前端 UI 定義（Phase 6.2）：
  * - hasHmi: false（不考自繪 HMI，維持 4 關卡：0 動作導覽 ｜ 1 外部接線 → 2 撰寫階梯圖 → 3 機台模擬與批改）
  * - hasHmiPowerUnit: true（關卡 1 配置 7 吋 HMI DC 24V 電源座）
- * - hasLoadCellModule: true（關卡 1 配置永宏 FBs-1HLC5 稱重模組 CH2 RS-485）
+ * - hasLoadCellModule: true（關卡 1 配置永宏 FBs-1HLC5 秤重模組 CH2 RS-485）
  * - hasThumbwheelModule: true（關卡 1 配置 4 位 BCD 指撥開關模組 DSW）
  * - plcModel: 'FX3U_32MR_COMM'（上排 +24V/0V/S/S/X0–X17、下排 COM1–COM4 混壓、右側 CH2 RS-485）
  * - builtinHmi: q4BuiltinHmi（關卡 0 與關卡 3 內建圖 4-7 單頁 7 吋 HMI）

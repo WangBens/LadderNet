@@ -165,15 +165,15 @@ export function describeNode(
     case 'MPG_B':
       return 'MPG B';
     case 'LOADCELL_VPOS':
-      return '稱重模組 24V+';
+      return '秤重模組 24V+';
     case 'LOADCELL_VNEG':
-      return '稱重模組 0V';
+      return '秤重模組 0V';
     case 'RS485_D_POS':
-      return `${node.componentId === 'PLC' ? 'PLC CH2' : '稱重模組'} D+`;
+      return `${node.componentId === 'PLC' ? 'PLC CH2' : '秤重模組'} D+`;
     case 'RS485_D_NEG':
-      return `${node.componentId === 'PLC' ? 'PLC CH2' : '稱重模組'} D-`;
+      return `${node.componentId === 'PLC' ? 'PLC CH2' : '秤重模組'} D-`;
     case 'RS485_SG':
-      return `${node.componentId === 'PLC' ? 'PLC CH2' : '稱重模組'} SG`;
+      return `${node.componentId === 'PLC' ? 'PLC CH2' : '秤重模組'} SG`;
     case 'DSW_BIT_1':
       return '指撥 BIT 1';
     case 'DSW_BIT_2':

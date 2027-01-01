@@ -1,4 +1,4 @@
-import { expandCmpDestinations, getTimerSpec } from './devices.js';
+import { expandCmpDestinations, getTimerSpec, MAX_M_GENERAL } from './devices.js';
 import type { GridCellSymbol } from './grid-types.js';
 import {
   SHORTHAND_DEVICE_TOKEN_RE,
@@ -35,7 +35,7 @@ export function describeCommandPreviewWithParser(
     return {
       kind: 'HINT',
       badge: '簡寫提示',
-      text: '直接輸入 M0–M499 / M8013 → 常開接點；作線圈請輸入 out m100',
+      text: `直接輸入 M0–M${MAX_M_GENERAL} / M8013 → 常開接點；作線圈請輸入 out m100`,
     };
   }
   if (upper === 'T') {

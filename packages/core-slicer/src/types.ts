@@ -1,3 +1,4 @@
+import type { HmiScreenConfig } from '@laddernet/core-plc';
 import type { IoContactRef, PowerDomain } from '@laddernet/core-wiring';
 
 export interface SliceInputWiringSummary {
@@ -46,8 +47,10 @@ export interface CrossLayerHint {
 export interface SliceOptions {
   /** 題目編號（預設 "01300-10802101"） */
   questionId?: string;
-  /** 步進狀態（S0–S99）反向展開最大跳數上限，防止循環步進圖膨脹（預設 2） */
+  /** 步進狀態（S0–S599）反向展開最大跳數上限，防止循環步進圖膨脹（預設 2） */
   maxStlHops?: number;
+  /** 選填：7 吋 HMI 畫面組態（用於反查 Q2 虛擬指示燈／按鈕／三段開關，及 Q3/Q4 內建 HMI 數值與警報位元） */
+  hmiConfig?: HmiScreenConfig | null;
 }
 
 export interface DebugSlice {

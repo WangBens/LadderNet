@@ -16,12 +16,13 @@ const OCTAL_IO_PATTERN = /^([XY])([0-7]+)$/;
 const DECIMAL_DEV_PATTERN = /^([MSTCDZ])([0-9]+)$/;
 
 const MAX_OCTAL_IO_VALUE = 0o37; // X0~X37, Y0~Y37
-export const MAX_M_GENERAL = 599; // M0~M499 一般區 + M500~M599 FX3U 停電保持區
+export const MAX_M_GENERAL = 1023; // M0~M499 一般區 + M500~M1023 FX3U 停電保持區
 export const LATCHED_M_START = 500;
-const MAX_S = 599;               // S0~S499 一般區 + S500~S599 FX3U 停電保持區
+const MAX_S = 599;                 // S0~S499 一般區 + S500~S599 FX3U 停電保持區
 export const LATCHED_S_START = 500;
-const MAX_T = 255;               // T0~T199 (100ms), T200~T245 (10ms), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
-const MAX_C = 63;                // C0~C63（16-bit）
+const MAX_T = 255;                 // T0~T199 (100ms), T200~T245 (10ms), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
+export const MAX_C = 199;          // C0~C99 一般區 + C100~C199 FX3U 停電保持區（16-bit）
+export const LATCHED_C_START = 100;
 export const MAX_D_GENERAL = 599; // D0~D199 一般區 + D200~D511 停電保持區 + D512~D599 擴充區
 export const LATCHED_D_START = 200;
 export const LATCHED_D_END = 511;
@@ -38,6 +39,7 @@ export const HSC_COUNTERS = new Set<number>([253]);
 export const SPECIAL_RELAYS = new Set<number>([
   8000,
   8002,
+  8003,
   8011,
   8012,
   8013,
@@ -377,7 +379,7 @@ export type ParsedCmpSource =
 /**
  * 解析並驗證 16/32 位元數值來源操作數（CMP / 接點比較 / MOV / 四則運算 / 定位 / ADPRW）：
  * 支援十進位常數 K（含負數）、十六進位常數 H（H0..HFFFF / HFFFFFFFF）、D0–D599、
- * D8013–D8019 (RTC)、D8340/D8350、D8400/D8401/D8420/D8421、Z0–Z7、C0–C63/C253、T0–T255。
+ * D8013–D8019 (RTC)、D8340/D8350、D8400/D8401/D8420/D8421、Z0–Z7、C0–C199/C253、T0–T255。
  */
 export function assertWordSourceOperand(
   raw: string,
@@ -447,7 +449,7 @@ export function assertWordSourceOperand(
 
   throw new InvalidAddressError(
     raw,
-    `${opName} 來源操作數無效：${raw}（支援常數 K、十六進位 H、D0–D${MAX_D_GENERAL}、D8013–D8019、D8340/D8350、D8400/D8420、Z0–Z${MAX_Z_GENERAL}、C0–C63/C253 或 T0–T255）`,
+    `${opName} 來源操作數無效：${raw}（支援常數 K、十六進位 H、D0–D${MAX_D_GENERAL}、D8013–D8019、D8340/D8350、D8400/D8420、Z0–Z${MAX_Z_GENERAL}、C0–C${MAX_C}/C253 或 T0–T255）`,
     rungIndex,
   );
 }

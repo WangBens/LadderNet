@@ -7,7 +7,7 @@ import type {
   Q4PlantSnapshot,
 } from './types.js';
 
-/** 稱重系統最大滿量程（kg） */
+/** 秤重系統最大滿量程（kg） */
 export const Q4_MAX_WEIGHT_KG = 200.0;
 /** VR 滿量程旋轉圈數（順時針 3 圈 = 200.0 kg） */
 export const Q4_VR_MAX_TURNS = 3.0;
@@ -32,7 +32,7 @@ export interface Q4ModbusSlaveDevice {
  * 01300 第一站第四題「粉料秤重控制系統」純 TypeScript 物理機台模型：
  * - 儲料桶三段位準（LT1–LT3 / COS1–COS3，1=滿位 ON、2=空位 OFF）
  * - 計量桶重量（0.0..200.0 kg，支援 M1 自動下料 20kg/s、MC2 自動出料 25kg/s 與 VR 模擬器直調）
- * - 內建永宏 FBs-1HLC5 稱重模組 Modbus RTU 從站（站號 1、19200 bps、42307/K2306 2-word 輸出 weightKg×100）
+ * - 內建永宏 FBs-1HLC5 秤重模組 Modbus RTU 從站（站號 1、19200 bps、42307/K2306 2-word 輸出 weightKg×100）
  * - 出料閘門限位 LS-G (COS5)：預設機械連動 (!MC2)，並支援 FORCE_LS_G 強制覆寫（驗證閘門未關妥連鎖）
  * - 4 位 BCD 指撥開關（0000..9999，預設 1000 = 100.0 kg）
  * - 嚴格純 TS、無 DOM、不感知任何 PLC X/Y 位址。
@@ -90,13 +90,16 @@ export class Q4PlantModel implements PlantModel<Q4PlantSnapshot> {
       baudRate: 19200,
       readHoldingRegisters(startAddr: number, count: number): number[] | null {
         if (count < 1 || count > 125) return null;
-        // 42307 顯示值 (K2306)、42309 毛重 (K2308)、42311 淨重 (K2310)：2-word 32-bit
+        // 42307 顯示值 (K2306)、42309 毛重 (K2308)、42311 淨重 (K2310)：
+        // 標準為 2-word 32-bit（預設滿量程 20000 ≤ 32767，實務考場亦相容 1-word 讀法）
         if (
           (startAddr === 2306 || startAddr === 2308 || startAddr === 2310) &&
-          count === 2
+          (count === 1 || count === 2)
         ) {
           const raw = self.getLoadCellRawValue();
-          return [raw & 0xffff, (raw >>> 16) & 0xffff];
+          return count === 1
+            ? [raw & 0xffff]
+            : [raw & 0xffff, (raw >>> 16) & 0xffff];
         }
         // 42567 校正滿量程值（預設 20000，2-word）
         if (startAddr === 2566 && count === 2) {

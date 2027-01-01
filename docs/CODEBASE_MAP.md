@@ -32,7 +32,7 @@
 
 | 層級／路徑 | 職責邊界 | 核心入口與拆分結構 |
 | :--- | :--- | :--- |
-| **`packages/core-wiring`** | 雙電源域（AC 220V + 雙隔離 DC 24V）電路求解、短路／混接偵測、交直流線色審核、伺服 CN1／光電／MPG、稱重 RS-485／4 位 DSW 求解、I/O 拓樸反推 | `src/solver.ts`（外觀層）→ `solver-power.ts`、`solver-servo.ts`、`solver-comm.ts`；`src/io-mapping.ts`、`src/types.ts` |
+| **`packages/core-wiring`** | 雙電源域（AC 220V + 雙隔離 DC 24V）電路求解、短路／混接偵測、交直流線色審核、伺服 CN1／光電／MPG、秤重 RS-485／4 位 DSW 求解、I/O 拓樸反推 | `src/solver.ts`（外觀層）→ `solver-power.ts`、`solver-servo.ts`、`solver-comm.ts`；`src/io-mapping.ts`、`src/types.ts` |
 | **`packages/core-plc`** | 三菱 FX 階梯圖 AST、編譯器、確定性堆疊 VM（含 `STL/RET`、`T250–T255`、雙軸定位 `DDRVI/DDRVA/DZRN`、指撥 `DSW`、Modbus `ADPRW`、停電保持與確定性 RTC）、12 欄雙向柵格編譯、鍵盤直打解析、零 DOM HMI 橋接器 | `src/vm.ts` → `vm-math.ts`、`vm-axis.ts`、`vm-comm.ts`；`src/command-parser.ts` → `command-catalog.ts`、`command-format.ts`；`src/ast-to-grid.ts`、`src/grid-to-ast.ts`、`src/hmi.ts` |
 | **`packages/core-plant`** | 各題確定性實體機台物理模型（按鈕、旋鈕、安全電驛、輸送帶、水塔雙泵、滾珠螺桿伺服滑台、粉料秤重桶＋`FBs-1HLC5` 從站、自動門機構） | `src/safety-relay.ts`、`src/q1-plant.ts`、`src/q2-plant.ts`、`src/q3-plant.ts`、`src/q4-plant.ts`、`src/q5-plant.ts`、`src/types.ts` |
 | **`packages/core-grader`** | 無頭黑箱批改引擎、閃爍／反相／數值／滑台時序分析器、官方合規檢查（含 `§6.1/§6.2`）、第 1 關外部接線審核、核心題目註冊表 | `src/runner.ts`、`src/signal-analyzer.ts`、`src/compliance.ts`、`src/question-registry.ts`；`src/wiring-validator.ts` → `validators/{shared,q1-wiring,q2-wiring,q3-wiring,q4-wiring,q5-wiring}.ts` |

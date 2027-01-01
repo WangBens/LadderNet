@@ -48,10 +48,14 @@ export interface TestStepExpect {
   windowMs?: number;
 }
 
+export type TestbenchActionType = PhysicalActionType | 'SET_RTC';
+
 export interface TestbenchStep {
-  action?: PhysicalActionType;
+  action?: TestbenchActionType;
   target?: string;
   value?: string | boolean | number;
+  /** 選填：搭配 action: 'SET_RTC' 即時更新 PLC 虛擬 RTC 時分秒（不重置記憶體與物理狀態） */
+  rtcClock?: VirtualRtcClock;
   durationMs?: number;
   waitMs?: number;
   /** 單軌相容欄位 */

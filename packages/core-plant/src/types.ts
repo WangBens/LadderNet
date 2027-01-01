@@ -61,7 +61,7 @@ export interface Q4PlantSnapshot {
   weightKg: number;
   /** 模擬器 VR 等效圈數（0.0..3.0 圈，3 圈 = 200.0 kg） */
   vrTurns: number;
-  /** 稱重模組 FBs-1HLC5 42307 原始顯示值（0..20000，即 weightKg × 100） */
+  /** 秤重模組 FBs-1HLC5 42307 原始顯示值（0..20000，即 weightKg × 100） */
   loadCellRaw: number;
   /** 出料閘門是否關閉（true=LS-G 動作/實線關閉，false=LS-G 未動作/虛線開啟） */
   gateClosed: boolean;

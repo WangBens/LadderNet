@@ -347,6 +347,18 @@
           "failCode": "ERR_Q4_MANUAL_RESUME_LT3",
           "errorMsg": "貳-12：LT3 切回滿位後按住 PB2，M1 正常運轉且切斷值回數值 C (94.0 kg)"
         },
+        {
+          "action": "SET_WEIGHT",
+          "target": "VR",
+          "value": 94.5,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL1": false },
+            "registers": { "D1": { "value": 940, "tolerance": 1 } }
+          },
+          "failCode": "ERR_Q4_MANUAL_CUTOFF_STOP",
+          "errorMsg": "貳-附：手動模式按住 PB2 不放，當計量值達切斷值（D2 ≥ D1 = 94.0 kg）時，下料馬達 M1（MC1/PL1）必須強制停止"
+        },
         { "action": "RELEASE", "target": "PB2" }
       ]
     },
@@ -423,6 +435,19 @@
           "errorMsg": "參-4：閘門未關妥（LS-G 未動作）時按 PB1 不可啟動自動下料"
         },
         { "action": "SET_SWITCH", "target": "FORCE_LS_G", "value": "AUTO" },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "2" },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 120,
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL1": false }
+          },
+          "failCode": "ERR_Q4_AUTO_LT2_BLOCK",
+          "errorMsg": "參-附：自動模式（COS4=2）料位低於 LT2（僅 LT3 滿位）時，按 PB1 必須封鎖不可啟動下料"
+        },
+        { "action": "SET_SWITCH", "target": "LT2", "value": "1" },
         {
           "action": "PRESS",
           "target": "PB1",
@@ -797,16 +822,18 @@
           "action": "RESET",
           "target": "TH",
           "primaryExpect": {
-            "loads": { "MC1": false, "MC2": false }
-          }
+            "loads": { "MC1": false, "MC2": false, "BZ": false }
+          },
+          "failCode": "ERR_Q4_TH_RESET_BZ_OFF",
+          "errorMsg": "肆-附(TH 復歸)：積熱電驛 TH 復歸後，警報蜂鳴器 BZ 必須立即停響且負載維持 OFF"
         }
       ]
     },
     {
       "questionId": "q4",
       "caseId": "伍",
-      "caseName": "伍、出料時斷電（≤5 秒自動續排跨分跨時 vs >5 秒鎖定按 PB3 清料後 5 秒關閘）",
-      "initialRtcClock": { "hour": 10, "minute": 59, "second": 42 },
+      "caseName": "伍、出料時斷電（≤5 秒與 >5 秒雙跨整分整點復電檢核）",
+      "initialRtcClock": { "hour": 10, "minute": 59, "second": 43 },
       "steps": [
         { "action": "SET_DSW", "target": "DSW", "value": 1000 },
         { "action": "SET_SWITCH", "target": "LT1", "value": "2" },
@@ -843,7 +870,13 @@
           },
           "secondaryWeight": 2,
           "failCode": "ERR_Q4_OUTAGE_UNDER_5S_RESUME",
-          "errorMsg": "伍-2：出料 20kg 時斷電 3 秒（≤5 秒）復電，須立即維持出料動作（MC2/PL2 ON）"
+          "errorMsg": "伍-2：出料 20kg 時斷電 3 秒（10:59:58→11:00:01，≤5 秒）復電，須立即維持出料動作（MC2/PL2 ON）"
+        },
+        { "action": "SET_WEIGHT", "target": "VR", "value": 25.0 },
+        {
+          "action": "SET_RTC",
+          "rtcClock": { "hour": 11, "minute": 59, "second": 55 },
+          "waitMs": 400
         },
         { "action": "SET_WEIGHT", "target": "VR", "value": 11.5 },
         {
@@ -862,7 +895,7 @@
           },
           "secondaryWeight": 1,
           "failCode": "ERR_Q4_OUTAGE_OVER_5S_LOCK",
-          "errorMsg": "伍-3：出料 10kg 時斷電 10 秒（>5 秒）復電，不可自動續排且不啟動 15 秒殘料計時，須等待按 PB3"
+          "errorMsg": "伍-3：出料 10kg 時斷電 10 秒（11:59:55→12:00:05，>5 秒）復電，不可自動續排且不啟動 15 秒殘料計時，須等待按 PB3"
         },
         {
           "action": "PRESS",

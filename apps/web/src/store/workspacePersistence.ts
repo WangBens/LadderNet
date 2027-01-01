@@ -26,6 +26,9 @@ export interface PersistedGradeSummary {
   primaryTotal: number;
   secondaryFailed: number;
   secondaryMaxAllowed: number;
+  /** Hardening v4：官方功能大項通過數與總大項數（選填以向下相容舊 localStorage 存檔） */
+  functionalPassed?: number;
+  functionalTotal?: number;
 }
 
 export interface PersistedWorkspaceV1 {
@@ -219,9 +222,12 @@ export function getLobbyProgressSummary(
   const hasAnyHmiWork = (snap.hmiConfig?.elements.length ?? 0) > 0;
 
   if (snap.lastGradePassed) {
+    const s = snap.lastGradeSummary;
     const summaryText =
-      snap.lastGradeSummary !== undefined
-        ? `主要 ${snap.lastGradeSummary.primaryPassed}/${snap.lastGradeSummary.primaryTotal} · 次要錯誤 ${snap.lastGradeSummary.secondaryFailed}/${snap.lastGradeSummary.secondaryMaxAllowed}`
+      s !== undefined
+        ? s.functionalPassed !== undefined && s.functionalTotal !== undefined
+          ? `功能 ${s.functionalPassed}/${s.functionalTotal} 大項通過 · 次要錯誤 ${s.secondaryFailed}/${s.secondaryMaxAllowed}`
+          : `主要檢核點 ${s.primaryPassed}/${s.primaryTotal} · 次要錯誤 ${s.secondaryFailed}/${s.secondaryMaxAllowed}`
         : '全項黑箱批改通過';
     return {
       status: 'GRADE_PASSED',

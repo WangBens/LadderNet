@@ -6,7 +6,7 @@ import {
 } from '../WiringContext.js';
 
 /**
- * 盤內常駐主體（第 4 題專屬）：永宏 FBs-1HLC5 獨立式稱重模組
+ * 盤內常駐主體（第 4 題專屬）：永宏 FBs-1HLC5 獨立式秤重模組
  * - 左側 RS-485 端子（D+ / D- / SG）與 PLC CH2 水平對齊
  * - 底部 DC 24V 供電端子（24V+ / 24V-）
  * - 內建荷重元電橋預接 VR 模擬器視覺標記，並顯示即時通訊與供電狀態燈
@@ -85,7 +85,7 @@ export function LoadCellModuleNode({
         <div className="loadcell-body">
           <div className="loadcell-brand">
             <strong>FATEK FBs-1HLC5</strong>
-            <span>獨立式稱重模組 · Station 1 · 19200 bps</span>
+            <span>獨立式秤重模組 · Station 1 · 19200 bps</span>
           </div>
 
           <div className="loadcell-vr-note">

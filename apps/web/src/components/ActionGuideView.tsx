@@ -844,13 +844,27 @@ export function ActionGuideView({
                       <div className="rubric-focus-grid">
                         <div>
                           <span className="rf-lbl">
-                            {isQ3 ? '主要滑台動作' : isQ2 ? '主要抽水機' : '主要馬達'}
+                            {isQ5
+                              ? '門機馬達（開／關門）'
+                              : isQ4
+                                ? '下料／出料動作'
+                                : isQ3
+                                  ? '主要滑台動作'
+                                  : isQ2
+                                    ? '主要抽水機'
+                                    : '主要馬達'}
                           </span>
                           <strong className="rf-motor">{row.primaryMotors}</strong>
                         </div>
                         <div>
                           <span className="rf-lbl">
-                            {isQ3 ? 'HMI 數值 / 狀態' : isQ2 ? 'HMI 紅燈 / 警報' : '恆亮 ON'}
+                            {isQ4
+                              ? 'HMI 數值 / 燈號'
+                              : isQ3
+                                ? 'HMI 數值 / 狀態'
+                                : isQ2
+                                  ? 'HMI 紅燈 / 警報'
+                                  : '恆亮 ON'}
                           </span>
                           <strong className="rf-on">{row.steadyOn}</strong>
                         </div>
@@ -887,7 +901,7 @@ export function ActionGuideView({
                   <div className="rubric-defect-head">
                     <IconAlertTriangle size={15} />
                     <strong>
-                      考場扣分紅線（{isQ3 ? '九、其他規定' : isQ2 ? '七、其他規定' : '二、其他部分'}）
+                      考場扣分紅線（{questionUi.complianceClauseLabel}）
                     </strong>
                   </div>
                   <p>{currentStep.otherDefectWarning}</p>
@@ -938,7 +952,7 @@ export function ActionGuideView({
                 <span className="rubric-acc-left">
                   <IconAlertTriangle size={15} />
                   <strong>
-                    {isQ3 ? '九、其他規定' : isQ2 ? '七、其他規定' : '二、其他部分'}（紅線條文 · {otherDefectRules.length} 條）
+                    {questionUi.complianceClauseLabel}（紅線條文 · {otherDefectRules.length} 條）
                   </strong>
                 </span>
                 {otherDefectsOpen ? <IconChevronUp size={15} /> : <IconChevronDown size={15} />}
@@ -1004,18 +1018,32 @@ export function ActionGuideView({
                               <div className="rubric-focus-grid">
                                 <div>
                                   <span className="rf-lbl">
-                                    {isQ3 ? '主要滑台動作' : isQ2 ? '主要抽水機' : '主要馬達'}
+                                    {isQ5
+                                      ? '門機馬達（開／關門）'
+                                      : isQ4
+                                        ? '下料／出料動作'
+                                        : isQ3
+                                          ? '主要滑台動作'
+                                          : isQ2
+                                            ? '主要抽水機'
+                                            : '主要馬達'}
                                   </span>
                                   <strong className="rf-motor">{row.primaryMotors}</strong>
                                 </div>
                                 <div>
                                   <span className="rf-lbl">
-                                    {isQ3 ? 'HMI 顯示' : isQ2 ? 'HMI 紅燈' : '恆亮 ON'}
+                                    {isQ4
+                                      ? 'HMI 數值 / 燈號'
+                                      : isQ3
+                                        ? 'HMI 顯示'
+                                        : isQ2
+                                          ? 'HMI 紅燈'
+                                          : '恆亮 ON'}
                                   </span>
                                   <strong className="rf-on">{row.steadyOn}</strong>
                                 </div>
                                 <div>
-                                  <span className="rf-lbl">閃爍</span>
+                                  <span className="rf-lbl">閃爍 / 斷續</span>
                                   <strong className="rf-flash">{row.flashing}</strong>
                                 </div>
                               </div>

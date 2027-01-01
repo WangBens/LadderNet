@@ -419,7 +419,7 @@ export function HmiDesigner({
               <div className="hmi-tip-head">01300 第二題 HMI 規範</div>
               <ul>
                 <li>未動作亮<strong>綠燈</strong>、動作或異常亮<strong>紅燈</strong></li>
-                <li>按鈕／COS1 僅限寫入內部 <code>M0–M499</code></li>
+                <li>按鈕／COS1 僅限寫入內部 <code>M0–M1023</code></li>
                 <li>支援拖曳移位（10px 吸附）、拉右下角縮放與 <code>Del</code> 刪除</li>
               </ul>
             </div>

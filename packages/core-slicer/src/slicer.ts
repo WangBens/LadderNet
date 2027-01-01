@@ -4,6 +4,7 @@ import {
   expandCmpDestinations,
   formatDslToText,
   getGridSymbolTokens,
+  MAX_D_GENERAL,
   parseDeviceAddress,
   type ConditionNode,
   type LadderProgram,
@@ -84,11 +85,73 @@ function isInputDevice(dev: string): boolean {
   return dev.startsWith('X');
 }
 
-function collectWordRead(raw: string, out: Set<string>): void {
-  const norm = normalizeOperand(raw);
-  if (/^[CTDZ]\d+$/i.test(norm)) {
-    out.add(norm);
+function normalizeDeviceLike(raw: string): string {
+  const trimmed = raw.trim().toUpperCase();
+  const candidate = /^DD\d+$/i.test(trimmed) ? trimmed.slice(1) : trimmed;
+  const parsed = parseDeviceAddress(candidate);
+  return parsed !== null ? parsed.normalized : trimmed;
+}
+
+function collectWordRead(raw: string, out: Set<string>, words = 1): void {
+  const candidate = /^DD\d+$/i.test(raw.trim()) ? raw.trim().slice(1) : raw.trim();
+  const parsed = parseDeviceAddress(candidate.toUpperCase());
+  if (parsed === null) return;
+  if (
+    parsed.family !== 'C' &&
+    parsed.family !== 'T' &&
+    parsed.family !== 'D' &&
+    parsed.family !== 'Z'
+  ) {
+    return;
   }
+  out.add(parsed.normalized);
+  if (parsed.family === 'D' && words > 1) {
+    if (!parsed.isSpecial) {
+      for (let i = 1; i < words; i += 1) {
+        if (parsed.value + i <= MAX_D_GENERAL) {
+          out.add(`D${parsed.value + i}`);
+        }
+      }
+    } else if (parsed.value === 8340 || parsed.value === 8350) {
+      out.add(`D${parsed.value + 1}`);
+    }
+  }
+}
+
+function collectWordWrite(raw: string, out: Set<string>, words = 1): void {
+  const candidate = /^DD\d+$/i.test(raw.trim()) ? raw.trim().slice(1) : raw.trim();
+  const parsed = parseDeviceAddress(candidate.toUpperCase());
+  if (parsed === null) {
+    out.add(normalizeOperand(raw));
+    return;
+  }
+  out.add(parsed.normalized);
+  if (parsed.family === 'D' && words > 1) {
+    if (!parsed.isSpecial) {
+      for (let i = 1; i < words; i += 1) {
+        if (parsed.value + i <= MAX_D_GENERAL) {
+          out.add(`D${parsed.value + i}`);
+        }
+      }
+    } else if (parsed.value === 8340 || parsed.value === 8350) {
+      out.add(`D${parsed.value + 1}`);
+    }
+  }
+}
+
+function parseAdprwWordCount(rawCount: string): number {
+  const upper = rawCount.trim().toUpperCase();
+  const kMatch = /^K?(\d+)$/.exec(upper);
+  if (kMatch && kMatch[1] !== undefined) {
+    const n = Number.parseInt(kMatch[1], 10);
+    return Number.isSafeInteger(n) && n >= 1 ? Math.min(n, 16) : 1;
+  }
+  const hMatch = /^H([0-9A-F]+)$/.exec(upper);
+  if (hMatch && hMatch[1] !== undefined) {
+    const n = Number.parseInt(hMatch[1], 16);
+    return Number.isSafeInteger(n) && n >= 1 ? Math.min(n, 16) : 1;
+  }
+  return 1;
 }
 
 function collectConditionReads(
@@ -103,10 +166,12 @@ function collectConditionReads(
     case 'CONTACT_PULSE_DOWN':
       out.add(normalizeOperand(node.operand));
       return;
-    case 'CONTACT_CMP':
-      collectWordRead(node.s1, out);
-      collectWordRead(node.s2, out);
+    case 'CONTACT_CMP': {
+      const words = node.is32Bit === true ? 2 : 1;
+      collectWordRead(node.s1, out, words);
+      collectWordRead(node.s2, out, words);
       return;
+    }
     case 'INV':
       return;
     case 'SERIES':
@@ -125,13 +190,28 @@ function expandZrstDevices(startRaw: string, endRaw: string): string[] {
     return [normalizeOperand(startRaw), normalizeOperand(endRaw)];
   }
   const result: string[] = [];
-  const limit = Math.min(e.value - s.value, 600);
+  const limit = Math.min(e.value - s.value, 1100);
   for (let offset = 0; offset <= limit; offset += 1) {
     const val = s.value + offset;
     if (s.family === 'Y' || s.family === 'X') {
       result.push(`${s.family}${val.toString(8)}`);
     } else {
       result.push(`${s.family}${val}`);
+    }
+  }
+  return result;
+}
+
+function expandOctalBlock4(startRaw: string): string[] {
+  const parsed = parseDeviceAddress(startRaw.trim().toUpperCase());
+  if (parsed === null || (parsed.family !== 'X' && parsed.family !== 'Y')) {
+    return [normalizeOperand(startRaw)];
+  }
+  const result: string[] = [];
+  for (let offset = 0; offset < 4; offset += 1) {
+    const val = parsed.value + offset;
+    if (val <= 0o37) {
+      result.push(`${parsed.family}${val.toString(8)}`);
     }
   }
   return result;
@@ -198,25 +278,35 @@ function collectOutputWrites(
       return;
     }
     case 'COIL_MOV': {
-      collectWordRead(output.s, reads);
-      constructive.add(normalizeOperand(output.d));
+      const words = output.is32Bit === true ? 2 : 1;
+      collectWordRead(output.s, reads, words);
+      collectWordWrite(output.d, constructive, words);
       return;
     }
     case 'COIL_MATH': {
-      collectWordRead(output.s1, reads);
-      collectWordRead(output.s2, reads);
-      constructive.add(normalizeOperand(output.d));
+      const srcWords = output.is32Bit === true ? 2 : 1;
+      const dstWords =
+        output.op === 'MUL' || output.op === 'DIV'
+          ? output.is32Bit === true
+            ? 4
+            : 2
+          : output.is32Bit === true
+            ? 2
+            : 1;
+      collectWordRead(output.s1, reads, srcWords);
+      collectWordRead(output.s2, reads, srcWords);
+      collectWordWrite(output.d, constructive, dstWords);
       return;
     }
     case 'COIL_INC': {
-      const target = normalizeOperand(output.operand);
-      reads.add(target);
-      constructive.add(target);
+      const words = output.is32Bit === true ? 2 : 1;
+      collectWordRead(output.operand, reads, words);
+      collectWordWrite(output.operand, constructive, words);
       return;
     }
     case 'COIL_POS': {
-      collectWordRead(output.s1, reads);
-      collectWordRead(output.s2, reads);
+      collectWordRead(output.s1, reads, 2);
+      collectWordRead(output.s2, reads, 2);
       if (output.mode === 'DZRN') {
         reads.add(normalizeOperand(output.dogIn));
         constructive.add(normalizeOperand(output.pulseOut));
@@ -227,9 +317,13 @@ function collectOutputWrites(
       return;
     }
     case 'COIL_DSW': {
-      reads.add(normalizeOperand(output.inputStart));
-      constructive.add(normalizeOperand(output.strobeStart));
-      constructive.add(normalizeOperand(output.dest));
+      for (const xAddr of expandOctalBlock4(output.inputStart)) {
+        reads.add(xAddr);
+      }
+      for (const yAddr of expandOctalBlock4(output.strobeStart)) {
+        constructive.add(yAddr);
+      }
+      collectWordWrite(output.dest, constructive, output.groups === 2 ? 2 : 1);
       return;
     }
     case 'COIL_ADPRW': {
@@ -237,7 +331,12 @@ function collectOutputWrites(
       collectWordRead(output.funcCode, reads);
       collectWordRead(output.modbusAddr, reads);
       collectWordRead(output.count, reads);
-      constructive.add(normalizeOperand(output.dest));
+      // 納入 CH1 / CH2 通訊參數暫存器隱含依賴，確保寫於主母線之 D8420/D8421/D8400/D8401 初始化階梯一併切出
+      reads.add('D8420');
+      reads.add('D8421');
+      reads.add('D8400');
+      reads.add('D8401');
+      collectWordWrite(output.dest, constructive, parseAdprwWordCount(output.count));
       return;
     }
   }
@@ -401,6 +500,7 @@ function formatWiringSummary(
   ioMapping: IoMappingReport,
   relevantInputs: ReadonlyArray<SliceInputWiringSummary>,
   relevantOutputs: ReadonlyArray<SliceOutputWiringSummary>,
+  hmiBindings: ReadonlyArray<string>,
 ): string {
   const lines: string[] = [];
   lines.push(
@@ -425,8 +525,17 @@ function formatWiringSummary(
           : `（${out.comGroup}）`;
       lines.push(`  - ${out.address} ${comNote} [${out.powerDomain}] -> ${out.chainLabel}`);
     }
+  } else if (hmiBindings.length > 0) {
+    lines.push('[相關輸出接線 (Y)] （目標屬 7 吋 HMI 內部軟元件／虛擬元件，無須實體外部負載輸出迴路）');
   } else {
     lines.push('[相關輸出接線 (Y)] （查無對應外部實體負載輸出迴路）');
+  }
+
+  if (hmiBindings.length > 0) {
+    lines.push('[相關 HMI 元件綁定]');
+    for (const b of hmiBindings) {
+      lines.push(`  - ${b}`);
+    }
   }
 
   return lines.join('\n');
@@ -516,6 +625,106 @@ export function sliceForFailure(
     if (!inp.wired) continue;
     if (inp.contacts.some((c) => c.componentId.toUpperCase() === failedCompUpper)) {
       forcedInputAddrs.add(inp.address);
+    }
+  }
+
+  // === 步驟 1A：HMI 虛擬元件／數值暫存器（targetId / register / blinkBit）／三段開關／警報位元反查 ===
+  let isVirtualHmiTarget = false;
+  const hmiMatchedBindings: string[] = [];
+  const pushHmiBinding = (label: string): void => {
+    if (!hmiMatchedBindings.includes(label)) {
+      hmiMatchedBindings.push(label);
+    }
+  };
+  const addDirectTargetSeed = (rawAddr: string): string => {
+    const norm = normalizeDeviceLike(rawAddr);
+    seedDevices.add(norm);
+    directOutputSet.add(norm);
+    if (!targetOutputs.includes(norm)) {
+      targetOutputs.push(norm);
+    }
+    return norm;
+  };
+
+  const failedDeviceNorm = normalizeDeviceLike(failedCompUpper);
+  const hmiConfig = options?.hmiConfig;
+  if (hmiConfig !== null && hmiConfig !== undefined) {
+    for (const el of hmiConfig.elements) {
+      if (el.kind === 'TEXT' || el.kind === 'PAGE_SWITCH') continue;
+
+      const targetMatches = el.targetId.toUpperCase() === failedCompUpper;
+
+      if (el.kind === 'BIT_LAMP' || el.kind === 'BIT_SWITCH') {
+        if (!targetMatches) continue;
+        isVirtualHmiTarget = true;
+        const norm = addDirectTargetSeed(el.device);
+        pushHmiBinding(`${el.targetId} (${el.kind}) -> ${norm}`);
+      } else if (el.kind === 'NUMERIC_DISPLAY' || el.kind === 'NUMERIC_INPUT') {
+        const regNorm = normalizeDeviceLike(el.register);
+        const regMatches = regNorm === failedDeviceNorm;
+        const blinkNorm =
+          el.blinkBit !== undefined ? normalizeDeviceLike(el.blinkBit) : null;
+        const blinkMatches = blinkNorm !== null && blinkNorm === failedDeviceNorm;
+
+        if (targetMatches || regMatches) {
+          isVirtualHmiTarget = true;
+          const norm = addDirectTargetSeed(el.register);
+          pushHmiBinding(`${el.targetId} (${el.kind}) -> ${norm}`);
+        }
+        if (blinkMatches && blinkNorm !== null) {
+          isVirtualHmiTarget = true;
+          const norm = addDirectTargetSeed(blinkNorm);
+          pushHmiBinding(`${el.targetId} (${el.kind} 閃爍位元) -> ${norm}`);
+        }
+      } else if (el.kind === 'SELECTOR_3POS') {
+        if (!targetMatches) continue;
+        isVirtualHmiTarget = true;
+        if (el.binding.mode === 'PULSE_COUNTER') {
+          const norm = addDirectTargetSeed(el.binding.pulseDevice);
+          pushHmiBinding(`${el.targetId} (SELECTOR_3POS/PULSE) -> ${norm}`);
+        } else {
+          const devs = Object.values(el.binding.devices).map((d) => addDirectTargetSeed(d));
+          pushHmiBinding(`${el.targetId} (SELECTOR_3POS/3BIT) -> ${devs.join(', ')}`);
+        }
+      }
+    }
+
+    for (const alm of hmiConfig.alarms ?? []) {
+      const almBitNorm = normalizeDeviceLike(alm.bit);
+      if (
+        alm.id.toUpperCase() === failedCompUpper ||
+        almBitNorm === failedDeviceNorm
+      ) {
+        isVirtualHmiTarget = true;
+        const norm = addDirectTargetSeed(alm.bit);
+        pushHmiBinding(`${alm.id} (ALARM: ${alm.message}) -> ${norm}`);
+      }
+    }
+  }
+
+  // === 步驟 1B：伺服滑台 SLIDE 反查（SERVO_PP / SERVO_NP / SERVO_SON / MC1） ===
+  if (failedCompUpper === 'SLIDE' && seedDevices.size === 0) {
+    const slideLoadSet = new Set(['SERVO_PP', 'SERVO_NP', 'SERVO_SON', 'MC1']);
+    for (const out of ioMapping.outputs) {
+      if (!out.wired) continue;
+      if (out.loadIds.some((lid) => slideLoadSet.has(lid.toUpperCase()))) {
+        addDirectTargetSeed(out.address);
+      }
+    }
+  }
+
+  // === 步驟 1C：直接 PLC 軟元件後備（如 D124 / DD104 / D1 / D2 / M190 / M351） ===
+  if (seedDevices.size === 0 && forcedInputAddrs.size === 0) {
+    const candidateAddr = /^DD\d+$/i.test(failedCompUpper)
+      ? failedCompUpper.slice(1)
+      : failedCompUpper;
+    const parsedDirect = parseDeviceAddress(candidateAddr);
+    if (parsedDirect !== null) {
+      if (parsedDirect.family === 'X') {
+        forcedInputAddrs.add(parsedDirect.normalized);
+      } else {
+        addDirectTargetSeed(parsedDirect.normalized);
+      }
     }
   }
 
@@ -784,6 +993,7 @@ export function sliceForFailure(
     ioMapping,
     relevantInputs,
     relevantOutputs,
+    hmiMatchedBindings,
   );
 
   const staticHints = detectCrossLayerHints({
@@ -792,6 +1002,7 @@ export function sliceForFailure(
     relevantInputs,
     relevantOutputs,
     targetOutputs,
+    isVirtualHmiTarget,
   });
 
   if (visitedStlHop.size > 0 && sortedIndices.length < program.rungs.length) {
@@ -809,6 +1020,9 @@ export function sliceForFailure(
     questionId,
     failCode: failure.failCode,
     failedComponent: failure.failedComponent,
+    targetOutputs,
+    isVirtualHmiTarget,
+    hmiMatchedBindings,
     wiringSummaryText,
     dslSliceText,
   });

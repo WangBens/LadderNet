@@ -5,8 +5,17 @@ import {
   q1GoldenLadder,
   q1GoldenLadderStl,
   q1GoldenNetlist,
+  q2GoldenHmi,
   q2GoldenLadderStl,
   q2GoldenNetlist,
+  q3BuiltinHmi,
+  q3GoldenLadderStl,
+  q3GoldenNetlist,
+  q4BuiltinHmi,
+  q4GoldenLadderStl,
+  q4GoldenNetlist,
+  q5GoldenLadderStl,
+  q5GoldenNetlist,
 } from '@laddernet/questions';
 import { describe, expect, it } from 'vitest';
 import { computeSliceHash, sliceForFailure } from '../src/index.js';
@@ -314,5 +323,270 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
     expect(slice.targetOutputs).toContain('Y1');
     expect(slice.includedRungIndices).toContain(27); // STL S21 -> OUT Y1
     expect(slice.includedRungIndices.length).toBeLessThan(q2GoldenLadderStl.rungs.length);
+  });
+
+  it('Hardening v2: detects single-TH (Q4/Q5) wired as NO and provides offline hint for Q5 ERR_MC_INTERLOCK_MISSING', () => {
+    // 1. Q5 單顆 TH 誤接 NO → NO_CONTACT_EXPECTED_NC 必命中
+    const thNoNet: Netlist = JSON.parse(JSON.stringify(q5GoldenNetlist)) as Netlist;
+    for (const n of thNoNet.nodes) {
+      if (n.componentId === 'TH' && n.type === 'CONTACT_PIN') {
+        n.contactType = 'NO';
+      }
+    }
+    const thSlice = sliceForFailure(
+      thNoNet,
+      q5GoldenLadderStl,
+      makeFailure({
+        caseName: '§6 其它規定合規檢核',
+        failCode: 'ERR_TH_NOT_FAILSAFE_NC',
+        failedComponent: 'BZ',
+      }),
+    );
+    expect(thSlice.staticHints.some((h) => h.code === 'NO_CONTACT_EXPECTED_NC')).toBe(true);
+
+    // 2. Q5 §6.2 缺少外部互鎖 ERR_MC_INTERLOCK_MISSING → 提供免費離線 §6.2 互鎖提示
+    const interlockSlice = sliceForFailure(
+      q5GoldenNetlist,
+      q5GoldenLadderStl,
+      makeFailure({
+        caseName: '§6 其它規定合規檢核',
+        failCode: 'ERR_MC_INTERLOCK_MISSING',
+        failedComponent: 'MC1/MC2',
+        errorMsg: 'MC1 與 MC2 缺少外部常閉硬體互鎖',
+      }),
+    );
+    const interlockHint = interlockSlice.staticHints.find(
+      (h) => h.code === 'COMPLIANCE_WIRING_FAULT',
+    );
+    expect(interlockHint).toBeDefined();
+    expect(interlockHint?.title).toContain('§6.2');
+    expect(interlockHint?.detail).toContain('MC2b');
+  });
+
+  it('Hardening v3: slices Q2 virtual HMI lamps (PL1/PL3) via hmiConfig without false MISSING_OUTPUT_WIRING', () => {
+    const pl1Slice = sliceForFailure(
+      q2GoldenNetlist,
+      q2GoldenLadderStl,
+      makeFailure({
+        caseName: '一、自動交替抽水',
+        tier: 'SECONDARY',
+        failCode: 'ERR_Q2_AUTO_PUMP1_PL1',
+        failedComponent: 'PL1',
+      }),
+      { questionId: 'q2', hmiConfig: q2GoldenHmi },
+    );
+
+    expect(pl1Slice.targetOutputs).toContain('Y11');
+    expect(pl1Slice.rungs.length).toBeGreaterThan(0);
+    expect(pl1Slice.dslSliceText).toContain('Y11');
+    expect(pl1Slice.wiringSummaryText).toContain('PL1 (BIT_LAMP) -> Y11');
+    expect(pl1Slice.staticHints.some((h) => h.code === 'MISSING_OUTPUT_WIRING')).toBe(false);
+
+    const pl3Slice = sliceForFailure(
+      q2GoldenNetlist,
+      q2GoldenLadderStl,
+      makeFailure({
+        caseName: '五、過載及警報',
+        tier: 'SECONDARY',
+        failCode: 'ERR_Q2_TH1_PL3_FLASH',
+        failedComponent: 'PL3',
+      }),
+      { questionId: 'q2', hmiConfig: q2GoldenHmi },
+    );
+
+    expect(pl3Slice.targetOutputs).toContain('Y13');
+    expect(pl3Slice.rungs.length).toBeGreaterThan(0);
+    expect(pl3Slice.dslSliceText).toContain('Y13');
+    expect(pl3Slice.staticHints.some((h) => h.code === 'MISSING_OUTPUT_WIRING')).toBe(false);
+
+    // 變更 HMI 綁定（PL1 改綁 Y12）時 sliceHash 必須改變以防快取誤碰撞
+    const altHmi = JSON.parse(JSON.stringify(q2GoldenHmi)) as typeof q2GoldenHmi;
+    const pl1El = altHmi.elements.find((e) => e.kind === 'BIT_LAMP' && e.targetId === 'PL1');
+    if (pl1El && pl1El.kind === 'BIT_LAMP') {
+      pl1El.device = 'Y12';
+    }
+    const altSlice = sliceForFailure(
+      q2GoldenNetlist,
+      q2GoldenLadderStl,
+      makeFailure({
+        caseName: '一、自動交替抽水',
+        tier: 'SECONDARY',
+        failCode: 'ERR_Q2_AUTO_PUMP1_PL1',
+        failedComponent: 'PL1',
+      }),
+      { questionId: 'q2', hmiConfig: altHmi },
+    );
+    expect(altSlice.targetOutputs).toContain('Y12');
+    expect(altSlice.sliceHash).not.toBe(pl1Slice.sliceHash);
+  });
+
+  it('Hardening v3: slices Q3 SLIDE / D124 / M351 and Q4 D1 / D2 with full 32-bit math, DSW & ADPRW tracking', () => {
+    // 1. Q3 SLIDE → 反查 SERVO_PP/SERVO_NP/SERVO_SON/MC1（Y1/Y5/Y10/Y13）切出定位階梯
+    const slideSlice = sliceForFailure(
+      q3GoldenNetlist,
+      q3GoldenLadderStl,
+      makeFailure({
+        caseName: '肆、原點復歸',
+        failCode: 'ERR_Q3_HOME_DONE',
+        failedComponent: 'SLIDE',
+      }),
+      { questionId: 'q3', hmiConfig: q3BuiltinHmi },
+    );
+    expect(slideSlice.targetOutputs).toEqual(expect.arrayContaining(['Y1', 'Y5', 'Y10', 'Y13']));
+    expect(slideSlice.rungs.length).toBeGreaterThan(0);
+    expect(slideSlice.dslSliceText).toMatch(/DDRVA|DDRVI|DZRN/);
+
+    // 2. Q3 D124（目前位置 0.1mm）→ 切出 STL S4 DDIV D8350 K20 D124（含 Rung 6）
+    const d124Slice = sliceForFailure(
+      q3GoldenNetlist,
+      q3GoldenLadderStl,
+      makeFailure({
+        caseName: '伍、手搖輪教導',
+        failCode: 'ERR_Q3_MPG_X1',
+        failedComponent: 'D124',
+      }),
+      { questionId: 'q3', hmiConfig: q3BuiltinHmi },
+    );
+    expect(d124Slice.targetOutputs).toContain('D124');
+    expect(d124Slice.rungs.length).toBeGreaterThan(0);
+    expect(d124Slice.includedRungIndices).toContain(6);
+    expect(d124Slice.dslSliceText).toContain('DDIV');
+
+    // 3. Q3 M351（右極限警報位元）→ 切出 Rung 9 LDI X7 -> OUT M351
+    const m351Slice = sliceForFailure(
+      q3GoldenNetlist,
+      q3GoldenLadderStl,
+      makeFailure({
+        caseName: '伍、極限保護',
+        failCode: 'ERR_Q3_LSR_PROTECT',
+        failedComponent: 'M351',
+      }),
+      { questionId: 'q3', hmiConfig: q3BuiltinHmi },
+    );
+    expect(m351Slice.targetOutputs).toContain('M351');
+    expect(m351Slice.rungs.length).toBeGreaterThan(0);
+    expect(m351Slice.includedRungIndices).toContain(9);
+    expect(m351Slice.dslSliceText).toContain('M351');
+
+    // 4. Q4 D1（四段補償切斷值）→ 切出 DSW (R12)、四段補償率 (R16–19) 與 MUL/DDIV/SUB (R20)
+    const d1Slice = sliceForFailure(
+      q4GoldenNetlist,
+      q4GoldenLadderStl,
+      makeFailure({
+        caseName: '壹、檢視計量值與切斷值',
+        failCode: 'ERR_Q4_COMP_LT1',
+        failedComponent: 'D1',
+      }),
+      { questionId: 'q4', hmiConfig: q4BuiltinHmi },
+    );
+    expect(d1Slice.targetOutputs).toContain('D1');
+    expect(d1Slice.rungs.length).toBeGreaterThan(0);
+    expect(d1Slice.includedRungIndices).toContain(12); // DSW -> D0
+    expect(d1Slice.includedRungIndices).toContain(20); // MUL / DDIV / SUB -> D1
+    expect(d1Slice.dslSliceText).toContain('DSW');
+    expect(d1Slice.dslSliceText).toContain('DDIV');
+
+    // 5. Q4 D2（Modbus 秤重計量值）→ 切出 ADPRW + DDIV (R23) 與 MOV D110 D2 (R24)
+    const d2Slice = sliceForFailure(
+      q4GoldenNetlist,
+      q4GoldenLadderStl,
+      makeFailure({
+        caseName: '壹、檢視計量值與切斷值',
+        failCode: 'ERR_Q4_COMP_LT3',
+        failedComponent: 'D2',
+      }),
+      { questionId: 'q4', hmiConfig: q4BuiltinHmi },
+    );
+    expect(d2Slice.targetOutputs).toContain('D2');
+    expect(d2Slice.rungs.length).toBeGreaterThan(0);
+    expect(d2Slice.includedRungIndices).toContain(23); // ADPRW + DDIV
+    expect(d2Slice.includedRungIndices).toContain(24); // MOV D110 D2
+    expect(d2Slice.dslSliceText).toContain('ADPRW');
+  });
+
+  it('Hardening v4: matches HMI register (D104) / blinkBit (M190) bindings and pulls main-bus D8420/D8421 init rung into ADPRW slices', () => {
+    // 1. Q3 failedComponent = 'D104'（targetId 為 DD104、register 為 D104）須命中並顯示 [相關 HMI 元件綁定]
+    const d104Slice = sliceForFailure(
+      q3GoldenNetlist,
+      q3GoldenLadderStl,
+      makeFailure({
+        caseName: '貳、寸動進給速度換算',
+        failCode: 'ERR_Q3_JOG_FREQ_CALC',
+        failedComponent: 'D104',
+      }),
+      { questionId: 'q3', hmiConfig: q3BuiltinHmi },
+    );
+    expect(d104Slice.targetOutputs).toContain('D104');
+    expect(d104Slice.includedRungIndices).toContain(6);
+    expect(d104Slice.wiringSummaryText).toContain('[相關 HMI 元件綁定]');
+    expect(d104Slice.wiringSummaryText).toContain('DD104 (NUMERIC_DISPLAY) -> D104');
+
+    // 2. Q3 failedComponent = 'M190'（A 點 D120 之 blinkBit）須命中並顯示 [相關 HMI 元件綁定]
+    const m190Slice = sliceForFailure(
+      q3GoldenNetlist,
+      q3GoldenLadderStl,
+      makeFailure({
+        caseName: '肆、原點復歸',
+        failCode: 'ERR_Q3_HOME_HIGH_SPEED',
+        failedComponent: 'M190',
+      }),
+      { questionId: 'q3', hmiConfig: q3BuiltinHmi },
+    );
+    expect(m190Slice.targetOutputs).toContain('M190');
+    expect(m190Slice.includedRungIndices).toContain(4);
+    expect(m190Slice.wiringSummaryText).toContain('[相關 HMI 元件綁定]');
+    expect(m190Slice.wiringSummaryText).toContain('D120 (NUMERIC_DISPLAY 閃爍位元) -> M190');
+
+    // 3. 主母線設定 D8420 / D8421 通訊參數時，切片 ADPRW 目標 D2 須自動帶入該主母線通訊初始化階梯
+    const customAdprwProg: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          comment: '主母線初始化 CH2 RS-485 參數',
+          condition: { type: 'CONTACT_NO', operand: 'M8411' },
+          outputs: [
+            { output: { type: 'COIL_MOV', s: 'H1091', d: 'D8420' } },
+            { output: { type: 'COIL_MOV', s: 'H1', d: 'D8421' } },
+          ],
+        },
+        {
+          rungIndex: 1,
+          comment: '無關階梯',
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'M99' } }],
+        },
+        {
+          rungIndex: 2,
+          comment: '讀取秤重值並轉存 D2',
+          condition: { type: 'CONTACT_NO', operand: 'M8000' },
+          outputs: [
+            {
+              output: {
+                type: 'COIL_ADPRW',
+                station: 'H1',
+                funcCode: 'H3',
+                modbusAddr: 'K2306',
+                count: 'H2',
+                dest: 'D100',
+              },
+            },
+            { output: { type: 'COIL_MOV', s: 'D100', d: 'D2' } },
+          ],
+        },
+      ],
+    };
+    const adprwSlice = sliceForFailure(
+      q4GoldenNetlist,
+      customAdprwProg,
+      makeFailure({
+        caseName: '壹、秤重讀值',
+        failCode: 'ERR_Q4_COMP_LT3',
+        failedComponent: 'D2',
+      }),
+      { questionId: 'q4', hmiConfig: q4BuiltinHmi },
+    );
+    expect(adprwSlice.includedRungIndices).toContain(0); // D8420 / D8421 主母線初始化必帶入
+    expect(adprwSlice.includedRungIndices).toContain(2); // ADPRW + MOV D100 D2
+    expect(adprwSlice.includedRungIndices).not.toContain(1); // 無關階梯排除
   });
 });

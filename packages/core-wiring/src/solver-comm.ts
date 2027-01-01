@@ -143,7 +143,7 @@ export function analyzeStaticCommTopology(params: {
 }
 
 /**
- * 評估稱重模組受電、RS-485 連線與 4 位指撥開關直流 COM 供電狀態。
+ * 評估秤重模組受電、RS-485 連線與 4 位指撥開關直流 COM 供電狀態。
  */
 export function evaluateCommChannelStatus(params: {
   staticComm: StaticCommTopology;

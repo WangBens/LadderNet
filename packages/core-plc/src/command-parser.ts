@@ -7,11 +7,13 @@ import {
   expandCmpDestinations,
   HSC_COUNTERS,
   isValidOctalAddress,
+  MAX_C,
   MAX_D_GENERAL,
   MAX_M_GENERAL,
   MAX_Z_GENERAL,
   parseDeviceAddress,
   resolvePositioningAxis,
+  WRITABLE_SPECIAL_DATA_REGISTERS,
   WRITABLE_SPECIAL_RELAYS,
   type DeviceFamily,
   type ParsedDevice,
@@ -99,7 +101,7 @@ function validateOperandToken(rawToken: string): AddressValidation {
       ok: false,
       error: {
         code: 'INVALID_ADDRESS',
-        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M${MAX_M_GENERAL}、T0–T255、C0–C63/C253、S0–S599、D0–D${MAX_D_GENERAL}、Z0–Z${MAX_Z_GENERAL}）`,
+        message: `無效的軟元件位址：${upper}（支援 X0–X37、Y0–Y37、M0–M${MAX_M_GENERAL}、T0–T255、C0–C${MAX_C}/C253、S0–S599、D0–D${MAX_D_GENERAL}、Z0–Z${MAX_Z_GENERAL}）`,
         badToken: rawToken,
       },
     };
@@ -126,10 +128,16 @@ function validateWritableDevice(
       device.family === 'M' &&
       WRITABLE_SPECIAL_RELAYS.has(device.value) &&
       (opName === 'OUT' || opName === 'SET' || opName === 'RST');
-    if (!allowedSpecialM) {
+    const allowedSpecialD =
+      device.family === 'D' &&
+      (device.value === 8340 ||
+        device.value === 8350 ||
+        WRITABLE_SPECIAL_DATA_REGISTERS.has(device.value)) &&
+      opName === 'RST';
+    if (!allowedSpecialM && !allowedSpecialD) {
       return {
         code: 'READONLY_OR_UNSUPPORTED_TARGET',
-        message: `系統特殊繼電器 ${device.normalized} 為唯讀元件，不可作為 ${opName} 寫入目標`,
+        message: `系統特殊軟元件 ${device.normalized} 為唯讀元件，不可作為 ${opName} 寫入目標`,
         badToken: rawToken,
       };
     }
@@ -262,7 +270,7 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
         ok: false,
         error: {
           code: 'MISSING_OPERAND',
-          message: '指令 STL 缺少步進狀態元件位址（僅支援 S0–S99，例：STL S0）',
+          message: '指令 STL 缺少步進狀態元件位址（支援 S0–S599，例：STL S0）',
         },
       };
     }
@@ -398,12 +406,12 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     const rawOp = rawTokens[1]!;
     const addr = validateOperandToken(rawOp);
     if (!addr.ok) return addr;
-    if (addr.device.family === 'D') {
+    if (addr.device.family === 'D' || addr.device.family === 'Z') {
       return {
         ok: false,
         error: {
           code: 'READONLY_OR_UNSUPPORTED_TARGET',
-          message: `資料暫存器 ${addr.device.normalized} 不可作為位元接點，請改用 X / Y / M / T / C / S`,
+          message: `暫存器 ${addr.device.normalized}（D / Z）不可作為位元接點，請改用 X / Y / M / T / C / S`,
           badToken: rawOp,
         },
       };
@@ -447,12 +455,12 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     const rawOp = rawTokens[1]!;
     const addr = validateOperandToken(rawOp);
     if (!addr.ok) return addr;
-    if (addr.device.family === 'D') {
+    if (addr.device.family === 'D' || addr.device.family === 'Z') {
       return {
         ok: false,
         error: {
           code: 'READONLY_OR_UNSUPPORTED_TARGET',
-          message: `資料暫存器 ${addr.device.normalized} 不可作為位元接點，請改用 X / Y / M / T / C / S`,
+          message: `暫存器 ${addr.device.normalized}（D / Z）不可作為位元接點，請改用 X / Y / M / T / C / S`,
           badToken: rawOp,
         },
       };
@@ -1198,12 +1206,12 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
     const addr = validateOperandToken(rawCmd);
     if (!addr.ok) return addr;
 
-    if (addr.device.family === 'D') {
+    if (addr.device.family === 'D' || addr.device.family === 'Z') {
       return {
         ok: false,
         error: {
           code: 'READONLY_OR_UNSUPPORTED_TARGET',
-          message: `資料暫存器 ${addr.device.normalized} 不可作為位元接點或輸出線圈，請改用 X / Y / M / T / C / S`,
+          message: `暫存器 ${addr.device.normalized}（D / Z）不可作為位元接點或輸出線圈，請改用 X / Y / M / T / C / S`,
           badToken: rawCmd,
         },
       };

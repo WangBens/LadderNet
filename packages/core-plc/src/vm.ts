@@ -11,10 +11,12 @@ import {
   expandZrstRange,
   getTimerSpec,
   HSC_COUNTERS,
+  LATCHED_C_START,
   LATCHED_D_END,
   LATCHED_D_START,
   LATCHED_M_START,
   LATCHED_S_START,
+  MAX_C,
   MAX_D_GENERAL,
   MAX_M_GENERAL,
   normalizeOctalAddress,
@@ -96,6 +98,7 @@ function createInitialMemory(): PlcMemory {
     M: {
       8000: true,
       8002: false,
+      8003: false,
       8011: false,
       8012: false,
       8013: false,
@@ -447,7 +450,11 @@ function validateAndPrepareInstruction(inst: PlcInstruction): CompiledVmInstruct
       return base;
 
     default:
-      return base;
+      throw new VmRuntimeError(
+        `不支援或未知的 PLC 指令：${String(inst.op)}`,
+        inst.step,
+        inst.rungIndex,
+      );
   }
 }
 
@@ -496,14 +503,14 @@ export class PlcVM {
   }
 
   /**
-   * Phase 6.1：完整硬體清空重置（清除含停電保持區 M500–M599 / S500–S599 / D200–D511 / T246–T255 與 RTC）。
+   * Phase 6.1：完整硬體清空重置（清除含停電保持區 M500–M1023 / S500–S599 / C100–C199 / C253 / D200–D511 / T246–T255 與 RTC）。
    */
   public hardReset(): void {
     this.reset();
   }
 
   /**
-   * Phase 6.1：註冊零 DOM Modbus RTU 從站（例如 FBs-1HLC5 稱重模組）。
+   * Phase 6.1：註冊零 DOM Modbus RTU 從站（例如 FBs-1HLC5 秤重模組）。
    */
   public registerModbusSlave(slave: ModbusSlaveDevice): void {
     this.comm.modbusSlaves.set(slave.stationId, slave);
@@ -536,14 +543,14 @@ export class PlcVM {
   }
 
   /**
-   * Phase 4.1：HMI 通訊寫入內部輔助繼電器（嚴格僅限一般 M0–M499，禁止寫入實體 X/Y 或特殊繼電器 M8000+）。
+   * Phase 4.1：HMI 通訊寫入內部輔助繼電器（嚴格僅限一般／保持區 M0–M1023，禁止寫入實體 X/Y 或特殊繼電器 M8000+）。
    */
   public writeHmiBit(addr: string, value: boolean): void {
     const parsed = parseDeviceAddress(addr.trim().toUpperCase());
     if (parsed === null || parsed.family !== 'M' || parsed.isSpecial) {
       throw new InvalidAddressError(
         addr,
-        `HMI 僅允許寫入一般內部輔助繼電器 M0–M499，禁止寫入：${addr}`,
+        `HMI 僅允許寫入內部輔助繼電器 M0–M${MAX_M_GENERAL}，禁止寫入：${addr}`,
       );
     }
     this.mem.M[parsed.value] = value;
@@ -635,6 +642,7 @@ export class PlcVM {
     }
     this.mem.M[8000] = false;
     this.mem.M[8002] = false;
+    this.mem.M[8003] = false;
     this.mem.M[8011] = false;
     this.mem.M[8012] = false;
     this.mem.M[8013] = false;
@@ -662,8 +670,8 @@ export class PlcVM {
 
   /**
    * Phase 3.5 / 5.1 / 6.1：NFB OFF → ON 真實 FX3U 停電冷重啟語意：
-   * - 清除 X、Y、一般區 M0–M499、S0–S499、通用 T0–T245、C（含 C253）、一般區 D0–D199/D512–D599、Z 與軸定位狀態機；
-   * - 保留 FX3U 停電保持區：M500–M599、S500–S599、D200–D511 與積算計時器 T246–T255；
+   * - 清除 X、Y、一般區 M0–M499、S0–S499、通用 T0–T245、一般計數器 C0–C99、一般區 D0–D199/D512–D599、Z 與軸定位狀態機；
+   * - 保留 FX3U 停電保持區：M500–M1023、S500–S599、C100–C199 / C253、D200–D511 與積算計時器 T246–T255；
    * - 依 outageDurationMs 推進確定性內部即時鐘 D8013–D8019，並重新武裝開機脈波 M8002。
    */
   public powerCycle(outageDurationMs = 0): void {
@@ -676,6 +684,19 @@ export class PlcVM {
           accMs: tState.accMs,
           presetMs: tState.presetMs,
           done: tState.done,
+        };
+      }
+    }
+
+    const preservedCounters: Record<number, CounterState> = {};
+    for (const [key, cState] of Object.entries(this.mem.C)) {
+      const idx = Number(key);
+      if ((idx >= LATCHED_C_START && idx <= MAX_C) || HSC_COUNTERS.has(idx)) {
+        preservedCounters[idx] = {
+          prevIn: false,
+          acc: cState.acc,
+          preset: cState.preset,
+          done: cState.done,
         };
       }
     }
@@ -713,6 +734,7 @@ export class PlcVM {
     this.prevStlActive = new Set<number>();
     this.mem = createInitialMemory();
     this.mem.T = preservedTimers;
+    this.mem.C = preservedCounters;
     Object.assign(this.mem.M, preservedLatchedM);
     Object.assign(this.mem.S, preservedLatchedS);
     Object.assign(this.mem.D, preservedLatchedD);
@@ -918,7 +940,7 @@ export class PlcVM {
     }
   }
 
-  private resetDevice(dev: ParsedDevice): void {
+  private resetDevice(dev: ParsedDevice, resetCountersThisScan?: Set<number>): void {
     switch (dev.family) {
       case 'Y':
         this.mem.Y[dev.normalized] = false;
@@ -947,6 +969,7 @@ export class PlcVM {
           preset: existing?.preset ?? 0,
           done: false,
         };
+        resetCountersThisScan?.add(dev.value);
         return;
       }
       case 'D':
@@ -1070,6 +1093,7 @@ export class PlcVM {
     this.mem.powered = true;
     memM[8000] = true;
     memM[8002] = this.coldStartPending;
+    memM[8003] = !memM[8002];
     this.coldStartPending = false;
     memM[8411] = true;
     // Phase 6.1：dtMs >= 10ms（如標準 20ms）時採 scanCount 奇偶交替防 10ms 取樣混疊，確保 LDP M8011 穩定週期觸發
@@ -1086,9 +1110,11 @@ export class PlcVM {
     // === 階段 2：指令執行 ===
     const stack = this.evalStack;
     stack.length = 0;
+    let mpsDepth = 0;
     let activeRungIndex = -1;
     let activeStl: number | null = null;
     let stlZoneActive = true;
+    const resetCountersThisScan = new Set<number>();
 
     const hasStlBlocks = this.hasStlBlocks;
     let pendingStlReset: Set<number> | null = null;
@@ -1119,6 +1145,7 @@ export class PlcVM {
           pendingStlReset.delete(activeStl);
         }
         stack.length = 0;
+        mpsDepth = 0;
         activeStl = null;
         stlZoneActive = true;
         break;
@@ -1130,6 +1157,7 @@ export class PlcVM {
           pendingStlReset.delete(activeStl);
         }
         stack.length = 0;
+        mpsDepth = 0;
         activeRungIndex = inst.rungIndex;
         activeStl = inst.target!.value;
         stlZoneActive = this.mem.S[activeStl] === true;
@@ -1145,6 +1173,7 @@ export class PlcVM {
           pendingStlReset.delete(activeStl);
         }
         stack.length = 0;
+        mpsDepth = 0;
         activeRungIndex = inst.rungIndex;
         activeStl = null;
         stlZoneActive = true;
@@ -1157,6 +1186,7 @@ export class PlcVM {
 
       if (activeRungIndex !== -1 && inst.rungIndex !== activeRungIndex) {
         stack.length = 0;
+        mpsDepth = 0;
       }
       activeRungIndex = inst.rungIndex;
 
@@ -1251,6 +1281,14 @@ export class PlcVM {
           break;
         }
         case 'MPS': {
+          mpsDepth += 1;
+          if (mpsDepth > 11) {
+            throw new VmRuntimeError(
+              `MPS 分支堆疊深度超過三菱 FX3U 硬體上限（最多 11 層，目前第 ${mpsDepth} 層）`,
+              inst.step,
+              inst.rungIndex,
+            );
+          }
           stack.push(this.peekStack(stack, inst));
           break;
         }
@@ -1260,6 +1298,9 @@ export class PlcVM {
           break;
         }
         case 'MPP': {
+          if (mpsDepth > 0) {
+            mpsDepth -= 1;
+          }
           this.popStack(stack, inst);
           break;
         }
@@ -1310,7 +1351,7 @@ export class PlcVM {
         case 'RST': {
           const top = this.peekStack(stack, inst);
           if (top) {
-            this.resetDevice(inst.target!);
+            this.resetDevice(inst.target!, resetCountersThisScan);
           }
           break;
         }
@@ -1364,14 +1405,21 @@ export class PlcVM {
           const cIdx = inst.target!.value;
           const preset = inst.preset ?? 0;
           const counter = this.getOrCreateCounter(cIdx, preset);
-          if (HSC_COUNTERS.has(cIdx)) {
+          if (resetCountersThisScan.has(cIdx)) {
+            // 對齊三菱 FX3U 實機：同掃描 RST/ZRST C 有效時，封鎖後續 CNT 上升沿計數
+            counter.acc = 0;
+            counter.done = false;
+            counter.prevIn = top;
+          } else if (HSC_COUNTERS.has(cIdx)) {
             // 兩相高速計數器 C253：線圈僅負責啟用計數，實際脈波由 feedHscTicks() 驅動
             counter.prevIn = top;
             counter.done = counter.acc >= preset;
           } else {
-            if (!counter.prevIn && top) {
+            // 對齊三菱 FX3U 手冊 §4.6.4：K0 同 K1，達設定值即導通並停止累加
+            const effectivePreset = Math.max(1, preset);
+            if (!counter.prevIn && top && counter.acc < effectivePreset) {
               counter.acc += 1;
-              if (counter.acc >= preset) {
+              if (counter.acc >= effectivePreset) {
                 counter.done = true;
               }
             }
@@ -1415,7 +1463,7 @@ export class PlcVM {
           const top = this.peekStack(stack, inst);
           if (top && inst.zrstTargets !== undefined) {
             for (const dev of inst.zrstTargets) {
-              this.resetDevice(dev);
+              this.resetDevice(dev, resetCountersThisScan);
             }
           }
           break;
@@ -1483,6 +1531,13 @@ export class PlcVM {
         case 'ADPRW': {
           executeAdprwInstruction(this.mem, inst, this.peekStack(stack, inst), this.comm);
           break;
+        }
+        default: {
+          throw new VmRuntimeError(
+            `執行期遇到未知的 PLC 指令：${String(op)}`,
+            inst.step,
+            inst.rungIndex,
+          );
         }
       }
     }
