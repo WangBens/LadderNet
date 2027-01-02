@@ -30,6 +30,7 @@ import type {
 const SYSTEM_RELAYS = new Set([
   'M8000',
   'M8002',
+  'M8003',
   'M8011',
   'M8012',
   'M8013',
@@ -645,6 +646,15 @@ export function sliceForFailure(
     }
     return norm;
   };
+  const addHmiTargetAddress = (rawAddr: string): string => {
+    const norm = normalizeDeviceLike(rawAddr);
+    const parsed = parseDeviceAddress(norm);
+    if (parsed !== null && parsed.family === 'X') {
+      forcedInputAddrs.add(parsed.normalized);
+      return parsed.normalized;
+    }
+    return addDirectTargetSeed(norm);
+  };
 
   const failedDeviceNorm = normalizeDeviceLike(failedCompUpper);
   const hmiConfig = options?.hmiConfig;
@@ -657,7 +667,10 @@ export function sliceForFailure(
       if (el.kind === 'BIT_LAMP' || el.kind === 'BIT_SWITCH') {
         if (!targetMatches) continue;
         isVirtualHmiTarget = true;
-        const norm = addDirectTargetSeed(el.device);
+        const norm =
+          el.kind === 'BIT_LAMP'
+            ? addHmiTargetAddress(el.device)
+            : addDirectTargetSeed(el.device);
         pushHmiBinding(`${el.targetId} (${el.kind}) -> ${norm}`);
       } else if (el.kind === 'NUMERIC_DISPLAY' || el.kind === 'NUMERIC_INPUT') {
         const regNorm = normalizeDeviceLike(el.register);
@@ -673,7 +686,7 @@ export function sliceForFailure(
         }
         if (blinkMatches && blinkNorm !== null) {
           isVirtualHmiTarget = true;
-          const norm = addDirectTargetSeed(blinkNorm);
+          const norm = addHmiTargetAddress(blinkNorm);
           pushHmiBinding(`${el.targetId} (${el.kind} 閃爍位元) -> ${norm}`);
         }
       } else if (el.kind === 'SELECTOR_3POS') {
@@ -696,14 +709,17 @@ export function sliceForFailure(
         almBitNorm === failedDeviceNorm
       ) {
         isVirtualHmiTarget = true;
-        const norm = addDirectTargetSeed(alm.bit);
+        const norm = addHmiTargetAddress(alm.bit);
         pushHmiBinding(`${alm.id} (ALARM: ${alm.message}) -> ${norm}`);
       }
     }
   }
 
-  // === 步驟 1B：伺服滑台 SLIDE 反查（SERVO_PP / SERVO_NP / SERVO_SON / MC1） ===
-  if (failedCompUpper === 'SLIDE' && seedDevices.size === 0) {
+  // === 步驟 1B：伺服滑台 SLIDE / SERVO 反查（SERVO_PP / SERVO_NP / SERVO_SON / MC1） ===
+  if (
+    (failedCompUpper === 'SLIDE' || failedCompUpper === 'SERVO') &&
+    seedDevices.size === 0
+  ) {
     const slideLoadSet = new Set(['SERVO_PP', 'SERVO_NP', 'SERVO_SON', 'MC1']);
     for (const out of ioMapping.outputs) {
       if (!out.wired) continue;

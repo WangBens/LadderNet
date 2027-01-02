@@ -291,7 +291,7 @@ export function LadderToolbar({
           type="button"
           className="btn-tool"
           onClick={() => onOpenCommandBar('STL ')}
-          title="插入三菱 FX 步進狀態接點 [STL S0–S499]"
+          title="插入三菱 FX 步進狀態接點 [STL S0–S599]"
         >
           STL
         </button>

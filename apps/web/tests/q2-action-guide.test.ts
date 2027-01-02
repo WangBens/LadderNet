@@ -10,9 +10,13 @@ import {
   q2GoldenHmi,
   q2GoldenLadderStl,
   q2GoldenNetlist,
+  q2TestbenchSuite,
 } from '@laddernet/questions';
 import { describe, expect, it } from 'vitest';
-import { Q2_TUTORIAL_UNITS } from '../src/data/q2ActionGuideData.js';
+import {
+  Q2_OFFICIAL_RUBRIC_ITEMS,
+  Q2_TUTORIAL_UNITS,
+} from '../src/data/q2ActionGuideData.js';
 
 describe('Phase 4.2: Q2 Action Guide 5 Interactive Units Headless Verification', () => {
   it('completes all 5 Q2 tutorial units with golden netlist, golden HMI and golden STL+CMP program', () => {
@@ -88,6 +92,32 @@ describe('Phase 4.2: Q2 Action Guide 5 Interactive Units Headless Verification',
           `Q2 單元 ${unit.unitNumber} 步驟 ${step.id}（${step.title}）應順利達標`,
         ).toBe(true);
       }
+    }
+  });
+
+  it('Hardening v5: Q2_OFFICIAL_RUBRIC_ITEMS secondaryWeight matches q2/testbench.json Single Source of Truth (total = 30, maxAllowed = 6)', () => {
+    const uiTotal = Q2_OFFICIAL_RUBRIC_ITEMS.reduce((acc, item) => acc + item.secondaryWeight, 0);
+    const tbTotal = q2TestbenchSuite.cases.reduce(
+      (acc, tc) =>
+        acc +
+        tc.steps.reduce(
+          (sAcc, st) => sAcc + (st.secondaryExpect !== undefined ? (st.secondaryWeight ?? 1) : 0),
+          0,
+        ),
+      0,
+    );
+    expect(uiTotal).toBe(30);
+    expect(tbTotal).toBe(30);
+    expect(q2TestbenchSuite.secondaryMaxAllowed).toBe(6);
+
+    for (const tc of q2TestbenchSuite.cases) {
+      const uiItem = Q2_OFFICIAL_RUBRIC_ITEMS.find((i) => i.caseId === tc.caseId);
+      expect(uiItem, `Missing Q2 rubric item for case ${tc.caseId}`).toBeDefined();
+      const caseTbSum = tc.steps.reduce(
+        (sAcc, st) => sAcc + (st.secondaryExpect !== undefined ? (st.secondaryWeight ?? 1) : 0),
+        0,
+      );
+      expect(uiItem?.secondaryWeight).toBe(caseTbSum);
     }
   });
 });

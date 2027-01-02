@@ -382,4 +382,70 @@ describe('Phase 3.6: candidate-friendly grader summary & Top-2 priority fixes', 
     expect(translateFailCode('ERR_HMI_HMI_CHECK_COS1')).toContain('COS1');
     expect(translateFailCode('ERR_HMI_HMI_CHECK_TEXTS')).toContain('文字');
   });
+
+  it('Hardening v5: classifies Q4 CHECK_DSW_4DIGIT_BCD as red error on non-consecutive/duplicate DSW pins and gray pending when blank or half-wired without conflicts', async () => {
+    await loadQuestionUi('q4');
+
+    // 1. 非連續 DSW 資料線（X14 / X16 / X17 / X15，無短路）→ CHECK_DSW_4DIGIT_BCD 必須為紅色 error
+    const nonConsecDsw: Netlist = cloneJson(q4GoldenNetlist);
+    nonConsecDsw.edges = nonConsecDsw.edges.map((e) => {
+      if (e.id === 'e_dsw_b2') return { ...e, to: 'plc_x16' };
+      if (e.id === 'e_dsw_b4') return { ...e, to: 'plc_x17' };
+      if (e.id === 'e_dsw_b8') return { ...e, to: 'plc_x15' };
+      return e;
+    });
+    const nonConsecAudit = validateWiringStage(nonConsecDsw, 'q4');
+    expect(nonConsecAudit.checks.find((c) => c.id === 'CHECK_DSW_4DIGIT_BCD')?.passed).toBe(false);
+    const nonConsecRes = classifyWiringAuditResult(
+      nonConsecAudit,
+      nonConsecDsw,
+      extractIoMapping(nonConsecDsw),
+      true,
+    );
+    expect(nonConsecRes.checks.find((c) => c.item.id === 'CHECK_DSW_4DIGIT_BCD')?.severity).toBe(
+      'error',
+    );
+    expect(nonConsecRes.overallState).toBe('error');
+
+    // 2. 兩條 DSW 資料線並接至同一 X14（無短路）→ CHECK_DSW_4DIGIT_BCD 必須為紅色 error
+    const dupDswX: Netlist = cloneJson(q4GoldenNetlist);
+    dupDswX.edges = dupDswX.edges.map((e) =>
+      e.id === 'e_dsw_b2' ? { ...e, to: 'plc_x14' } : e,
+    );
+    const dupRes = classifyWiringAuditResult(
+      validateWiringStage(dupDswX, 'q4'),
+      dupDswX,
+      extractIoMapping(dupDswX),
+      true,
+    );
+    expect(dupRes.checks.find((c) => c.item.id === 'CHECK_DSW_4DIGIT_BCD')?.severity).toBe('error');
+
+    // 3. 空白 Q4 畫布 → CHECK_DSW_4DIGIT_BCD 維持中性灰 pending
+    const emptyQ4 = createEmptyExamNetlist('q4');
+    const emptyRes = classifyWiringAuditResult(
+      validateWiringStage(emptyQ4, 'q4'),
+      emptyQ4,
+      extractIoMapping(emptyQ4),
+      true,
+    );
+    expect(emptyRes.checks.find((c) => c.item.id === 'CHECK_DSW_4DIGIT_BCD')?.severity).toBe(
+      'pending',
+    );
+    expect(emptyRes.overallState).toBe('pending');
+
+    // 4. 僅接一半且無衝突（接好 BIT1->X14、BIT2->X15、DIG0->Y10，其餘尚未接）→ 維持中性灰 pending
+    const halfDsw: Netlist = cloneJson(q4GoldenNetlist);
+    const removeIds = new Set(['e_dsw_b4', 'e_dsw_b8', 'e_dsw_d1', 'e_dsw_d2', 'e_dsw_d3']);
+    halfDsw.edges = halfDsw.edges.filter((e) => !removeIds.has(e.id));
+    const halfRes = classifyWiringAuditResult(
+      validateWiringStage(halfDsw, 'q4'),
+      halfDsw,
+      extractIoMapping(halfDsw),
+      true,
+    );
+    expect(halfRes.checks.find((c) => c.item.id === 'CHECK_DSW_4DIGIT_BCD')?.severity).toBe(
+      'pending',
+    );
+    expect(halfRes.overallState).toBe('pending');
+  });
 });

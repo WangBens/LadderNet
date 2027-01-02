@@ -44,6 +44,164 @@ const CRITICAL_SOLVER_CODES = new Set([
   'RS485_SHORT_CIRCUIT',
 ]);
 
+function normalizeIoAddr(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  const match = /^([XY])0*([0-7]+)$/.exec(upper);
+  return match ? `${match[1]}${match[2]}` : upper;
+}
+
+function parseOctalIoVal(addr: string): number {
+  return Number.parseInt(addr.slice(1), 8);
+}
+
+interface Q4DswStaticInspection {
+  wiredBitXSet: Set<string>;
+  wiredDigYSet: Set<string>;
+  wiredDigComGroups: Set<string>;
+  hasStaticError: boolean;
+}
+
+/**
+ * 靜態分析第 4 題 4 位 BCD 指撥開關（DSW_BIT_1/2/4/8、DSW_DIG_0/1/2/3）實際已接線端子的拓樸合法性，
+ * 精準區分「空白／尚未接完（pending）」與「非連續／重疊／錯接（error）」。
+ */
+function inspectQ4DswStaticWiring(netlist: Netlist): Q4DswStaticInspection {
+  const wiredBitXSet = new Set<string>();
+  const wiredDigYSet = new Set<string>();
+  const wiredDigComGroups = new Set<string>();
+  let hasStaticError = false;
+
+  const adj = new Map<string, string[]>();
+  for (const edge of netlist.edges) {
+    const a = adj.get(edge.from) ?? [];
+    a.push(edge.to);
+    adj.set(edge.from, a);
+    const b = adj.get(edge.to) ?? [];
+    b.push(edge.from);
+    adj.set(edge.to, b);
+  }
+
+  const plcInById = new Map<string, string>();
+  const plcOutById = new Map<string, { addr: string; comGroup: string }>();
+  for (const node of netlist.nodes) {
+    if (node.type === 'PLC_IN' && node.address !== undefined) {
+      plcInById.set(node.id, normalizeIoAddr(node.address));
+    } else if (node.type === 'PLC_OUT' && node.address !== undefined) {
+      plcOutById.set(node.id, {
+        addr: normalizeIoAddr(node.address),
+        comGroup: node.comGroup ?? 'COM',
+      });
+    }
+  }
+
+  const bfsReach = (startIds: ReadonlyArray<string>): Set<string> => {
+    const visited = new Set<string>(startIds);
+    const queue = [...startIds];
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++]!;
+      const neighbors = adj.get(cur);
+      if (neighbors === undefined) continue;
+      for (const next of neighbors) {
+        if (!visited.has(next)) {
+          visited.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    return visited;
+  };
+
+  // 1. 檢查 4 位資料線（DSW_BIT_1/2/4/8 → 連續 4 個八進位 X）
+  const bitTypes = ['DSW_BIT_1', 'DSW_BIT_2', 'DSW_BIT_4', 'DSW_BIT_8'] as const;
+  const bitAddrs: Array<string | null> = [null, null, null, null];
+  for (let i = 0; i < bitTypes.length; i += 1) {
+    const starts = netlist.nodes.filter((n) => n.type === bitTypes[i]).map((n) => n.id);
+    if (starts.length === 0) continue;
+    const reach = bfsReach(starts);
+    const hitX = new Set<string>();
+    const hitY = new Set<string>();
+    for (const id of reach) {
+      const xAddr = plcInById.get(id);
+      if (xAddr !== undefined) hitX.add(xAddr);
+      const yEntry = plcOutById.get(id);
+      if (yEntry !== undefined) hitY.add(yEntry.addr);
+    }
+    if (hitX.size > 1 || hitY.size > 0) {
+      hasStaticError = true;
+    }
+    for (const x of hitX) wiredBitXSet.add(x);
+    if (hitX.size === 1) {
+      bitAddrs[i] = Array.from(hitX)[0]!;
+    }
+  }
+
+  for (let i = 0; i < bitAddrs.length; i += 1) {
+    const addrI = bitAddrs[i];
+    if (addrI === null || addrI === undefined) continue;
+    const valI = parseOctalIoVal(addrI);
+    if (!Number.isFinite(valI) || valI - i < 0 || valI + (3 - i) > 0o37) {
+      hasStaticError = true;
+      continue;
+    }
+    for (let j = i + 1; j < bitAddrs.length; j += 1) {
+      const addrJ = bitAddrs[j];
+      if (addrJ === null || addrJ === undefined) continue;
+      const valJ = parseOctalIoVal(addrJ);
+      if (valI === valJ || valJ - valI !== j - i) {
+        hasStaticError = true;
+      }
+    }
+  }
+
+  // 2. 檢查 4 位選位線（DSW_DIG_0/1/2/3 → 連續 4 個八進位 Y）
+  const digTypes = ['DSW_DIG_0', 'DSW_DIG_1', 'DSW_DIG_2', 'DSW_DIG_3'] as const;
+  const digEntries: Array<{ addr: string; comGroup: string } | null> = [null, null, null, null];
+  for (let i = 0; i < digTypes.length; i += 1) {
+    const starts = netlist.nodes.filter((n) => n.type === digTypes[i]).map((n) => n.id);
+    if (starts.length === 0) continue;
+    const reach = bfsReach(starts);
+    const hitYMap = new Map<string, { addr: string; comGroup: string }>();
+    const hitX = new Set<string>();
+    for (const id of reach) {
+      const yEntry = plcOutById.get(id);
+      if (yEntry !== undefined) hitYMap.set(yEntry.addr, yEntry);
+      const xAddr = plcInById.get(id);
+      if (xAddr !== undefined) hitX.add(xAddr);
+    }
+    if (hitYMap.size > 1 || hitX.size > 0) {
+      hasStaticError = true;
+    }
+    for (const entry of hitYMap.values()) {
+      wiredDigYSet.add(entry.addr);
+      wiredDigComGroups.add(entry.comGroup);
+    }
+    if (hitYMap.size === 1) {
+      digEntries[i] = Array.from(hitYMap.values())[0]!;
+    }
+  }
+
+  for (let i = 0; i < digEntries.length; i += 1) {
+    const entryI = digEntries[i];
+    if (entryI === null || entryI === undefined) continue;
+    const valI = parseOctalIoVal(entryI.addr);
+    if (!Number.isFinite(valI) || valI - i < 0 || valI + (3 - i) > 0o37) {
+      hasStaticError = true;
+      continue;
+    }
+    for (let j = i + 1; j < digEntries.length; j += 1) {
+      const entryJ = digEntries[j];
+      if (entryJ === null || entryJ === undefined) continue;
+      const valJ = parseOctalIoVal(entryJ.addr);
+      if (valI === valJ || valJ - valI !== j - i) {
+        hasStaticError = true;
+      }
+    }
+  }
+
+  return { wiredBitXSet, wiredDigYSet, wiredDigComGroups, hasStaticError };
+}
+
 function recordsEqual(
   a: Record<string, boolean>,
   b: Record<string, boolean>,
@@ -273,6 +431,10 @@ export function classifyWiringAuditResult(
         !srPolarityViolation)) &&
     (liveIoMapping.polarity === 'SINK' || liveIoMapping.polarity === 'SOURCE');
 
+  const q4DswStatic =
+    auditResult.questionId === 'q4' ? inspectQ4DswStaticWiring(netlist) : null;
+  const fieldInputXSet = new Set<string>();
+
   let hasSharedInputConflict = false;
   let hasInputComplianceError = false;
   if (canProbeInputs) {
@@ -288,18 +450,10 @@ export function classifyWiringAuditResult(
       // Q3 C253 高速計數器保留 X3 (MPG_A) / X4 (MPG_B)
       xOwners.set('X3', 1);
       xOwners.set('X4', 1);
-    } else if (
-      auditResult.questionId === 'q4' &&
-      idleSolve.commChannel?.dswDataStartX !== null &&
-      idleSolve.commChannel?.dswDataStartX !== undefined
-    ) {
-      // Q4 4 位 BCD 指撥資料線佔用連續 4 個八進位 X（DSW_BIT_1/2/4/8）
-      const startOct = Number.parseInt(idleSolve.commChannel.dswDataStartX.slice(1), 8);
-      if (Number.isFinite(startOct)) {
-        for (let i = 0; i < 4; i += 1) {
-          const xAddr = `X${(startOct + i).toString(8)}`;
-          xOwners.set(xAddr, (xOwners.get(xAddr) ?? 0) + 1);
-        }
+    } else if (auditResult.questionId === 'q4' && q4DswStatic !== null) {
+      // Q4 已接入 PLC 之 DSW 資料線 X 端子（含半接線與非連續情況，確保與現場開關撞點即刻標紅）
+      for (const xAddr of q4DswStatic.wiredBitXSet) {
+        xOwners.set(xAddr, (xOwners.get(xAddr) ?? 0) + 1);
       }
     }
 
@@ -311,6 +465,7 @@ export function classifyWiringAuditResult(
         ...Object.keys(onRes.plcInputs),
       ])) {
         if (Boolean(offRes.plcInputs[xKey]) !== Boolean(onRes.plcInputs[xKey])) {
+          fieldInputXSet.add(xKey);
           xOwners.set(xKey, (xOwners.get(xKey) ?? 0) + 1);
         }
       }
@@ -593,6 +748,62 @@ export function classifyWiringAuditResult(
     auditResult.questionId === 'q4' &&
     ccIdle !== undefined &&
     (ccIdle.modulePolarityReversed || ccIdle.polarityReversed || ccIdle.rs485Shorted);
+
+  // Q4 4 位 BCD 指撥實質錯誤（非連續 X/Y、重複共用、與現場輸入／交流負載撞點、或選位 COM 接錯電源域／同極性）
+  let q4DswError = false;
+  if (auditResult.questionId === 'q4' && q4DswStatic !== null) {
+    const dswHitsFieldInput = Array.from(q4DswStatic.wiredBitXSet).some((x) =>
+      fieldInputXSet.has(x),
+    );
+    const dswHitsLoadOutput = liveIoMapping.outputs.some(
+      (o) =>
+        q4DswStatic.wiredDigYSet.has(o.address) &&
+        o.loadIds.some((lid) => !lid.startsWith('DSW_DIG_')),
+    );
+    let dswStrobeComWrong = false;
+    if (q4DswStatic.wiredDigComGroups.size > 0) {
+      const touchedComs = liveIoMapping.comGroups.filter((g) =>
+        q4DswStatic.wiredDigComGroups.has(g.comGroup),
+      );
+      for (const g of touchedComs) {
+        if (g.powerSource === 'POWER_AC_L' || g.powerSource === 'POWER_AC_N') {
+          dswStrobeComWrong = true;
+          break;
+        }
+        if (
+          liveIoMapping.polarity === 'SINK' &&
+          (g.powerSource === 'POWER_POS' || g.powerSource === 'PSU_DC_POS')
+        ) {
+          dswStrobeComWrong = true;
+          break;
+        }
+        if (
+          liveIoMapping.polarity === 'SOURCE' &&
+          (g.powerSource === 'POWER_GND' || g.powerSource === 'PSU_DC_GND')
+        ) {
+          dswStrobeComWrong = true;
+          break;
+        }
+      }
+      if (
+        !dswStrobeComWrong &&
+        ccIdle !== undefined &&
+        ccIdle.dswStrobeStartY !== null &&
+        !ccIdle.dswStrobeComValid &&
+        (liveIoMapping.polarity === 'SINK' || liveIoMapping.polarity === 'SOURCE') &&
+        touchedComs.length > 0 &&
+        touchedComs.every((g) => g.powerSource !== 'NONE')
+      ) {
+        // COM 已有供電但仍不通過（例如錯跨 PLC 內部 DC 域與外掛 PSU 域）
+        dswStrobeComWrong = true;
+      }
+    }
+    q4DswError =
+      q4DswStatic.hasStaticError ||
+      dswHitsFieldInput ||
+      dswHitsLoadOutput ||
+      dswStrobeComWrong;
+  }
   let q4FailSafeError = false;
   if (auditResult.questionId === 'q4' && !hasCriticalDiag) {
     for (const compId of ['PB4', 'TH'] as const) {
@@ -761,7 +972,7 @@ export function classifyWiringAuditResult(
         isError = hasCriticalDiag || q4CommError;
         break;
       case 'CHECK_DSW_4DIGIT_BCD':
-        isError = hasCriticalDiag;
+        isError = hasCriticalDiag || q4DswError;
         break;
       case 'CHECK_Q4_FAILSAFE_NC':
         isError = hasCriticalDiag || q4FailSafeError;

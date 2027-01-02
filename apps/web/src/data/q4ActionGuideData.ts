@@ -663,7 +663,7 @@ export const Q4_TUTORIAL_UNITS: ReadonlyArray<Q4TutorialUnitSpec> = [
         factoryWhy: {
           headline: '為什麼 FX3U 計算停電秒數必須用停電保持區＋32-bit RTC 運算？',
           reason:
-            '一般輔助繼電器與 D0–D199 斷電即歸零，唯有停電保持區（M500–M599 / D200–D511）能記住斷電前是否正在出料以及斷電時刻；另因 10 點過後 時×3600 超過 16-bit 上限 32767，必須採 32-bit DADD/DSUB 避免溢位誤判。',
+            '一般輔助繼電器（M0–M499）與 D0–D199 斷電即歸零，唯有停電保持區（M500–M1023 / D200–D511）能記住斷電前是否正在出料以及斷電時刻；另因 10 點過後 時×3600 超過 16-bit 上限 32767，必須採 32-bit DADD/DSUB 避免溢位誤判。',
         },
       },
     ],

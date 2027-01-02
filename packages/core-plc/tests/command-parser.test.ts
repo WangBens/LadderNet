@@ -678,4 +678,125 @@ describe('Phase 2.8.5: Shorthand Direct-Entry Rules, Anti-Hijack Autocomplete & 
       expect(rStlMissing.error.message).toContain('S0–S599');
     }
   });
+
+  it('Hardening v5: places 3-cell parallel comparison contacts (OR= / OR>) with right vertical wire at anchorCol + 3 and guards outCol overflow', () => {
+    // 1. 情況 C（游標在既有 col 0 接點右側 col 1）：ld x0 -> or= d0 k10 -> out y0
+    const seqCol0CaseC = runCommandSequence(['ld x0', 'or= d0 k10', 'out y0']);
+    const rung0C = seqCol0CaseC.grid.rungs[0]!;
+    expect(rung0C.vWires[0]![0]).toBe(false); // 永不寫入左母線 vWires[*][0]
+    expect(rung0C.vWires[0]![1]).toBe(false); // 絕不切穿 3 格比較方塊中間
+    expect(rung0C.vWires[0]![2]).toBe(false);
+    expect(rung0C.vWires[0]![3]).toBe(true);  // 右側縱線精準落在 anchorCol(0) + 3 = 3
+    expect(rung0C.hWires[0]![1]).toBe(true);
+    expect(rung0C.hWires[0]![2]).toBe(true);
+
+    const astCol0C = gridToAst(seqCol0CaseC.grid);
+    expect(astCol0C.ok, JSON.stringify(astCol0C.errors)).toBe(true);
+    expect(astCol0C.errors).toEqual([]);
+    const dslCol0C = compileLadderToDsl(astCol0C.program!);
+    const vmCol0C = new PlcVM(dslCol0C);
+    vmCol0C.writeDataRegister(0, 10);
+    expect(vmCol0C.step({ X0: false }, 20).Y0).toBe(true);
+    vmCol0C.writeDataRegister(0, 5);
+    expect(vmCol0C.step({ X0: false }, 20).Y0).toBe(false);
+    expect(vmCol0C.step({ X0: true }, 20).Y0).toBe(true);
+
+    // 2. 情況 B（游標直接停在 col 0 既有接點上）：在 X0 上輸入 or= d0 k10，右側縱線同樣在 col 3
+    const start0 = runCommandSequence(['ld x0']);
+    const parsedOrEq = parseLadderCommand('or= d0 k10');
+    expect(parsedOrEq.ok).toBe(true);
+    const appliedCaseB0 = applyLadderCommandToGrid(
+      start0.grid,
+      { rungIdx: 0, row: 0, col: 0 },
+      parsedOrEq.ok ? parsedOrEq.command : ({} as never),
+    );
+    expect(appliedCaseB0.ok).toBe(true);
+    if (appliedCaseB0.ok) {
+      expect(appliedCaseB0.grid.rungs[0]!.vWires[0]![1]).toBe(false);
+      expect(appliedCaseB0.grid.rungs[0]!.vWires[0]![3]).toBe(true);
+      const parsedOut = parseLadderCommand('out y0');
+      expect(parsedOut.ok).toBe(true);
+      const withOut = applyLadderCommandToGrid(
+        appliedCaseB0.grid,
+        appliedCaseB0.nextCursor,
+        parsedOut.ok ? parsedOut.command : ({} as never),
+      );
+      expect(withOut.ok).toBe(true);
+      if (withOut.ok) {
+        const compiled = gridToAst(withOut.grid);
+        expect(compiled.ok, JSON.stringify(compiled.errors)).toBe(true);
+        expect(() => compileLadderToDsl(compiled.program!)).not.toThrow();
+      }
+    }
+
+    // 3. 在 col 1 接點右側（情況 C）與接點本體（情況 B）執行 OR> D1 K0：右側縱線落在 anchorCol(1) + 3 = 4
+    const seqCol1CaseC = runCommandSequence(['ld x0', 'and x1', 'or> d1 k0', 'out y0']);
+    const rung1C = seqCol1CaseC.grid.rungs[0]!;
+    expect(rung1C.vWires[0]![1]).toBe(true);  // 左側縱線於 anchorCol = 1
+    expect(rung1C.vWires[0]![2]).toBe(false); // 絕不切穿比較方塊
+    expect(rung1C.vWires[0]![3]).toBe(false);
+    expect(rung1C.vWires[0]![4]).toBe(true);  // 右側縱線精準落在 anchorCol(1) + 3 = 4
+    const astCol1C = gridToAst(seqCol1CaseC.grid);
+    expect(astCol1C.ok, JSON.stringify(astCol1C.errors)).toBe(true);
+    expect(() => compileLadderToDsl(astCol1C.program!)).not.toThrow();
+
+    const start1 = runCommandSequence(['ld x0', 'and x1']);
+    const parsedOrGt = parseLadderCommand('or> d1 k0');
+    expect(parsedOrGt.ok).toBe(true);
+    const appliedCaseB1 = applyLadderCommandToGrid(
+      start1.grid,
+      { rungIdx: 0, row: 0, col: 1 },
+      parsedOrGt.ok ? parsedOrGt.command : ({} as never),
+    );
+    expect(appliedCaseB1.ok).toBe(true);
+    if (appliedCaseB1.ok) {
+      expect(appliedCaseB1.grid.rungs[0]!.vWires[0]![1]).toBe(true);
+      expect(appliedCaseB1.grid.rungs[0]!.vWires[0]![2]).toBe(false);
+      expect(appliedCaseB1.grid.rungs[0]!.vWires[0]![4]).toBe(true);
+    }
+
+    // 4. 接近 outCol（12 欄網格 outCol=11，col 9 無法容納 3 格比較接點）：安全拒絕且不污染原網格
+    const nearEdge = runCommandSequence(
+      ['ld x0'],
+      createBlankGridProgram(),
+      { rungIdx: 0, row: 0, col: 9 },
+    );
+    const snapBefore = JSON.stringify(nearEdge.grid);
+    const rejectedCaseC = applyLadderCommandToGrid(
+      nearEdge.grid,
+      nearEdge.cursor, // col = 10，anchorCol = 9，9 + 3 = 12 > 11
+      parsedOrEq.ok ? parsedOrEq.command : ({} as never),
+    );
+    expect(rejectedCaseC.ok).toBe(false);
+    expect(JSON.stringify(nearEdge.grid)).toBe(snapBefore);
+
+    const rejectedCaseB = applyLadderCommandToGrid(
+      nearEdge.grid,
+      { rungIdx: 0, row: 0, col: 9 },
+      parsedOrEq.ok ? parsedOrEq.command : ({} as never),
+    );
+    expect(rejectedCaseB.ok).toBe(false);
+    expect(JSON.stringify(nearEdge.grid)).toBe(snapBefore);
+  });
+
+  it('Hardening v5: rejects ZRST crossing general counters (C0-C199) and high-speed counter (C253) at parse time', () => {
+    const crossRange = parseLadderCommand('ZRST C0 C253');
+    expect(crossRange.ok).toBe(false);
+    if (!crossRange.ok) {
+      expect(crossRange.error.code).toBe('INVALID_RANGE');
+      expect(crossRange.error.message).toContain('高速計數器');
+    }
+
+    const validGeneral = parseLadderCommand('ZRST C0 C199');
+    expect(validGeneral.ok).toBe(true);
+    if (validGeneral.ok) {
+      expect(validGeneral.normalizedText).toBe('ZRST C0 C199');
+    }
+
+    const validHsc = parseLadderCommand('ZRST C253 C253');
+    expect(validHsc.ok).toBe(true);
+    if (validHsc.ok) {
+      expect(validHsc.normalizedText).toBe('ZRST C253 C253');
+    }
+  });
 });

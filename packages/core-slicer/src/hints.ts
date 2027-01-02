@@ -62,7 +62,7 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
   const hints: CrossLayerHint[] = [];
   const { failure, slicedRungs, relevantInputs, relevantOutputs, targetOutputs } = input;
 
-  // 1. 硬體安全合規失敗直接定位（涵蓋 Q1 §4 / Q2 §7 / Q4 §2 / Q5 §6）
+  // 1. 硬體安全合規失敗直接定位（涵蓋 Q1 §4 / Q2 §7 / Q3 §9 / Q4 §2 / Q5 §6）
   if (failure.failCode === 'ERR_MC_INTERLOCK_MISSING') {
     hints.push({
       code: 'COMPLIANCE_WIRING_FAULT',
@@ -70,6 +70,42 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
       title: '外部配線缺少正反轉接觸器常閉硬體互鎖（§6.2）',
       detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。請回到「關卡 1：外部接線」，確認 MC1 線圈迴路串接 MC2 常閉輔助接點（MC2b），且 MC2 線圈迴路串接 MC1 常閉輔助接點（MC1b），防止正反轉同時激磁造成主迴路短路。`,
       relatedDevices: ['MC1', 'MC2'],
+    });
+  } else if (
+    failure.failCode === 'ERR_SERVO_OPC_MISSING' ||
+    failure.failCode === 'ERR_SERVO_SG_MISSING'
+  ) {
+    hints.push({
+      code: 'COMPLIANCE_WIRING_FAULT',
+      severity: 'HIGH',
+      title: '伺服驅動器 SDE-010A2 CN1 電源／參考地接線缺失（§9）',
+      detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。請回到「關卡 1：外部接線」，確認 CN1-7 (OPC) 已接入外掛 DC 24V+（脈波迴路電源），且 CN1-24 (SG) 已接妥外掛 DC 0V（SON 與 RDY 參考地）。`,
+      relatedDevices: ['SERVO', 'OPC', 'SG'],
+    });
+  } else if (failure.failCode === 'ERR_LIMIT_NOT_LIGHT_ON_NC') {
+    const limitRelated = Array.from(new Set([failure.failedComponent, 'LSL', 'LSR']));
+    hints.push({
+      code: 'COMPLIANCE_WIRING_FAULT',
+      severity: 'HIGH',
+      title: '極限光電感測器未採 Light-ON NC 斷線保護接法（§9）',
+      detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。請回到「關卡 1：外部接線」，確認左右極限槽型光電（LSL / LSR）之模式接腳 L 已短接至 V+（Light-ON 常閉 NC），確保斷線或遮光時即時觸發極限保護。`,
+      relatedDevices: limitRelated,
+    });
+  } else if (failure.failCode === 'ERR_DOG_NOT_DARK_ON_NO') {
+    hints.push({
+      code: 'COMPLIANCE_WIRING_FAULT',
+      severity: 'HIGH',
+      title: '原點光電感測器 DOG 誤接為 Light-ON 模式（§9）',
+      detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。請回到「關卡 1：外部接線」，將原點近點感測器 DOG 之模式接腳 L 保持懸空（Dark-ON 常開 NO），使擋片遮光時才導通回傳原點訊號。`,
+      relatedDevices: ['DOG'],
+    });
+  } else if (failure.failCode === 'MPG_X5_CONFLICT') {
+    hints.push({
+      code: 'COMPLIANCE_WIRING_FAULT',
+      severity: 'HIGH',
+      title: '高速計數器 C253 保留端子 X5 遭外部開關佔用衝突（§9）',
+      detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。手搖輪（MPG）固定使用 X3（A 相）與 X4（B 相）驅動兩相高速計數器 C253，依 FX3U 規範 X5 必須保持空置；請回到「關卡 1：外部接線」將 X5 上的外部開關改接至其他閒置輸入點。`,
+      relatedDevices: ['MPG', 'X3', 'X4', 'X5', 'C253'],
     });
   } else if (
     failure.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' ||

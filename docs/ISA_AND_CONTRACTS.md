@@ -423,7 +423,8 @@ export interface PlcMemory {
   S: Record<number, boolean>;        // S0~S599（三菱 FX3G/FX3U 步進狀態，相容 ZRST S10 S500 與 STL S300）
   T: Record<number, TimerState>;     // T0~T199 (100ms 通用), T200~T245 (10ms 通用), T246~T249 (1ms 積算), T250~T255 (100ms 積算)
   C: Record<number, CounterState>;   // C0~C199（C100~C199 停電保持）+ C253（32-bit 停電保持高速計數器）
-  D: Record<number, number>;         // D0~D255（預留資料暫存器）
+  D: Record<number, number>;         // D0~D599（D0~D199 一般區、D200~D511 停電保持區、D512~D599 擴充區）+ 特殊暫存器 D8013~D8019 / D8340~D8351 / D8400~D8421
+  Z: Record<number, number>;         // Z0~Z7（變址暫存器）
   edgePrev: Record<number, boolean>; // 以 instruction.step 為鍵，儲存邊緣偵測上一週期狀態
   elapsedMs: number;                 // 累計模擬時間（ms）
   scanCount: number;                 // 累計掃描次數
@@ -465,15 +466,15 @@ export interface PlcMemory {
 | `RST op` | 若 `top === true`：`Y/M/S` 設為 `false`；`T` 設 `accMs = 0, done = false, en = false`；`C` 設 `acc = 0, done = false` |
 | `TMR T_n K_val` | 依 `getTimerSpec(n)` 計算 `presetMs = K_val * unitMs`（`T0–199`/`T250–255` 為 100ms、`T200–245` 為 10ms、`T246–249` 為 1ms）。`top === true` 時 `en = true`、`accMs = min(accMs + dtMs, presetMs)`，達標 `done = true`（`K0` 當週期立即 `done = true`）。`top === false` 時：通用型（`T0–T245`）**立即歸零**；積算型（`T246–T255`）僅設 `en = false` 並**完整保持 `accMs` 與 `done`**（離開 `STL` Off-Cleanup 亦不清除），僅由 `RST`/`ZRST` 歸零 |
 | `STL S_n` / `RET` | 支援並行雙步進（如 `STL S0` 同階梯 `SET S20` + `SET S80`）與主母線預設值後接 `STL` 覆寫（如 `STL S81` 執行 `ZRST Y1 Y17` 急停遮罩）。離開 `STL` 區間之 Off-Cleanup 僅清除普通 `OUT`/`PLS`/`PLF` 與通用計時器 `T0–T245`，且 `activeWrittenBits` 僅採計主母線與掃描結尾仍為 ON 之 `STL` 區間寫入（排除正離開之來源 `STL`），並保留積算計時器 `T246–T255` |
-| `CNT C_n K_val` | 讀取 `prevIn = C[n].prevIn`；若 `!prevIn && top`（上升沿）：`acc += 1`，若 `acc >= K_val` 則 `done = true`。更新 `C[n].prevIn = top`。`top` 轉 `false` 時不歸零，須靠 `RST C_n` 歸零 |
+| `CNT C_n K_val` | 一般 16 位元計數器（`C0–C199`，其中 `C100–C199` 停電保持）：計算 `effectivePreset = Math.max(1, K_val)`（`K0` 動作同 `K1`）。若本掃描曾執行 `RST`/`ZRST` 清除 `C_n`，同掃描封鎖計數（維持 `acc = 0, done = false` 並更新 `prevIn = top`）；否則上升沿（`!prevIn && top`）僅於 `acc < effectivePreset` 時遞增 `acc += 1`，達標即置 `done = true` 並鎖定停止累加。`C253` 為 32 位元停電保持高速計數器。`top` 轉 `false` 時不歸零，須靠 `RST`/`ZRST` 歸零 |
 | `PLS op` / `PLF op` | 讀取 `prev = edgePrev[step] ?? false`；偵測 `top` 上升沿 `(!prev && top)` 或下降沿 `(prev && !top)`，執行 `writeBit(op, edge)`（僅於觸發該掃描週期為 `true`，下一週期自動變 `false`），並更新 `edgePrev[step] = top` |
 | `ALTP op` | 偵測 `top` 上升沿 `(!prev && top)` 時反轉 `op` 狀態：`writeBit(op, !readBit(op))`，更新 `edgePrev[step] = top` |
-| `ZRST start end` | 若 `top === true`，將 `start` 至 `end`（須為同類元件且 `start <= end`）區間內所有元件執行 `RST` |
-| `CMP S1 S2 D` | （FNC 10，Phase 4.1）若 `top === true`，比較數值 `S1` 與 `S2`（支援 `K` 整數、`C0–C63` 當前值、`T0–T255` 當前格數、`D0–D255`）：`S1 > S2` → `D=1, D+1=0, D+2=0`；`S1 == S2` → `D=0, D+1=1, D+2=0`；`S1 < S2` → `D=0, D+1=0, D+2=1`。`top === false` 時保持 `D..D+2` 原狀態不變更 |
+| `ZRST start end` | 若 `top === true`，將 `start` 至 `end`（須為同類元件且 `start <= end`；`C` 區間嚴禁跨越一般計數器 `C0–C199` 與高速計數器 `C253`）區間內所有元件執行 `RST` |
+| `CMP S1 S2 D` | （FNC 10，Phase 4.1）若 `top === true`，比較數值 `S1` 與 `S2`（支援 `K` 整數、`H` 十六進位常數、`C0–C199`/`C253` 當前值、`T0–T255` 當前格數、`D0–D599` 與 `Z0–Z7`）：`S1 > S2` → `D=1, D+1=0, D+2=0`；`S1 == S2` → `D=0, D+1=1, D+2=0`；`S1 < S2` → `D=0, D+1=0, D+2=1`。`top === false` 時保持 `D..D+2` 原狀態不變更 |
 | `END` | 終止本輪掃描，清空 `stack`，進入階段 3 輸出刷新 |
 
 ### 3.4 嚴格三階段掃描週期（`vm.step(inputs, dtMs)`）
-1. **階段 1（輸入取樣）**：將 `inputs` 快照寫入 `X`；若 `scanCount > 0` 則累加 `elapsedMs += dtMs`（確保第 1 掃描週期在 `t = 0ms` 時 `M8002 === true`）；更新 `M8000`、`M8002`、`M8011`–`M8014`。
+1. **階段 1（輸入取樣）**：將 `inputs` 快照寫入 `X`；若 `scanCount > 0` 則累加 `elapsedMs += dtMs`（確保第 1 掃描週期在 `t = 0ms` 時 `M8002 === true`、`M8003 === false`）；更新 `M8000`、`M8002`、`M8003`、`M8011`–`M8014`。
 2. **階段 2（指令執行）**：清空 `stack`，由 `step = 0` 依序執行至 `END`（跨 Rung `rungIndex` 切換時清空 `stack` 以確保堆疊隔離），更新 `M`、`T`、`C`、`S` 與 `Y` 映象區（註：掃描過程中讀取 `Y` 接點應反映當下映象區數值，但外部硬體負載要等階段 3 才刷新）。
 3. **階段 3（輸出刷新）**：回傳本週期最終 `Y` 映象區快照（淺拷貝），`scanCount += 1`。
 

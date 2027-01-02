@@ -824,6 +824,21 @@ export function parseLadderCommand(rawInput: string): ParsedLadderCommandResult 
         },
       };
     }
+    if (
+      startAddr.device.family === 'C' &&
+      (HSC_COUNTERS.has(startAddr.device.value) ||
+        HSC_COUNTERS.has(endAddr.device.value)) &&
+      startAddr.device.value !== endAddr.device.value
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_RANGE',
+          message: `ZRST 不可跨越一般計數器（C0–C${MAX_C}）與高速計數器（C253）區間：${startAddr.device.normalized}..${endAddr.device.normalized}`,
+          badToken: rawEnd,
+        },
+      };
+    }
 
     return {
       ok: true,

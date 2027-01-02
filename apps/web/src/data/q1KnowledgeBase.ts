@@ -14,7 +14,7 @@ export const TAIWAN_01300_GLOSSARY = `
 - 常閉 b 接點（NC, Normally Closed）：未動作時閉合、動作時斷開（外部接 NC 時正常態輸入為 ON，程式若保護常態導通應改寫常開 LD/AND，避免與 ANI 雙重反轉）。
 - 積熱電驛（TH-RY / TH1~TH3）：過載保護元件，01300 官方規定須接 NC（斷線即跳脫 Fail-Safe）。
 - 安全電驛模組（XPS-AF / SR）：雙通道急停監控模組，搭配 CB1(並接 CH1) 與 CB2(串接 CH2) 驗證備援性與啟動檢查，由外掛 DC 24V POWER 供電至 A1/A2，以 13-14 進 PLC 輸入、23-24 切斷 MC1~MC3。
-- 步進階梯圖（STL S0~S499 / RET）：三菱 FX 順控狀態區間，於 STL Sa 內執行 SET Sb 自動復位 Sa，支援並行雙步進（如 S0 → SET S20 + SET S80），異狀態可重複 OUT 同一線圈。
+- 步進階梯圖（STL S0~S599 / RET）：三菱 FX 順控狀態區間，於 STL Sa 內執行 SET Sb 自動復位 Sa，支援並行雙步進（如 S0 → SET S20 + SET S80），異狀態可重複 OUT 同一線圈。
 - 積算計時器（T246~T255）：T250~T255 為 100ms 斷電保持型積算計時器（急停或離開 STL 時保留累計時間，僅於 RST / ZRST 時歸零），對應 01300 第 1 題急停剩餘計時延續需求。
 - 八進位定址（Octal）：三菱 FX 之 X/Y 僅含 0~7（X0~X7、X10~X17、Y0~Y7、Y10~Y17），嚴禁 X8/X9/Y8/Y9。
 `.trim();

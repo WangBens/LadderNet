@@ -269,9 +269,52 @@ function applySerialContactToGrid(
   };
 }
 
+function getContactOwnerAt(
+  rung: RungGrid,
+  row: number,
+  col: number,
+): { anchorCol: number; span: number } | null {
+  if (row < 0 || row >= rung.rows || col < 0 || col >= rung.cols - 1) return null;
+  const direct = rung.cells[row]?.[col];
+  if (direct?.kind === 'CONTACT') {
+    return { anchorCol: col, span: getContactSpan(direct.node) };
+  }
+  const spanOwner = getCellSpanOwner(rung, row, col);
+  if (spanOwner !== null && spanOwner.symbol.kind === 'CONTACT') {
+    return { anchorCol: spanOwner.anchorCol, span: spanOwner.span };
+  }
+  return null;
+}
+
+function checkRowJoinableToRightCol(
+  rung: RungGrid,
+  rowIdx: number,
+  startCol: number,
+  rightCol: number,
+): string | null {
+  if (rowIdx < 0 || rowIdx >= rung.rows) return null;
+  for (let colCheck = startCol; colCheck < rightCol; colCheck += 1) {
+    const sym = rung.cells[rowIdx]?.[colCheck];
+    if (sym === null || sym === undefined) continue;
+    if (sym.kind !== 'CONTACT') {
+      return `列 ${rowIdx} 欄 ${colCheck} 包含非接點元件，無法直接建立跨欄並聯匯流`;
+    }
+    const symSpan = getContactSpan(sym.node);
+    if (colCheck + symSpan > rightCol) {
+      return `列 ${rowIdx} 欄 ${colCheck} 的多欄比較接點跨出右側匯流欄 ${rightCol}，無法直接並聯`;
+    }
+  }
+  const straddlingRight = isReservedByMultiCellSpan(rung, rowIdx, rightCol);
+  if (straddlingRight !== null) {
+    return `列 ${rowIdx} 欄 ${rightCol} 已被多欄元件跨欄佔用，無法於此繪製並聯縱線`;
+  }
+  return null;
+}
+
 /**
- * 三態智慧並聯接點寫入（OR / ORI / ORP / ORF）：
- * - 嚴格防呆：col === 0 為永久左母線，絕不寫入 vWires[r][0]，僅連接右側 vWires[r][1]。
+ * 三態智慧並聯接點寫入（OR / ORI / ORP / ORF / OR= / OR> 等）：
+ * - 嚴格防呆：col === 0 為永久左母線，絕不寫入 vWires[r][0]，僅連接右側 vWires[r][rightCol]。
+ * - 支援 3 格比較接點（CONTACT_CMP）與一般 1 格接點混排並聯，並補上越界與碰撞保護。
  * - 支援 3 支以上連續並聯盲打（如 ld x0 -> or y0 -> or m0 -> ani x1 -> out y0）。
  */
 function applyParallelContactToGrid(
@@ -302,28 +345,84 @@ function applyParallelContactToGrid(
       error: '步進階梯 [STL] 佔用欄 0–1，請於欄 2 起執行並聯',
     };
   }
+
+  const contactSpan = getContactSpan(contact);
   const aboveHasElement =
     r > 0 &&
     c < outCol &&
     (orig.cells[r - 1]?.[c] !== null || orig.hWires[r - 1]?.[c] === true);
-  const leftHasContact =
-    c > 0 && orig.cells[r]?.[c - 1]?.kind === 'CONTACT';
+  const leftContactOwner = c > 0 ? getContactOwnerAt(orig, r, c - 1) : null;
 
   // 情況 A：游標在既有接點／導線正下方的空白格
-  const contactSpan = getContactSpan(contact);
-  if (curCell === null && aboveHasElement && c + contactSpan <= outCol) {
+  if (curCell === null && aboveHasElement) {
+    const aboveContactOwner = getContactOwnerAt(orig, r - 1, c);
+    const aboveSpan =
+      aboveContactOwner !== null && aboveContactOwner.anchorCol === c
+        ? aboveContactOwner.span
+        : 1;
+    const blockSpan = Math.max(aboveSpan, contactSpan);
+    const rightCol = c + blockSpan;
+
+    if (rightCol > outCol) {
+      return {
+        ok: false,
+        error: `並聯接點需佔用 ${blockSpan} 欄（欄 ${c}–${rightCol - 1}），超出輸出欄左側可用範圍（最多至欄 ${outCol - 1}）`,
+      };
+    }
+    for (let dc = 0; dc < contactSpan; dc += 1) {
+      if (
+        orig.cells[r]?.[c + dc] !== null ||
+        isReservedByMultiCellSpan(orig, r, c + dc) !== null
+      ) {
+        return {
+          ok: false,
+          error: `儲存格 (${r}, ${c + dc}) 已被佔用，無法放置 ${contactSpan} 欄並聯接點`,
+        };
+      }
+    }
+    const aboveErr = checkRowJoinableToRightCol(orig, r - 1, c, rightCol);
+    if (aboveErr !== null) {
+      return { ok: false, error: aboveErr };
+    }
+    if (isReservedByMultiCellSpan(orig, r, rightCol) !== null) {
+      return {
+        ok: false,
+        error: `儲存格 (${r}, ${rightCol}) 已被多欄元件佔用，無法連接右側並聯縱線`,
+      };
+    }
+
     const updated = updateRung(grid, cursor.rungIdx, (rung) => {
       const next = ensureMinRowsInRung(rung, r + 1);
       next.cells[r]![c] = { kind: 'CONTACT', node: { ...contact } };
       for (let dc = 0; dc < contactSpan; dc += 1) {
         next.hWires[r]![c + dc] = false;
       }
+      if (contactSpan < blockSpan) {
+        for (let colFill = c + contactSpan; colFill < rightCol; colFill += 1) {
+          if (
+            next.cells[r]![colFill] === null &&
+            isReservedByMultiCellSpan(next, r, colFill) === null
+          ) {
+            next.hWires[r]![colFill] = true;
+          }
+        }
+      }
+      if (aboveSpan < blockSpan) {
+        for (let colFill = c + aboveSpan; colFill < rightCol; colFill += 1) {
+          if (
+            next.cells[r - 1]![colFill] === null &&
+            isReservedByMultiCellSpan(next, r - 1, colFill) === null
+          ) {
+            next.hWires[r - 1]![colFill] = true;
+          }
+        }
+      }
       // 邊界防呆 #1：col === 0 永不寫入 vWires[r - 1][0]
       if (c > 0) {
         next.vWires[r - 1]![c] = true;
       }
-      if (c + contactSpan < next.cols) {
-        next.vWires[r - 1]![c + contactSpan] = true;
+      if (rightCol < next.cols) {
+        next.vWires[r - 1]![rightCol] = true;
       }
       return next;
     });
@@ -333,52 +432,118 @@ function applyParallelContactToGrid(
       nextCursor: {
         rungIdx: cursor.rungIdx,
         row: r,
-        col: Math.min(c + contactSpan, outCol),
+        col: Math.min(rightCol, outCol),
       },
       modifiedRungIdx: cursor.rungIdx,
     };
   }
 
-  // 情況 B（直接停在既有接點上）或 情況 C（剛打完接點游標自動右移至空白格，支援 3+ 支連續並聯盲打）
+  // 情況 B（直接停在既有接點上）或 情況 C（剛打完接點游標自動右移至空白格，支援 3+ 支連續並聯與多欄比較接點盲打）
   const isCaseB = curCell?.kind === 'CONTACT' && c < outCol;
-  const isCaseC = curCell === null && leftHasContact;
+  const isCaseC = curCell === null && leftContactOwner !== null;
 
   if (isCaseB || isCaseC) {
-    const anchorCol = isCaseB ? c : c - 1;
-    let placedRow = r + 1;
+    const anchorCol = isCaseB ? c : leftContactOwner!.anchorCol;
+    const topSpan = isCaseB
+      ? getContactSpan(curCell!.node)
+      : leftContactOwner!.span;
+    const blockSpan = Math.max(topSpan, contactSpan);
+    const rightCol = anchorCol + blockSpan;
+
+    if (rightCol > outCol) {
+      return {
+        ok: false,
+        error: `並聯接點需佔用 ${blockSpan} 欄（欄 ${anchorCol}–${rightCol - 1}），超出輸出欄左側可用範圍（最多至欄 ${outCol - 1}）`,
+      };
+    }
+
+    const topJoinErr = checkRowJoinableToRightCol(orig, r, anchorCol, rightCol);
+    if (topJoinErr !== null) {
+      return { ok: false, error: topJoinErr };
+    }
+
+    // 沿著既有並聯堆疊往下找到第一個可放入的新列
+    let walkRow = r + 1;
+    while (walkRow < orig.rows) {
+      const rowCell = orig.cells[walkRow]?.[anchorCol];
+      if (rowCell?.kind !== 'CONTACT') break;
+      const rowSpan = getContactSpan(rowCell.node);
+      const leftLinked = anchorCol === 0 || orig.vWires[walkRow - 1]?.[anchorCol] === true;
+      const rightLinked =
+        orig.vWires[walkRow - 1]?.[anchorCol + rowSpan] === true ||
+        orig.vWires[walkRow - 1]?.[rightCol] === true;
+      if (!leftLinked || !rightLinked) break;
+      walkRow += 1;
+    }
+    const placedRow = walkRow;
+
+    // 保護多欄比較接點內部不被既有縱線切穿（anchorCol + 1 .. anchorCol + contactSpan - 1）
+    if (contactSpan > 1 && placedRow < orig.rows) {
+      for (let cc = anchorCol + 1; cc < anchorCol + contactSpan; cc += 1) {
+        if (orig.vWires[placedRow - 1]?.[cc] === true) {
+          return {
+            ok: false,
+            error: `列 ${placedRow} 欄 ${cc} 已有縱向連線穿過，無法在此放入 ${contactSpan} 欄並聯比較接點`,
+          };
+        }
+      }
+    }
 
     const updated = updateRung(grid, cursor.rungIdx, (rung) => {
-      // 沿著既有並聯堆疊往下找到第一個可放入的新列
-      let walkRow = r + 1;
-      while (
-        walkRow < rung.rows &&
-        rung.cells[walkRow]?.[anchorCol]?.kind === 'CONTACT' &&
-        (anchorCol === 0 || rung.vWires[walkRow - 1]?.[anchorCol] === true) &&
-        rung.vWires[walkRow - 1]?.[anchorCol + 1] === true
-      ) {
-        walkRow += 1;
+      let needInsert = false;
+      if (placedRow < rung.rows) {
+        for (let colCheck = anchorCol; colCheck < rightCol; colCheck += 1) {
+          if (
+            rung.cells[placedRow]?.[colCheck] !== null ||
+            rung.hWires[placedRow]?.[colCheck] === true ||
+            isReservedByMultiCellSpan(rung, placedRow, colCheck) !== null
+          ) {
+            needInsert = true;
+            break;
+          }
+        }
       }
-      placedRow = walkRow;
-
-      const needInsert =
-        placedRow < rung.rows &&
-        (rung.cells[placedRow]?.[anchorCol] !== null ||
-          rung.hWires[placedRow]?.[anchorCol] === true);
 
       const next = needInsert
         ? insertRowAt(rung, placedRow)
         : ensureMinRowsInRung(rung, placedRow + 1);
 
       next.cells[placedRow]![anchorCol] = { kind: 'CONTACT', node: { ...contact } };
-      next.hWires[placedRow]![anchorCol] = false;
+      for (let dc = 0; dc < contactSpan; dc += 1) {
+        next.hWires[placedRow]![anchorCol + dc] = false;
+      }
+
+      // 若新並聯接點較窄（例如 1 格接點並聯於 3 格比較接點下方），右側補齊橫線至 rightCol
+      if (contactSpan < blockSpan) {
+        for (let colFill = anchorCol + contactSpan; colFill < rightCol; colFill += 1) {
+          if (
+            next.cells[placedRow]![colFill] === null &&
+            isReservedByMultiCellSpan(next, placedRow, colFill) === null
+          ) {
+            next.hWires[placedRow]![colFill] = true;
+          }
+        }
+      }
+
+      // 若上方主幹接點較窄（例如 1 格接點並聯 3 格比較接點），上方主幹空隙補齊橫線至 rightCol
+      if (topSpan < blockSpan) {
+        for (let colFill = anchorCol + topSpan; colFill < rightCol; colFill += 1) {
+          if (
+            next.cells[r]![colFill] === null &&
+            isReservedByMultiCellSpan(next, r, colFill) === null
+          ) {
+            next.hWires[r]![colFill] = true;
+          }
+        }
+      }
 
       // 從主幹列 r 連續向下連接縱線至 placedRow（嚴格遵守 anchorCol === 0 不寫 vWires[*][0]）
       for (let rr = r; rr < placedRow; rr += 1) {
         if (anchorCol > 0) {
           next.vWires[rr]![anchorCol] = true;
         }
-        if (anchorCol + 1 < next.cols) {
-          next.vWires[rr]![anchorCol + 1] = true;
+        if (rightCol < next.cols) {
+          next.vWires[rr]![rightCol] = true;
         }
       }
       return next;
@@ -387,13 +552,13 @@ function applyParallelContactToGrid(
     return {
       ok: true,
       grid: ensureTrailingBlankRung(updated),
-      // 情況 C 保持游標於主幹 (r, c) 方便接續打 or m0 / ani x1 / out y0；情況 B 移至新並聯接點右側相鄰格
+      // 情況 C 保持游標於主幹 (r, rightCol) 方便接續打 or / ani / out；情況 B 移至新並聯接點右側相鄰格
       nextCursor: isCaseC
-        ? { rungIdx: cursor.rungIdx, row: r, col: c }
+        ? { rungIdx: cursor.rungIdx, row: r, col: Math.min(rightCol, outCol) }
         : {
             rungIdx: cursor.rungIdx,
             row: placedRow,
-            col: Math.min(anchorCol + 1, outCol),
+            col: Math.min(rightCol, outCol),
           },
       modifiedRungIdx: cursor.rungIdx,
     };

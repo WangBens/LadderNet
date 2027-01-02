@@ -94,7 +94,7 @@ const Q4_RULE_BY_FAIL_CODE: Record<string, Q1RagRuleEntry> = {
     officialRule:
       '出料階段須於停電保持區（M500 與 D210/D211）記錄出料旗標與 32-bit RTC 秒數（D8015×3600 + D8014×60 + D8013）；復電 M8002 計算停電秒差 ≤ 5 秒時，直接恢復開閘出料至歸零關門。',
     offlineChecklist: [
-      '確認出料旗標使用 FX3U 停電保持區 M500–M599、時間戳使用 D200–D511。',
+      '確認出料旗標使用 FX3U 停電保持區 M500–M1023、時間戳使用 D200–D511。',
       '確認 M8002 冷重啟當掃描尚未覆寫舊時間戳（須串 ANI M8002），且秒差運算使用 32-bit DADD/DSUB。',
     ],
   },

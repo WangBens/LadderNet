@@ -106,7 +106,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '一',
     title: '項次 一：受電初始待機狀態（全停、HMI 7 燈全綠）',
     primaryChecksCount: 2,
-    secondaryWeight: 8,
+    secondaryWeight: 1,
     rows: [
       {
         order: '1',
@@ -122,7 +122,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '二',
     title: '項次 二：自動交替抽水（COS1=1）與蓄水池缺水保護',
     primaryChecksCount: 10,
-    secondaryWeight: 12,
+    secondaryWeight: 6,
     rows: [
       {
         order: '1',
@@ -154,7 +154,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '三',
     title: '項次 三：手動交替抽水（COS1=0）PB2 啟停輪換',
     primaryChecksCount: 8,
-    secondaryWeight: 8,
+    secondaryWeight: 4,
     rows: [
       {
         order: '1',
@@ -178,7 +178,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '四',
     title: '項次 四：緊急抽水（COS1=2）雙機同步運轉',
     primaryChecksCount: 4,
-    secondaryWeight: 6,
+    secondaryWeight: 2,
     rows: [
       {
         order: '1',
@@ -194,7 +194,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '五',
     title: '項次 五：單機過載自動換機 ＋ BZ 1Hz 響 10 秒自動停',
     primaryChecksCount: 4,
-    secondaryWeight: 8,
+    secondaryWeight: 4,
     otherDefectClause: '§7.3 TH1/TH2 須為常閉（NC）斷線即跳脫接法。',
     rows: [
       {
@@ -219,7 +219,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '六',
     title: '項次 六：雙機過載全停 ＋ BZ 1Hz 持續響至按 PB1 消音',
     primaryChecksCount: 6,
-    secondaryWeight: 8,
+    secondaryWeight: 3,
     rows: [
       {
         order: '1',
@@ -243,7 +243,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '七',
     title: '項次 七：EMS 急停與 §7.2 TH 未復歸解除（1Hz 閃紅燈）',
     primaryChecksCount: 4,
-    secondaryWeight: 8,
+    secondaryWeight: 4,
     otherDefectClause: '§7.2 TH 未復歸下解除 EMS 或重啟 PLC：對應過載燈 1Hz 閃紅、BZ 停響。',
     rows: [
       {
@@ -268,7 +268,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '八',
     title: '項次 八：§7.4(1) PLC 輸出確認（CB1 跳開 / 強制吸合鎖定）',
     primaryChecksCount: 8,
-    secondaryWeight: 10,
+    secondaryWeight: 4,
     otherDefectClause: '§7.4(1) 任何輸出確認異常持續 2s：全負載 OFF、全 7 燈亮綠、操作無效，僅 NFB 重開可復歸。',
     rows: [
       {
@@ -293,7 +293,7 @@ export const Q2_OFFICIAL_RUBRIC_ITEMS: ReadonlyArray<Q2OfficialRubricItem> = [
     caseId: '九',
     title: '項次 九：§7.4(2) 未運轉電動機 TH 動作鎖定',
     primaryChecksCount: 6,
-    secondaryWeight: 6,
+    secondaryWeight: 2,
     otherDefectClause: '§7.4(2) 未運轉馬達 TH 動作屬異常訊號，立即全停全綠鎖定，僅 NFB 重開可復歸。',
     rows: [
       {

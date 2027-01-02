@@ -1,5 +1,5 @@
 import type { FailureReportItem } from '@laddernet/core-grader';
-import type { LadderProgram } from '@laddernet/core-plc';
+import type { HmiScreenConfig, LadderProgram } from '@laddernet/core-plc';
 import type { Netlist } from '@laddernet/core-wiring';
 import {
   q1GoldenLadder,
@@ -588,5 +588,103 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
     expect(adprwSlice.includedRungIndices).toContain(0); // D8420 / D8421 主母線初始化必帶入
     expect(adprwSlice.includedRungIndices).toContain(2); // ADPRW + MOV D100 D2
     expect(adprwSlice.includedRungIndices).not.toContain(1); // 無關階梯排除
+  });
+
+  it('Hardening v5: slices Q2 HMI BIT_LAMP bound to physical input X6 via forcedInputAddrs without MISSING_OUTPUT_WIRING', () => {
+    const emsX6Hmi: HmiScreenConfig = {
+      ...q2GoldenHmi,
+      elements: q2GoldenHmi.elements.map((el) =>
+        el.kind === 'BIT_LAMP' && el.targetId === 'EMS'
+          ? { ...el, device: 'X6', invert: true }
+          : el,
+      ),
+    };
+
+    const emsSlice = sliceForFailure(
+      q2GoldenNetlist,
+      q2GoldenLadderStl,
+      makeFailure({
+        caseName: '七、EMS 急停與 TH 未復歸解除',
+        failCode: 'ERR_Q2_EMS_STOP',
+        failedComponent: 'EMS',
+      }),
+      { questionId: 'q2', hmiConfig: emsX6Hmi },
+    );
+
+    expect(emsSlice.rungs.length).toBeGreaterThan(0);
+    expect(emsSlice.wiringSummaryText).toContain('[相關 HMI 元件綁定]');
+    expect(emsSlice.wiringSummaryText).toContain('EMS (BIT_LAMP) -> X6');
+    expect(emsSlice.staticHints.some((h) => h.code === 'MISSING_OUTPUT_WIRING')).toBe(false);
+  });
+
+  it('Hardening v5: handles Q3 SERVO compliance slicing/hints and keeps M8003 non-expandable', () => {
+    // 1. Q3 failedComponent='SERVO' + failCode='ERR_SERVO_OPC_MISSING' 須切出有效階梯並給出 COMPLIANCE_WIRING_FAULT 離線指引
+    const servoSlice = sliceForFailure(
+      q3GoldenNetlist,
+      q3GoldenLadderStl,
+      makeFailure({
+        caseName: '§9 其他規定（伺服驅動器 CN1 接線）',
+        failCode: 'ERR_SERVO_OPC_MISSING',
+        failedComponent: 'SERVO',
+        errorMsg: '缺少 CN1-7 (OPC) → DC 24V+ 接線',
+      }),
+      { questionId: 'q3', hmiConfig: q3BuiltinHmi },
+    );
+    expect(servoSlice.rungs.length).toBeGreaterThan(0);
+    const opcHint = servoSlice.staticHints.find((h) => h.code === 'COMPLIANCE_WIRING_FAULT');
+    expect(opcHint).toBeDefined();
+    expect(opcHint?.detail).toContain('OPC');
+    expect(opcHint?.detail).toContain('SG');
+
+    // 同步確認其餘 Q3 合規錯誤碼亦觸發 COMPLIANCE_WIRING_FAULT
+    for (const [failCode, failedComponent, expectedKeyword] of [
+      ['ERR_LIMIT_NOT_LIGHT_ON_NC', 'LSL', 'Light-ON'],
+      ['ERR_DOG_NOT_DARK_ON_NO', 'DOG', 'Dark-ON'],
+      ['MPG_X5_CONFLICT', 'MPG', 'X5'],
+    ] as const) {
+      const s = sliceForFailure(
+        q3GoldenNetlist,
+        q3GoldenLadderStl,
+        makeFailure({
+          caseName: '§9 其他規定',
+          failCode,
+          failedComponent,
+        }),
+        { questionId: 'q3', hmiConfig: q3BuiltinHmi },
+      );
+      const hint = s.staticHints.find((h) => h.code === 'COMPLIANCE_WIRING_FAULT');
+      expect(hint, `${failCode} should emit COMPLIANCE_WIRING_FAULT`).toBeDefined();
+      expect(hint?.detail).toContain(expectedKeyword);
+    }
+
+    // 2. M8003 屬唯讀系統繼電器，讀取 M8003 時絕不排入待展開寫入依賴佇列
+    const m8003Prog: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          comment: '使用 M8003 驅動 Y0',
+          condition: { type: 'CONTACT_NO', operand: 'M8003' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+        {
+          rungIndex: 1,
+          comment: '合成異常寫入 M8003（若 M8003 被當成可展開內部繼電器就會被誤拉入）',
+          condition: { type: 'CONTACT_NO', operand: 'X1' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'M8003' } }],
+        },
+      ],
+    };
+    const m8003Slice = sliceForFailure(
+      q1GoldenNetlist,
+      m8003Prog,
+      makeFailure({
+        caseName: '測試 M8003',
+        failCode: 'ERR_TEST',
+        failedComponent: 'Y0',
+      }),
+      { questionId: 'q1' },
+    );
+    expect(m8003Slice.includedRungIndices).toEqual([0]);
+    expect(m8003Slice.includedRungIndices).not.toContain(1);
   });
 });

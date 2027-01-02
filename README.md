@@ -7,7 +7,7 @@
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0ea5e9?style=for-the-badge&logo=githubpages&logoColor=white)](https://wangbens.github.io/LadderNet/)
 [![CI Status](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml)
-[![Tests](https://img.shields.io/badge/Vitest-276%20Passed%20(53%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
+[![Tests](https://img.shields.io/badge/Vitest-282%20Passed%20(53%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20%7C%20Zero%20any-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](#架構設計與核心原則)
 [![Zero Backend](https://img.shields.io/badge/Architecture-100%25%20Client--Side-facc15?style=for-the-badge&logo=vite&logoColor=black)](#系統架構)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
@@ -149,7 +149,7 @@ flowchart TB
 - **3-Pass 接觸器不動點收斂（`stepClosedLoop`）**：單一 20ms 週期內自動收斂「PLC 輸出 `Y` → `MC` 線圈吸合 → `MC` 輔助接點閉合 → 運轉燈亮起／`MC-a` 回授輸入確認」與 HMI 雙向狀態同步，確保無頭批改、動作導覽與實機模擬三端完全一致。
 - **訊號頻譜與相位分析（`signal-analyzer.ts`）**：精準檢核恆亮、熄滅、**1Hz 閃爍占空比** 與 **180° 反相交互閃爍（`antiPhaseWith`）**，明確區分恆響與 1Hz 斷續響（含第 2 題單機過載 10 秒自動停響 vs 雙機過載持續斷續響至按 `PB1`）。
 - **黑箱硬體與 HMI 合規探測器（`compliance.ts`）**：自動注入破壞探針檢驗 Q1 §4（`PL1–PL3` 必串 `MC` 輔點、`TH1–TH3` Fail-Safe NC、`EMO` 必經 `SR`）、Q2 §7.3／§7.4（`TH1/TH2/EMS` Fail-Safe NC、7 吋 HMI 5 項合規、`CB1`/`CB2` 斷線與 `MC` 意外吸合輸出確認鎖定）、Q3 §9（`LSL`/`LSR` Light-ON NC、`DOG` Dark-ON、`EMS` 1b、`OPC`/`SG`、`X5` 空置）、Q4 §2（`PB4`/`TH` 1b NC、`RS-485` 與混壓 COM 隔離）與 Q5 §6（`PL1`/`PL2` 經 `MC` 雙合法接法、`MC1↔MC2` 外部常閉互鎖、`TH` 1b、`§6.4` 開機過載與 `§6.5` 輸出確認）。
-- **雙軌評分與插件化架構（`question-registry.ts`）**：嚴格對齊官方評審表——**第 1 題 11 大項（主 157/157 0 容錯、次 ≤ 13/65）**、**第 2 題 9 大項（主 0 容錯、次 ≤ 10 項）**、**第 3 題 9 大項（主 0 容錯、次 ≤ 21/107）**、**第 4 題 5 大項（主 0 容錯、次 ≤ 11/55，含雙跨點 RTC 停電測試）** 與 **第 5 題 12 大項（主 0 容錯、次 ≤ 21/101）**，整套黑箱批改於瀏覽器端不到 0.5 秒完成。
+- **雙軌評分與插件化架構（`question-registry.ts`）**：嚴格對齊官方評審表——**第 1 題 11 大項（主 157/157 0 容錯、次 ≤ 13/65）**、**第 2 題 9 大項（主 0 容錯、次 ≤ 6/30）**、**第 3 題 9 大項（主 0 容錯、次 ≤ 22/107）**、**第 4 題 5 大項（主 0 容錯、次 ≤ 11/55，含雙跨點 RTC 停電測試）** 與 **第 5 題 12 大項（主 0 容錯、次 ≤ 21/101）**，整套黑箱批改於瀏覽器端不到 0.5 秒完成。
 
 ### 5. `apps/web` — 智慧避障／分軌／圓弧跳線引擎與擬真器具庫（`wireGeometry.ts` & `hardware/`）
 - **三階段正交走線管線**：
@@ -264,7 +264,7 @@ pnpm --filter @laddernet/web dev
 # 全工作區 TypeScript 嚴格編譯檢查（含前端打包）
 pnpm typecheck
 
-# 執行全部 53 組測試檔（276 項單元、整合與破壞變異測試）
+# 執行全部 53 組測試檔（282 項單元、整合與破壞變異測試）
 pnpm test
 
 # 正式生產建置
@@ -293,13 +293,13 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 | **`T200–T245`** | 46 點 | 10ms 通用型 | 驅動斷開或離開 `STL` 立即歸零 |
 | **`T246–T249`** | 4 點 | 1ms 積算型 | 斷電／停掃／離開 `STL` 保持累計值，僅由 `RST`/`ZRST` 歸零 |
 | **`T250–T255`** | 6 點 | 100ms 積算型 | 斷電／停掃／離開 `STL` 保持累計值，僅由 `RST`/`ZRST` 歸零 |
-| **`C0–C199` / `C253`** | 200+1 點 | 16/32-bit 計數器 | `C0–C99` 一般區、`C100–C199` 與 `C253`（兩相高速手搖輪 `X3/X4`）為停電保持區 |
+| **`C0–C199` / `C253`** | 200+1 點 | 16/32-bit 計數器 | `C0–C99` 一般區、`C100–C199` 與 `C253`（兩相高速手搖輪 `X3/X4`）為停電保持區；`C0–C199` 採 FX3U 達值鎖定（`K0` 同 `K1`）與同掃描 `RST`/`ZRST` 封鎖 |
 | **`D0–D599` / `D8340` / `D8350`** | 暫存器 | 16/32-bit 有號二補數 | 支援一般資料暫存器與伺服軸一／軸二 32 位元目前脈波位置暫存器 |
 
 ### 支援指令與免前綴簡寫直打
 - **接點與邏輯**：`LD`、`LDI`、`LDP`、`LDF`、`AND`、`ANI`、`ANDP`、`ANDF`、`OR`、`ORI`、`ORP`、`ORF`、`ANB`、`ORB`、`MPS`、`MRD`、`MPP`、`INV`
 - **輸出與應用**：`OUT`、`OUT T K/D` (`TMR`)、`OUT C K` (`CNT`)、`CMP`、`MOV`、`DMOV`、`ADD`、`SUB`、`MUL`、`DIV`、`DMUL`、`DDIV`、`SET`、`RST`、`PLS`、`PLF`、`ALTP`、`ZRST`、`STL`、`RET`、`END`
-- **伺服定位與通訊（5～6 格指令）**：`DDRVA`、`DDRVI`、`DZRN`、`PLSY`、`DPLSY`（雙軸定位）、`DSW`（4 位 BCD 指撥掃描）、`ADPRW`（Modbus RTU 讀寫 ＋ `Hxxxx` 十六進位常數 ＋ 停電保持區 `M500–M599`/`S500–S599`/`D200–D511` ＋ 確定性 RTC `D8013–D8019`）
+- **伺服定位與通訊（5～6 格指令）**：`DDRVA`、`DDRVI`、`DZRN`、`PLSY`、`DPLSY`（雙軸定位）、`DSW`（4 位 BCD 指撥掃描）、`ADPRW`（Modbus RTU 讀寫 ＋ `Hxxxx` 十六進位常數 ＋ 停電保持區 `M500–M1023`/`S500–S599`/`C100–C199`/`C253`/`D200–D511` ＋ 確定性 RTC `D8013–D8019`）
 - **免前綴簡寫直打**：
   - 輸入 `x1` / `t250` / `c0` / `m10` / `s20` → 自動寫入**常開接點**
   - 輸入 `y1` / `y14` → 自動寫入**輸出線圈**並向右補線換行
@@ -355,7 +355,7 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 | **`packages/core-slicer`** | 跨層 MC 輔點連動切片、Q2 虛擬 HMI 燈號／Q3 滑台 `SLIDE`／32-bit `D` 暫存器追蹤、循環 STL 防膨脹、NC+ANI 與單顆 `TH` 偵測、64-bit FNV-1a 指紋 | ✅ Passing |
 | **`apps/web` & `tests/integration`** | 14px 平行分軌／避障／圓弧跳線與 T 字圓點、7" HMI 與分題存檔、階梯圖 `.json` 無損匯出／匯入、Q3/Q4/Q5 三態審核、`FAIL_CODE_LABELS` 全覆蓋與閉迴路整合測試 | ✅ Passing |
 
-> 目前共 **53 個測試檔、276 項測試 100% 通過**（`CorePurityHits = 0`，涵蓋 Q1–Q5 黃金解、傳統解、FX3U 實機一致性 `CNT/RST/M8003/M0–M1023/C0–C199/MPS`、雙跨點 RTC、1/2-Word ADPRW、虛擬 HMI／滑台／32-bit `D` 切片、Q5 半接線與互鎖三態審核與 `FAIL_CODE_LABELS` 全覆蓋檢核），且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
+> 目前共 **53 個測試檔、282 項測試 100% 通過**（`CorePurityHits = 0`，涵蓋 Q1–Q5 黃金解、傳統解、FX3U 實機一致性 `CNT/RST/M8003/M0–M1023/C0–C199/MPS`、雙跨點 RTC、1/2-Word ADPRW、3 格 `OR=/OR>` 並聯與 `ZRST` 跨區間即時防呆、虛擬 HMI 綁定 `X`／`SERVO` 切片與 Q3 離線合規提示、Q4 `CHECK_DSW_4DIGIT_BCD` 與 Q5 互鎖三態審核與 `FAIL_CODE_LABELS` 全覆蓋檢核），且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
 
 ---
 
@@ -370,7 +370,7 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 - [x] **Phase 5.1 – 5.2**：按題按關卡 Code Splitting（入口 chunk 僅 ~30 kB）＋ 核心巨檔瘦身與 `docs/CODEBASE_MAP.md` ＋ 正式開放 **01300 第 3 題「多段行程教導運轉定位與顯示控制」** 完整 4 關卡（`FX3U-32MT` 電晶體汲極、`SDE-010A2` 伺服 CN1 四迴路、四端子光電、手搖輪 `C253`、5 格定位指令 `DDRVA/DDRVI/DZRN`、內建雙頁數值 HMI、滾珠螺桿滑台動畫與 9 大項 107 點黑箱批改）
 - [x] **Phase 5.3**：全站專業工業風 UI 淨化（去霓虹外發光、嚴格狀態色紀律）、第 3 題單屏零捲動與圖三經典藍底內嵌滑台 HMI、純旋轉 MPG、寬敞走線與跨題階梯圖 `.json` 匯出／匯入
 - [x] **Phase 6.1 – 6.2**：正式開放 **01300 第 4 題「粉料秤重控制系統」** 完整 4 關卡（`FX3U-32MR` 混壓＋右側 CH2 RS-485、永宏 `FBs-1HLC5` 秤重模組、`DSW` 5 格 / `ADPRW` 6 格、FX3U 停電保持區與確定性 RTC、圖 4-7 單頁嵌入式儲料桶 HMI、動態粉料秤重機構 SVG、指撥／VR 控制、斷電 3s/10s 實測與 5 大項 55 點批改）＋ 第 2、3、4 題全雙視口單屏零捲動精修
-- [x] **Phase 7.1 – 7.2 ＋ 核心硬化（Hardening Pass v1–v4）**：正式開放 **01300 第 5 題「自動門開閉控制」** 完整 4 關卡（`FX3U-32MR` 免外掛 PSU、2a2b 獨立 `a/b` 輔助接點、§6.1 `PL1/PL2` 經 `MC` 雙合法接法、§6.2 外部常閉互鎖、§6.3 `TH 1b`、§6.4 開機過載、§6.5 輸出確認、門洞直點活體感測 `PH` 與 12 大項 101 點批改）＋ 全站 Q1–Q5 核心 FX3U VM（`CNT`/`RST`/`M8003`/`M0–M1023`/`C0–C199`/`MPS` 11 層）/ 黃金解 / 雙跨點 RTC / `ADPRW` 1/2-Word 相容 / 虛擬 HMI 與 32-bit `D` 反向切片 / Q4–Q5 三態審核與大廳口徑統一 / `FAIL_CODE_LABELS` 全覆蓋強化
+- [x] **Phase 7.1 – 7.2 ＋ 核心硬化（Hardening Pass v1–v5）**：正式開放 **01300 第 5 題「自動門開閉控制」** 完整 4 關卡（`FX3U-32MR` 免外掛 PSU、2a2b 獨立 `a/b` 輔助接點、§6.1 `PL1/PL2` 經 `MC` 雙合法接法、§6.2 外部常閉互鎖、§6.3 `TH 1b`、§6.4 開機過載、§6.5 輸出確認、門洞直點活體感測 `PH` 與 12 大項 101 點批改）＋ 全站 Q1–Q5 核心 FX3U VM（`CNT`/`RST`/`M8003`/`M0–M1023`/`C0–C199`/`MPS` 11 層）/ 黃金解 / 雙跨點 RTC / `ADPRW` 1/2-Word 相容 / 3 格 `OR=/OR>` 並聯與 `ZRST` 解析防呆 / 虛擬 HMI (`X` 綁定) 與 `SERVO`／32-bit `D` 反向切片 / Q4 DSW 與 Q5 三態審核 / Q1–Q5 評分口徑與規格文件對齊強化
 - [ ] **Phase 8+**：擴充 01300 工業配線乙級最終題 **第 6 題**（污水池排放控制），並擴大跨題合成錯題語料完成專屬工業控制除錯小模型 QLoRA 微調與開源權重釋出
 
 ---
