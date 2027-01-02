@@ -7,7 +7,7 @@
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0ea5e9?style=for-the-badge&logo=githubpages&logoColor=white)](https://wangbens.github.io/LadderNet/)
 [![CI Status](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml/badge.svg?style=for-the-badge)](https://github.com/WangBens/LadderNet/actions/workflows/deploy-pages.yml)
-[![Tests](https://img.shields.io/badge/Vitest-282%20Passed%20(53%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
+[![Tests](https://img.shields.io/badge/Vitest-312%20Passed%20(59%20Suites)-22c55e?style=for-the-badge&logo=vitest&logoColor=white)](#測試與品質保證)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20%7C%20Zero%20any-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](#架構設計與核心原則)
 [![Zero Backend](https://img.shields.io/badge/Architecture-100%25%20Client--Side-facc15?style=for-the-badge&logo=vite&logoColor=black)](#系統架構)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
@@ -37,15 +37,15 @@
 
 ## ✨ 題庫大廳與多階段互動學習閉環
 
-網站開機即進入 **「01300 工業配線乙級 · 題庫大廳」**，已完整開放 **第 1 題「自動啟閉控制（4 關卡）」**、**第 2 題「兩部抽水機控制（含 7 吋 HMI · 5 關卡）」**、**第 3 題「多段行程教導運轉定位與顯示控制（FX3U-32MT + 士林 SDE-010A2 + 內建雙頁 HMI · 4 關卡）」**、**第 4 題「粉料秤重控制系統（FX3U-32MR 混壓 + 永宏 FBs-1HLC5 CH2 RS-485 + 4 位 BCD 指撥 DSW + 圖 4-7 內建 HMI · 4 關卡）」** 與 **第 5 題「自動門開閉控制（FX3U-32MR 免外掛 PSU + 2a2b 正反轉外部常閉互鎖 + PL1/PL2 經 MC + 紅外線活體防夾 PH + §6.4/§6.5 · 4 關卡）」**，每題皆按題按關卡 Code Splitting 動態拆包並獨立自動存檔於本機 `localStorage`（`laddernet:workspace:v1:<questionId>`），重整或切題零遺失：
+網站開機即進入 **「01300 工業配線乙級 · 題庫大廳」**，已 **100% 完整開放第一站低壓全部 6 道檢定試題**：**第 1 題「自動啟閉控制（4 關卡）」**、**第 2 題「兩部抽水機控制（含 7 吋 HMI · 5 關卡）」**、**第 3 題「多段行程教導運轉定位與顯示控制（FX3U-32MT + 士林 SDE-010A2 + 內建雙頁 HMI · 4 關卡）」**、**第 4 題「粉料秤重控制系統（FX3U-32MR 混壓 + 永宏 FBs-1HLC5 CH2 RS-485 + 4 位 BCD 指撥 DSW + 圖 4-7 內建 HMI · 4 關卡）」**、**第 5 題「自動門開閉控制（FX3U-32MR 免外掛 PSU + 2a2b 正反轉外部常閉互鎖 + PL1/PL2 經 MC + 紅外線活體防夾 PH + §6.4/§6.5 · 4 關卡）」** 與 **第 6 題「污水池排放控制（FX3U-32MR + 使用者可選 PNP／NPN 3 線近接 PXS1–6 + 緩啟動器 SMC 3s 旁路 + 變頻器 INV 40%/100% 無壓乾接點 + M8034 停機與並進分歧 · 4 關卡）」**！每題皆按題按關卡 Code Splitting 動態拆包並獨立自動存檔於本機 `localStorage`（`laddernet:workspace:v1:<questionId>`），重整或切題零遺失：
 
 | 關卡 | 功能模組 | 核心能力與亮點 |
 | :---: | :--- | :--- |
-| **關卡 0** | **🧭 題目動作導覽與工廠實務** | 獨立黃金沙盒，零污染練習進度；支援 **互動步驟教學**（動作前自動暫停、發光框選目標元件、點擊即刻 LIVE 續跑、右側單步對照官方評分表與「工廠為什麼這樣設計？」）與 **自由探索模式**（含官方全項評分總覽、`Space` 定格與 `1x/2x/4x` 倍速）。 |
-| **關卡 1** | **🔌 外部接線盤（電氣符號 CAD）** | 擬真 **FX3G/3U MR（`C0–C5`）**、**FX3U-32MT 電晶體汲極（`COM1–COM3`）**、**FX3U-32MR 混壓通訊型（`COM1–COM4` ＋ 右側 CH2 RS-485）** 與 **FX3U-32MR 純交流繼電器型（免外掛 PSU，2 座常駐主體）**、**直立藍框 `DC 24V POWER`**、**`XPS-AF` 安全電驛（Q1）** / **7 吋 `HMI` 電源座（Q2–Q4）** / **士林 `SDE-010A2` 伺服驅動器（Q3）** / **永宏 `FBs-1HLC5` 秤重模組與 4 位 BCD `DSW` 指撥模組（Q4）**；支援 **AC 220V 黃線 / DC 24V 藍線**、2a2b 獨立 `a/b` 輔助接點與對照型 `PH` 符號、硬體避讓、`14px` 異電位分軌、`6px` 圓弧跳線、同電位 MST 共用母線與三態外部接線審核（Q1–Q5 9～10 項）。 |
+| **關卡 0** | **🧭 題目動作導覽與工廠實務** | 獨立黃金沙盒（覆蓋 Q1–Q6 全部 6 題），零污染練習進度；支援 **互動步驟教學**（動作前自動暫停、發光框選目標元件、點擊即刻 LIVE 續跑、右側單步對照官方評分表與「工廠為什麼這樣設計？」）與 **自由探索模式**（含官方全項評分總覽、`Space` 定格與 `1x/2x/4x` 倍速）。 |
+| **關卡 1** | **🔌 外部接線盤（電氣符號 CAD）** | 擬真 **FX3G/3U MR（`C0–C5`）**、**FX3U-32MT 電晶體汲極（`COM1–COM3`）**、**FX3U-32MR 混壓通訊型（`COM1–COM4` ＋ 右側 CH2 RS-485）** 與 **FX3U-32MR 純繼電器型（免外掛 PSU，Q6 支援 `COM4` 低壓乾接點藍端＋可選 `PNP 源型 / NPN 漏型` 模式切換）**、**`DC 24V POWER`**、**`XPS-AF` 安全電驛（Q1）** / **7 吋 `HMI` 電源座（Q2–Q4）** / **士林 `SDE-010A2` 伺服驅動器（Q3）** / **永宏 `FBs-1HLC5` 秤重模組與 `DSW` 指撥模組（Q4）** / **緩啟動器 `SMC` 與變頻器 `INV`（Q6）**；支援 **AC 220V 黃線 / DC 24V 藍線**、3 線式 `PXS1–PXS6` 近接符號、硬體避讓、`14px` 異電位分軌、`6px` 圓弧跳線、同電位 MST 共用母線與三態外部接線審核（Q1–Q6 9～10 項）。 |
 | **關卡 2 (Q2)** | **🖥️ 7 吋全彩 HMI 視覺設計器** | 第 2 題專屬 800×480 等比縮放觸控畫面設計器，支援課本 2-9 描圖參考線、10px 吸附拖曳與縮放、`zundo` 50 步復原、位元指示燈（`PL1–PL6`/`EMS`）、按鈕（`PB1`/`PB2`，嚴格限綁內部 `M` 區）、三段切換開關（`COS1` 支援 **脈衝計數器 `M3+C0`** 與 **3-Bit 直綁** 雙模式）、14 處文字與姓名崗位即時連動及 5 項官方合規審核。 |
-| **關卡 2/3** | **🪜 GX Works2 12 欄階梯圖編輯器** | 無縫一整片工作表、**12 欄金屬漸層多詞元指令方塊**（含 4 格比較 `CMP`、5 格定位 `[DDRVA/DDRVI/DZRN]` 與 `[DSW]`、6 格通訊 `[ADPRW]`、`[SET][S0]`、`[STL][S0]`、`[OUT][T250][K50]`、`[ZRST]`）、**8 色循環 `STL` 連續左邊框**、**免指令前綴簡寫直打**（`x1`→常開、`y1`→線圈、`t250 k50`→積算計時器）、**實體軟元件中文註解開關**、`Ctrl+方向鍵` 拉收線、`F4` 自動壓縮、專屬頁內 `Ctrl+F` 搜尋、**跨題階梯圖 `.json` 無損匯出／匯入**與右側即時 I/O（及 HMI／伺服／RS-485）雙對照表。 |
-| **關卡 3/4** | **🏭 1:1 擬真電盤模擬、自動批改與 AI 除錯** | 共用擬真工業器具庫（方形拉絲梅花旋鈕 `VS`/`AS`、東元 3P 黑色 `NFB`、士林 `S-P16` 接觸器直結或獨立 `TH`、百葉孔 `BZ`、黃底紅蘑菇頭 `PB6`/`EMS`/`PB4`、純旋轉 `MPG` 手搖輪、4 位 BCD 指撥 `ThumbwheelSwitch` 與荷重元 `LoadCellVrKnob`）；支援 **Q1 三段輸送帶（11 大項）**、**Q2 蓄水池／雙泵／水塔與手撥雙球浮球（9 大項）**、**Q3 滾珠螺桿定位滑台＋圖三經典雙頁 HMI（9 大項 107 點）**、**Q4 粉料儲料桶／秤重桶／氣壓閘門＋圖 4-7 內建 HMI＋斷電 3s/10s 實測（5 大項 55 點）** 與 **Q5 自動門皮帶傳動／門洞直點活體感測 `PH`／共用 `TH 9A`＋§6.4/§6.5 實測（12 大項 101 點）**，全站雙視口單屏免捲動並附 **BYOK 跨層 AI 除錯助教**。 |
+| **關卡 2/3** | **🪜 GX Works2 12 欄階梯圖編輯器** | 無縫一整片工作表、**12 欄金屬漸層多詞元指令方塊**（含 4 格比較 `CMP`、5 格定位 `[DDRVA/DDRVI/DZRN]` 與 `[DSW]`、6 格通訊 `[ADPRW]`、`[OUT][M8034]`、`[SET][S0]`、`[STL][S0]`、`[OUT][T250][K50]`、`[ZRST]`）、**8 色循環 `STL` 連續左邊框**、**免指令前綴簡寫直打**（`x1`→常開、`y1`→線圈、`t250 k50`→積算計時器）、**實體軟元件中文註解開關**、`Ctrl+方向鍵` 拉收線、`F4` 自動壓縮、專屬頁內 `Ctrl+F` 搜尋、**跨題階梯圖 `.json` 無損匯出／匯入**與右側即時 I/O（及 HMI／伺服／RS-485／PNP-NPN 近接）對照表。 |
+| **關卡 3/4** | **🏭 1:1 擬真電盤模擬、自動批改與 AI 除錯** | 共用擬真工業器具庫（`VS`/`AS`、`NFB`、`MC+TH`、`BZ`、`EMS`、`MPG`、`ThumbwheelSwitch`、`LoadCellVrKnob`）；完整支援 **Q1 三段輸送帶（11 大項）**、**Q2 蓄水池／雙泵／水塔與手撥雙球浮球（9 大項）**、**Q3 滾珠螺桿定位滑台＋圖三經典雙頁 HMI（9 大項 107 點）**、**Q4 粉料秤重＋圖 4-7 內建 HMI＋斷電 3s/10s（5 大項 55 點）**、**Q5 自動門＋門洞直點活體 `PH`＋共用 `TH 9A`（12 大項 101 點）** 與 **Q6 污水池雙泵＋`SMC` 3s 進度卡＋`INV` 數位頻率表＋`JIG/FLUID` 雙水位模式＋雙獨立 `SMC/INV` 過載（7 大項 69 點）**，全站雙視口單屏免捲動並附 **BYOK 跨層 AI 除錯助教**。 |
 
 > 
 > | 關卡 0：動作導覽與評分對照 | 關卡 1：課本級正交接線與 MST 共用母線 |
@@ -67,23 +67,23 @@ LadderNet 的核心哲學是 **「絕不在任何物理引擎、批改器或測�
 flowchart TB
     subgraph UI["apps/web (React + Vite + Zustand/Immer/zundo + React Flow · 按題拆包)"]
         LOB["題庫大廳 + 分題自動存檔<br/>QuestionLobby + localStorage"]
-        S0["關卡 0：動作導覽<br/>ActionGuideView (Q1 – Q5)"]
+        S0["關卡 0：動作導覽<br/>ActionGuideView (Q1 – Q6)"]
         S1["關卡 1：外部接線 CAD<br/>WiringBoard + 14px 分軌/避障/跳線"]
         SHMI["關卡 2 (Q2)：7 吋 HMI 設計器<br/>HmiDesigner + HmiLiveScreen"]
         S2["關卡 2/3：12 欄階梯圖<br/>LadderEditor + 註解 + Ctrl+F + JSON 匯出/入"]
-        S3["關卡 3/4：1:1 擬真電盤與批改<br/>Q1–Q5 PlantPanel + GraderPanel"]
+        S3["關卡 3/4：1:1 擬真電盤與批改<br/>Q1–Q6 PlantPanel + GraderPanel"]
     end
 
     subgraph CORE["Pure TypeScript Core Packages (Zero DOM · Zero any · Deterministic)"]
-        CW["@laddernet/core-wiring<br/>雙電源域求解 · 伺服 CN1 / 光電<br/>CH2 RS-485 / 4 位 DSW · I/O 反推"]
-        CP["@laddernet/core-plc<br/>FX3G/3U VM · 定位 DDRVA/DZRN · DSW/ADPRW<br/>停電保持與確定性 RTC · T250-T255 · HMI 引擎"]
-        CPL["@laddernet/core-plant<br/>Q1 輸送帶 · Q2 雙泵水塔 · Q3 伺服滑台<br/>Q4 粉料秤重＋FBs-1HLC5 · Q5 自動門機構"]
-        CG["@laddernet/core-grader<br/>20ms 閉迴路批改器<br/>Q1 11 / Q2 9 / Q3 9(107) / Q4 5(55) / Q5 12(101)"]
+        CW["@laddernet/core-wiring<br/>雙電源域求解 · 伺服 CN1 / 光電<br/>CH2 RS-485 / DSW · 3線 PNP/NPN & INV 乾接點"]
+        CP["@laddernet/core-plc<br/>FX3G/3U VM · 定位 DDRVA/DZRN · DSW/ADPRW<br/>M8034 輸出禁止 · 停電保持與 RTC · T250-T255"]
+        CPL["@laddernet/core-plant<br/>Q1 輸送帶 · Q2 雙泵水塔 · Q3 伺服滑台<br/>Q4 粉料秤重 · Q5 自動門 · Q6 污水池 SMC/INV"]
+        CG["@laddernet/core-grader<br/>20ms 閉迴路批改器<br/>Q1–Q6 全部 6 題官方黑箱評分"]
         CS["@laddernet/core-slicer<br/>跨層反向靜態切片器<br/>靜態錯誤提示 · FNV-1a 指紋"]
     end
 
     subgraph DATA["Question Plugins & AI Pipeline"]
-        DQ["@laddernet/questions<br/>Q1–Q2 傳統/STL 雙解 · Q3–Q5 STL 黃金解<br/>黃金/內建 HMI · Testbench"]
+        DQ["@laddernet/questions<br/>Q1–Q2 傳統/STL 雙解 · Q3–Q6 STL 黃金解<br/>Q6 PNP/NPN 雙網表 · Testbench"]
         AI["ai-pipeline/<br/>Node NDJSON Batch CLI<br/>Python 變異器 (550+ 驗證樣本)"]
     end
 
@@ -287,7 +287,7 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 | **`X`** | `X0 – X37` | 嚴格八進位（無 8/9） | 外部數位輸入（由 `core-wiring` 依實際接線動態驅動） |
 | **`Y`** | `Y0 – Y37` | 嚴格八進位（無 8/9） | 繼電器輸出（支援 `C0–C5` 共用端獨立供電） |
 | **`M`** | `M0 – M1023` | 十進位 | 一般輔助繼電器（`M0–M499` 斷電歸零；`M500–M1023` 停電保持） |
-| **`M8000`–`M8014`** | 特殊繼電器 | 唯讀系統位元 | `M8000` (RUN 常 ON)、`M8002` (開機單掃描脈波)、`M8003` (開機反向脈波)、`M8011–M8014` (10ms/100ms/1s/1min) |
+| **`M8000`–`M8034`** | 特殊繼電器 | 系統控制位元 | `M8000` (RUN 常 ON)、`M8002`/`M8003` (開機脈波)、`M8011–M8014` (10ms–1min 時脈)、`M8029` (指令完成)、`M8034` (可寫：禁止全部實體輸出) |
 | **`S`** | `S0 – S599` | 十進位 | 步進狀態繼電器（`S0–S499` 一般區、`S500–S599` 停電保持，支援並行多步進） |
 | **`T0–T199`** | 200 點 | 100ms 通用型 | 驅動斷開或離開 `STL` 立即歸零 |
 | **`T200–T245`** | 46 點 | 10ms 通用型 | 驅動斷開或離開 `STL` 立即歸零 |
@@ -337,6 +337,7 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 - [`docs/Q3_GROUND_TRUTH.md`](./docs/Q3_GROUND_TRUTH.md) — 01300 工乙第 3 題官方 108 動作基準、FX3U-32MT + SDE-010A2 配線、雙頁 HMI 暫存器與 9 大項（107 次要點）評分表
 - [`docs/Q4_GROUND_TRUTH.md`](./docs/Q4_GROUND_TRUTH.md) — 01300 工乙第 4 題官方 108 動作基準、FX3U-32MR 混壓 + FBs-1HLC5 CH2 RS-485 + 4 位 BCD DSW、圖 4-7 單頁 HMI、停電 ≤5s/>5s 雙跨點檢核與 5 大項（55 次要點）評分表
 - [`docs/Q5_GROUND_TRUTH.md`](./docs/Q5_GROUND_TRUTH.md) — 01300 工乙第 5 題官方 108 動作基準、FX3U-32MR 免外掛 PSU、§6.1–§6.5 合規（PL 經 MC、外部常閉互鎖、TH 1b、開機過載與輸出確認）與 12 大項（101 次要點）評分表
+- [`docs/Q6_GROUND_TRUTH.md`](./docs/Q6_GROUND_TRUTH.md) — 01300 工乙第 6 題官方 108 動作基準、FX3U-32MR + 3 線 PNP/NPN 近接開關 PXS1–6 + 緩啟動器 SMC / 變頻器 INV 乾接點、§六/§七 合規與 7 大項（69 次要點）評分表
 - [`docs/AGENT_RULES.md`](./docs/AGENT_RULES.md) — 純核心零 DOM 紀律、編碼規範與稽核標準
 - [`ai-pipeline/README.md`](./ai-pipeline/README.md) — 合成錯題管線實跑統計報表與 Phase 4 LoRA 微調銜接說明
 
@@ -348,14 +349,14 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 
 | 套件／層級 | 測試涵蓋重點 | 狀態 |
 | :--- | :--- | :---: |
-| **`packages/core-wiring`** | 雙電源域 AC/DC 隔離、雙 DC 並聯衝突、串聯中段線色追蹤、3 腳 COS、MC 2a2b、伺服 CN1 四迴路、四端子光電與 `MPG`/`X5` 衝突、CH2 RS-485/DSW、I/O 反推 | ✅ Passing |
-| **`packages/core-plc`** | FX 八進位檢核、T0–T255、32-bit 算術與定位（`DDRVA/DDRVI/DZRN/DPLSY`）、`DSW`/`ADPRW`、停電保持與確定性 RTC、`C253`、`CMP`、STL/RET、`Z` 接點／特殊 `D` 規則、HMI 橋接與 12 欄編譯 | ✅ Passing |
-| **`packages/core-plant`** | Q1 安全電驛與三段輸送帶、Q2 蓄水池／雙泵／水塔與手撥雙球浮球、Q3 滾珠螺桿定位滑台、Q4 粉料秤重＋`FBs-1HLC5`（1/2-Word）、Q5 自動門皮帶機構＋防夾 `PH` | ✅ Passing |
-| **`packages/core-grader`** | Q1–Q5 外部接線審核（9–10 項）、§4/§7/§9/§2/§6 合規探針、Q1–Q5 黃金滿分批改（含雙跨點 RTC 與破壞變異）與 12 欄 Round-trip | ✅ Passing |
-| **`packages/core-slicer`** | 跨層 MC 輔點連動切片、Q2 虛擬 HMI 燈號／Q3 滑台 `SLIDE`／32-bit `D` 暫存器追蹤、循環 STL 防膨脹、NC+ANI 與單顆 `TH` 偵測、64-bit FNV-1a 指紋 | ✅ Passing |
-| **`apps/web` & `tests/integration`** | 14px 平行分軌／避障／圓弧跳線與 T 字圓點、7" HMI 與分題存檔、階梯圖 `.json` 無損匯出／匯入、Q3/Q4/Q5 三態審核、`FAIL_CODE_LABELS` 全覆蓋與閉迴路整合測試 | ✅ Passing |
+| **`packages/core-wiring`** | 雙電源域 AC/DC 隔離、雙 DC 並聯衝突、串聯中段線色追蹤、3 腳 COS、MC 2a2b、伺服 CN1 四迴路、四端子光電與 `MPG`/`X5` 衝突、CH2 RS-485/DSW、3 線式 PNP/NPN 近接與變頻器無壓乾接點孤島、I/O 反推 | ✅ Passing |
+| **`packages/core-plc`** | FX 八進位檢核、T0–T255、32-bit 算術與定位（`DDRVA/DDRVI/DZRN/DPLSY`）、`DSW`/`ADPRW`、`M8034` 階段 3 遮罩、停電保持與確定性 RTC、`C253`、`CMP`、STL/RET 並進分歧與 `ZRST` Off-Cleanup、HMI 橋接與 12 欄編譯 | ✅ Passing |
+| **`packages/core-plant`** | Q1 安全電驛與三段輸送帶、Q2 蓄水池／雙泵／水塔與手撥雙球浮球、Q3 滾珠螺桿定位滑台、Q4 粉料秤重＋`FBs-1HLC5`（1/2-Word）、Q5 自動門皮帶機構＋防夾 `PH`、Q6 污水池雙水位（`JIG`/`FLUID`）＋`SMC` 3s 緩啟／`INV` 24/60Hz 雙泵 | ✅ Passing |
+| **`packages/core-grader`** | Q1–Q6 外部接線審核（9–10 項，含 Q6 PNP/NPN 雙極性）、全題官方合規探針、Q1–Q6 全部 6 題黃金滿分批改與破壞變異測試及 12 欄 Round-trip | ✅ Passing |
+| **`packages/core-slicer`** | 跨層 MC 輔點連動切片、Q2 虛擬 HMI 燈號／Q3 滑台 `SLIDE`／32-bit `D` 暫存器／Q6 `M1_*`/`M2_*`/`SV` 與 `M8034` 追蹤、循環 STL 防膨脹、NC+ANI 與單顆 `TH`/`PROX` 偵測、64-bit FNV-1a 指紋 | ✅ Passing |
+| **`apps/web` & `tests/integration`** | 14px 平行分軌／避障／圓弧跳線與 T 字圓點、7" HMI 與分題存檔（含 Q6 `q6PlcInputType`）、階梯圖 `.json` 無損匯出／匯入、Q1–Q6 動作導覽與三態審核、`FAIL_CODE_LABELS` 全覆蓋與閉迴路整合測試 | ✅ Passing |
 
-> 目前共 **53 個測試檔、282 項測試 100% 通過**（`CorePurityHits = 0`，涵蓋 Q1–Q5 黃金解、傳統解、FX3U 實機一致性 `CNT/RST/M8003/M0–M1023/C0–C199/MPS`、雙跨點 RTC、1/2-Word ADPRW、3 格 `OR=/OR>` 並聯與 `ZRST` 跨區間即時防呆、虛擬 HMI 綁定 `X`／`SERVO` 切片與 Q3 離線合規提示、Q4 `CHECK_DSW_4DIGIT_BCD` 與 Q5 互鎖三態審核與 `FAIL_CODE_LABELS` 全覆蓋檢核），且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
+> 目前共 **59 個測試檔、312 項測試 100% 通過**（`CorePurityHits = 0`，完整涵蓋 01300 工業配線乙級第一站 **第 1～6 題全制霸**！包含 Q6 PNP/NPN 雙黃金對稱網表、3 線近接極性與變頻器浮接乾接點孤島、`M8034` 遮罩與 `ZRST S0 S99` 並進分歧 Off-Cleanup、69/69 官方黑箱批改與 6 項破壞反例、Q6 7 單元動作導覽與 107 端點 1:1 覆蓋驗證），且每次推送自動執行 GitHub Actions `CI` 與 `Deploy to GitHub Pages`。
 
 ---
 
@@ -371,7 +372,8 @@ python ai-pipeline/generate_dataset.py --target 550 --seed 42 --workers 4
 - [x] **Phase 5.3**：全站專業工業風 UI 淨化（去霓虹外發光、嚴格狀態色紀律）、第 3 題單屏零捲動與圖三經典藍底內嵌滑台 HMI、純旋轉 MPG、寬敞走線與跨題階梯圖 `.json` 匯出／匯入
 - [x] **Phase 6.1 – 6.2**：正式開放 **01300 第 4 題「粉料秤重控制系統」** 完整 4 關卡（`FX3U-32MR` 混壓＋右側 CH2 RS-485、永宏 `FBs-1HLC5` 秤重模組、`DSW` 5 格 / `ADPRW` 6 格、FX3U 停電保持區與確定性 RTC、圖 4-7 單頁嵌入式儲料桶 HMI、動態粉料秤重機構 SVG、指撥／VR 控制、斷電 3s/10s 實測與 5 大項 55 點批改）＋ 第 2、3、4 題全雙視口單屏零捲動精修
 - [x] **Phase 7.1 – 7.2 ＋ 核心硬化（Hardening Pass v1–v5）**：正式開放 **01300 第 5 題「自動門開閉控制」** 完整 4 關卡（`FX3U-32MR` 免外掛 PSU、2a2b 獨立 `a/b` 輔助接點、§6.1 `PL1/PL2` 經 `MC` 雙合法接法、§6.2 外部常閉互鎖、§6.3 `TH 1b`、§6.4 開機過載、§6.5 輸出確認、門洞直點活體感測 `PH` 與 12 大項 101 點批改）＋ 全站 Q1–Q5 核心 FX3U VM（`CNT`/`RST`/`M8003`/`M0–M1023`/`C0–C199`/`MPS` 11 層）/ 黃金解 / 雙跨點 RTC / `ADPRW` 1/2-Word 相容 / 3 格 `OR=/OR>` 並聯與 `ZRST` 解析防呆 / 虛擬 HMI (`X` 綁定) 與 `SERVO`／32-bit `D` 反向切片 / Q4 DSW 與 Q5 三態審核 / Q1–Q5 評分口徑與規格文件對齊強化
-- [ ] **Phase 8+**：擴充 01300 工業配線乙級最終題 **第 6 題**（污水池排放控制），並擴大跨題合成錯題語料完成專屬工業控制除錯小模型 QLoRA 微調與開源權重釋出
+- [x] **Phase 8.1 – 8.2（第一站 1～6 題 100% 全制霸 🎉）**：正式開放 01300 工業配線乙級第一站壓軸最終題 **第 6 題「污水池排放控制 01300-10802106」** 完整 4 關卡（使用者可選 `PNP 源型 / NPN 漏型` 模式切換與三選項確認彈窗、3 線式近接開關 `PXS1–PXS6`、常駐緩啟動器 `SMC` 與變頻器 `INV` 無壓乾接點孤島、`M8034` 全輸出禁止與並進分歧 `ZRST` Off-Cleanup、單屏零捲動污水池 `JIG/FLUID` 全景動畫與 1:1 門板、雙獨立 `SMC/INV` 過載模組、7 單元動作導覽及官方 7 大項 69 點黑箱批改）
+- [ ] **Phase 9+**：擴大跨題（Q1–Q6）合成錯題語料並完成專屬工業控制除錯小模型 QLoRA 微調與開源權重釋出
 
 ---
 

@@ -3046,3 +3046,268 @@
   font-size: 9.5px;
   color: #94a3b8;
 }
+
+
+/* === Phase 8.2：第 6 題 PNP/NPN 切換器、3 線式 PXS 符號、SMC/INV 常駐主體與三鈕 ConfirmModal === */
+.confirm-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 6px;
+  border: 1px solid #38bdf8;
+  background: rgba(14, 165, 233, 0.14);
+  color: #bae6fd;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.confirm-btn-secondary:hover {
+  background: rgba(14, 165, 233, 0.26);
+  color: #ffffff;
+}
+
+.q6-polarity-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 7px;
+  border: 1px solid #334155;
+  background: #0b1120;
+}
+.q6-pol-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+.q6-pol-btn {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 3px 8px;
+  background: transparent;
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.q6-pol-btn:hover {
+  background: rgba(51, 65, 85, 0.55);
+  color: #f8fafc;
+}
+.q6-pol-btn.is-pnp.is-active {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.q6-pol-btn.is-npn.is-active {
+  background: rgba(168, 85, 247, 0.24);
+  border-color: #c084fc;
+  color: #f3e8ff;
+}
+
+.elec-node.kind-prox3 {
+  width: 54px;
+  height: 82px;
+}
+.elec-node.kind-prox3.is-prox-err {
+  filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.7));
+}
+.elec-svg-prox3 {
+  width: 54px;
+  height: 82px;
+  display: block;
+}
+
+.q6-drive-unit-box {
+  width: 242px;
+  border-radius: 8px;
+  border: 2px solid #475569;
+  background: linear-gradient(180deg, #162136 0%, #0d1424 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
+  overflow: visible;
+  user-select: none;
+}
+.q6-drive-unit-box.is-ready {
+  border-color: #22c55e;
+}
+.q6-drive-unit-box.is-error {
+  border-color: #ef4444;
+}
+
+.q6-drive-pin-row {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #0c1424;
+}
+.q6-drive-pin-row.top {
+  border-bottom: 1.5px solid #334155;
+  border-radius: 6px 6px 0 0;
+}
+.q6-drive-pin-row.bottom {
+  border-top: 1.5px solid #334155;
+  border-radius: 0 0 6px 6px;
+  align-items: center;
+}
+
+.q6-drive-pin-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.q6-drive-pin-group.is-full {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.q6-drive-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.q6-drive-group-cap {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #93c5fd;
+  white-space: nowrap;
+}
+.q6-unit-ab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.q6-unit-ab-btn:hover {
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.q6-drive-pin-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.q6-drive-pin {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 24px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+
+.q6-drive-body {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.q6-drive-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.q6-drive-brand strong {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+.q6-drive-brand span {
+  font-size: 9.5px;
+  color: #94a3b8;
+}
+.q6-drive-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.q6-drive-bottom-lbl {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.q6-inv-main-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: stretch;
+}
+.q6-inv-logic-strip {
+  display: flex;
+  flex-direction: column;
+  border-right: 1.5px solid #334155;
+  background: #0a1220;
+  border-radius: 0 0 0 6px;
+}
+.q6-inv-strip-head {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+  text-align: center;
+  padding: 3px 2px;
+  border-bottom: 1px solid #1e293b;
+}
+.q6-inv-logic-term {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 6px 6px 8px;
+  border-bottom: 1px solid #1e293b;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #bae6fd;
+}
+.q6-inv-logic-term:last-child {
+  border-bottom: none;
+}
+.q6-inv-logic-term.is-on {
+  background: rgba(56, 189, 248, 0.14);
+  color: #ffffff;
+}
+.q6-inv-logic-term.is-short {
+  background: rgba(239, 68, 68, 0.28);
+}
+.q6-inv-freq-readout {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 900;
+  color: #fb923c;
+  background: #070d18;
+  border: 1px solid #1e293b;
+  border-radius: 4px;
+  padding: 3px 8px;
+  text-align: right;
+}
+.q6-inv-freq-readout small {
+  font-size: 10px;
+  color: #94a3b8;
+}

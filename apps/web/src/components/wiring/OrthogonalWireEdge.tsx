@@ -224,6 +224,8 @@ const HARDWARE_OBSTACLE_NODE_IDS = new Set([
   'servo_drive',
   'loadcell_module',
   'dsw_module',
+  'smc_unit',
+  'inv_unit',
 ]);
 
 /**

@@ -94,8 +94,15 @@ export function createEmptyExamNetlist(questionId = 'q1'): Netlist {
   };
 }
 
-export function createGoldenDemoNetlist(questionId = 'q1'): Netlist {
-  return cloneJson(getQuestionUi(questionId).goldenNetlist);
+export function createGoldenDemoNetlist(
+  questionId = 'q1',
+  plcInputType: 'PNP' | 'NPN' = 'PNP',
+): Netlist {
+  const qDef = getQuestionUi(questionId);
+  if (qDef.goldenNetlistByPolarity !== undefined) {
+    return cloneJson(qDef.goldenNetlistByPolarity[plcInputType]);
+  }
+  return cloneJson(qDef.goldenNetlist);
 }
 
 function addDirty(list: number[], rungIdx: number): number[] {
@@ -584,6 +591,8 @@ interface WiringStoreState {
   wiringStagePassed: boolean;
   /** Phase 4.3：是否透過載入示範或「套用示範並前進」套用標準接線（僅於清空重接重置） */
   usedDemoWiring: boolean;
+  /** Phase 8.2：第 6 題使用者自選 PLC 輸入型式（PNP 源型 S/S→0V ｜ NPN 漏型 S/S→+24V，預設 PNP） */
+  q6PlcInputType: 'PNP' | 'NPN';
   wiringAuditResult: WiringStageValidationResult | null;
   /** 目前選取之畫線顏色（直流藍線 / 交流黃線） */
   activeWireColor: WireColor;
@@ -600,6 +609,13 @@ interface WiringStoreState {
   recordGradeResult: (passed: boolean, summary: PersistedGradeSummary) => void;
   setStage: (stage: StageKey | ExamStage) => void;
   setActiveWireColor: (color: WireColor) => void;
+  /** Phase 8.2：切換第 6 題 PNP/NPN 輸入型式（可選保留現有導線僅改感測器極性，或同步載入對應黃金接線） */
+  setQ6PlcInputType: (
+    mode: 'PNP' | 'NPN',
+    options?: { loadGolden?: boolean },
+  ) => void;
+  /** Phase 8.2：切換常駐硬體上之過載接點（SMC_OL / INV_OL）1b NC ↔ 1a NO（供練習測試錯接） */
+  toggleUnitContactType: (componentId: string) => void;
   placeComponent: (
     id: WiringComponentId,
     pos?: { x: number; y: number },
@@ -624,9 +640,20 @@ interface WiringStoreState {
   importNetlist: (netlist: Netlist) => void;
 }
 
+function getPowerSpecOverride(
+  questionId: string,
+  q6PlcInputType: 'PNP' | 'NPN',
+): { plcInputType: 'PNP' | 'NPN' } | undefined {
+  return questionId === 'q6' ? { plcInputType: q6PlcInputType } : undefined;
+}
+
 function syncAuditAfterMutation(state: WiringStoreState): void {
   if (state.wiringStagePassed || state.wiringAuditResult !== null) {
-    const res = validateWiringStage(cloneJson(state.netlist), state.activeQuestionId);
+    const res = validateWiringStage(
+      cloneJson(state.netlist),
+      state.activeQuestionId,
+      getPowerSpecOverride(state.activeQuestionId, state.q6PlcInputType),
+    );
     state.wiringAuditResult = res;
     state.wiringStagePassed = res.passed;
   }
@@ -640,6 +667,7 @@ export const useWiringStore = create<WiringStoreState>()(
     stage2Unlocked: false,
     wiringStagePassed: false,
     usedDemoWiring: false,
+    q6PlcInputType: 'PNP',
     wiringAuditResult: null,
     activeWireColor: 'DC_BLUE',
     placedComponents: [],
@@ -656,6 +684,7 @@ export const useWiringStore = create<WiringStoreState>()(
         state.stage2Unlocked = false;
         state.wiringStagePassed = false;
         state.usedDemoWiring = false;
+        state.q6PlcInputType = 'PNP';
         state.wiringAuditResult = null;
         state.placedComponents = [];
         state.netlist = createEmptyExamNetlist(qDef.questionId);
@@ -673,6 +702,7 @@ export const useWiringStore = create<WiringStoreState>()(
           state.stage2Unlocked = false;
           state.wiringStagePassed = false;
           state.usedDemoWiring = false;
+          state.q6PlcInputType = 'PNP';
           state.wiringAuditResult = null;
           state.placedComponents = [];
           state.netlist = createEmptyExamNetlist(qDef.questionId);
@@ -681,17 +711,24 @@ export const useWiringStore = create<WiringStoreState>()(
           return;
         }
         const restoredNetlist = cloneJson(snapshot.netlist);
+        const restoredInputType: 'PNP' | 'NPN' =
+          snapshot.q6PlcInputType === 'NPN' ? 'NPN' : 'PNP';
         state.placedComponents = cloneJson(snapshot.placedComponents);
         state.netlist = restoredNetlist;
         state.stage2Unlocked = Boolean(snapshot.stage2Unlocked);
         state.usedDemoWiring = Boolean(snapshot.usedDemoWiring);
+        state.q6PlcInputType = restoredInputType;
         state.lastGradePassed = Boolean(snapshot.lastGradePassed);
         state.lastGradeSummary = snapshot.lastGradeSummary
           ? { ...snapshot.lastGradeSummary }
           : null;
 
         if (snapshot.wiringStagePassed) {
-          const audit = validateWiringStage(cloneJson(restoredNetlist), qDef.questionId);
+          const audit = validateWiringStage(
+            cloneJson(restoredNetlist),
+            qDef.questionId,
+            getPowerSpecOverride(qDef.questionId, restoredInputType),
+          );
           state.wiringAuditResult = audit;
           state.wiringStagePassed = audit.passed;
           if (audit.passed) {
@@ -756,6 +793,69 @@ export const useWiringStore = create<WiringStoreState>()(
         state.activeWireColor = color;
       }),
 
+    setQ6PlcInputType: (mode, options) =>
+      set((state) => {
+        state.q6PlcInputType = mode;
+        if (state.activeQuestionId !== 'q6') return;
+        const qDef = getQuestionUi('q6');
+        if (options?.loadGolden === true) {
+          const golden = createGoldenDemoNetlist('q6', mode);
+          state.placedComponents = qDef.wiringCatalog.createDefaultPlacedComponents();
+          state.netlist = golden;
+          state.usedDemoWiring = true;
+          if (state.wiringAuditResult !== null || state.wiringStagePassed) {
+            const audit = validateWiringStage(cloneJson(golden), 'q6', {
+              plcInputType: mode,
+            });
+            state.wiringAuditResult = audit;
+            state.wiringStagePassed = audit.passed;
+            if (audit.passed) state.stage2Unlocked = true;
+          } else {
+            state.wiringAuditResult = null;
+            state.wiringStagePassed = false;
+          }
+          return;
+        }
+
+        // 僅切換極性並保留現有導線：同步更新畫布所有 3 線近接開關之 sensorPolarity
+        for (const node of state.netlist.nodes) {
+          if (
+            node.type === 'PROX_VPOS' ||
+            node.type === 'PROX_VNEG' ||
+            node.type === 'PROX_OUT'
+          ) {
+            node.sensorPolarity = mode;
+          }
+        }
+        if (state.netlist.edges.length > 0 || state.wiringAuditResult !== null) {
+          const audit = validateWiringStage(cloneJson(state.netlist), 'q6', {
+            plcInputType: mode,
+          });
+          state.wiringAuditResult = audit;
+          state.wiringStagePassed = audit.passed;
+          if (audit.passed) state.stage2Unlocked = true;
+        }
+      }),
+
+    toggleUnitContactType: (componentId) =>
+      set((state) => {
+        let current: 'NO' | 'NC' | null = null;
+        for (const node of state.netlist.nodes) {
+          if (node.componentId === componentId && node.type === 'CONTACT_PIN') {
+            current = node.contactType ?? 'NC';
+            break;
+          }
+        }
+        if (current === null) return;
+        const nextType: 'NO' | 'NC' = current === 'NC' ? 'NO' : 'NC';
+        for (const node of state.netlist.nodes) {
+          if (node.componentId === componentId && node.type === 'CONTACT_PIN') {
+            node.contactType = nextType;
+          }
+        }
+        syncAuditAfterMutation(state);
+      }),
+
     placeComponent: (id, pos, contactTypeOverride) =>
       set((state) => {
         const catalog = getQuestionUi(state.activeQuestionId).wiringCatalog;
@@ -797,7 +897,11 @@ export const useWiringStore = create<WiringStoreState>()(
           ...(resolvedContactType !== undefined ? { contactType: resolvedContactType } : {}),
         });
         const existingIds = new Set(state.netlist.nodes.map((n) => n.id));
-        for (const node of catalog.createNodesForComponent(id, resolvedContactType)) {
+        for (const node of catalog.createNodesForComponent(
+          id,
+          resolvedContactType,
+          state.q6PlcInputType,
+        )) {
           if (!existingIds.has(node.id)) {
             state.netlist.nodes.push(node);
           }
@@ -921,7 +1025,12 @@ export const useWiringStore = create<WiringStoreState>()(
 
     runWiringAudit: () => {
       const qId = get().activeQuestionId;
-      const result = validateWiringStage(cloneJson(get().netlist), qId);
+      const inputType = get().q6PlcInputType;
+      const result = validateWiringStage(
+        cloneJson(get().netlist),
+        qId,
+        getPowerSpecOverride(qId, inputType),
+      );
       set((state) => {
         state.wiringAuditResult = result;
         state.wiringStagePassed = result.passed;
@@ -936,7 +1045,10 @@ export const useWiringStore = create<WiringStoreState>()(
       set((state) => {
         const qDef = getQuestionUi(state.activeQuestionId);
         state.placedComponents = qDef.wiringCatalog.createDefaultPlacedComponents();
-        state.netlist = createGoldenDemoNetlist(state.activeQuestionId);
+        state.netlist = createGoldenDemoNetlist(
+          state.activeQuestionId,
+          state.q6PlcInputType,
+        );
         state.usedDemoWiring = true;
         state.wiringAuditResult = null;
         state.wiringStagePassed = false;
@@ -945,8 +1057,15 @@ export const useWiringStore = create<WiringStoreState>()(
     skipWiringAndEnterStage2: () =>
       set((state) => {
         const qDef = getQuestionUi(state.activeQuestionId);
-        const golden = createGoldenDemoNetlist(state.activeQuestionId);
-        const audit = validateWiringStage(cloneJson(golden), state.activeQuestionId);
+        const golden = createGoldenDemoNetlist(
+          state.activeQuestionId,
+          state.q6PlcInputType,
+        );
+        const audit = validateWiringStage(
+          cloneJson(golden),
+          state.activeQuestionId,
+          getPowerSpecOverride(state.activeQuestionId, state.q6PlcInputType),
+        );
         state.placedComponents = qDef.wiringCatalog.createDefaultPlacedComponents();
         state.netlist = golden;
         state.usedDemoWiring = true;

@@ -100,6 +100,27 @@ const COMPONENT_LABELS: Record<string, string> = {
   D1: 'HMI 切斷值顯示（D1）',
   D2: 'HMI 計量值顯示（D2）',
   D3: 'HMI 倒數計時器（D3）',
+  // Phase 8.2：第 6 題實體與衍生元件標籤
+  PB5: 'PB5（故障復歸／警報消音按鈕）',
+  PXS1: 'PXS1（S1 水位近接開關）',
+  PXS2: 'PXS2（S2 水位近接開關）',
+  PXS3: 'PXS3（S3 水位近接開關）',
+  PXS4: 'PXS4（S4 水位近接開關）',
+  PXS5: 'PXS5（S5 水位近接開關）',
+  PXS6: 'PXS6（S6 水位近接開關）',
+  SMC_START: 'SMC 緩啟動控制電驛 R',
+  SMC_BYPASS: 'SMC 緩啟動完成旁路接點',
+  SMC_OL: 'SMC 緩啟動器過載接點',
+  INV_FWD: 'INV 變頻器正轉指令 FWD',
+  INV_SPS: 'INV 變頻器 40% 多段速指令 SPS',
+  INV_OL: 'INV 變頻器過載接點',
+  M1_STARTING: 'M1 泵浦（緩啟動 3 秒中）',
+  M1_RUNNING: 'M1 泵浦（緩啟動完成全速）',
+  M1_ACTIVE: 'M1 泵浦（3HP 抽水機）',
+  M2_LOW: 'M2 泵浦（變頻 40% 低速 24Hz）',
+  M2_HIGH: 'M2 泵浦（變頻 100% 高速 60Hz）',
+  M2_ACTIVE: 'M2 泵浦（1HP 變頻抽水機）',
+  SV: 'SV 污水進水電磁閥（以 PL3 代測）',
   PLC: 'PLC 主機',
   SYSTEM: '系統整體狀態',
 };
@@ -565,6 +586,8 @@ export function translateFailCode(failCode: string): string {
   if (failCode.startsWith('ERR_Q3_')) return '第 3 題定位控制動作檢核未過';
   if (failCode.startsWith('ERR_Q4_')) return '第 4 題粉料秤重動作檢核未過';
   if (failCode.startsWith('ERR_Q5_')) return '第 5 題自動門控制動作檢核未過';
+  if (failCode.startsWith('ERR_Q6_')) return '第 6 題污水池排放動作檢核未過';
+  if (failCode.startsWith('PROX_')) return '3 線近接開關供電或 PNP/NPN 極性異常';
   if (failCode.startsWith('RS485_') || failCode.startsWith('LOADCELL_') || failCode.startsWith('MISSING_DSW')) {
     return '秤重通訊或指撥接線異常';
   }

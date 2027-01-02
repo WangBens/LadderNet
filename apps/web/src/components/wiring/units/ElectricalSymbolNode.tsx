@@ -18,6 +18,7 @@ import {
   PhotoContactSymbolSvg,
   PhotoSensorSymbolSvg,
   PlSymbolSvg,
+  Prox3WireSymbolSvg,
   SrContactSymbolSvg,
   ThSymbolSvg,
 } from '../../ElectricalSymbols.js';
@@ -156,6 +157,56 @@ export function ElectricalSymbolNode({
           style={{ left: '50%' }}
           isShort={shortSet.has(pinB)}
           title={`${spec.shortLabel} 下端點 B`}
+        />
+      </div>
+    );
+  }
+
+  // 1.6 直式 3 線式 PNP/NPN 水位近接開關（第 6 題 PXS1–PXS6：頂部 V+ 棕 / V- 藍，底部 OUT 黑）
+  if (spec.kind === 'PROX_3WIRE') {
+    const [pinVp, pinVn, pinOut] = spec.pinIds;
+    const polarity = data.sensorPolarity ?? data.proxStatus?.polarity ?? 'PNP';
+    const hasProxErr =
+      data.proxStatus?.powerState === 'REVERSED' ||
+      (data.proxStatus !== undefined && !data.proxStatus.polarityMatchesSs);
+    return (
+      <div
+        className={`elec-node kind-prox3 ${data.active ? 'is-live' : ''} ${hasProxErr ? 'is-prox-err' : ''} ${selected ? 'is-selected' : ''}`}
+        title={`${spec.title}（目前型式：${polarity}；V+ 接 +24V、V- 接 0V、OUT 接 PLC X）`}
+      >
+        {selectionOverlay}
+        <TerminalHandle
+          pinId={pinVp!}
+          position={Position.Top}
+          compactHit
+          className="top is-symbol-pin is-dc-pin"
+          style={{ left: '26%' }}
+          isShort={shortSet.has(pinVp!)}
+          title={`${spec.shortLabel} 電源正極 V+ (棕線，接 +24V)`}
+        />
+        <TerminalHandle
+          pinId={pinVn!}
+          position={Position.Top}
+          compactHit
+          className="top is-symbol-pin is-dc-pin"
+          style={{ left: '74%' }}
+          isShort={shortSet.has(pinVn!)}
+          title={`${spec.shortLabel} 電源負極 V- (藍線，接 0V)`}
+        />
+        <Prox3WireSymbolSvg
+          label={spec.shortLabel}
+          polarity={polarity}
+          active={data.active}
+          error={hasProxErr}
+        />
+        <TerminalHandle
+          pinId={pinOut!}
+          position={Position.Bottom}
+          compactHit
+          className="bottom is-symbol-pin is-dc-pin"
+          style={{ left: '50%' }}
+          isShort={shortSet.has(pinOut!)}
+          title={`${spec.shortLabel} 訊號輸出 OUT (黑線，${polarity} 型接 PLC X)`}
         />
       </div>
     );
@@ -510,7 +561,11 @@ export function ElectricalSymbolNode({
         <McCoilSymbolSvg label={spec.shortLabel} active={data.active} dc24v={isDcCoil} />
       )}
       {spec.kind === 'PL' && (
-        <PlSymbolSvg label={spec.shortLabel} active={data.active} />
+        <PlSymbolSvg
+          label={spec.shortLabel}
+          active={data.active}
+          subNote={spec.subNote}
+        />
       )}
       {spec.kind === 'BZ' && <BzSymbolSvg active={data.active} />}
       <TerminalHandle

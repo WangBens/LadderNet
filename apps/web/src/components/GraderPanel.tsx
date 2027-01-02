@@ -4,6 +4,7 @@ import type {
   CommWiringStatus,
   IoMappingReport,
   Netlist,
+  ProxWiringStatus,
   ServoWiringStatus,
 } from '@laddernet/core-wiring';
 import {
@@ -49,6 +50,8 @@ interface GraderPanelProps {
   ioMapping: IoMappingReport;
   servoChannel?: ServoWiringStatus | null;
   commChannel?: CommWiringStatus | null;
+  proxChannel?: ProxWiringStatus | null;
+  q6PlcInputType?: 'PNP' | 'NPN';
   canGrade: boolean;
   usedDemoWiring?: boolean;
   usedDemoHmi?: boolean;
@@ -72,6 +75,8 @@ export function GraderPanel({
   ioMapping,
   servoChannel = null,
   commChannel = null,
+  proxChannel = null,
+  q6PlcInputType = 'PNP',
   canGrade,
   usedDemoWiring = false,
   usedDemoHmi = false,
@@ -83,6 +88,7 @@ export function GraderPanel({
   const isQ3 = questionId === 'q3';
   const isQ4 = questionId === 'q4';
   const isQ5 = questionId === 'q5';
+  const isQ6 = questionId === 'q6';
   const caseCountLabel = questionUi.functionalCaseCountLabel;
   const complianceClauseLabel = questionUi.complianceClauseLabel;
   const [activeTab, setActiveTab] = useState<RightTab>(defaultTab);
@@ -217,11 +223,19 @@ export function GraderPanel({
           hmiConfig={hmiConfig}
           servoChannel={servoChannel}
           commChannel={commChannel}
+          proxChannel={proxChannel}
+          q6PlcInputType={q6PlcInputType}
         />
       ) : report === null || candidateSummary === null ? (
         <div className="grader-empty">
           <p>按「交卷批改」1 秒完成全項自動檢核：</p>
-          {isQ5 ? (
+          {isQ6 ? (
+            <ul>
+              <li>{complianceClauseLabel} 合規檢查（PL3 代 SV、PB6 / SMC_OL / INV_OL 1b NC 斷線保護、§七 PNP/NPN 極性與變頻器乾接點隔離）</li>
+              <li>官方 壹～柒 全部 {caseCountLabel}（自動 6 階遲滯與升降交錯、S5 警報消音、手動 SV/M1/M2 水位限制、COS=0 M8034 停機與 SMC/INV 雙過載）</li>
+              <li>主要功能 0 容錯 ＋ 次要功能 69 項（門檻 ≤ {questionUi.testbenchSuite.secondaryMaxAllowed} 項）</li>
+            </ul>
+          ) : isQ5 ? (
             <ul>
               <li>{complianceClauseLabel} 合規檢查（PL1/PL2 經 MC、MC1↔MC2 外部互鎖、TH 1b NC）</li>
               <li>官方 壹～拾貳 全部 {caseCountLabel}（手動／自動 10s 預告、2s 反轉、活體防夾 PH、TH/PB3、§6.4 開機過載與 §6.5 輸出確認）</li>

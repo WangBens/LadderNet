@@ -3,6 +3,7 @@ import type {
   CommWiringStatus,
   IoMappingReport,
   Netlist,
+  ProxWiringStatus,
   ServoWiringStatus,
 } from '@laddernet/core-wiring';
 import {
@@ -22,6 +23,8 @@ interface Stage2SidebarProps {
   hmiConfig?: HmiScreenConfig | null;
   servoChannel?: ServoWiringStatus | null;
   commChannel?: CommWiringStatus | null;
+  proxChannel?: ProxWiringStatus | null;
+  q6PlcInputType?: 'PNP' | 'NPN';
   stageNumber?: number;
   nextStageNumber?: number;
   compiledRungCount: number;
@@ -41,6 +44,8 @@ export function Stage2Sidebar({
   hmiConfig = null,
   servoChannel = null,
   commChannel = null,
+  proxChannel = null,
+  q6PlcInputType = 'PNP',
   stageNumber = 2,
   nextStageNumber = 3,
   compiledRungCount,
@@ -107,6 +112,8 @@ export function Stage2Sidebar({
         hmiConfig={hmiConfig}
         servoChannel={servoChannel}
         commChannel={commChannel}
+        proxChannel={proxChannel}
+        q6PlcInputType={q6PlcInputType}
       />
     </aside>
   );

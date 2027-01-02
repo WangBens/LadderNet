@@ -10,6 +10,8 @@ import {
 import type {
   CommWiringStatus,
   PhotoSensorMode,
+  ProxSensorChannelStatus,
+  ProxWiringStatus,
   ServoWiringStatus,
 } from '@laddernet/core-wiring';
 import type { WiringComponentId } from '../../store/wiringCatalog.js';
@@ -163,7 +165,31 @@ export interface PlcUnitNodeData extends Record<string, unknown> {
   allowPlcInternalDc24v: boolean;
   plcBannerLabel: string;
   plcModel: 'FX3U_MR' | 'FX3U_32MT' | 'FX3U_32MR_COMM' | 'FX3U_32MR';
+  /** Phase 8.2：FX3U_32MR 中指定呈現 DC 低壓藍端之 COM 群組（例如第 6 題 ['COM4']） */
+  dcComGroups?: ReadonlyArray<string>;
   commChannel?: CommWiringStatus;
+}
+
+export interface SmcUnitNodeData extends Record<string, unknown> {
+  m1State: 'STOP' | 'STARTING' | 'RUNNING';
+  smcProgress: number;
+  bypassClosed: boolean;
+  startEnergized: boolean;
+  overloadTripped: boolean;
+  olContactType?: 'NO' | 'NC';
+  shortNodeIds: string[];
+  onToggleOlContactType?: () => void;
+}
+
+export interface InvUnitNodeData extends Record<string, unknown> {
+  actualFreqHz: number;
+  fwdActive: boolean;
+  spsActive: boolean;
+  overloadTripped: boolean;
+  olContactType?: 'NO' | 'NC';
+  proxChannel?: ProxWiringStatus;
+  shortNodeIds: string[];
+  onToggleOlContactType?: () => void;
 }
 
 export interface LoadCellModuleNodeData extends Record<string, unknown> {
@@ -213,6 +239,8 @@ export interface SymbolDeviceNodeData extends Record<string, unknown> {
   cosPosition: '1' | '2';
   cos3Position?: '0' | '1' | '2';
   sensorMode?: PhotoSensorMode;
+  sensorPolarity?: 'PNP' | 'NPN';
+  proxStatus?: ProxSensorChannelStatus;
   shortNodeIds: string[];
   onToggleContactType: (id: WiringComponentId) => void;
   onRemoveComponent: (id: WiringComponentId) => void;
@@ -227,4 +255,6 @@ export type WiringCanvasNode =
   | Node<ServoDriveNodeData, 'servoDrive'>
   | Node<LoadCellModuleNodeData, 'loadCellModule'>
   | Node<ThumbwheelNodeData, 'thumbwheelModule'>
+  | Node<SmcUnitNodeData, 'smcUnit'>
+  | Node<InvUnitNodeData, 'invUnit'>
   | Node<SymbolDeviceNodeData, 'elecSymbol'>;

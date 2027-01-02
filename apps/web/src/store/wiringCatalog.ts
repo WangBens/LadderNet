@@ -98,6 +98,30 @@ export type Q5ComponentId =
   | 'MC1'
   | 'MC2';
 
+export type Q6ComponentId =
+  | 'COS'
+  | 'PB1'
+  | 'PB2'
+  | 'PB3'
+  | 'PB4'
+  | 'PB5'
+  | 'PB6'
+  | 'PXS1'
+  | 'PXS2'
+  | 'PXS3'
+  | 'PXS4'
+  | 'PXS5'
+  | 'PXS6'
+  | 'BZ'
+  | 'PL1'
+  | 'PL2'
+  | 'PL3'
+  | 'PL4'
+  | 'PL5'
+  | 'PL6'
+  | 'MC1'
+  | 'MC2';
+
 export type Q1DeviceKind =
   | 'PB'
   | 'TH'
@@ -112,6 +136,7 @@ export type Q1DeviceKind =
   | 'BREAKER'
   | 'PHOTO_SENSOR'
   | 'PHOTO_CONTACT'
+  | 'PROX_3WIRE'
   | 'MPG'
   | 'COS_3POS'
   | 'LEVEL_SW'
@@ -137,6 +162,8 @@ export interface Q1ComponentCatalogItem {
   cos3PinLabels?: [string, string];
   /** MC 線圈電壓域（預設 AC220V；第 3 題 MC1 為 DC24V） */
   coilVoltage?: 'AC220V' | 'DC24V';
+  /** Phase 8.2 選填：符號旁虛線副標註（例如第 6 題 PL3 旁標註「SV (代替)」落實 §六.1） */
+  subNote?: string;
   /** MC 2a2b 多組輔助接點索引（0 = 第一組 13-14/21-22；1 = 第二組 33-34/41-42） */
   auxContactIndex?: number;
   defaultPos: { x: number; y: number };

@@ -223,6 +223,7 @@ export function classifyWiringAuditResult(
   netlist: Netlist,
   liveIoMapping: IoMappingReport,
   allowPlcInternalDc24v: boolean,
+  q6PlcInputType: 'PNP' | 'NPN' = 'PNP',
 ): AuditPresentationSummary {
   const coreDef = getQuestionCore(auditResult.questionId);
   const spec = coreDef.wiringSpec;
@@ -230,7 +231,31 @@ export function classifyWiringAuditResult(
 
   // 邊界防呆 #1：嚴格依 questionId 分離各題正常待機輸入向量（絕不覆蓋 Q1 CB2=true）
   const normalInputs: Record<string, boolean> =
-    auditResult.questionId === 'q5'
+    auditResult.questionId === 'q6'
+      ? {
+          NFB: true,
+          COS_1: false,
+          COS_2: false,
+          PB1: false,
+          PB2: false,
+          PB3: false,
+          PB4: false,
+          PB5: false,
+          PB6: false,
+          EMS: false,
+          SMC_OL: false,
+          INV_OL: false,
+          SMC_BYPASS: false,
+          PXS1: false,
+          PXS2: false,
+          PXS3: false,
+          PXS4: false,
+          PXS5: false,
+          PXS6: false,
+          MC1: false,
+          MC2: false,
+        }
+      : auditResult.questionId === 'q5'
       ? {
           NFB: true,
           COS: false,
@@ -311,7 +336,29 @@ export function classifyWiringAuditResult(
               MC3: false,
             };
   const actuatedInputs: Record<string, boolean> =
-    auditResult.questionId === 'q5'
+    auditResult.questionId === 'q6'
+      ? {
+          ...normalInputs,
+          COS_1: true,
+          COS_2: true,
+          PB1: true,
+          PB2: true,
+          PB3: true,
+          PB4: true,
+          PB5: true,
+          PB6: true,
+          EMS: true,
+          SMC_OL: true,
+          INV_OL: true,
+          SMC_BYPASS: true,
+          PXS1: true,
+          PXS2: true,
+          PXS3: true,
+          PXS4: true,
+          PXS5: true,
+          PXS6: true,
+        }
+      : auditResult.questionId === 'q5'
       ? {
           ...normalInputs,
           COS: true,
@@ -906,6 +953,92 @@ export function classifyWiringAuditResult(
     }
   }
 
+  // 5.9 第 6 題專屬結構化三態判定（PNP/NPN 極性、3 線近接、EMS/OL 1b、AC 負載與 INV 乾接點隔離）
+  let q6SsPolarityError = false;
+  let q6ProxWiringError = false;
+  let q6EmsWrongNo = false;
+  let q6OlWrongNo = false;
+  let q6AcLoadsError = false;
+  let q6DriveSignalsError = false;
+
+  if (auditResult.questionId === 'q6') {
+    const expectedPolarity = q6PlcInputType === 'PNP' ? 'SOURCE' : 'SINK';
+    // 細節 #2：S/S 尚未接線（UNWIRED）屬中性待辦 pending；極性與所選 PNP/NPN 相反或衝突則為實質紅錯 error
+    q6SsPolarityError =
+      liveIoMapping.polarity === 'CONFLICT' ||
+      (liveIoMapping.polarity !== 'UNWIRED' && liveIoMapping.polarity !== expectedPolarity);
+
+    const allDiags = [...idleSolve.diagnostics, ...activeSolve.diagnostics];
+    const hasProxErrorDiag = allDiags.some(
+      (d) => d.code === 'PROX_POWER_REVERSED' || d.code === 'PROX_POLARITY_MISMATCH',
+    );
+    const proxSensors = Object.values(idleSolve.proxChannel?.sensors ?? {});
+    const anySensorReversedOrMismatch = proxSensors.some(
+      (s) =>
+        s.powerState === 'REVERSED' ||
+        (s.outInputAddress !== null && (!s.polarityMatchesSs || s.polarity !== q6PlcInputType)),
+    );
+    const pxsAddrs = proxSensors
+      .map((s) => s.outInputAddress)
+      .filter((a): a is string => a !== null);
+    const hasDuplicatePxsAddr = new Set(pxsAddrs).size !== pxsAddrs.length;
+    q6ProxWiringError =
+      hasProxErrorDiag || anySensorReversedOrMismatch || hasDuplicatePxsAddr;
+
+    if (!hasCriticalDiag) {
+      // PB6 (EMS) 誤接為 1a 常開接點（已接線且按下才通電）
+      const pb6Wired = liveIoMapping.inputs.some((i) =>
+        i.contacts.some((c) => c.componentId === 'PB6'),
+      );
+      if (pb6Wired) {
+        const emsComp = runComplianceChecks(netlist, {
+          failSafeNcComponents: ['PB6'],
+        });
+        q6EmsWrongNo = emsComp.failures.length > 0;
+      }
+
+      // SMC_OL / INV_OL 任一已接線卻誤接為 1a 常開接點
+      const smcOlWired = liveIoMapping.inputs.some((i) =>
+        i.contacts.some((c) => c.componentId === 'SMC_OL'),
+      );
+      const invOlWired = liveIoMapping.inputs.some((i) =>
+        i.contacts.some((c) => c.componentId === 'INV_OL'),
+      );
+      const olToCheck: string[] = [];
+      if (smcOlWired) olToCheck.push('SMC_OL');
+      if (invOlWired) olToCheck.push('INV_OL');
+      if (olToCheck.length > 0) {
+        const olComp = runComplianceChecks(netlist, {
+          failSafeNcComponents: olToCheck,
+        });
+        q6OlWrongNo = olComp.failures.length > 0;
+      }
+
+      // Q6 9 項 AC 負載常時通電或錯接非 AC 域
+      const q6AcLoads = ['BZ', 'PL1', 'PL2', 'PL3', 'PL4', 'PL5', 'PL6', 'MC1', 'MC2'];
+      const q6StuckOn = q6AcLoads.some((l) => idleSolve.plantLoads[l] === true);
+      const q6WrongAcDomain = liveIoMapping.outputs.some(
+        (o) =>
+          o.loadIds.some((l) => q6AcLoads.includes(l)) &&
+          o.powerDomain !== 'AC' &&
+          o.powerDomain !== 'NONE',
+      );
+      q6AcLoadsError = q6StuckOn || q6WrongAcDomain || hasLoadStructuralError;
+
+      // INV 乾接點（INV_FWD / INV_SPS）誤接 AC 域或常時導通、或 SMC_START 常時導通
+      const invWrongAc = liveIoMapping.outputs.some(
+        (o) =>
+          (o.loadIds.includes('INV_FWD') || o.loadIds.includes('INV_SPS')) &&
+          o.powerDomain === 'AC',
+      );
+      const driveStuckOn =
+        idleSolve.plantLoads.SMC_START === true ||
+        idleSolve.plantLoads.INV_FWD === true ||
+        idleSolve.plantLoads.INV_SPS === true;
+      q6DriveSignalsError = invWrongAc || driveStuckOn;
+    }
+  }
+
   // 6. 逐項對映三態
   const classified: ClassifiedAuditCheck[] = auditResult.checks.map((item) => {
     if (item.passed) {
@@ -921,6 +1054,27 @@ export function classifyWiringAuditResult(
       case 'CHECK_POWER_SUPPLY':
       case 'CHECK_PLC_AC_POWER':
         isError = hasCriticalDiag || internalDcViolation;
+        break;
+      case 'CHECK_Q6_SS_POLARITY':
+        isError = hasCriticalDiag || q6SsPolarityError;
+        break;
+      case 'CHECK_Q6_PXS_WIRING':
+        isError = hasCriticalDiag || q6ProxWiringError;
+        break;
+      case 'CHECK_Q6_REQUIRED_INPUTS':
+        isError = hasCriticalDiag || hasSharedInputConflict;
+        break;
+      case 'CHECK_Q6_EMS_FAILSAFE_NC':
+        isError = hasCriticalDiag || q6EmsWrongNo;
+        break;
+      case 'CHECK_Q6_OL_FAILSAFE_NC':
+        isError = hasCriticalDiag || q6OlWrongNo;
+        break;
+      case 'CHECK_Q6_AC_LOADS':
+        isError = hasCriticalDiag || q6AcLoadsError;
+        break;
+      case 'CHECK_Q6_DRIVE_SIGNALS':
+        isError = hasCriticalDiag || q6DriveSignalsError;
         break;
       case 'CHECK_Q5_REQUIRED_INPUTS':
         isError = hasCriticalDiag || hasSharedInputConflict;

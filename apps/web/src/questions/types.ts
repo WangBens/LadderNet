@@ -26,6 +26,10 @@ import type {
   Q5OfficialRubricItem,
   Q5TutorialUnitSpec,
 } from '../data/q5ActionGuideData.js';
+import type {
+  Q6OfficialRubricItem,
+  Q6TutorialUnitSpec,
+} from '../data/q6ActionGuideData.js';
 import type { Q1RagRuleEntry } from '../data/q1KnowledgeBase.js';
 import type {
   PlacedComponentState,
@@ -47,6 +51,7 @@ export interface QuestionActionGuideBundle {
     | Q3OfficialRubricItem
     | Q4OfficialRubricItem
     | Q5OfficialRubricItem
+    | Q6OfficialRubricItem
   >;
   rubricById: Readonly<
     Record<
@@ -56,6 +61,7 @@ export interface QuestionActionGuideBundle {
       | Q3OfficialRubricItem
       | Q4OfficialRubricItem
       | Q5OfficialRubricItem
+      | Q6OfficialRubricItem
     >
   >;
   tutorialUnits: ReadonlyArray<
@@ -64,6 +70,7 @@ export interface QuestionActionGuideBundle {
     | Q3TutorialUnitSpec
     | Q4TutorialUnitSpec
     | Q5TutorialUnitSpec
+    | Q6TutorialUnitSpec
   >;
 }
 
@@ -75,6 +82,7 @@ export interface QuestionWiringCatalogBundle {
   createNodesForComponent: (
     id: WiringComponentId,
     contactTypeOverride?: 'NO' | 'NC',
+    sensorPolarity?: 'PNP' | 'NPN',
   ) => WiringNode[];
 }
 
@@ -105,6 +113,16 @@ export interface QuestionUiDefinition {
   hasLoadCellModule?: boolean;
   /** 關卡 1 接線盤是否顯示 4 位 BCD 指撥開關模組 DSW（第 4 題為 true） */
   hasThumbwheelModule?: boolean;
+  /** 關卡 1 接線盤是否顯示緩啟動器 SMC 常駐主體（第 6 題為 true） */
+  hasSmcStarter?: boolean;
+  /** 關卡 1 接線盤是否顯示變頻器 INV 常駐主體（第 6 題為 true） */
+  hasInverter?: boolean;
+  /** 關卡 1 工具列是否顯示使用者可選 PNP/NPN PLC 輸入型式切換器（第 6 題為 true） */
+  supportsPlcInputTypeSwitch?: boolean;
+  /** FX3U_32MR 機型中須呈現 DC 藍端標記之 COM 群組（第 6 題為 ['COM4']） */
+  dcComGroups?: ReadonlyArray<string>;
+  /** 依 PNP/NPN 極性分別提供之黃金示範網表（第 6 題雙極性對稱） */
+  goldenNetlistByPolarity?: Readonly<Record<'PNP' | 'NPN', Netlist>>;
   /** 內建官方固定 7 吋 HMI 畫面組態（用於 hasHmi: false 但機台含內建 HMI 之題目，如第 3 題） */
   builtinHmi?: HmiScreenConfig;
   /** 第 1 關外部接線審核總項數（Q1=10, Q2=9） */

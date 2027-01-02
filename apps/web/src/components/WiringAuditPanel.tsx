@@ -3,6 +3,7 @@ import type {
   CommWiringStatus,
   IoMappingReport,
   Netlist,
+  ProxWiringStatus,
   ServoWiringStatus,
 } from '@laddernet/core-wiring';
 import {
@@ -30,6 +31,8 @@ interface WiringAuditPanelProps {
   liveIoMapping: IoMappingReport;
   servoChannel?: ServoWiringStatus;
   commChannel?: CommWiringStatus;
+  proxChannel?: ProxWiringStatus;
+  q6PlcInputType?: 'PNP' | 'NPN';
   wiringStagePassed: boolean;
   allowPlcInternalDc24v: boolean;
   onRunAudit: () => void;
@@ -45,6 +48,8 @@ export function WiringAuditPanel({
   liveIoMapping,
   servoChannel,
   commChannel,
+  proxChannel,
+  q6PlcInputType = 'PNP',
   wiringStagePassed,
   allowPlcInternalDc24v,
   onRunAudit,
@@ -56,16 +61,19 @@ export function WiringAuditPanel({
   const hasHmiPowerUnit = questionUi.hasHmiPowerUnit ?? questionUi.hasHmi;
   const hasServoDrive = questionUi.hasServoDrive ?? false;
   const hasLoadCellModule = questionUi.hasLoadCellModule ?? false;
+  const hasSmcStarter = questionUi.hasSmcStarter ?? false;
   const questionNoLabel =
-    questionId === 'q5'
-      ? '第 5 題'
-      : questionId === 'q4'
-        ? '第 4 題'
-        : questionId === 'q3'
-          ? '第 3 題'
-          : questionId === 'q2'
-            ? '第 2 題'
-            : '第 1 題';
+    questionId === 'q6'
+      ? '第 6 題'
+      : questionId === 'q5'
+        ? '第 5 題'
+        : questionId === 'q4'
+          ? '第 4 題'
+          : questionId === 'q3'
+            ? '第 3 題'
+            : questionId === 'q2'
+              ? '第 2 題'
+              : '第 1 題';
   const wiredInputCount = liveIoMapping.inputs.filter((i) => i.wired).length;
   const wiredOutputCount = liveIoMapping.outputs.filter((o) => o.wired).length;
   const internalDcViolation = !allowPlcInternalDc24v && liveIoMapping.usesPlcInternalDc24v;
@@ -80,8 +88,9 @@ export function WiringAuditPanel({
       netlist,
       liveIoMapping,
       allowPlcInternalDc24v,
+      q6PlcInputType,
     );
-  }, [auditResult, netlist, liveIoMapping, allowPlcInternalDc24v]);
+  }, [auditResult, netlist, liveIoMapping, allowPlcInternalDc24v, q6PlcInputType]);
 
   // 僅自動展開實質 error 項目；pending（待辦）與 pass（已通過）預設單行收合，不以紅框轟炸
   const [expandedCheckIds, setExpandedCheckIds] = useState<Set<string>>(new Set());
@@ -262,6 +271,55 @@ export function WiringAuditPanel({
             </div>
           </>
         )}
+        {hasSmcStarter && (() => {
+          const sensors = Object.values(proxChannel?.sensors ?? {});
+          const okProxCount = sensors.filter(
+            (s) =>
+              s.powerState === 'OK' &&
+              s.outInputAddress !== null &&
+              s.polarityMatchesSs &&
+              s.polarity === q6PlcInputType,
+          ).length;
+          const badProx = sensors.some(
+            (s) =>
+              s.powerState === 'REVERSED' ||
+              (s.outInputAddress !== null &&
+                (!s.polarityMatchesSs || s.polarity !== q6PlcInputType)),
+          );
+          const invOk = Boolean(
+            proxChannel?.invComConnected &&
+              proxChannel.invFwdWired &&
+              proxChannel.invSpsWired,
+          );
+          return (
+            <>
+              <div className="audit-summary-row">
+                <span>PLC 輸入型式</span>
+                <strong className="is-ok">
+                  {q6PlcInputType === 'PNP'
+                    ? 'PNP 源型 (S/S→0V)'
+                    : 'NPN 漏型 (S/S→+24V)'}
+                </strong>
+              </div>
+              <div className="audit-summary-row">
+                <span>3 線近接 PXS1–6</span>
+                <strong className={badProx ? 'is-bad' : okProxCount === 6 ? 'is-ok' : 'is-muted'}>
+                  {badProx
+                    ? '極性或電源反接！'
+                    : okProxCount === 6
+                      ? `6/6 ${q6PlcInputType} 就緒`
+                      : `${okProxCount}/6 已接就緒`}
+                </strong>
+              </div>
+              <div className="audit-summary-row">
+                <span>變頻器乾接點</span>
+                <strong className={invOk ? 'is-ok' : 'is-muted'}>
+                  {invOk ? 'COM / FWD / SPS ✓' : '待接 COM4 / Y14 / Y15'}
+                </strong>
+              </div>
+            </>
+          );
+        })()}
         <div className="audit-summary-row">
           <span>DC 輸入極性</span>
           <strong
@@ -330,7 +388,22 @@ export function WiringAuditPanel({
         {presentation === null ? (
           <div className="audit-guide">
             <p>完成配線後按「審核外部接線」，4 大必過重點：</p>
-            {questionId === 'q5' ? (
+            {questionId === 'q6' ? (
+              <ul>
+                <li>
+                  <strong>PLC 內建 DC 24V 與 §七極性</strong>：<code>AC 220V</code> 黃線接 <code>L/N</code> 與 <code>COM1–COM3</code>；輸入採 PLC 內建 <code>+24V/0V</code> 藍線（免外掛 PSU），<code>S/S</code> 須符合所選 <code>PNP (0V)</code> 或 <code>NPN (+24V)</code>。
+                </li>
+                <li>
+                  <strong>3 線近接開關 PXS1–PXS6</strong>：棕 <code>+24V</code>、藍 <code>0V</code>、黑 <code>OUT</code> 接對應 <code>X</code> 點，且感測器極性須與 <code>S/S</code> 一致。
+                </li>
+                <li>
+                  <strong>SMC / INV 無壓乾接點隔離</strong>：<code>COM4</code> 與 <code>Y14 / Y15</code> 僅以藍線接變頻器 <code>COM / FWD / SPS</code>（禁混接 AC 220V）；<code>SMC</code> 運轉與 <code>BYPASS</code> 接 AC 黃線。
+                </li>
+                <li>
+                  <strong>Fail-Safe 1b NC (§六.2–§六.3)</strong>：緊急停止 <code>PB6</code>、<code>SMC 過載</code> 與 <code>INV 過載</code> 皆須採常閉 <code>b</code> 接點達成斷線即觸發保護。
+                </li>
+              </ul>
+            ) : questionId === 'q5' ? (
               <ul>
                 <li>
                   <strong>交流受電與純 AC COM</strong>：<code>AC 220V</code> 黃線接 PLC <code>L/N</code> 與 <code>COM1–COM3</code>；輸入採 PLC 內建 <code>+24V/0V</code> 藍線（免外掛 PSU）。

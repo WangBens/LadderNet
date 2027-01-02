@@ -42,6 +42,8 @@ export interface PersistedWorkspaceV1 {
   wiringStagePassed: boolean;
   /** Phase 4.3：是否使用示範／套用示範接線（僅於清空重接時重置） */
   usedDemoWiring?: boolean;
+  /** Phase 8.2：第 6 題使用者自選 PLC 輸入型式（PNP 源型 S/S→0V ｜ NPN 漏型 S/S→+24V，預設 PNP） */
+  q6PlcInputType?: 'PNP' | 'NPN';
   placedComponents: PlacedComponentState[];
   netlist: Netlist;
   /** Phase 4.2：含 HMI 題目（如第 2 題）之 7 吋畫面組態與審核進度 */

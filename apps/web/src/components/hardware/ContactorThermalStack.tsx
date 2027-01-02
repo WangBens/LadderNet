@@ -221,6 +221,10 @@ export function ContactorThermalStack({
 interface ThermalOverloadBlockProps {
   thCode?: string;
   ratedAmps?: number;
+  /** Phase 8.2 選填：自訂額定標記（例如第 6 題 SMC '3HP' / INV '0.75kW'），預設顯示 `${ratedAmps}A` */
+  ratingLabel?: string;
+  /** Phase 8.2 選填：導覽目標 data-guide-target 前綴（預設 'TH' → TH_TEST / TH_RESET） */
+  targetIdPrefix?: string;
   motorTag: string;
   tripped: boolean;
   onTripTh: () => void;
@@ -229,6 +233,7 @@ interface ThermalOverloadBlockProps {
   testCallout?: ReactNode;
   resetHighlighted?: boolean;
   resetCallout?: ReactNode;
+  compact?: boolean;
 }
 
 /**
@@ -239,6 +244,8 @@ interface ThermalOverloadBlockProps {
 export function ThermalOverloadBlock({
   thCode = 'TH',
   ratedAmps = 9,
+  ratingLabel,
+  targetIdPrefix = 'TH',
   motorTag,
   tripped,
   onTripTh,
@@ -247,28 +254,30 @@ export function ThermalOverloadBlock({
   testCallout,
   resetHighlighted = false,
   resetCallout,
+  compact = false,
 }: ThermalOverloadBlockProps) {
+  const displayRating = ratingLabel ?? `${ratedAmps}A`;
   return (
     <div
-      className={`hw-mcth-unit is-th-standalone ${tripped ? 'is-th-tripped' : ''}`}
-      title={`${thCode} (${ratedAmps}A) 積熱電驛 · ${motorTag}：${tripped ? '已過載跳脫' : '正常待機'}`}
+      className={`hw-mcth-unit is-th-standalone ${compact ? 'is-compact-th' : ''} ${tripped ? 'is-th-tripped' : ''}`}
+      title={`${thCode} (${displayRating}) 過載保護 · ${motorTag}：${tripped ? '已過載跳脫' : '正常待機'}`}
     >
       <div className="hw-th-chassis is-standalone">
         <div className="th-head-strip">
           <div className="th-id-group">
             <span className="th-code-label">{thCode}</span>
-            <span className="th-rating-chip">{ratedAmps}A</span>
+            <span className="th-rating-chip">{displayRating}</span>
             <span className="th-shared-motor-tag">{motorTag}</span>
           </div>
           <span className={`th-status-flag ${tripped ? 'is-tripped' : ''}`}>
             <i className="th-status-dot" aria-hidden="true" />
-            {tripped ? 'TRIP 跳脫' : 'OK 正常'}
+            {tripped ? 'TRIP' : 'OK'}
           </span>
         </div>
 
         <div className="th-body-controls is-two-btn">
           <div
-            data-guide-target="TH_TEST"
+            data-guide-target={`${targetIdPrefix}_TEST`}
             className={`th-ctrl-slot ${testHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
           >
             {testCallout}
@@ -276,7 +285,7 @@ export function ThermalOverloadBlock({
               type="button"
               className={`th-trip-big-btn ${tripped ? 'is-tripped' : ''}`}
               onClick={onTripTh}
-              title={`按下 ${thCode} TRIP 鈕模擬電動機過載跳脫`}
+              title={`按下 ${thCode} TRIP 鈕模擬過載跳脫`}
               aria-label={`${thCode} TRIP 測試跳脫`}
             >
               <span className="th-btn-title">TRIP</span>
@@ -285,7 +294,7 @@ export function ThermalOverloadBlock({
           </div>
 
           <div
-            data-guide-target="TH_RESET"
+            data-guide-target={`${targetIdPrefix}_RESET`}
             className={`th-ctrl-slot ${resetHighlighted ? 'hw-guide-target-ring is-compact-ring' : ''}`}
           >
             {resetCallout}

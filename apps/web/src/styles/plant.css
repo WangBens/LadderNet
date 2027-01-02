@@ -333,6 +333,15 @@
     0 0 26px rgba(239, 68, 68, 0.9),
     inset 0 0 8px #ffffff;
 }
+/* 白色指示燈（Q6 PL4–PL6 水位訊息碼／Q5 PL3）：高亮度純白燈光 */
+.hw-dome-lamp.tone-white.is-lit {
+  border-color: #f8fafc;
+  background: radial-gradient(circle at 42% 38%, #ffffff 0%, #f1f5f9 54%, #cbd5e1 100%);
+  box-shadow:
+    0 0 12px #ffffff,
+    0 0 24px rgba(226, 232, 240, 0.88),
+    inset 0 0 8px #ffffff;
+}
 
 /* 擬真百葉孔工業蜂鳴器（BZ）＋ 恆響／1Hz 斷續聲波 */
 .hw-buzzer-grille {

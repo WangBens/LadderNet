@@ -32,6 +32,7 @@ export function PlcUnitNode({
   const inputAddresses: ReadonlyArray<string> =
     isMt || isMrComm || isMr32 ? FX3U_MT_INPUT_ADDRESSES : PLC_INPUT_ADDRESSES;
 
+  const dcComSet = new Set(data.dcComGroups ?? []);
   const comGroups: ReadonlyArray<{
     comId: string;
     comGroup: string;
@@ -43,7 +44,10 @@ export function PlcUnitNode({
     : isMrComm
       ? FX3U_MR_COMM_COM_GROUPS.map((g) => ({ ...g, isDcGroup: g.domainHint === 'DC' }))
       : isMr32
-        ? FX3U_32MR_COM_GROUPS.map((g) => ({ ...g, isDcGroup: false }))
+        ? FX3U_32MR_COM_GROUPS.map((g) => ({
+            ...g,
+            isDcGroup: dcComSet.has(g.comGroup),
+          }))
         : PLC_COM_GROUPS.map((g) => ({ ...g, isDcGroup: false }));
 
   const topTerminals: Array<{

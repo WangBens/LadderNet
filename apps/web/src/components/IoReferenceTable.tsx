@@ -4,6 +4,7 @@ import type {
   CommWiringStatus,
   IoMappingReport,
   Netlist,
+  ProxWiringStatus,
   ServoWiringStatus,
 } from '@laddernet/core-wiring';
 import { useMemo } from 'react';
@@ -23,6 +24,8 @@ interface IoReferenceTableProps {
   hmiConfig?: HmiScreenConfig | null;
   servoChannel?: ServoWiringStatus | null;
   commChannel?: CommWiringStatus | null;
+  proxChannel?: ProxWiringStatus | null;
+  q6PlcInputType?: 'PNP' | 'NPN';
 }
 
 function categoryTag(cat: HmiBindingCategory): string {
@@ -53,6 +56,8 @@ export function IoReferenceTable({
   hmiConfig = null,
   servoChannel = null,
   commChannel = null,
+  proxChannel = null,
+  q6PlcInputType = 'PNP',
 }: IoReferenceTableProps) {
   const wiredInputs = ioMapping.inputs.filter((i) => i.wired);
   const wiredOutputs = ioMapping.outputs.filter((o) => o.wired);
@@ -78,6 +83,34 @@ export function IoReferenceTable({
         byId.get('CHECK_Q5_SERIES_BREAKERS') === true && mc1FbWired && mc2FbWired,
     };
   }, [questionId, netlist, ioMapping.inputs]);
+
+  const q6Protection = useMemo(() => {
+    if (questionId !== 'q6' || netlist === undefined) return null;
+    const res = validateWiringStage(netlist, 'q6', { plcInputType: q6PlcInputType });
+    const byId = new Map(res.checks.map((c) => [c.id, c.passed]));
+    const sensors = Object.values(proxChannel?.sensors ?? {});
+    const pxsOkCount = sensors.filter(
+      (s) =>
+        s.powerState === 'OK' &&
+        s.outInputAddress !== null &&
+        s.polarityMatchesSs &&
+        s.polarity === q6PlcInputType,
+    ).length;
+    const invOk = Boolean(
+      proxChannel?.invComConnected &&
+        proxChannel.invFwdWired &&
+        proxChannel.invSpsWired,
+    );
+    return {
+      ssOk: byId.get('CHECK_Q6_SS_POLARITY') === true,
+      pxsOkCount,
+      pxsAllOk: byId.get('CHECK_Q6_PXS_WIRING') === true,
+      invOk,
+      emsOlOk:
+        byId.get('CHECK_Q6_EMS_FAILSAFE_NC') === true &&
+        byId.get('CHECK_Q6_OL_FAILSAFE_NC') === true,
+    };
+  }, [questionId, netlist, q6PlcInputType, proxChannel]);
 
   return (
     <div className="io-reference-pane">
@@ -187,6 +220,24 @@ export function IoReferenceTable({
           </span>
           <span className={`io-com-chip ${q5Protection.outputConfirm ? 'is-ok' : ''}`}>
             §6.5 回授/CB:{q5Protection.outputConfirm ? '✓' : '待檢'}
+          </span>
+        </div>
+      )}
+
+      {/* 第 6 題專屬：PNP/NPN 極性、PXS1–6 近接、INV 乾接點隔離與 EMS/OL 1b 狀態帶 */}
+      {q6Protection !== null && (
+        <div className="io-servo-strip" aria-label="第六題近接極性與變頻器保護狀態">
+          <span className={`io-com-chip ${q6Protection.ssOk ? 'is-ok' : ''}`}>
+            §七 {q6PlcInputType}:{q6Protection.ssOk ? '✓' : '不符'}
+          </span>
+          <span className={`io-com-chip ${q6Protection.pxsAllOk ? 'is-ok' : ''}`}>
+            PXS1–6:{q6Protection.pxsOkCount}/6
+          </span>
+          <span className={`io-com-chip ${q6Protection.invOk ? 'is-ok' : ''}`}>
+            INV乾接:{q6Protection.invOk ? '✓' : '待檢'}
+          </span>
+          <span className={`io-com-chip ${q6Protection.emsOlOk ? 'is-ok' : ''}`}>
+            EMS/OL 1b:{q6Protection.emsOlOk ? '✓' : '待檢'}
           </span>
         </div>
       )}

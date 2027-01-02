@@ -756,6 +756,9 @@
   flex-direction: column;
   gap: 14px;
 }
+.confirm-modal-card.is-three-btn {
+  width: min(620px, 94vw);
+}
 .confirm-modal-card.is-danger {
   border-color: rgba(239, 68, 68, 0.48);
 }
@@ -828,6 +831,8 @@
   border-radius: var(--radius-md);
   font-size: 13.5px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: 140ms ease;
 }
 .confirm-btn-cancel {

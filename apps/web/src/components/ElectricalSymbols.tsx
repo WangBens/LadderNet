@@ -647,9 +647,12 @@ export function PhotoContactSymbolSvg({
 export function PlSymbolSvg({
   label,
   active = false,
+  subNote,
 }: {
   label: string;
   active?: boolean;
+  /** Phase 8.2 選填：於燈泡側邊繪製虛線替代標註（如第 6 題 PL3 旁標註「SV(代替)」） */
+  subNote?: string;
 }) {
   const stroke = active ? '#fef08a' : '#e2e8f0';
   return (
@@ -681,6 +684,33 @@ export function PlSymbolSvg({
       >
         {label}
       </text>
+      {subNote !== undefined && (
+        <g>
+          <rect
+            x="40"
+            y="24"
+            width="42"
+            height="19"
+            rx="4"
+            fill="#0b1120"
+            stroke="#38bdf8"
+            strokeWidth="1.2"
+            strokeDasharray="3 2"
+          />
+          <text
+            x="61"
+            y="33.5"
+            dominantBaseline="central"
+            textAnchor="middle"
+            fill="#7dd3fc"
+            fontSize="8.2"
+            fontWeight="800"
+            fontFamily="monospace"
+          >
+            {subNote}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }
@@ -1045,6 +1075,108 @@ export function LimitSwitchSymbolSvg({
         style={LABEL_HALO_STYLE}
       >
         {label}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * Phase 8.2：第 6 題 3 線式電感／水位近接開關直式符號（PXS1–PXS6，寬 54px × 高 82px）：
+ * - 頂部雙端子：左 V+ 棕（x=14 ≈ 26%）、右 V- 藍（x=40 ≈ 74%）
+ * - 底部單端子：中央 OUT 黑（x=27 = 50%）
+ * - 本體內顯示近接菱形感應記號、元件編號 PXSx 與動態 PNP／NPN 彩徽章
+ */
+export function Prox3WireSymbolSvg({
+  label,
+  polarity = 'PNP',
+  active = false,
+  error = false,
+}: {
+  label: string;
+  polarity?: 'PNP' | 'NPN';
+  active?: boolean;
+  error?: boolean;
+}) {
+  const frameStroke = error
+    ? '#f87171'
+    : active
+      ? '#4ade80'
+      : polarity === 'PNP'
+        ? '#38bdf8'
+        : '#c084fc';
+  const badgeBg = error
+    ? '#7f1d1d'
+    : polarity === 'PNP'
+      ? '#0c4a6e'
+      : '#4c1d95';
+  const badgeFg = error
+    ? '#fecaca'
+    : polarity === 'PNP'
+      ? '#7dd3fc'
+      : '#e9d5ff';
+
+  return (
+    <svg viewBox="0 0 54 82" overflow="visible" className="elec-svg elec-svg-prox3" aria-hidden="true">
+      {/* 頂部 V+ 棕線 與 V- 藍線 引腳 */}
+      <line x1="14" y1="2" x2="14" y2="18" stroke="#d97706" strokeWidth="2.1" />
+      <line x1="40" y1="2" x2="40" y2="18" stroke="#38bdf8" strokeWidth="2.1" />
+      {/* 底部 OUT 黑線（高對比銀灰）引腳 */}
+      <line x1="27" y1="64" x2="27" y2="80" stroke={active ? '#4ade80' : '#cbd5e1'} strokeWidth="2.2" />
+
+      {/* 端點極性縮寫 */}
+      <text x="14" y="13" textAnchor="middle" fill="#fbbf24" fontSize="7.4" fontWeight="800" fontFamily="monospace" style={LABEL_HALO_STYLE}>
+        +
+      </text>
+      <text x="40" y="13" textAnchor="middle" fill="#7dd3fc" fontSize="7.8" fontWeight="800" fontFamily="monospace" style={LABEL_HALO_STYLE}>
+        -
+      </text>
+
+      {/* 感測器本體方盒 */}
+      <rect
+        x="4"
+        y="18"
+        width="46"
+        height="46"
+        rx="6"
+        fill={active ? '#0d2a1c' : '#0b1120'}
+        stroke={frameStroke}
+        strokeWidth="1.9"
+      />
+      {/* 菱形近接感測符號 */}
+      <polygon
+        points="27,22 33,27.5 27,33 21,27.5"
+        fill={active ? '#22c55e' : 'none'}
+        stroke={frameStroke}
+        strokeWidth="1.4"
+      />
+      {/* 元件代號 PXS1..6 */}
+      <text
+        x="27"
+        y="43.5"
+        textAnchor="middle"
+        fill={active ? '#bbf7d0' : '#e2e8f0'}
+        fontSize="9.8"
+        fontWeight="800"
+        fontFamily="monospace"
+      >
+        {label}
+      </text>
+      {/* PNP / NPN 極性彩徽章 */}
+      <rect x="11" y="48" width="32" height="12.5" rx="3" fill={badgeBg} stroke={frameStroke} strokeWidth="0.9" />
+      <text
+        x="27"
+        y="56.8"
+        textAnchor="middle"
+        fill={badgeFg}
+        fontSize="8.2"
+        fontWeight="900"
+        fontFamily="monospace"
+      >
+        {polarity}
+      </text>
+      {/* 底部 OUT 小標 */}
+      <text x="35" y="75" textAnchor="start" fill="#94a3b8" fontSize="7.2" fontWeight="800" fontFamily="monospace" style={LABEL_HALO_STYLE}>
+        OUT
       </text>
     </svg>
   );

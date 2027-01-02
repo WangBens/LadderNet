@@ -110,6 +110,71 @@ const Q5_INTERNAL_COMMENTS: Record<string, string> = {
   T50: '輸出確認',
 };
 
+const Q6_INPUT_SHORT_NAMES: Record<string, string> = {
+  COS_1: 'COS手動',
+  COS_2: 'COS自動',
+  PB1: 'PB1開始',
+  PB2: 'PB2手動SV',
+  PB3: 'PB3手動M1',
+  PB4: 'PB4手動M2',
+  PB5: 'PB5復歸',
+  PB6: 'PB6急停',
+  SMC_BYPASS: 'SMC旁路',
+  PXS1: 'S1水位',
+  PXS2: 'S2水位',
+  PXS3: 'S3水位',
+  PXS4: 'S4水位',
+  PXS5: 'S5高水位',
+  PXS6: 'S6滿水位',
+  SMC_OL: '雙過載1b',
+  INV_OL: '變頻過載',
+};
+
+const Q6_OUTPUT_SHORT_NAMES: Record<string, string> = {
+  BZ: 'BZ警報',
+  PL1: 'PL1(M1)',
+  PL2: 'PL2(M2)',
+  PL3: 'PL3(SV)',
+  PL4: 'PL4碼4',
+  PL5: 'PL5碼2',
+  PL6: 'PL6碼1',
+  MC1: 'MC1(SMC)',
+  MC2: 'MC2(INV)',
+  SMC_START: 'R緩啟動',
+  INV_FWD: 'INV正轉',
+  INV_SPS: 'INV40%',
+};
+
+const Q6_INTERNAL_COMMENTS: Record<string, string> = {
+  M2: '手SV交替',
+  M3: '手M1交替',
+  M4: '手M2交替',
+  M10: 'COS切換↑',
+  M11: 'COS停機↓',
+  M8034: '停機禁出',
+  S0: '初始待機',
+  S1: '自動待機',
+  S2: '手動待機',
+  S20: '投入MC',
+  S30: '自M1等S2',
+  S31: '自M1運轉',
+  S40: '自M2等S3',
+  S41: '自M2-40%',
+  S42: '自M2-100%',
+  S50: '等S5警報',
+  S51: 'S5響警報',
+  S52: 'S5已消音',
+  S60: '自SV進水',
+  S61: 'S6關SV',
+  S70: '手SV交替',
+  S71: '手SV封鎖',
+  S80: '手M1封鎖',
+  S81: '手M1允許',
+  S90: '手M2封鎖',
+  S91: '手M2允許',
+  S100: '異常保護',
+};
+
 const OUTPUT_SHORT_NAMES: Record<string, string> = {
   MC1: 'MC1',
   MC2: 'MC2',
@@ -202,12 +267,17 @@ export function buildDeviceCommentMap(
 ): Record<string, string> {
   const map: Record<string, string> = {};
   const isQ5 = questionId === 'q5';
-  const inputDict = isQ5
-    ? { ...INPUT_SHORT_NAMES, ...Q5_INPUT_SHORT_NAMES }
-    : INPUT_SHORT_NAMES;
-  const outputDict = isQ5
-    ? { ...OUTPUT_SHORT_NAMES, ...Q5_OUTPUT_SHORT_NAMES }
-    : OUTPUT_SHORT_NAMES;
+  const isQ6 = questionId === 'q6';
+  const inputDict = isQ6
+    ? { ...INPUT_SHORT_NAMES, ...Q6_INPUT_SHORT_NAMES }
+    : isQ5
+      ? { ...INPUT_SHORT_NAMES, ...Q5_INPUT_SHORT_NAMES }
+      : INPUT_SHORT_NAMES;
+  const outputDict = isQ6
+    ? { ...OUTPUT_SHORT_NAMES, ...Q6_OUTPUT_SHORT_NAMES }
+    : isQ5
+      ? { ...OUTPUT_SHORT_NAMES, ...Q5_OUTPUT_SHORT_NAMES }
+      : OUTPUT_SHORT_NAMES;
 
   for (const inp of ioMapping.inputs) {
     if (!inp.wired) continue;
@@ -240,6 +310,13 @@ export function buildDeviceCommentMap(
 
   if (isQ5) {
     for (const [dev, text] of Object.entries(Q5_INTERNAL_COMMENTS)) {
+      if (map[dev] === undefined) {
+        map[dev] = text;
+      }
+    }
+  }
+  if (isQ6) {
+    for (const [dev, text] of Object.entries(Q6_INTERNAL_COMMENTS)) {
       if (map[dev] === undefined) {
         map[dev] = text;
       }

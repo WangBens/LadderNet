@@ -7,9 +7,12 @@ export interface ConfirmModalProps {
   title: string;
   message: string;
   confirmLabel?: string;
+  /** Phase 8.2 選填：提供第三顆操作按鈕（例如 Q6 切換 PNP/NPN 時「僅切換極性並保留現有導線」） */
+  secondaryLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
   onConfirm: () => void;
+  onSecondary?: () => void;
   onCancel: () => void;
 }
 
@@ -24,13 +27,17 @@ export function ConfirmModal({
   title,
   message,
   confirmLabel = '確認執行',
+  secondaryLabel,
   cancelLabel = '取消',
   danger = true,
   onConfirm,
+  onSecondary,
   onCancel,
 }: ConfirmModalProps) {
   const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
+  const secondaryBtnRef = useRef<HTMLButtonElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const hasSecondary = secondaryLabel !== undefined && onSecondary !== undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -55,13 +62,21 @@ export function ConfirmModal({
         return;
       }
       if (e.key === 'Tab') {
-        // 將 Tab 焦點鎖定在確認／取消兩顆按鈕之間
+        // 將 Tab / Shift+Tab 焦點鎖定於所有可見按鈕間循環（支援 2 鈕與 3 鈕模式）
         e.preventDefault();
-        if (document.activeElement === cancelBtnRef.current) {
-          confirmBtnRef.current?.focus();
-        } else {
-          cancelBtnRef.current?.focus();
-        }
+        const focusables = [
+          cancelBtnRef.current,
+          ...(hasSecondary ? [secondaryBtnRef.current] : []),
+          confirmBtnRef.current,
+        ].filter((el): el is HTMLButtonElement => el !== null);
+        if (focusables.length === 0) return;
+        const idx = focusables.indexOf(document.activeElement as HTMLButtonElement);
+        const delta = e.shiftKey ? -1 : 1;
+        const nextIdx =
+          idx < 0
+            ? 0
+            : (idx + delta + focusables.length) % focusables.length;
+        focusables[nextIdx]!.focus();
         return;
       }
       // 阻擋其餘所有快捷鍵（1/2/F/F4–F10/A–Z/Delete/Backspace/Space）穿透底層畫布
@@ -73,7 +88,7 @@ export function ConfirmModal({
       window.removeEventListener('keydown', onKeyDownCapture, true);
       delete document.body.dataset.confirmModalOpen;
     };
-  }, [open, onConfirm, onCancel]);
+  }, [open, hasSecondary, onConfirm, onCancel]);
 
   if (!open) return null;
 
@@ -86,7 +101,7 @@ export function ConfirmModal({
       }}
     >
       <div
-        className={`confirm-modal-card ${danger ? 'is-danger' : ''}`}
+        className={`confirm-modal-card ${danger ? 'is-danger' : ''} ${hasSecondary ? 'is-three-btn' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
@@ -120,6 +135,16 @@ export function ConfirmModal({
           >
             {cancelLabel} <kbd>Esc</kbd>
           </button>
+          {hasSecondary && (
+            <button
+              ref={secondaryBtnRef}
+              type="button"
+              className="confirm-btn-secondary"
+              onClick={onSecondary}
+            >
+              {secondaryLabel}
+            </button>
+          )}
           <button
             ref={confirmBtnRef}
             type="button"

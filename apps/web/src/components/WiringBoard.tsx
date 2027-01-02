@@ -4,6 +4,7 @@ import type {
   Q3PlantSnapshot,
   Q4PlantSnapshot,
   Q5PlantSnapshot,
+  Q6PlantSnapshot,
 } from '@laddernet/core-plant';
 import type { PlcMemory } from '@laddernet/core-plc';
 import {
@@ -96,7 +97,11 @@ interface WiringBoardProps {
     | Q2PlantSnapshot
     | Q3PlantSnapshot
     | Q4PlantSnapshot
-    | Q5PlantSnapshot;
+    | Q5PlantSnapshot
+    | Q6PlantSnapshot;
+  q6PlcInputType?: 'PNP' | 'NPN';
+  onSetQ6PlcInputType?: (mode: 'PNP' | 'NPN', options?: { loadGolden?: boolean }) => void;
+  onToggleUnitContactType?: (componentId: string) => void;
   onSetActiveWireColor: (color: WireColor) => void;
   onPlaceComponent: (
     id: WiringComponentId,
@@ -135,17 +140,24 @@ const SUBSTANTIVE_WIRING_ERROR_CODES = new Set([
   'RS485_SHORT_CIRCUIT',
   'RS485_POLARITY_REVERSED',
   'LOADCELL_POLARITY_REVERSED',
+  'PROX_POWER_REVERSED',
+  'PROX_POLARITY_MISMATCH',
   'INVALID_ADDRESS',
 ]);
 
-type WiringConfirmKind = 'CLEAR' | 'LOAD_GOLDEN' | 'SKIP_TO_STAGE2';
+type WiringConfirmKind =
+  | 'CLEAR'
+  | 'LOAD_GOLDEN'
+  | 'SKIP_TO_STAGE2'
+  | 'SWITCH_Q6_POLARITY';
 
 type AnyWiringPlantSnapshot =
   | Q1PlantSnapshot
   | Q2PlantSnapshot
   | Q3PlantSnapshot
   | Q4PlantSnapshot
-  | Q5PlantSnapshot;
+  | Q5PlantSnapshot
+  | Q6PlantSnapshot;
 
 function isQ1Snapshot(
   snap: AnyWiringPlantSnapshot,
@@ -157,6 +169,12 @@ function isQ3Snapshot(
   snap: AnyWiringPlantSnapshot,
 ): snap is Q3PlantSnapshot {
   return 'slide' in snap;
+}
+
+function isQ6Snapshot(
+  snap: AnyWiringPlantSnapshot,
+): snap is Q6PlantSnapshot {
+  return 'smcProgress' in snap;
 }
 
 function isQ4Snapshot(
@@ -187,6 +205,9 @@ function WiringBoardInner({
   allowPlcInternalDc24v,
   plcMemory,
   plantSnapshot,
+  q6PlcInputType = 'PNP',
+  onSetQ6PlcInputType,
+  onToggleUnitContactType,
   onSetActiveWireColor,
   onPlaceComponent,
   onMoveComponent,
@@ -224,6 +245,7 @@ function WiringBoardInner({
   const [wireToast, setWireToast] = useState<string | null>(null);
   const wireToastTimerRef = useRef<number | null>(null);
   const [confirmKind, setConfirmKind] = useState<WiringConfirmKind | null>(null);
+  const [pendingQ6Polarity, setPendingQ6Polarity] = useState<'PNP' | 'NPN' | null>(null);
   const [trayCollapsed, setTrayCollapsed] = useState(false);
   // Phase 3.4：工具列精簡「? 操作說明」浮動提示卡（點擊外部或按 Esc 關閉）
   const [helpOpen, setHelpOpen] = useState(false);
@@ -340,16 +362,21 @@ function WiringBoardInner({
   const hasServoDrive = questionUi.hasServoDrive ?? false;
   const hasLoadCellModule = questionUi.hasLoadCellModule ?? false;
   const hasThumbwheelModule = questionUi.hasThumbwheelModule ?? false;
+  const hasSmcStarter = questionUi.hasSmcStarter ?? false;
+  const hasInverter = questionUi.hasInverter ?? false;
+  const supportsPlcInputTypeSwitch = questionUi.supportsPlcInputTypeSwitch ?? false;
   const questionNoLabel =
-    questionId === 'q5'
-      ? '第 5 題'
-      : questionId === 'q4'
-        ? '第 4 題'
-        : questionId === 'q3'
-          ? '第 3 題'
-          : questionId === 'q2'
-            ? '第 2 題'
-            : '第 1 題';
+    questionId === 'q6'
+      ? '第 6 題'
+      : questionId === 'q5'
+        ? '第 5 題'
+        : questionId === 'q4'
+          ? '第 4 題'
+          : questionId === 'q3'
+            ? '第 3 題'
+            : questionId === 'q2'
+              ? '第 2 題'
+              : '第 1 題';
 
   const pinToNodeIdMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -398,6 +425,21 @@ function WiringBoardInner({
       map.set('dsw_d1', 'dsw_module');
       map.set('dsw_d2', 'dsw_module');
       map.set('dsw_d3', 'dsw_module');
+    }
+    if (hasSmcStarter) {
+      map.set('smc_bypass_a', 'smc_unit');
+      map.set('smc_bypass_b', 'smc_unit');
+      map.set('smc_ol_a', 'smc_unit');
+      map.set('smc_ol_b', 'smc_unit');
+      map.set('smc_start_a', 'smc_unit');
+      map.set('smc_start_b', 'smc_unit');
+    }
+    if (hasInverter) {
+      map.set('inv_ol_a', 'inv_unit');
+      map.set('inv_ol_b', 'inv_unit');
+      map.set('inv_com', 'inv_unit');
+      map.set('inv_fwd', 'inv_unit');
+      map.set('inv_sps', 'inv_unit');
     }
     map.set('plc_ac_l', 'plc_unit');
     map.set('plc_ac_n', 'plc_unit');
@@ -469,12 +511,66 @@ function WiringBoardInner({
     hasServoDrive,
     hasLoadCellModule,
     hasThumbwheelModule,
+    hasSmcStarter,
+    hasInverter,
     plcModel,
     catalogById,
   ]);
 
   const getDeviceActive = useCallback(
     (id: WiringComponentId): boolean => {
+      if (isQ6Snapshot(plantSnapshot)) {
+        const c = plantSnapshot.controls;
+        const l = plantSnapshot.loads;
+        switch (id) {
+          case 'COS':
+            return c.cosPosition !== '0';
+          case 'PB1':
+            return c.pb1Pressed;
+          case 'PB2':
+            return c.pb2Pressed;
+          case 'PB3':
+            return c.pb3Pressed;
+          case 'PB4':
+            return c.pb4Pressed;
+          case 'PB5':
+            return c.pb5Pressed;
+          case 'PB6':
+            return c.pb6EmsLatched;
+          case 'PXS1':
+            return plantSnapshot.pxsActive.PXS1;
+          case 'PXS2':
+            return plantSnapshot.pxsActive.PXS2;
+          case 'PXS3':
+            return plantSnapshot.pxsActive.PXS3;
+          case 'PXS4':
+            return plantSnapshot.pxsActive.PXS4;
+          case 'PXS5':
+            return plantSnapshot.pxsActive.PXS5;
+          case 'PXS6':
+            return plantSnapshot.pxsActive.PXS6;
+          case 'BZ':
+            return l.BZ;
+          case 'PL1':
+            return l.PL1;
+          case 'PL2':
+            return l.PL2;
+          case 'PL3':
+            return l.PL3;
+          case 'PL4':
+            return l.PL4;
+          case 'PL5':
+            return l.PL5;
+          case 'PL6':
+            return l.PL6;
+          case 'MC1':
+            return l.MC1;
+          case 'MC2':
+            return l.MC2;
+          default:
+            return false;
+        }
+      }
       if (isQ5Snapshot(plantSnapshot)) {
         const c = plantSnapshot.controls;
         const l = plantSnapshot.loads;
@@ -791,19 +887,41 @@ function WiringBoardInner({
     ],
   );
 
-  const cosPosForCanvas: '1' | '2' = isQ5Snapshot(plantSnapshot)
-    ? plantSnapshot.controls.cosPosition
-    : isQ1Snapshot(plantSnapshot)
+  const cosPosForCanvas: '1' | '2' = isQ6Snapshot(plantSnapshot)
+    ? plantSnapshot.controls.cosPosition === '2'
+      ? '2'
+      : '1'
+    : isQ5Snapshot(plantSnapshot)
       ? plantSnapshot.controls.cosPosition
-      : isQ3Snapshot(plantSnapshot) || isQ4Snapshot(plantSnapshot)
-        ? '1'
-        : plantSnapshot.controls.cos2Position;
+      : isQ1Snapshot(plantSnapshot)
+        ? plantSnapshot.controls.cosPosition
+        : isQ3Snapshot(plantSnapshot) || isQ4Snapshot(plantSnapshot)
+          ? '1'
+          : plantSnapshot.controls.cos2Position;
   const safeReadyForCanvas = isQ1Snapshot(plantSnapshot)
     ? plantSnapshot.safetyRelay.safeReady
     : false;
   const q3Cos1Pos = isQ3Snapshot(plantSnapshot) ? plantSnapshot.controls.cos1Position : '0';
   const q3Cos2Pos = isQ3Snapshot(plantSnapshot) ? plantSnapshot.controls.cos2Position : '0';
   const q4Cos4Pos = isQ4Snapshot(plantSnapshot) ? plantSnapshot.controls.cos4Position : '1';
+  const q6CosPos = isQ6Snapshot(plantSnapshot) ? plantSnapshot.controls.cosPosition : '0';
+  const q6SmcOlType: 'NO' | 'NC' = useMemo(() => {
+    const n = netlist.nodes.find((item) => item.id === 'smc_ol_a');
+    return n?.contactType === 'NO' ? 'NO' : 'NC';
+  }, [netlist.nodes]);
+  const q6InvOlType: 'NO' | 'NC' = useMemo(() => {
+    const n = netlist.nodes.find((item) => item.id === 'inv_ol_a');
+    return n?.contactType === 'NO' ? 'NO' : 'NC';
+  }, [netlist.nodes]);
+  const q6ProxNodePolarities = useMemo(() => {
+    const map = new Map<string, 'PNP' | 'NPN'>();
+    for (const n of netlist.nodes) {
+      if (n.type === 'PROX_OUT' && n.componentId !== undefined && n.sensorPolarity !== undefined) {
+        map.set(n.componentId, n.sensorPolarity);
+      }
+    }
+    return map;
+  }, [netlist.nodes]);
   const q3ServoReady = isQ3Snapshot(plantSnapshot) ? plantSnapshot.slide.servoReady : false;
   const q3ServoMainPower = isQ3Snapshot(plantSnapshot) ? plantSnapshot.slide.servoMainPower : false;
   const servoSig = wiringResult.servoChannel
@@ -811,6 +929,9 @@ function WiringBoardInner({
     : '';
   const commSig = wiringResult.commChannel
     ? `${wiringResult.commChannel.modulePowered ? 1 : 0}${wiringResult.commChannel.modulePolarityReversed ? 1 : 0}${wiringResult.commChannel.rs485Connected ? 1 : 0}${wiringResult.commChannel.rs485SgConnected ? 1 : 0}${wiringResult.commChannel.polarityReversed ? 1 : 0}${wiringResult.commChannel.rs485Shorted ? 1 : 0}${wiringResult.commChannel.dswWired ? 1 : 0}${wiringResult.commChannel.dswDataStartX ?? ''}${wiringResult.commChannel.dswStrobeStartY ?? ''}`
+    : '';
+  const proxSig = wiringResult.proxChannel
+    ? `${wiringResult.proxChannel.invComConnected ? 1 : 0}${wiringResult.proxChannel.invFwdWired ? 1 : 0}${wiringResult.proxChannel.invSpsWired ? 1 : 0}|${Object.values(wiringResult.proxChannel.sensors).map((s) => `${s.componentId}:${s.polarity}:${s.powerState}:${s.polarityMatchesSs ? 1 : 0}`).join(';')}`
     : '';
 
   const stateFingerprint = useMemo(() => {
@@ -821,7 +942,10 @@ function WiringBoardInner({
     const compKey = placedComponents
       .map((c) => `${c.id}:${c.contactType ?? ''}:${getDeviceActive(c.id) ? '1' : '0'}`)
       .join(',');
-    return `${questionId}|${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${hmiDcPowered ? '1' : '0'}|${hmiPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${cosPosForCanvas}|${q3Cos1Pos}|${q3Cos2Pos}|${q4Cos4Pos}|${q3ServoReady ? '1' : '0'}|${servoSig}|${commSig}|${safeReadyForCanvas ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}`;
+    const q6UnitKey = isQ6Snapshot(plantSnapshot)
+      ? `${plantSnapshot.m1State}:${Math.round(plantSnapshot.smcProgress * 100)}:${plantSnapshot.invActualFreqHz}:${plantSnapshot.controls.smcOverload ? 1 : 0}:${plantSnapshot.controls.invOverload ? 1 : 0}:${q6SmcOlType}:${q6InvOlType}:${q6PlcInputType}:${q6CosPos}`
+      : '';
+    return `${questionId}|${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${hmiDcPowered ? '1' : '0'}|${hmiPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${cosPosForCanvas}|${q3Cos1Pos}|${q3Cos2Pos}|${q4Cos4Pos}|${q3ServoReady ? '1' : '0'}|${servoSig}|${commSig}|${proxSig}|${q6UnitKey}|${safeReadyForCanvas ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}`;
   }, [
     questionId,
     wiringResult.plcInputs,
@@ -840,9 +964,15 @@ function WiringBoardInner({
     q3Cos1Pos,
     q3Cos2Pos,
     q4Cos4Pos,
+    q6CosPos,
+    q6SmcOlType,
+    q6InvOlType,
+    q6PlcInputType,
     q3ServoReady,
     servoSig,
     commSig,
+    proxSig,
+    plantSnapshot,
     safeReadyForCanvas,
     shortNodeIds,
     selectedCompId,
@@ -945,6 +1075,52 @@ function WiringBoardInner({
         });
       }
 
+      if (hasSmcStarter) {
+        const q6Snap = isQ6Snapshot(plantSnapshot) ? plantSnapshot : null;
+        fixedNodes.push({
+          id: 'smc_unit',
+          type: 'smcUnit',
+          position: { x: 1260, y: 112 },
+          draggable: false,
+          selectable: false,
+          data: {
+            m1State: q6Snap?.m1State ?? 'STOP',
+            smcProgress: q6Snap?.smcProgress ?? 0,
+            bypassClosed: q6Snap?.smcBypassClosed ?? false,
+            startEnergized: q6Snap?.loads.SMC_START ?? false,
+            overloadTripped: q6Snap?.controls.smcOverload ?? false,
+            olContactType: q6SmcOlType,
+            shortNodeIds,
+            onToggleOlContactType: onToggleUnitContactType
+              ? () => onToggleUnitContactType('SMC_OL')
+              : undefined,
+          },
+        });
+      }
+
+      if (hasInverter) {
+        const q6Snap = isQ6Snapshot(plantSnapshot) ? plantSnapshot : null;
+        fixedNodes.push({
+          id: 'inv_unit',
+          type: 'invUnit',
+          position: { x: 1260, y: 374 },
+          draggable: false,
+          selectable: false,
+          data: {
+            actualFreqHz: q6Snap?.invActualFreqHz ?? 0,
+            fwdActive: q6Snap?.loads.INV_FWD ?? false,
+            spsActive: q6Snap?.loads.INV_SPS ?? false,
+            overloadTripped: q6Snap?.controls.invOverload ?? false,
+            olContactType: q6InvOlType,
+            proxChannel: wiringResult.proxChannel,
+            shortNodeIds,
+            onToggleOlContactType: onToggleUnitContactType
+              ? () => onToggleUnitContactType('INV_OL')
+              : undefined,
+          },
+        });
+      }
+
       fixedNodes.push({
         id: 'ac_power_source',
         type: 'acSource',
@@ -969,6 +1145,7 @@ function WiringBoardInner({
           allowPlcInternalDc24v,
           plcBannerLabel: questionUi.plcBannerLabel,
           plcModel,
+          dcComGroups: questionUi.dcComGroups,
           commChannel: wiringResult.commChannel,
         },
       });
@@ -980,6 +1157,14 @@ function WiringBoardInner({
           spec?.kind === 'PHOTO_SENSOR'
             ? wiringResult.servoChannel?.sensorModes[spec.physicalComponentId]
             : undefined;
+        const proxStatus =
+          spec?.kind === 'PROX_3WIRE'
+            ? wiringResult.proxChannel?.sensors[spec.physicalComponentId]
+            : undefined;
+        const sensorPolarity =
+          spec?.kind === 'PROX_3WIRE'
+            ? (q6ProxNodePolarities.get(spec.physicalComponentId) ?? q6PlcInputType)
+            : undefined;
         const cos3Position =
           comp.id === 'COS1'
             ? q3Cos1Pos
@@ -987,7 +1172,9 @@ function WiringBoardInner({
               ? q3Cos2Pos
               : comp.id === 'COS4'
                 ? q4Cos4Pos
-                : undefined;
+                : questionId === 'q6' && comp.id === 'COS'
+                  ? q6CosPos
+                  : undefined;
         return {
           id: nodeId,
           type: 'elecSymbol',
@@ -1001,6 +1188,8 @@ function WiringBoardInner({
             cosPosition: cosPosForCanvas,
             ...(cos3Position !== undefined ? { cos3Position } : {}),
             ...(sensorMode !== undefined ? { sensorMode } : {}),
+            ...(sensorPolarity !== undefined ? { sensorPolarity } : {}),
+            ...(proxStatus !== undefined ? { proxStatus } : {}),
             shortNodeIds,
             onToggleContactType,
             onRemoveComponent,
@@ -1013,17 +1202,22 @@ function WiringBoardInner({
     [
       questionId,
       questionUi.hasSafetyRelay,
+      questionUi.dcComGroups,
       hasExternalPsu,
       hasHmiPowerUnit,
       hasServoDrive,
       hasLoadCellModule,
       hasThumbwheelModule,
+      hasSmcStarter,
+      hasInverter,
       plcModel,
       questionUi.plcBannerLabel,
       wiringResult.plcInputs,
       wiringResult.servoChannel,
       wiringResult.commChannel,
+      wiringResult.proxChannel,
       plcMemory,
+      plantSnapshot,
       shortNodeIds,
       polarityLabel,
       plcAcPowered,
@@ -1040,11 +1234,17 @@ function WiringBoardInner({
       q3Cos1Pos,
       q3Cos2Pos,
       q4Cos4Pos,
+      q6CosPos,
+      q6SmcOlType,
+      q6InvOlType,
+      q6PlcInputType,
+      q6ProxNodePolarities,
       q3ServoReady,
       q3ServoMainPower,
       safeReadyForCanvas,
       catalogById,
       onToggleContactType,
+      onToggleUnitContactType,
       onRemoveComponent,
     ],
   );
@@ -1370,6 +1570,16 @@ function WiringBoardInner({
     setConfirmKind('CLEAR');
   };
 
+  const handleRequestPolaritySwitch = (target: 'PNP' | 'NPN'): void => {
+    if (target === q6PlcInputType || onSetQ6PlcInputType === undefined) return;
+    if (!hasCanvasWork) {
+      onSetQ6PlcInputType(target, { loadGolden: false });
+      return;
+    }
+    setPendingQ6Polarity(target);
+    setConfirmKind('SWITCH_Q6_POLARITY');
+  };
+
   const handleConfirmAction = useCallback(() => {
     const kind = confirmKind;
     setConfirmKind(null);
@@ -1383,8 +1593,34 @@ function WiringBoardInner({
       executeLoadGoldenWithFit();
     } else if (kind === 'SKIP_TO_STAGE2') {
       onSkipWiringToStage2();
+    } else if (kind === 'SWITCH_Q6_POLARITY' && pendingQ6Polarity !== null) {
+      const target = pendingQ6Polarity;
+      setPendingQ6Polarity(null);
+      setPendingPinId(null);
+      setSnappedTarget(null);
+      setSelectedEdgeId(null);
+      setSelectedCompId(null);
+      onSetQ6PlcInputType?.(target, { loadGolden: true });
+      window.setTimeout(() => {
+        reactFlow.fitView({ padding: 0.08, duration: 240 });
+      }, 60);
     }
-  }, [confirmKind, onClearWires, onSkipWiringToStage2]);
+  }, [
+    confirmKind,
+    pendingQ6Polarity,
+    onClearWires,
+    onSkipWiringToStage2,
+    onSetQ6PlcInputType,
+    reactFlow,
+  ]);
+
+  const handleSecondaryConfirmAction = useCallback(() => {
+    if (confirmKind !== 'SWITCH_Q6_POLARITY' || pendingQ6Polarity === null) return;
+    const target = pendingQ6Polarity;
+    setConfirmKind(null);
+    setPendingQ6Polarity(null);
+    onSetQ6PlcInputType?.(target, { loadGolden: false });
+  }, [confirmKind, pendingQ6Polarity, onSetQ6PlcInputType]);
 
   const handleCanvasMouseMove = (e: ReactMouseEvent<HTMLDivElement>): void => {
     if (pendingPinId === null || canvasWrapperRef.current === null) return;
@@ -1457,6 +1693,32 @@ function WiringBoardInner({
               <kbd>2</kbd>
             </button>
           </div>
+
+          {supportsPlcInputTypeSwitch && (
+            <div
+              className="q6-polarity-switcher"
+              role="group"
+              aria-label="第 6 題 PLC 輸入極性模式切換"
+            >
+              <span className="q6-pol-lbl">PLC 輸入型式</span>
+              <button
+                type="button"
+                className={`q6-pol-btn is-pnp ${q6PlcInputType === 'PNP' ? 'is-active' : ''}`}
+                onClick={() => handleRequestPolaritySwitch('PNP')}
+                title="PNP 源型模式（PXS1–6 為 PNP、PLC S/S 接 0V、外部開關共用 +24V）"
+              >
+                PNP (源型·S/S→0V)
+              </button>
+              <button
+                type="button"
+                className={`q6-pol-btn is-npn ${q6PlcInputType === 'NPN' ? 'is-active' : ''}`}
+                onClick={() => handleRequestPolaritySwitch('NPN')}
+                title="NPN 漏型模式（PXS1–6 為 NPN、PLC S/S 接 +24V、外部開關共用 0V）"
+              >
+                NPN (漏型·S/S→+24V)
+              </button>
+            </div>
+          )}
 
           <button type="button" className="btn-primary" onClick={handleLoadGoldenClick}>
             <IconRefresh size={14} /> 載入{questionNoLabel}示範接線
@@ -1687,25 +1949,44 @@ function WiringBoardInner({
             ? '確認清空外部接線？'
             : confirmKind === 'LOAD_GOLDEN'
               ? '確認載入示範接線並覆蓋目前進度？'
-              : '確認套用示範接線並前進關卡 2？'
+              : confirmKind === 'SWITCH_Q6_POLARITY'
+                ? `切換 PLC 輸入型式為 ${pendingQ6Polarity === 'NPN' ? 'NPN（漏型・S/S→+24V）' : 'PNP（源型・S/S→0V）'}？`
+                : '確認套用示範接線並前進關卡 2？'
         }
         message={
           confirmKind === 'CLEAR'
             ? `將移除畫布上全部 ${placedComponents.length} 顆現場元件與 ${netlist.edges.length} 條導線，此操作無法復原。`
             : confirmKind === 'LOAD_GOLDEN'
               ? `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，載入${questionNoLabel}示範接線將覆蓋您目前的配線。`
-              : `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，將以標準示範接線覆蓋並直接進入關卡 2（批改結論卡將柔和標註為示範接線）。`
+              : confirmKind === 'SWITCH_Q6_POLARITY'
+                ? `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線。您可選擇「僅切換 PXS1–6 極性並保留現有導線（自行練習改接 S/S 與共線）」，或「直接載入 ${pendingQ6Polarity ?? 'PNP'} 對應黃金示範接線」。`
+                : `畫布目前已有 ${placedComponents.length} 顆元件與 ${netlist.edges.length} 條導線，將以標準示範接線覆蓋並直接進入關卡 2（批改結論卡將柔和標註為示範接線）。`
         }
         confirmLabel={
           confirmKind === 'CLEAR'
             ? '確認清空重接'
             : confirmKind === 'LOAD_GOLDEN'
               ? '確認覆蓋載入'
-              : '套用示範並前進'
+              : confirmKind === 'SWITCH_Q6_POLARITY'
+                ? `切換並載入 ${pendingQ6Polarity ?? 'PNP'} 示範接線`
+                : '套用示範並前進'
+        }
+        secondaryLabel={
+          confirmKind === 'SWITCH_Q6_POLARITY'
+            ? '僅切換極性並保留現有導線'
+            : undefined
+        }
+        onSecondary={
+          confirmKind === 'SWITCH_Q6_POLARITY'
+            ? handleSecondaryConfirmAction
+            : undefined
         }
         danger={confirmKind === 'CLEAR'}
         onConfirm={handleConfirmAction}
-        onCancel={() => setConfirmKind(null)}
+        onCancel={() => {
+          setConfirmKind(null);
+          setPendingQ6Polarity(null);
+        }}
       />
     </div>
   );

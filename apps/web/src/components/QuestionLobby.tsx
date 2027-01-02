@@ -77,8 +77,7 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     summary:
       'FX3U-32MR 搭配 3 線式 PNP/NPN 水位近接開關（PXS1–PXS6）、緩啟動器 SMC（3s 旁路）與變頻器 INV（40%/100%）、M8034 停機與官方 7 大項（次要 69 項）黑箱批改。',
     tags: ['PNP / NPN 近接', 'SMC 緩啟動 / INV', 'M8034 / 並進分歧', '7 大項 · 次要 69 項'],
-    availability: 'ENGINE_READY',
-    statusNote: '核心引擎就緒（Phase 8.2 開放）',
+    availability: 'OPEN',
   },
 ];
 

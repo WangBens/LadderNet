@@ -511,17 +511,20 @@ export function validateQ6WiringStage(
 
   // === 10. 交直流導線選色規範（AC 黃線 / DC 藍線，含 PXS 與 INV 低壓邏輯端） ===
   const colorDiags = analyzeWireColors(netlist, { requireExplicitColor: true });
-  const colorPassed = !hasShortOrConflict && colorDiags.length === 0;
+  const colorPassed =
+    netlist.edges.length > 0 && !hasShortOrConflict && colorDiags.length === 0;
   checks.push({
     id: 'CHECK_WIRE_COLORS',
     title: '交直流導線選色規範（AC 220V 黃線 / DC 24V 與變頻器邏輯藍線）',
     passed: colorPassed,
     detail: colorPassed
       ? '全部交流與直流（含 3 線近接開關與變頻器邏輯）導線選色皆符合規定'
-      : colorDiags
-          .slice(0, 3)
-          .map((d) => d.message)
-          .join('；'),
+      : netlist.edges.length === 0
+        ? '尚未拉設任何導線（請使用藍線接 DC 24V／變頻器邏輯、黃線接 AC 220V）'
+        : colorDiags
+            .slice(0, 3)
+            .map((d) => d.message)
+            .join('；'),
   });
 
   const passedCount = checks.filter((c) => c.passed).length;
