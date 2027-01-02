@@ -16,6 +16,7 @@ import {
 } from './hardware/ContactorThermalStack.js';
 import { MoldedCaseBreaker } from './hardware/MoldedCaseBreaker.js';
 import {
+  EmergencyStopButton,
   PanelBuzzer,
   type BuzzerVisualMode,
 } from './hardware/PanelControls.js';
@@ -42,9 +43,9 @@ const MOMENTARY_PBS: readonly MomentaryPb[] = ['PB1', 'PB2', 'PB3', 'PB4', 'PB5'
 
 /**
  * 01300 第六題「污水池排放控制」（01300-10802106）單屏 1:1 擬真機台操作盤：
- * - 上方：寬扁滿幅 SewageTankSvg（viewBox 1040×156，SMC 3s 進度卡＋INV 頻率表＋污水池雙泵＋PXS1–6＋JIG/FLUID 切換尺）
- * - 下左（64% 寬）：1:1 操作門板（頂排 7 孔 PL1/PL2/PL3(SV)/BZ/PL4(4)/PL5(2)/PL6(1) ＋ 底排 COS 3段 / PB1–PB5 / 紅蘑菇 PB6 EMS）
- * - 下右（36% 寬）：盤內 DIN 鋁軌（上排 NFB 3P 50AF 30AT ＋ MC1/MC2；下排並排獨立 SMC 過載 與 INV 過載 TRIP/RST）
+ * - 上方：放大版污水池排放系統 SVG（完全依官方架構：左側上下階梯 M1/M2＋排水槽＋緩啟動器/變頻器/PLC、中央 SV＋污水池、右側導管 PXS1–6＋直式上下拖曳拉桿）
+ * - 下左：1:1 官方操作門板（上排 7 孔 PL1–PL6+BZ；下排 COS 三段、PB1 紅字兩行、┌──(手動操作)──┐ PB2/PB3/PB4、PB5；最右側獨立落位 PB6 急停）
+ * - 下右：盤內 DIN 鋁軌（NFB＋主迴路摘要 → 雙欄 MC1/MC2 → 並排 SMC/INV 雙過載），外觀與 Q1–Q5 100% 統一。
  */
 export function Q6PlantPanel({
   snapshot,
@@ -187,7 +188,7 @@ export function Q6PlantPanel({
     ) : null;
 
   const cosAngleDeg =
-    controls.cosPosition === '1' ? -42 : controls.cosPosition === '2' ? 42 : 0;
+    controls.cosPosition === '1' ? -45 : controls.cosPosition === '2' ? 45 : 0;
   const cycleCosPosition = (): Q6CosPosition =>
     controls.cosPosition === '0' ? '2' : controls.cosPosition === '2' ? '1' : '0';
 
@@ -196,7 +197,7 @@ export function Q6PlantPanel({
 
   return (
     <div className={`plant-panel is-q6-panel ${isPaused ? 'is-sim-paused' : ''}`}>
-      {/* 上方寬幅污水池與 SMC/INV/PXS 全景 SVG */}
+      {/* 上方放大版污水池排放系統 SVG ＋ 右側直式上下拖曳水位拉桿 */}
       <SewageTankSvg
         snapshot={snapshot}
         highlightedTarget={highlightedTarget}
@@ -204,9 +205,9 @@ export function Q6PlantPanel({
         onAction={onAction}
       />
 
-      {/* 下方 64:36 單屏雙欄硬體台（預留 ≥ 32px 餘裕給底部 DeviceWatchBar） */}
+      {/* 下方雙欄硬體台（預留餘裕給底部 DeviceWatchBar，雙視口 0px 捲動） */}
       <div className="plant-hardware-bay is-q6-bay">
-        {/* === 左區：1:1 官方操作門板 === */}
+        {/* === 左區：1:1 官方配置操作門板 === */}
         <section
           className="control-door-panel is-q6-door"
           aria-label="01300 第六題控制箱操作門板（1:1 官方配置）"
@@ -246,264 +247,283 @@ export function Q6PlantPanel({
             </div>
           </header>
 
-          {/* 門板頂排 7 孔（完全對齊講義圖 2）：PL1 / PL2 / PL3(SV) / BZ / PL4(4) / PL5(2) / PL6(1) */}
-          <div className="q6-door-lamp-row" aria-label="指示燈 PL1–PL6 與警報蜂鳴器 BZ">
-            {(
-              [
-                { code: 'PL1', title: 'M1 運轉', on: loads.PL1, tone: 'q4-green' },
-                { code: 'PL2', title: 'M2 運轉', on: loads.PL2, tone: 'q4-green' },
-                { code: 'PL3', title: 'SV (代替)', on: loads.PL3, tone: 'q4-amber' },
-              ] as const
-            ).map((lamp) => (
-              <div
-                key={lamp.code}
-                className="door-slot q6-door-slot"
-                title={`${lamp.code} ${lamp.title}：${lamp.on ? '亮' : '滅'}`}
-              >
-                <span className="hw-nameplate-top">{lamp.title}</span>
-                <div className={`hw-shield ${lamp.on ? 'is-lit-frame' : ''}`}>
-                  <span className="hw-shield-code">{lamp.code}</span>
-                  <div className={`hw-dome-lamp tone-${lamp.tone} ${lamp.on ? 'is-lit' : ''}`}>
-                    <span className="dome-fresnel" aria-hidden="true" />
-                    <span className="dome-specular" aria-hidden="true" />
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            <PanelBuzzer
-              sounding={loads.BZ}
-              mode={bzVisualMode}
-              nameplate="高水/過載"
-              code="BZ"
-              tooltip="S5 高水位 1Hz 斷續響（按 PB5 可提前停響）；SMC/INV 過載恆響至過載復歸"
-            />
-
-            {(
-              [
-                { code: 'PL4', title: '訊息碼 4', on: loads.PL4, tone: 'white' },
-                { code: 'PL5', title: '訊息碼 2', on: loads.PL5, tone: 'white' },
-                { code: 'PL6', title: '訊息碼 1', on: loads.PL6, tone: 'white' },
-              ] as const
-            ).map((lamp) => (
-              <div
-                key={lamp.code}
-                className="door-slot q6-door-slot"
-                title={`${lamp.code} ${lamp.title}：${lamp.on ? '亮' : '滅'}（急停／過載時三燈同步 1Hz 閃爍）`}
-              >
-                <span className="hw-nameplate-top">{lamp.title}</span>
-                <div className={`hw-shield ${lamp.on ? 'is-lit-frame' : ''}`}>
-                  <span className="hw-shield-code">{lamp.code}</span>
-                  <div className={`hw-dome-lamp tone-${lamp.tone} ${lamp.on ? 'is-lit' : ''}`}>
-                    <span className="dome-fresnel" aria-hidden="true" />
-                    <span className="dome-specular" aria-hidden="true" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* 門板底排 7 操作件（橫排單列）：COS 3段 ＋ PB1(開始) ＋ 手動分區(PB2/PB3/PB4) ＋ PB5(復歸) ＋ PB6(EMS 紅蘑菇) */}
-          <div className="q6-door-ctrl-row" aria-label="三段模式開關 COS 與按鈕 PB1–PB6">
-            {/* 3 段 COS：1 手動 ｜ 0 停機 ｜ 2 自動 */}
-            <div
-              data-guide-target="COS"
-              className={`door-slot q6-door-slot q6-cos-slot ${isTarget('COS') ? 'hw-guide-target-ring' : ''}`}
-            >
-              {renderCallout('COS')}
-              <span className="hw-nameplate-top">手 / 停 / 自</span>
-              <div className="hw-shield is-control-shield">
-                <div className="cos-top-marks is-three-pos">
-                  {(['1', '0', '2'] as const).map((pos) => (
-                    <button
-                      key={pos}
-                      type="button"
-                      className={`cos-mark-btn ${controls.cosPosition === pos ? 'is-selected' : ''}`}
-                      onClick={() => onAction('SET_SWITCH', 'COS', pos)}
-                      title={`COS 切至 ${pos}（${pos === '1' ? '手動' : pos === '0' ? '停機 M8034' : '自動'}）`}
-                    >
-                      {pos}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="hw-rotary-knob is-cos"
-                  onClick={() => onAction('SET_SWITCH', 'COS', cycleCosPosition())}
-                  title={`模式選擇開關 COS（目前：${controls.cosPosition === '1' ? '1 手動' : controls.cosPosition === '2' ? '2 自動' : '0 停機'}，點擊循環切換）`}
-                  aria-label={`COS 三段開關，目前位置 ${controls.cosPosition}`}
-                >
-                  <span className="knob-bezel">
-                    <span
-                      className="knob-handle"
-                      style={{ transform: `rotate(${cosAngleDeg}deg)` }}
-                    >
-                      <span className="knob-pointer" />
-                    </span>
-                  </span>
-                </button>
-              </div>
-              <span
-                className={`hw-sub-state ${
-                  controls.cosPosition === '2'
-                    ? 'is-auto-text'
-                    : controls.cosPosition === '0'
-                      ? 'is-stop-text'
-                      : ''
-                }`}
-              >
-                {controls.cosPosition === '1'
-                  ? '1 手動'
-                  : controls.cosPosition === '2'
-                    ? '2 自動'
-                    : '0 停機'}
-              </span>
-            </div>
-
-            {/* PB1 開始（綠） */}
-            <div
-              data-guide-target="PB1"
-              className={`door-slot q6-door-slot ${isTarget('PB1') ? 'hw-guide-target-ring' : ''}`}
-            >
-              {renderCallout('PB1')}
-              <span className="hw-nameplate-top">開始運轉</span>
-              <div className="hw-shield is-control-shield">
-                <span className="hw-shield-code">PB1</span>
-                <button
-                  type="button"
-                  className={`hw-push-bezel is-green ${controls.pb1Pressed ? 'is-pressed' : ''}`}
-                  aria-label="PB1 開始運轉按鈕"
-                  aria-pressed={controls.pb1Pressed}
-                  title="PB1 手動／自動開始運轉按鈕（投入 MC1 / MC2）"
-                  {...makePbHandlers('PB1', controls.pb1Pressed)}
-                >
-                  <span className="hw-push-cap">
-                    <span className="push-gloss" aria-hidden="true" />
-                  </span>
-                </button>
-              </div>
-              <span className="hw-sub-state">{controls.pb1Pressed ? '按下' : '待機'}</span>
-            </div>
-
-            {/* 手動操作專區（PB2 SV / PB3 M1 / PB4 M2） */}
-            <div className="q6-manual-pb-group" aria-label="手動模式交替操作區">
-              <span className="q6-manual-group-tag">手動交替（COS=1）</span>
-              <div className="q6-manual-pb-cells">
+          {/* 1:1 官方門板主體：左 7 欄（上排 7 燈/蜂鳴器 ＋ 下排 COS / PB1 / 手動括線 PB2–PB4 / PB5）＋ 右側第 8 欄獨立落位 PB6 急停 */}
+          <div className="q6-door-official-grid">
+            <div className="q6-door-main-area">
+              {/* 上排（左至右 7 顆水平對齊） */}
+              <div className="q6-door-lamp-row" aria-label="指示燈 PL1–PL6 與過載警報 BZ">
                 {(
                   [
-                    {
-                      id: 'PB2' as const,
-                      label: 'SV 進水',
-                      sub: '< S5',
-                      tone: 'amber',
-                      pressed: controls.pb2Pressed,
-                      tip: 'PB2 手動 SV 電磁閥交替啟閉（須低於 S5 水位）',
-                    },
-                    {
-                      id: 'PB3' as const,
-                      label: 'M1 泵',
-                      sub: '≥ S2',
-                      tone: 'green',
-                      pressed: controls.pb3Pressed,
-                      tip: 'PB3 手動 M1 緩啟動交替啟停（須達 S2 以上）',
-                    },
-                    {
-                      id: 'PB4' as const,
-                      label: 'M2 40%',
-                      sub: '≥ S3',
-                      tone: 'green',
-                      pressed: controls.pb4Pressed,
-                      tip: 'PB4 手動 M2 變頻 40% 交替啟停（須達 S3 以上，PL2 恆亮）',
-                    },
+                    { code: 'PL1', title: 'M1運轉燈', on: loads.PL1, tone: 'q4-green' },
+                    { code: 'PL2', title: 'M2運轉燈', on: loads.PL2, tone: 'q4-green' },
+                    { code: 'PL3', title: '污水閥 SV', on: loads.PL3, tone: 'q4-amber' },
                   ] as const
-                ).map((pb) => (
+                ).map((lamp) => (
                   <div
-                    key={pb.id}
-                    data-guide-target={pb.id}
-                    className={`door-slot q6-door-slot is-compact-pb ${isTarget(pb.id) ? 'hw-guide-target-ring' : ''}`}
+                    key={lamp.code}
+                    className="door-slot q6-door-slot"
+                    title={`${lamp.code} ${lamp.title}：${lamp.on ? '亮' : '滅'}`}
                   >
-                    {renderCallout(pb.id)}
-                    <span className="hw-nameplate-top">{pb.label}</span>
-                    <div className="hw-shield is-control-shield">
-                      <span className="hw-shield-code">{pb.id}</span>
-                      <button
-                        type="button"
-                        className={`hw-push-bezel is-${pb.tone} ${pb.pressed ? 'is-pressed' : ''}`}
-                        aria-label={`${pb.id} ${pb.label}按鈕`}
-                        aria-pressed={pb.pressed}
-                        title={pb.tip}
-                        {...makePbHandlers(pb.id, pb.pressed)}
-                      >
-                        <span className="hw-push-cap">
-                          <span className="push-gloss" aria-hidden="true" />
-                        </span>
-                      </button>
+                    <span className="hw-nameplate-top">{lamp.title}</span>
+                    <div className={`hw-shield ${lamp.on ? 'is-lit-frame' : ''}`}>
+                      <span className="hw-shield-code">{lamp.code}</span>
+                      <div className={`hw-dome-lamp tone-${lamp.tone} ${lamp.on ? 'is-lit' : ''}`}>
+                        <span className="dome-fresnel" aria-hidden="true" />
+                        <span className="dome-specular" aria-hidden="true" />
+                      </div>
                     </div>
-                    <span className="hw-sub-state">{pb.pressed ? '按下' : pb.sub}</span>
+                  </div>
+                ))}
+
+                <PanelBuzzer
+                  sounding={loads.BZ}
+                  mode={bzVisualMode}
+                  nameplate="過載警報"
+                  code="BZ"
+                  tooltip="S5 高水位 1Hz 斷續響（按 PB5 可提前停響）；SMC/INV 過載恆響至過載復歸"
+                />
+
+                {(
+                  [
+                    { code: 'PL4', title: '訊息碼-4', on: loads.PL4, tone: 'white' },
+                    { code: 'PL5', title: '訊息碼-2', on: loads.PL5, tone: 'white' },
+                    { code: 'PL6', title: '訊息碼-1', on: loads.PL6, tone: 'white' },
+                  ] as const
+                ).map((lamp) => (
+                  <div
+                    key={lamp.code}
+                    className="door-slot q6-door-slot"
+                    title={`${lamp.code} ${lamp.title}：${lamp.on ? '亮' : '滅'}（急停／過載時三燈同步 1Hz 閃爍）`}
+                  >
+                    <span className="hw-nameplate-top">{lamp.title}</span>
+                    <div className={`hw-shield ${lamp.on ? 'is-lit-frame' : ''}`}>
+                      <span className="hw-shield-code">{lamp.code}</span>
+                      <div className={`hw-dome-lamp tone-${lamp.tone} ${lamp.on ? 'is-lit' : ''}`}>
+                        <span className="dome-fresnel" aria-hidden="true" />
+                        <span className="dome-specular" aria-hidden="true" />
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>
+
+              {/* 下排（左至右）：COS 三段 ｜ PB1 紅字兩行 ｜ ┌──（手動操作）──┐ PB2/PB3/PB4 ｜ PB5 故障復歸 */}
+              <div className="q6-door-ctrl-row" aria-label="三段選擇開關 COS 與按鈕 PB1–PB5">
+                {/* 欄 1：COS 三段選擇開關（上 停機 0、左 手動 1、右 自動 2） */}
+                <div
+                  data-guide-target="COS"
+                  className={`door-slot q6-door-slot q6-cos-slot ${isTarget('COS') ? 'hw-guide-target-ring' : ''}`}
+                >
+                  {renderCallout('COS')}
+                  <div className="q6-cos-radial-head">
+                    <button
+                      type="button"
+                      className={`q6-cos-pos-btn is-top ${controls.cosPosition === '0' ? 'is-selected' : ''}`}
+                      onClick={() => onAction('SET_SWITCH', 'COS', '0')}
+                      title="COS 切至 0（停機 M8034）"
+                    >
+                      <span>停機</span>
+                      <b>0</b>
+                    </button>
+                  </div>
+                  <div className="q6-cos-radial-body">
+                    <button
+                      type="button"
+                      className={`q6-cos-pos-btn is-side ${controls.cosPosition === '1' ? 'is-selected' : ''}`}
+                      onClick={() => onAction('SET_SWITCH', 'COS', '1')}
+                      title="COS 切至 1（手動操作）"
+                    >
+                      <span>手動</span>
+                      <b>1</b>
+                    </button>
+                    <button
+                      type="button"
+                      className="hw-rotary-knob is-cos"
+                      onClick={() => onAction('SET_SWITCH', 'COS', cycleCosPosition())}
+                      title={`三段選擇開關 COS（目前：${controls.cosPosition === '1' ? '1 手動' : controls.cosPosition === '2' ? '2 自動' : '0 停機'}，點擊循環切換）`}
+                      aria-label={`COS 三段選擇開關，目前位置 ${controls.cosPosition}`}
+                    >
+                      <span className="knob-bezel">
+                        <span
+                          className="knob-handle"
+                          style={{ transform: `rotate(${cosAngleDeg}deg)` }}
+                        >
+                          <span className="knob-pointer" />
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`q6-cos-pos-btn is-side ${controls.cosPosition === '2' ? 'is-selected' : ''}`}
+                      onClick={() => onAction('SET_SWITCH', 'COS', '2')}
+                      title="COS 切至 2（自動運轉）"
+                    >
+                      <span>自動</span>
+                      <b>2</b>
+                    </button>
+                  </div>
+                  <span
+                    className={`hw-sub-state ${
+                      controls.cosPosition === '2'
+                        ? 'is-auto-text'
+                        : controls.cosPosition === '0'
+                          ? 'is-stop-text'
+                          : ''
+                    }`}
+                  >
+                    COS · {controls.cosPosition === '1' ? '手動' : controls.cosPosition === '2' ? '自動' : '停機'}
+                  </span>
+                </div>
+
+                {/* 欄 2：PB1（上方紅字兩行銘牌：手自動 / 開始運轉） */}
+                <div
+                  data-guide-target="PB1"
+                  className={`door-slot q6-door-slot q6-pb-slot ${isTarget('PB1') ? 'hw-guide-target-ring' : ''}`}
+                >
+                  {renderCallout('PB1')}
+                  <span className="hw-nameplate-top is-two-line is-q6-red-plate">
+                    <span>手自動</span>
+                    <span>開始運轉</span>
+                  </span>
+                  <div className="hw-shield is-control-shield">
+                    <span className="hw-shield-code">PB1</span>
+                    <button
+                      type="button"
+                      className={`hw-push-bezel is-green ${controls.pb1Pressed ? 'is-pressed' : ''}`}
+                      aria-label="PB1 手自動開始運轉按鈕"
+                      aria-pressed={controls.pb1Pressed}
+                      title="PB1 手自動開始運轉按鈕（投入 MC1 / MC2）"
+                      {...makePbHandlers('PB1', controls.pb1Pressed)}
+                    >
+                      <span className="hw-push-cap">
+                        <span className="push-gloss" aria-hidden="true" />
+                      </span>
+                    </button>
+                  </div>
+                  <span className="hw-sub-state">{controls.pb1Pressed ? '按下' : '待機'}</span>
+                </div>
+
+                {/* 欄 3–5：標準官方群組括線 ┌────（手動操作）────┐ ＋ PB2 / PB3 / PB4 */}
+                <div className="q6-manual-bracket-group" aria-label="手動操作按鈕群組 PB2–PB4">
+                  <div className="q6-manual-bracket-bar" aria-hidden="true">
+                    <span className="q6-bracket-wing is-left" />
+                    <span className="q6-bracket-text">（手動操作）</span>
+                    <span className="q6-bracket-wing is-right" />
+                  </div>
+                  <div className="q6-manual-pb-cells">
+                    {(
+                      [
+                        {
+                          id: 'PB2' as const,
+                          line1: 'SV',
+                          line2: '開啟/關閉',
+                          sub: '< S5',
+                          tone: 'amber',
+                          pressed: controls.pb2Pressed,
+                          tip: 'PB2 手動 SV 進水電磁閥開啟/關閉（須低於 S5 水位）',
+                        },
+                        {
+                          id: 'PB3' as const,
+                          line1: 'M1',
+                          line2: '運轉/停止',
+                          sub: '≥ S2',
+                          tone: 'green',
+                          pressed: controls.pb3Pressed,
+                          tip: 'PB3 手動 M1 緩啟動運轉/停止（須達 S2 以上）',
+                        },
+                        {
+                          id: 'PB4' as const,
+                          line1: 'M2',
+                          line2: '低速/停止',
+                          sub: '≥ S3',
+                          tone: 'green',
+                          pressed: controls.pb4Pressed,
+                          tip: 'PB4 手動 M2 變頻 40% 低速/停止（須達 S3 以上，PL2 恆亮）',
+                        },
+                      ] as const
+                    ).map((pb) => (
+                      <div
+                        key={pb.id}
+                        data-guide-target={pb.id}
+                        className={`door-slot q6-door-slot q6-pb-slot ${isTarget(pb.id) ? 'hw-guide-target-ring' : ''}`}
+                      >
+                        {renderCallout(pb.id)}
+                        <span className="hw-nameplate-top is-two-line">
+                          <span>{pb.line1}</span>
+                          <span>{pb.line2}</span>
+                        </span>
+                        <div className="hw-shield is-control-shield">
+                          <span className="hw-shield-code">{pb.id}</span>
+                          <button
+                            type="button"
+                            className={`hw-push-bezel is-${pb.tone} ${pb.pressed ? 'is-pressed' : ''}`}
+                            aria-label={`${pb.id} ${pb.line1} ${pb.line2}按鈕`}
+                            aria-pressed={pb.pressed}
+                            title={pb.tip}
+                            {...makePbHandlers(pb.id, pb.pressed)}
+                          >
+                            <span className="hw-push-cap">
+                              <span className="push-gloss" aria-hidden="true" />
+                            </span>
+                          </button>
+                        </div>
+                        <span className="hw-sub-state">{pb.pressed ? '按下' : pb.sub}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 欄 6：PB5（故障復歸） */}
+                <div
+                  data-guide-target="PB5"
+                  className={`door-slot q6-door-slot q6-pb-slot q6-pb5-slot ${isTarget('PB5') ? 'hw-guide-target-ring' : ''}`}
+                >
+                  {renderCallout('PB5')}
+                  <span className="hw-nameplate-top">故障復歸</span>
+                  <div className="hw-shield is-control-shield">
+                    <span className="hw-shield-code">PB5</span>
+                    <button
+                      type="button"
+                      className={`hw-push-bezel is-blue ${controls.pb5Pressed ? 'is-pressed' : ''}`}
+                      aria-label="PB5 故障復歸按鈕"
+                      aria-pressed={controls.pb5Pressed}
+                      title="PB5 故障復歸／S5 高水位 BZ 提前停響按鈕"
+                      {...makePbHandlers('PB5', controls.pb5Pressed)}
+                    >
+                      <span className="hw-push-cap">
+                        <span className="push-gloss" aria-hidden="true" />
+                      </span>
+                    </button>
+                  </div>
+                  <span className="hw-sub-state">{controls.pb5Pressed ? '按下' : '待機'}</span>
+                </div>
+              </div>
             </div>
 
-            {/* PB5 復歸／BZ 消音（藍） */}
-            <div
-              data-guide-target="PB5"
-              className={`door-slot q6-door-slot ${isTarget('PB5') ? 'hw-guide-target-ring' : ''}`}
-            >
-              {renderCallout('PB5')}
-              <span className="hw-nameplate-top">復歸/消音</span>
-              <div className="hw-shield is-control-shield">
-                <span className="hw-shield-code">PB5</span>
-                <button
-                  type="button"
-                  className={`hw-push-bezel is-blue ${controls.pb5Pressed ? 'is-pressed' : ''}`}
-                  aria-label="PB5 故障復歸與警報消音按鈕"
-                  aria-pressed={controls.pb5Pressed}
-                  title="PB5 故障復歸／S5 高水位 BZ 提前停響按鈕"
-                  {...makePbHandlers('PB5', controls.pb5Pressed)}
-                >
-                  <span className="hw-push-cap">
-                    <span className="push-gloss" aria-hidden="true" />
-                  </span>
-                </button>
-              </div>
-              <span className="hw-sub-state">{controls.pb5Pressed ? '按下' : '待機'}</span>
-            </div>
-
-            {/* PB6 緊急停止（黃底紅蘑菇頭自鎖保持型） */}
-            <div
-              data-guide-target="PB6"
-              className={`door-slot q6-door-slot q6-ems-slot ${isTarget('PB6') ? 'hw-guide-target-ring' : ''}`}
-            >
-              {renderCallout('PB6')}
-              <span className="hw-nameplate-top is-danger-plate">緊急停止</span>
-              <div className="hw-emo-yellow-box is-compact-emo">
-                <span className="emo-plate-label">PB6 · EMS</span>
-                <button
-                  type="button"
-                  className={`hw-emo-mushroom ${controls.pb6EmsLatched ? 'is-latched' : ''}`}
-                  aria-pressed={controls.pb6EmsLatched}
-                  aria-label={`PB6 緊急停止按鈕：${controls.pb6EmsLatched ? '已鎖定' : '正常'}`}
-                  title={
-                    controls.pb6EmsLatched
-                      ? 'PB6 緊急停止已壓下栓鎖（點擊旋轉復歸，再按 PB5 恢復）'
-                      : 'PB6 緊急停止（1b NC 保持型蘑菇頭，點擊壓下全停並閃爍 PL4–PL6）'
-                  }
-                  onClick={() => onAction('SET_SWITCH', 'PB6', !controls.pb6EmsLatched)}
-                >
-                  <span className="emo-cap-top">
-                    <span className="emo-arrows" aria-hidden="true">↻</span>
-                  </span>
-                </button>
-              </div>
-              <span className={`hw-sub-state ${controls.pb6EmsLatched ? 'is-danger-text' : ''}`}>
-                {controls.pb6EmsLatched ? '已鎖定' : '正常'}
-              </span>
+            {/* 最右側第 8 欄獨立落位：共用 EmergencyStopButton（PB6 緊急停止，垂直位居上排與下排之間） */}
+            <div className="q6-door-ems-col" aria-label="緊急停止開關 PB6">
+              <EmergencyStopButton
+                code="PB6"
+                nameplate="緊急停止"
+                subLabelNormal="正常復歸"
+                subLabelLatched="已栓鎖"
+                latched={controls.pb6EmsLatched}
+                onToggle={() => onAction('SET_SWITCH', 'PB6', !controls.pb6EmsLatched)}
+                highlighted={isTarget('PB6')}
+                callout={renderCallout('PB6')}
+                guideTarget="PB6"
+                className="q6-ems-slot"
+                title={
+                  controls.pb6EmsLatched
+                    ? 'PB6 緊急停止已壓下栓鎖（點擊順時針旋開復歸，再按 PB5 恢復）'
+                    : 'PB6 緊急停止（1b NC 保持型蘑菇頭，點擊壓下全停並閃爍 PL4–PL6）'
+                }
+              />
             </div>
           </div>
         </section>
 
-        {/* === 右區：盤內 DIN 鋁軌（上排 NFB ＋ 主迴路銘牌；中排寬敞雙欄 MC1/MC2；下排獨立 SMC/INV 過載） === */}
+        {/* === 右區：盤內 DIN 鋁軌（上排 NFB ＋ 主迴路摘要；中排寬敞雙欄 MC1/MC2；下排獨立 SMC/INV 雙過載） === */}
         <section
           className="din-apparatus-panel is-q6-din"
           aria-label="01300 第六題盤內 DIN 鋁軌器具"

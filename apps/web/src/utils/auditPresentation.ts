@@ -436,12 +436,36 @@ export function classifyWiringAuditResult(
   // 1. 結構化求解診斷（短路／AC-DC 混接／雙 DC 衝突／極性衝突）
   const idleSolve = solveWiring(netlist, normalInputs, {});
   const activeSolve = solveWiring(netlist, actuatedInputs, allYTrue);
+  const q6ProxMismatchXNodeIds = new Set<string>();
+  if (auditResult.questionId === 'q6') {
+    const mismatchedAddrs = new Set<string>(
+      Object.values(idleSolve.proxChannel?.sensors ?? {})
+        .filter((s) => !s.polarityMatchesSs && s.outInputAddress !== null)
+        .map((s) => s.outInputAddress!),
+    );
+    if (mismatchedAddrs.size > 0) {
+      for (const node of netlist.nodes) {
+        if (node.type === 'PLC_IN' && node.address !== undefined && mismatchedAddrs.has(node.address)) {
+          q6ProxMismatchXNodeIds.add(node.id);
+        }
+      }
+    }
+  }
   const hasCriticalDiag =
     idleSolve.shortCircuit ||
     activeSolve.shortCircuit ||
-    [...idleSolve.diagnostics, ...activeSolve.diagnostics].some((d) =>
-      CRITICAL_SOLVER_CODES.has(d.code),
-    );
+    [...idleSolve.diagnostics, ...activeSolve.diagnostics].some((d) => {
+      if (!CRITICAL_SOLVER_CODES.has(d.code)) return false;
+      if (
+        auditResult.questionId === 'q6' &&
+        d.code === 'POLARITY_MISMATCH' &&
+        q6ProxMismatchXNodeIds.size > 0 &&
+        d.involvedNodeIds?.some((id) => q6ProxMismatchXNodeIds.has(id)) === true
+      ) {
+        return false;
+      }
+      return true;
+    });
 
   // 2. 結構化線色違規診斷
   const colorDiags = hasCriticalDiag
@@ -485,39 +509,105 @@ export function classifyWiringAuditResult(
   let hasSharedInputConflict = false;
   let hasInputComplianceError = false;
   if (canProbeInputs) {
-    const xOwners = new Map<string, number>();
-    const inputsToProbe =
-      auditResult.questionId === 'q3'
-        ? ['COS1_1', 'COS1_2', 'COS2_1', 'COS2_2', 'DOG', 'LSL', 'LSR', 'RDY', 'EMS']
-        : auditResult.questionId === 'q4'
-          ? ['LT1', 'LT2', 'LT3', 'COS4_1', 'COS4_2', 'COS5', 'PB1', 'PB2', 'PB3', 'PB4', 'TH']
-          : spec.requiredInputs;
+    if (auditResult.questionId === 'q6') {
+      // Q6：SMC_OL 與 INV_OL 合法允許雙 1b 串聯共用單一 X（視為同一群組 OL(SMC/INV)），
+      // 且將選配 SMC_BYPASS 納入單點撞點與多點連動偵測
+      const xOwnerSets = new Map<string, Set<string>>();
+      const addOwner = (xKey: string, owner: string): void => {
+        fieldInputXSet.add(xKey);
+        const set = xOwnerSets.get(xKey) ?? new Set<string>();
+        set.add(owner);
+        xOwnerSets.set(xKey, set);
+      };
+      const probeQ6Changed = (compId: string): string[] => {
+        const offRes = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
+        const onRes = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
+        const changed: string[] = [];
+        for (const xKey of new Set([
+          ...Object.keys(offRes.plcInputs),
+          ...Object.keys(onRes.plcInputs),
+        ])) {
+          if (Boolean(offRes.plcInputs[xKey]) !== Boolean(onRes.plcInputs[xKey])) {
+            changed.push(xKey);
+          }
+        }
+        return changed;
+      };
 
-    if (auditResult.questionId === 'q3') {
-      // Q3 C253 高速計數器保留 X3 (MPG_A) / X4 (MPG_B)
-      xOwners.set('X3', 1);
-      xOwners.set('X4', 1);
-    } else if (auditResult.questionId === 'q4' && q4DswStatic !== null) {
-      // Q4 已接入 PLC 之 DSW 資料線 X 端子（含半接線與非連續情況，確保與現場開關撞點即刻標紅）
-      for (const xAddr of q4DswStatic.wiredBitXSet) {
-        xOwners.set(xAddr, (xOwners.get(xAddr) ?? 0) + 1);
-      }
-    }
-
-    for (const compId of inputsToProbe) {
-      const offRes = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
-      const onRes = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
-      for (const xKey of new Set([
-        ...Object.keys(offRes.plcInputs),
-        ...Object.keys(onRes.plcInputs),
-      ])) {
-        if (Boolean(offRes.plcInputs[xKey]) !== Boolean(onRes.plcInputs[xKey])) {
-          fieldInputXSet.add(xKey);
-          xOwners.set(xKey, (xOwners.get(xKey) ?? 0) + 1);
+      const singleOwnerInputs = [
+        'COS_1',
+        'COS_2',
+        'PB1',
+        'PB2',
+        'PB3',
+        'PB4',
+        'PB5',
+        'PB6',
+        'PXS1',
+        'PXS2',
+        'PXS3',
+        'PXS4',
+        'PXS5',
+        'PXS6',
+      ] as const;
+      for (const compId of singleOwnerInputs) {
+        for (const xKey of probeQ6Changed(compId)) {
+          addOwner(xKey, compId);
         }
       }
+
+      for (const olId of ['SMC_OL', 'INV_OL'] as const) {
+        for (const xKey of probeQ6Changed(olId)) {
+          addOwner(xKey, 'OL(SMC/INV)');
+        }
+      }
+
+      const bypassChanged = probeQ6Changed('SMC_BYPASS');
+      let bypassMultiX = false;
+      if (bypassChanged.length > 1) {
+        bypassMultiX = true;
+      }
+      for (const xKey of bypassChanged) {
+        addOwner(xKey, 'SMC_BYPASS');
+      }
+
+      hasSharedInputConflict =
+        bypassMultiX || Array.from(xOwnerSets.values()).some((set) => set.size > 1);
+    } else {
+      const xOwners = new Map<string, number>();
+      const inputsToProbe =
+        auditResult.questionId === 'q3'
+          ? ['COS1_1', 'COS1_2', 'COS2_1', 'COS2_2', 'DOG', 'LSL', 'LSR', 'RDY', 'EMS']
+          : auditResult.questionId === 'q4'
+            ? ['LT1', 'LT2', 'LT3', 'COS4_1', 'COS4_2', 'COS5', 'PB1', 'PB2', 'PB3', 'PB4', 'TH']
+            : spec.requiredInputs;
+
+      if (auditResult.questionId === 'q3') {
+        // Q3 C253 高速計數器保留 X3 (MPG_A) / X4 (MPG_B)
+        xOwners.set('X3', 1);
+        xOwners.set('X4', 1);
+      } else if (auditResult.questionId === 'q4' && q4DswStatic !== null) {
+        // Q4 已接入 PLC 之 DSW 資料線 X 端子（含半接線與非連續情況，確保與現場開關撞點即刻標紅）
+        for (const xAddr of q4DswStatic.wiredBitXSet) {
+          xOwners.set(xAddr, (xOwners.get(xAddr) ?? 0) + 1);
+        }
+      }
+
+      for (const compId of inputsToProbe) {
+        const offRes = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
+        const onRes = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
+        for (const xKey of new Set([
+          ...Object.keys(offRes.plcInputs),
+          ...Object.keys(onRes.plcInputs),
+        ])) {
+          if (Boolean(offRes.plcInputs[xKey]) !== Boolean(onRes.plcInputs[xKey])) {
+            fieldInputXSet.add(xKey);
+            xOwners.set(xKey, (xOwners.get(xKey) ?? 0) + 1);
+          }
+        }
+      }
+      hasSharedInputConflict = Array.from(xOwners.values()).some((cnt) => cnt > 1);
     }
-    hasSharedInputConflict = Array.from(xOwners.values()).some((cnt) => cnt > 1);
 
     const compChecks = runComplianceChecks(netlist, {
       emoForbiddenDirectIds: spec.emoForbiddenDirectIds,
@@ -668,9 +758,20 @@ export function classifyWiringAuditResult(
       for (const load of spec.requiredLoads) {
         const yList = loadDrivers.get(load) ?? [];
         if (yList.length === 0) continue;
-        const expected = powerSpec.loadPowerDomains[load] ?? 'AC';
         const mapped = liveIoMapping.outputs.find((o) => o.address === yList[0]);
         if (mapped !== undefined) {
+          // Q6 緩啟動器輔助電驛 SMC_START (R) 依官方規格同時容許 AC 220V 與 DC 24V 雙電源域
+          if (auditResult.questionId === 'q6' && load === 'SMC_START') {
+            if (mapped.powerDomain === 'NONE') {
+              domainMismatch = true;
+            } else {
+              const s = comDomains.get(mapped.comGroup) ?? new Set<'AC' | 'DC'>();
+              s.add(mapped.powerDomain);
+              comDomains.set(mapped.comGroup, s);
+            }
+            continue;
+          }
+          const expected = powerSpec.loadPowerDomains[load] ?? 'AC';
           const s = comDomains.get(mapped.comGroup) ?? new Set<'AC' | 'DC'>();
           s.add(expected);
           comDomains.set(mapped.comGroup, s);
@@ -1025,17 +1126,153 @@ export function classifyWiringAuditResult(
       );
       q6AcLoadsError = q6StuckOn || q6WrongAcDomain || hasLoadStructuralError;
 
-      // INV 乾接點（INV_FWD / INV_SPS）誤接 AC 域或常時導通、或 SMC_START 常時導通
+      // #9 驅動器控制訊號（SMC_START / INV_FWD / INV_SPS）實質錯誤判定：
+      // 1) INV_FWD / INV_SPS 誤接 AC 域或與 AC 負載共用 COM
+      // 2) 常時導通（idle 時已 ON）
+      // 3) 彼此共用同一 Y 輸出點或與 AC 負載撞 Y 點
+      // 4) SMC_START 已接入某 PLC 輸出端子但其所屬 COM 未供電（powerDomain === 'NONE'）
+      const q6DriveLoads = ['SMC_START', 'INV_FWD', 'INV_SPS'] as const;
+      const q6AllTrackedLoads = [...q6AcLoads, ...q6DriveLoads];
+      const q6AcComSet = new Set<string>();
+      for (const o of liveIoMapping.outputs) {
+        if (o.loadIds.some((l) => q6AcLoads.includes(l)) && o.powerDomain === 'AC') {
+          q6AcComSet.add(o.comGroup);
+        }
+      }
+
       const invWrongAc = liveIoMapping.outputs.some(
         (o) =>
           (o.loadIds.includes('INV_FWD') || o.loadIds.includes('INV_SPS')) &&
-          o.powerDomain === 'AC',
+          (o.powerDomain === 'AC' || q6AcComSet.has(o.comGroup)),
       );
       const driveStuckOn =
         idleSolve.plantLoads.SMC_START === true ||
         idleSolve.plantLoads.INV_FWD === true ||
         idleSolve.plantLoads.INV_SPS === true;
-      q6DriveSignalsError = invWrongAc || driveStuckOn;
+
+      // 逐一單 Y 探測（比照 q6-wiring.ts #9）：檢查驅動器負載 Y 點撞點與 SMC_START 所屬 COM 供電狀態
+      let driveSharedY = false;
+      let smcComUnpowered = false;
+      if (canProbeOutputs) {
+        for (const yAddr of allOutAddrs) {
+          const singleRes = solveWiring(netlist, normalInputs, { [yAddr]: true });
+          const drivenHere = q6AllTrackedLoads.filter(
+            (l) => singleRes.plantLoads[l] === true && idleSolve.plantLoads[l] !== true,
+          );
+          if (
+            drivenHere.length > 1 &&
+            drivenHere.some((l) => (q6DriveLoads as readonly string[]).includes(l))
+          ) {
+            driveSharedY = true;
+          }
+          if (singleRes.plantLoads.SMC_START === true) {
+            const mapped = liveIoMapping.outputs.find((o) => o.address === yAddr);
+            if (mapped !== undefined && mapped.powerDomain === 'NONE') {
+              smcComUnpowered = true;
+            }
+          }
+        }
+      }
+
+      // 亦檢查靜態拓樸：若 SMC_START 的 A/B 任一腳已接至 PLC_OUT 且另一腳已接至電源回線，但該 Y 所屬 COM powerDomain === 'NONE'，屬實質錯接
+      if (!smcComUnpowered) {
+        const smcPinIds = netlist.nodes
+          .filter((n) => n.type === 'LOAD_PIN' && n.componentId === 'SMC_START')
+          .map((n) => n.id);
+        if (smcPinIds.length >= 2) {
+          const adj = new Map<string, string[]>();
+          for (const e of netlist.edges) {
+            const a = adj.get(e.from) ?? [];
+            a.push(e.to);
+            adj.set(e.from, a);
+            const b = adj.get(e.to) ?? [];
+            b.push(e.from);
+            adj.set(e.to, b);
+          }
+          const reachFrom = (start: string): Set<string> => {
+            const seen = new Set<string>([start]);
+            const q = [start];
+            let head = 0;
+            while (head < q.length) {
+              const cur = q[head++]!;
+              for (const nxt of adj.get(cur) ?? []) {
+                if (!seen.has(nxt)) {
+                  seen.add(nxt);
+                  q.push(nxt);
+                }
+              }
+            }
+            return seen;
+          };
+          const nodeById = new Map(netlist.nodes.map((n) => [n.id, n]));
+          const comDomainMap = new Map(
+            liveIoMapping.comGroups.map((g) => [g.comGroup, g]),
+          );
+          const pinReaches = smcPinIds.map((pid) => reachFrom(pid));
+          const hasReturnRailOnOtherPin = (idx: number): boolean =>
+            pinReaches.some((r, j) => {
+              if (j === idx) return false;
+              for (const id of r) {
+                const nt = nodeById.get(id)?.type;
+                if (
+                  nt === 'POWER_AC_N' ||
+                  nt === 'POWER_AC_L' ||
+                  nt === 'PLC_AC_N' ||
+                  nt === 'PLC_AC_L' ||
+                  nt === 'POWER_GND' ||
+                  nt === 'POWER_POS' ||
+                  nt === 'PSU_DC_GND' ||
+                  nt === 'PSU_DC_POS'
+                ) {
+                  return true;
+                }
+              }
+              return false;
+            });
+
+          for (let idx = 0; idx < pinReaches.length; idx += 1) {
+            if (!hasReturnRailOnOtherPin(idx)) continue;
+            for (const id of pinReaches[idx]!) {
+              const n = nodeById.get(id);
+              if (n?.type === 'PLC_OUT' && n.comGroup !== undefined) {
+                const cg = comDomainMap.get(n.comGroup);
+                if (
+                  cg !== undefined &&
+                  (cg.powerDomain === 'NONE' || cg.powerSource === 'NONE')
+                ) {
+                  smcComUnpowered = true;
+                  break;
+                }
+              }
+            }
+            if (smcComUnpowered) break;
+          }
+        }
+      }
+
+      // 靜態偵測 SMC_START / INV_FWD / INV_SPS 直接並聯於同一 PLC_OUT（即使其中一路尚未接回線也能即刻標紅）
+      if (!driveSharedY) {
+        const yToLoads = new Map<string, Set<string>>();
+        for (const o of liveIoMapping.outputs) {
+          if (o.loadIds.length > 1) {
+            const hasDrive = o.loadIds.some((l) =>
+              (q6DriveLoads as readonly string[]).includes(l),
+            );
+            if (hasDrive) {
+              driveSharedY = true;
+              break;
+            }
+          }
+          for (const l of o.loadIds) {
+            const s = yToLoads.get(o.address) ?? new Set<string>();
+            s.add(l);
+            yToLoads.set(o.address, s);
+          }
+        }
+      }
+
+      q6DriveSignalsError =
+        invWrongAc || driveStuckOn || driveSharedY || smcComUnpowered;
     }
   }
 

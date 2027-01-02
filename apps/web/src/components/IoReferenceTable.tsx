@@ -61,6 +61,7 @@ export function IoReferenceTable({
 }: IoReferenceTableProps) {
   const wiredInputs = ioMapping.inputs.filter((i) => i.wired);
   const wiredOutputs = ioMapping.outputs.filter((o) => o.wired);
+  const m8034Disabled = Boolean(plcMemory?.M[8034]);
   const hmiRows = useMemo(
     () => extractHmiDeviceBindings(hmiConfig),
     [hmiConfig],
@@ -84,10 +85,22 @@ export function IoReferenceTable({
     };
   }, [questionId, netlist, ioMapping.inputs]);
 
-  const q6Protection = useMemo(() => {
+  // 僅於接線或極性變更時執行一次 validateWiringStage，避免 RUN 期間每幀因 proxChannel 新參考重跑全套審核
+  const q6WiringAuditFlags = useMemo(() => {
     if (questionId !== 'q6' || netlist === undefined) return null;
     const res = validateWiringStage(netlist, 'q6', { plcInputType: q6PlcInputType });
     const byId = new Map(res.checks.map((c) => [c.id, c.passed]));
+    return {
+      ssOk: byId.get('CHECK_Q6_SS_POLARITY') === true,
+      pxsAllOk: byId.get('CHECK_Q6_PXS_WIRING') === true,
+      emsOlOk:
+        byId.get('CHECK_Q6_EMS_FAILSAFE_NC') === true &&
+        byId.get('CHECK_Q6_OL_FAILSAFE_NC') === true,
+    };
+  }, [questionId, netlist, q6PlcInputType]);
+
+  const q6Protection = useMemo(() => {
+    if (q6WiringAuditFlags === null) return null;
     const sensors = Object.values(proxChannel?.sensors ?? {});
     const pxsOkCount = sensors.filter(
       (s) =>
@@ -102,15 +115,11 @@ export function IoReferenceTable({
         proxChannel.invSpsWired,
     );
     return {
-      ssOk: byId.get('CHECK_Q6_SS_POLARITY') === true,
+      ...q6WiringAuditFlags,
       pxsOkCount,
-      pxsAllOk: byId.get('CHECK_Q6_PXS_WIRING') === true,
       invOk,
-      emsOlOk:
-        byId.get('CHECK_Q6_EMS_FAILSAFE_NC') === true &&
-        byId.get('CHECK_Q6_OL_FAILSAFE_NC') === true,
     };
-  }, [questionId, netlist, q6PlcInputType, proxChannel]);
+  }, [q6WiringAuditFlags, proxChannel, q6PlcInputType]);
 
   return (
     <div className="io-reference-pane">
@@ -125,7 +134,7 @@ export function IoReferenceTable({
         </span>
         <div className="io-com-tags">
           {ioMapping.comGroups
-            .filter((g) => g.powerSource !== 'NONE')
+            .filter((g) => g.powerSource !== 'NONE' || g.powerDomain !== 'NONE')
             .map((g) => (
               <span
                 key={g.comGroup}
@@ -145,7 +154,9 @@ export function IoReferenceTable({
                           ? 'PSU 0V'
                           : g.powerSource === 'POWER_POS'
                             ? '24V+'
-                            : '0V'}
+                            : g.powerSource === 'POWER_GND'
+                              ? '0V'
+                              : 'INV COM'}
               </span>
             ))}
         </div>
@@ -276,15 +287,25 @@ export function IoReferenceTable({
       <div className="io-section">
         <div className="io-section-title">
           <span>Y 輸出與串接鏈（已接 {wiredOutputs.length} 點）</span>
-          <span>即時狀態</span>
+          <span className="io-section-title-right">
+            {m8034Disabled && (
+              <span
+                className="io-m8034-badge"
+                title="M8034 (All Output Disable) 動作中：全部實體 Y 輸出均強制禁止為 OFF"
+              >
+                M8034 輸出禁止
+              </span>
+            )}
+            <span>即時狀態</span>
+          </span>
         </div>
         {wiredOutputs.length === 0 ? (
           <div className="io-empty-note">尚未接任何外部輸出負載</div>
         ) : (
-          <table className="io-map-table">
+          <table className={`io-map-table ${m8034Disabled ? 'is-m8034-inhibited' : ''}`}>
             <tbody>
               {wiredOutputs.map((item) => {
-                const isOn = Boolean(plcMemory?.Y[item.address]);
+                const isOn = !m8034Disabled && Boolean(plcMemory?.Y[item.address]);
                 return (
                   <tr key={item.address} className={isOn ? 'is-on' : ''}>
                     <td className="col-addr">
@@ -299,8 +320,11 @@ export function IoReferenceTable({
                       )}
                     </td>
                     <td className="col-state">
-                      <span className={`io-led-pill ${isOn ? 'on' : 'off'}`}>
-                        {isOn ? 'ON' : 'OFF'}
+                      <span
+                        className={`io-led-pill ${isOn ? 'on' : 'off'}`}
+                        title={m8034Disabled ? '受 M8034 禁止輸出遮罩強制 OFF' : undefined}
+                      >
+                        {m8034Disabled ? '禁出' : isOn ? 'ON' : 'OFF'}
                       </span>
                     </td>
                   </tr>
@@ -360,6 +384,15 @@ export function IoReferenceTable({
           )}
         </div>
       )}
+      {/* FX3U 軟元件一般區與停電保持區提醒（避免故障鎖定誤用 M500–M1023 導致斷電重啟不歸零） */}
+      <div className="io-retention-note" aria-label="FX3U 軟元件停電保持區說明">
+        <strong>FX3U 軟元件區段：</strong>
+        <span>
+          <code>M0–M499</code> 一般區（斷電歸零）｜{' '}
+          <code>M500–M1023</code> 停電保持區（斷電不歸零）｜{' '}
+          <code>C0–C99</code> 一般 · <code>C100–C199</code> 保持
+        </span>
+      </div>
     </div>
   );
 }

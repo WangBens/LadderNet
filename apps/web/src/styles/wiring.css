@@ -781,6 +781,43 @@
   color: #fef08a;
   background: rgba(250, 204, 21, 0.12);
 }
+.io-section-title-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.io-m8034-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(251, 191, 36, 0.58);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.io-map-table.is-m8034-inhibited {
+  opacity: 0.72;
+}
+.io-retention-note {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid #26354f;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #94a3b8;
+}
+.io-retention-note strong {
+  color: #cbd5e1;
+}
+.io-retention-note code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #93c5fd;
+}
 
 /* 擬真三菱 FX PLC 主體節點 */
 .fx-plc-chassis {

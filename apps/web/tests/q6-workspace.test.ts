@@ -6,6 +6,10 @@ import {
   q6TestbenchSuite,
 } from '@laddernet/questions';
 import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  resolveConfirmModalEnterAction,
+  resolveConfirmModalKeyAction,
+} from '../src/components/ConfirmModal.js';
 import { lookupQ6RagRule } from '../src/data/q6KnowledgeBase.js';
 import { loadQuestionUi } from '../src/questions/registry.js';
 import {
@@ -272,5 +276,196 @@ describe('Phase 8.2: Q6 Registration, 4-Unit 107-Pin 1:1 Match, PNP/NPN Switch &
       actual: 'NPN',
     });
     expect(rag.section).toContain('§七');
+  });
+
+  it('Hardening v6 (B2): serial SMC_OL+INV_OL does not false-flag conflict, SMC_BYPASS collision is caught, and SMC_START allows DC domain', () => {
+    // 1. 合法串聯 SMC_OL + INV_OL 進單一 X17，僅移除 PB5 接線讓 CHECK_Q6_REQUIRED_INPUTS 未通過
+    //    → 必須被歸類為中性 pending（不可因 SMC_OL/INV_OL 共用 X17 誤判為紅色撞點 error）
+    const missingPb5Net: Netlist = JSON.parse(JSON.stringify(q6GoldenNetlistPnp)) as Netlist;
+    missingPb5Net.edges = missingPb5Net.edges.filter(
+      (e) => e.from !== 'pb5_b' && e.to !== 'pb5_b',
+    );
+    const missingPb5Audit = validateWiringStage(missingPb5Net, 'q6', { plcInputType: 'PNP' });
+    expect(
+      missingPb5Audit.checks.find((c) => c.id === 'CHECK_Q6_REQUIRED_INPUTS')?.passed,
+    ).toBe(false);
+    const missingPb5Summary = classifyWiringAuditResult(
+      missingPb5Audit,
+      missingPb5Net,
+      extractIoMapping(missingPb5Net),
+      true,
+      'PNP',
+    );
+    expect(
+      missingPb5Summary.checks.find((c) => c.item.id === 'CHECK_Q6_REQUIRED_INPUTS')?.severity,
+    ).toBe('pending');
+    expect(missingPb5Summary.errorCount).toBe(0);
+
+    // 2. SMC_BYPASS 誤撞 PB1 同一 X 輸入點 → CHECK_Q6_REQUIRED_INPUTS 必判紅色 error
+    const bypassCollisionNet: Netlist = JSON.parse(JSON.stringify(q6GoldenNetlistPnp)) as Netlist;
+    bypassCollisionNet.edges = bypassCollisionNet.edges.map((e) =>
+      e.id === 'e_bypass_x7' ? { ...e, to: 'plc_x1' } : e,
+    );
+    const collisionAudit = validateWiringStage(bypassCollisionNet, 'q6', { plcInputType: 'PNP' });
+    const collisionSummary = classifyWiringAuditResult(
+      collisionAudit,
+      bypassCollisionNet,
+      extractIoMapping(bypassCollisionNet),
+      true,
+      'PNP',
+    );
+    expect(
+      collisionSummary.checks.find((c) => c.item.id === 'CHECK_Q6_REQUIRED_INPUTS')?.severity,
+    ).toBe('error');
+
+    // 3. SMC_START (R) 改接 DC 24V 獨立 COM 群組（例如獨立 COM5 → +24V，Y16 → SMC_START → 0V，全藍線）
+    //    → 依官方規格允許 AC/DC 雙電源域，CHECK_Q6_DRIVE_SIGNALS 與 CHECK_Q6_AC_LOADS 皆不應報紅錯
+    const dcSmcStartNet: Netlist = JSON.parse(JSON.stringify(q6GoldenNetlistPnp)) as Netlist;
+    dcSmcStartNet.nodes.push(
+      { id: 'plc_com5', type: 'PLC_COM', comGroup: 'COM5' },
+      { id: 'plc_y16', type: 'PLC_OUT', address: 'Y16', comGroup: 'COM5' },
+    );
+    dcSmcStartNet.edges = dcSmcStartNet.edges.filter(
+      (e) => e.id !== 'e_y13_smc' && e.id !== 'e_mc2_smc_n',
+    );
+    dcSmcStartNet.edges.push(
+      { id: 'e_dc_com5', from: 'pwr_24v', to: 'plc_com5', wireColor: 'DC_BLUE' },
+      { id: 'e_y16_smcs', from: 'plc_y16', to: 'smc_start_a', wireColor: 'DC_BLUE' },
+      { id: 'e_smcs_0v', from: 'smc_start_b', to: 'pwr_0v', wireColor: 'DC_BLUE' },
+    );
+    const dcSmcAudit = validateWiringStage(dcSmcStartNet, 'q6', { plcInputType: 'PNP' });
+    expect(dcSmcAudit.passed).toBe(true);
+    const dcSmcSummary = classifyWiringAuditResult(
+      dcSmcAudit,
+      dcSmcStartNet,
+      extractIoMapping(dcSmcStartNet),
+      true,
+      'PNP',
+    );
+    expect(dcSmcSummary.overallState).toBe('pass');
+    expect(dcSmcSummary.errorCount).toBe(0);
+  });
+
+  it('Hardening v6 (B2): switching PNP↔NPN while keeping existing wires only flags SS polarity & PXS wiring (zero cascade errors on AC power/loads/wire colors)', () => {
+    useWiringStore.getState().setActiveQuestion('q6');
+    useWiringStore.getState().setQ6PlcInputType('NPN', { loadGolden: true });
+    expect(useWiringStore.getState().runWiringAudit().passed).toBe(true);
+
+    // 僅切換為 PNP 並保留原有 NPN 導線
+    useWiringStore.getState().setQ6PlcInputType('PNP', { loadGolden: false });
+    const st = useWiringStore.getState();
+    const audit = st.wiringAuditResult!;
+    const summary = classifyWiringAuditResult(
+      audit,
+      st.netlist,
+      extractIoMapping(st.netlist),
+      true,
+      'PNP',
+    );
+
+    // 僅 #3 (S/S 極性) 與 #4 (PXS1-6) 應紅錯，無關的短路、AC 受電、AC 負載、驅動器訊號與線色均須維持 pass
+    const severityOf = (id: string) =>
+      summary.checks.find((c) => c.item.id === id)?.severity;
+    expect(severityOf('CHECK_NO_SHORT_OR_CONFLICT')).toBe('pass');
+    expect(severityOf('CHECK_PLC_AC_POWER')).toBe('pass');
+    expect(severityOf('CHECK_Q6_AC_LOADS')).toBe('pass');
+    expect(severityOf('CHECK_Q6_DRIVE_SIGNALS')).toBe('pass');
+    expect(severityOf('CHECK_WIRE_COLORS')).toBe('pass');
+    expect(severityOf('CHECK_Q6_SS_POLARITY')).toBe('error');
+    expect(severityOf('CHECK_Q6_PXS_WIRING')).toBe('error');
+  });
+
+  it('Hardening v6 (B3): ConfirmModal Enter dispatch respects activeElement focus across cancel / secondary / confirm buttons', () => {
+    const cancelBtn = { id: 'cancel' };
+    const secondaryBtn = { id: 'secondary' };
+    const confirmBtn = { id: 'confirm' };
+
+    expect(
+      resolveConfirmModalEnterAction(secondaryBtn, {
+        cancelEl: cancelBtn,
+        secondaryEl: secondaryBtn,
+        hasSecondary: true,
+      }),
+    ).toBe('secondary');
+
+    expect(
+      resolveConfirmModalEnterAction(cancelBtn, {
+        cancelEl: cancelBtn,
+        secondaryEl: secondaryBtn,
+        hasSecondary: true,
+      }),
+    ).toBe('cancel');
+
+    expect(
+      resolveConfirmModalEnterAction(confirmBtn, {
+        cancelEl: cancelBtn,
+        secondaryEl: secondaryBtn,
+        hasSecondary: true,
+      }),
+    ).toBe('confirm');
+
+    expect(
+      resolveConfirmModalEnterAction(null, {
+        cancelEl: cancelBtn,
+        secondaryEl: secondaryBtn,
+        hasSecondary: true,
+      }),
+    ).toBe('confirm');
+
+    // 無第三顆按鈕時，即使傳入相同物件參考也不會誤觸 secondary
+    expect(
+      resolveConfirmModalEnterAction(secondaryBtn, {
+        cancelEl: cancelBtn,
+        secondaryEl: secondaryBtn,
+        hasSecondary: false,
+      }),
+    ).toBe('confirm');
+  });
+
+  it('Phase 8 Polish (#1 & #10): ConfirmModal key resolver handles Escape/Enter across focus states, and Q6 comments distinguish series 雙過載1b vs split SMC過載 / 變頻過載', () => {
+    // 1. ConfirmModal 統一鍵盤解析（#1）
+    const cancelBtn = { id: 'cancel' };
+    const secondaryBtn = { id: 'secondary' };
+    const confirmBtn = { id: 'confirm' };
+    const refs = { cancelEl: cancelBtn, secondaryEl: secondaryBtn, hasSecondary: true };
+
+    expect(resolveConfirmModalKeyAction('Escape', confirmBtn, refs)).toBe('cancel');
+    expect(resolveConfirmModalKeyAction('Escape', secondaryBtn, refs)).toBe('cancel');
+    expect(resolveConfirmModalKeyAction('Escape', cancelBtn, refs)).toBe('cancel');
+    expect(resolveConfirmModalKeyAction('Enter', cancelBtn, refs)).toBe('cancel');
+    expect(resolveConfirmModalKeyAction('Enter', secondaryBtn, refs)).toBe('secondary');
+    expect(resolveConfirmModalKeyAction('Enter', confirmBtn, refs)).toBe('confirm');
+    expect(resolveConfirmModalKeyAction('Tab', cancelBtn, refs)).toBeNull();
+
+    // 2. Q6 軟元件註解：串聯 SMC_OL + INV_OL 同接 X17 → '雙過載1b'（#10）
+    const seriesComments = buildDeviceCommentMap(
+      extractIoMapping(q6GoldenNetlistPnp),
+      null,
+      null,
+      null,
+      'q6',
+    );
+    expect(seriesComments['X17']).toBe('雙過載1b');
+
+    // 3. Q6 軟元件註解：拆成雙獨立輸入（SMC_OL → X17、INV_OL → X20）→ 分別顯示 'SMC過載' 與 '變頻過載'
+    const splitOlNet: Netlist = JSON.parse(JSON.stringify(q6GoldenNetlistPnp)) as Netlist;
+    splitOlNet.nodes.push({ id: 'plc_x20', type: 'PLC_IN', address: 'X20' });
+    splitOlNet.edges = splitOlNet.edges.filter(
+      (e) => e.id !== 'e_smcol_invol' && e.id !== 'e_invol_x17',
+    );
+    splitOlNet.edges.push(
+      { id: 'e_smcol_x17_solo', from: 'smc_ol_b', to: 'plc_x17', wireColor: 'DC_BLUE' },
+      { id: 'e_pxs6_invol_solo', from: 'pxs6_vp', to: 'inv_ol_a', wireColor: 'DC_BLUE' },
+      { id: 'e_invol_x20_solo', from: 'inv_ol_b', to: 'plc_x20', wireColor: 'DC_BLUE' },
+    );
+    const splitComments = buildDeviceCommentMap(
+      extractIoMapping(splitOlNet),
+      null,
+      null,
+      null,
+      'q6',
+    );
+    expect(splitComments['X17']).toBe('SMC過載');
+    expect(splitComments['X20']).toBe('變頻過載');
   });
 });

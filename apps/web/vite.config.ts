@@ -6,35 +6,65 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? '/LadderNet/',
   plugins: [react()],
   resolve: {
-    alias: {
-      '@laddernet/core-wiring': resolve(__dirname, '../../packages/core-wiring/src/index.ts'),
-      '@laddernet/core-plc': resolve(__dirname, '../../packages/core-plc/src/index.ts'),
-      '@laddernet/core-plant': resolve(__dirname, '../../packages/core-plant/src/index.ts'),
-      '@laddernet/core-grader': resolve(__dirname, '../../packages/core-grader/src/index.ts'),
-      '@laddernet/core-slicer': resolve(__dirname, '../../packages/core-slicer/src/index.ts'),
-      '@laddernet/questions': resolve(__dirname, '../../data/questions/src/index.ts'),
-    },
+    alias: [
+      { find: '@laddernet/core-wiring', replacement: resolve(__dirname, '../../packages/core-wiring/src/index.ts') },
+      { find: '@laddernet/core-plc', replacement: resolve(__dirname, '../../packages/core-plc/src/index.ts') },
+      { find: '@laddernet/core-plant', replacement: resolve(__dirname, '../../packages/core-plant/src/index.ts') },
+      { find: '@laddernet/core-grader', replacement: resolve(__dirname, '../../packages/core-grader/src/index.ts') },
+      { find: '@laddernet/core-slicer', replacement: resolve(__dirname, '../../packages/core-slicer/src/index.ts') },
+      { find: '@laddernet/questions/q1', replacement: resolve(__dirname, '../../data/questions/src/q1.ts') },
+      { find: '@laddernet/questions/q2', replacement: resolve(__dirname, '../../data/questions/src/q2.ts') },
+      { find: '@laddernet/questions/q3', replacement: resolve(__dirname, '../../data/questions/src/q3.ts') },
+      { find: '@laddernet/questions/q4', replacement: resolve(__dirname, '../../data/questions/src/q4.ts') },
+      { find: '@laddernet/questions/q5', replacement: resolve(__dirname, '../../data/questions/src/q5.ts') },
+      { find: '@laddernet/questions/q6', replacement: resolve(__dirname, '../../data/questions/src/q6.ts') },
+      { find: '@laddernet/questions', replacement: resolve(__dirname, '../../data/questions/src/index.ts') },
+    ],
   },
   build: {
     rollupOptions: {
       output: {
         manualChunks(rawId) {
           const id = rawId.replace(/\\/g, '/');
-          if (!id.includes('node_modules')) {
+          if (id.includes('node_modules')) {
+            if (id.includes('@xyflow')) {
+              return 'vendor-reactflow';
+            }
+            if (id.includes('@tabler/icons-react')) {
+              return 'vendor-icons';
+            }
+            if (
+              id.includes('/graphology') ||
+              id.includes('/immer/') ||
+              id.includes('/zustand/') ||
+              id.includes('/zundo/')
+            ) {
+              return 'vendor-state';
+            }
+            if (
+              id.includes('/node_modules/react/') ||
+              id.includes('/node_modules/react-dom/') ||
+              id.includes('/node_modules/scheduler/') ||
+              id.includes('/use-sync-external-store/')
+            ) {
+              return 'vendor-react';
+            }
             return undefined;
           }
-          if (
-            id.includes('/react/') ||
-            id.includes('/react-dom/') ||
-            id.includes('/scheduler/')
-          ) {
-            return 'vendor-react';
+          if (id.includes('/packages/core-wiring/src/')) {
+            return 'core-wiring';
           }
-          if (id.includes('@xyflow')) {
-            return 'vendor-reactflow';
+          if (id.includes('/packages/core-plc/src/')) {
+            return 'core-plc';
           }
-          if (id.includes('@tabler/icons-react')) {
-            return 'vendor-icons';
+          if (id.includes('/packages/core-plant/src/')) {
+            return 'core-plant';
+          }
+          if (id.includes('/packages/core-grader/src/')) {
+            return 'core-grader';
+          }
+          if (id.includes('/packages/core-slicer/src/')) {
+            return 'core-slicer';
           }
           return undefined;
         },

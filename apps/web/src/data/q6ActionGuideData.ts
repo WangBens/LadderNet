@@ -354,14 +354,16 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         rubricStepLabel: '貳-3',
         rubricRowIndices: [1],
         targetControl: 'WATER_LEVEL',
-        highlightHint: '點擊上方水位鈕 S2',
-        actionPrompt: '請點擊上方水位調位尺的「S2」鈕（水位升至 37%）。',
+        highlightHint: '拖曳拉桿或點 S2',
+        actionPrompt: '請將右側直式水位拉桿上拉或點擊刻度「S2」（水位升至 37%）。',
         observePrompt: 'M1 進入 3 秒緩啟動（PL1 1Hz 閃爍），滿 3 秒旁路 X7 ON 後 PL1 轉恆亮、PL5 亮碼 2！',
         autoPauseBeforeAction: true,
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '2', advanceMs: 100 },
         ],
         fastForwardMs: 3400,
+        isActionTriggered: (action, target) =>
+          action === 'SET_SWITCH' && target === 'WATER_LEVEL',
         isCompleted: (s) => s.waterLevelCode >= 2 && s.m1State === 'RUNNING' && s.loads.PL1,
         factoryWhy: {
           headline: '為什麼 3HP 抽水機 M1 要配緩啟動器（SMC）3 秒？',
@@ -377,13 +379,15 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         rubricRowIndices: [2, 3],
         getActiveRubricRowIndex: (s) => (s.waterLevelCode >= 4 ? 3 : 2),
         targetControl: 'WATER_LEVEL',
-        highlightHint: '點擊上方水位鈕 S4',
-        actionPrompt: '請點擊上方水位鈕「S4」（可先點 S3 觀察 24Hz PL2 閃，再點 S4 升至 60Hz）。',
+        highlightHint: '拖曳拉桿或點 S4',
+        actionPrompt: '請拖曳右側水位拉桿或點擊刻度「S4」（可先經 S3 觀察 24Hz PL2 閃，再升至 S4 60Hz）。',
         observePrompt: '變頻器 INV 頻率升至 60.0 Hz（僅 FWD、SPS 熄），PL2 轉恆亮，PL4 亮碼 4！',
         autoPauseBeforeAction: true,
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '4', advanceMs: 120 },
         ],
+        isActionTriggered: (action, target) =>
+          action === 'SET_SWITCH' && target === 'WATER_LEVEL',
         isCompleted: (s) => s.waterLevelCode >= 4 && s.m2SpeedMode === 'HIGH_100' && s.loads.PL2,
         factoryWhy: {
           headline: '為什麼變頻器 INV 採「FWD+SPS = 40%、僅 FWD = 100%」？',
@@ -398,13 +402,15 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         rubricStepLabel: '貳-12',
         rubricRowIndices: [5],
         targetControl: 'WATER_LEVEL',
-        highlightHint: '點擊上方水位鈕 S6',
-        actionPrompt: '請點擊上方水位鈕「S6」模擬滿水位。',
+        highlightHint: '拖曳拉桿或點 S6',
+        actionPrompt: '請將右側水位拉桿拉至頂端或點擊刻度「S6」模擬滿水位。',
         observePrompt: 'SV (PL3) 立即關閉防溢流，訊息碼亮 PL4+PL5 (碼 6)，BZ 持續 1Hz 斷續警報！',
         autoPauseBeforeAction: true,
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '6', advanceMs: 120 },
         ],
+        isActionTriggered: (action, target) =>
+          action === 'SET_SWITCH' && target === 'WATER_LEVEL',
         isCompleted: (s) => s.waterLevelCode === 6 && !s.loads.PL3 && s.loads.PL4 && s.loads.PL5,
         factoryWhy: {
           headline: '滿水位關 SV 後，為什麼降到 S5 還不能馬上重開 SV？',
@@ -436,13 +442,15 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         rubricStepLabel: '貳-5 / 貳-21',
         rubricRowIndices: [2, 7],
         targetControl: 'WATER_LEVEL',
-        highlightHint: '點擊水位鈕 S2',
-        actionPrompt: '目前水位在 S4（M1+M2 100% 運轉中），請直接點擊水位鈕「S2」。',
+        highlightHint: '下拉拉桿或點 S2',
+        actionPrompt: '目前水位在 S4（M1+M2 100% 運轉中），請將右側水位拉桿下拉或點擊刻度「S2」。',
         observePrompt: 'M2 由 100% 退回 40% 低速（PL2 閃爍）並持續抽水，不會在 S2 誤停！',
         autoPauseBeforeAction: true,
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '2', advanceMs: 120 },
         ],
+        isActionTriggered: (action, target) =>
+          action === 'SET_SWITCH' && target === 'WATER_LEVEL',
         isCompleted: (s) =>
           s.waterLevelCode === 2 && s.m1State === 'RUNNING' && s.m2SpeedMode === 'LOW_40',
         factoryWhy: {
@@ -458,14 +466,16 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         rubricStepLabel: '貳-22~23',
         rubricRowIndices: [7],
         targetControl: 'WATER_LEVEL',
-        highlightHint: '先點 S1 再點 0',
-        actionPrompt: '請先點「S1」確認 M2 停止而 M1 續轉，再點「0」確認 M1 也停止。',
+        highlightHint: '下拉至 S1 再至 0',
+        actionPrompt: '請透過右側水位拉桿先降至「S1」確認 M2 停止而 M1 續轉，再降至「0」確認 M1 也停止。',
         observePrompt: '降至 0（低於 S1）後 M1 / M2 雙雙停止，僅維持 SV (PL3) 開啟等水再漲！',
         autoPauseBeforeAction: true,
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '1', advanceMs: 120 },
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '0', advanceMs: 120 },
         ],
+        isActionTriggered: (action, target) =>
+          action === 'SET_SWITCH' && target === 'WATER_LEVEL',
         isCompleted: (s) =>
           s.waterLevelCode === 0 &&
           s.m1State === 'STOP' &&
@@ -524,14 +534,16 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         rubricStepLabel: '貳-10~11',
         rubricRowIndices: [4],
         targetControl: 'WATER_LEVEL',
-        highlightHint: '先點 S4 再點 S5',
-        actionPrompt: '請先點「S4」解除高水位記憶，再點回「S5」。',
+        highlightHint: '先拉至 S4 再拉回 S5',
+        actionPrompt: '請透過右側水位拉桿先降至「S4」解除高水位記憶，再拉回「S5」。',
         observePrompt: '回到 S5 時 S51 再次啟動，BZ 重新 1Hz 斷續警報！',
         autoPauseBeforeAction: true,
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '4', advanceMs: 120 },
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '5', advanceMs: 120 },
         ],
+        isActionTriggered: (action, target) =>
+          action === 'SET_SWITCH' && target === 'WATER_LEVEL',
         isCompleted: (s, mem) => s.waterLevelCode === 5 && Boolean(mem?.S[51]),
         factoryWhy: {
           headline: 'S50 / S51 / S52 三狀態步進圖的優勢',
@@ -571,6 +583,10 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'PB6', value: 'LATCHED', advanceMs: 120 },
         ],
+        isActionTriggered: (action, target, value) =>
+          action === 'SET_SWITCH' &&
+          target === 'PB6' &&
+          (value === true || value === 'LATCHED'),
         isCompleted: (s, mem) =>
           s.controls.pb6EmsLatched &&
           !s.loads.MC1 &&
@@ -585,31 +601,79 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
       },
       {
         id: 'q6-u4-s2',
-        title: '旋轉復歸 PB6 → 按 PB5 解除 → 按 PB1 依 S3 立即續行',
+        title: '旋轉復歸紅色 PB6 (EMS) 解除機械栓鎖',
         rubricCaseId: '貳',
-        rubricStepLabel: '貳-18~20',
+        rubricStepLabel: '貳-18',
         rubricRowIndices: [6],
-        targetControl: 'PB5',
-        highlightHint: '先釋放 PB6，再按 PB5 與 PB1',
-        actionPrompt: '請先再點一次「PB6」旋起解除栓鎖，再按「PB5」復歸待機，最後按「PB1」重新啟動。',
-        observePrompt: '因為目前水位仍在 S3，按 PB1 立刻同步進入 M1 緩啟動 (3s) ＋ M2 40% ＋ SV 開啟！',
+        targetControl: 'PB6',
+        highlightHint: '再點一次 PB6 解除栓鎖',
+        actionPrompt: '請再點一次右下角紅色蘑菇頭「PB6 (EMS)」，順時針旋起解除急停機械栓鎖。',
+        observePrompt: 'PB6 已旋起復歸，但系統仍維持 S100 安全閃爍待機（不會自動重啟），須待下一步按 PB5 確認！',
         autoPauseBeforeAction: true,
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'PB6', value: 'NORMAL', advanceMs: 120 },
+        ],
+        isActionTriggered: (action, target, value) =>
+          action === 'SET_SWITCH' &&
+          target === 'PB6' &&
+          (value === false || value === 'NORMAL'),
+        isCompleted: (s) => !s.controls.pb6EmsLatched,
+        factoryWhy: {
+          headline: '為什麼旋開 PB6 急停鈕後，機台仍保持停機且 PL4–PL6 繼續閃爍？',
+          reason:
+            '依機械安全標準，單純解除急停開關不可自動恢復馬達運轉，避免現場人員剛解除按鈕時設備突然啟動造成夾傷，故 S100 須鎖定等待人員回到門板確認復歸。',
+        },
+      },
+      {
+        id: 'q6-u4-s3',
+        title: '按下藍色 PB5 故障復歸，返回待機狀態',
+        rubricCaseId: '貳',
+        rubricStepLabel: '貳-19',
+        rubricRowIndices: [6],
+        targetControl: 'PB5',
+        highlightHint: '點按藍色 PB5 復歸',
+        actionPrompt: 'PB6 已解除栓鎖，請按下藍色「PB5（故障復歸）」退出 S100 異常狀態。',
+        observePrompt: 'S100 解除返回待機，PL4–PL6 停止閃爍並恢復顯示目前水位 S3 訊息碼（PL5+PL6）！',
+        autoPauseBeforeAction: true,
+        autoDemoActions: [
           { action: 'PRESS', target: 'PB5', advanceMs: 180 },
           { action: 'RELEASE', target: 'PB5', advanceMs: 120 },
+        ],
+        isActionTriggered: (action, target) =>
+          action === 'PRESS' && target === 'PB5',
+        isCompleted: (s, mem) => !s.controls.pb6EmsLatched && !mem?.S[100],
+        factoryWhy: {
+          headline: '為什麼急停復歸須採「解鎖 PB6 → 按 PB5 確認」雙步驟？',
+          reason:
+            'S100 要求 X6(PB6 正常) AND X5(PB5 按下) 同時成立才轉回 S0，確保急停開關確實已解除且操作員已主動確認異常紀錄後，才允許重新啟動。',
+        },
+      },
+      {
+        id: 'q6-u4-s4',
+        title: '按下綠色 PB1，依目前水位 S3 立即同步續行',
+        rubricCaseId: '貳',
+        rubricStepLabel: '貳-20',
+        rubricRowIndices: [6],
+        targetControl: 'PB1',
+        highlightHint: '點按綠色 PB1 重啟',
+        actionPrompt: '系統已復歸待機，請按下綠色「PB1」依目前水位 S3 重新啟動自動運轉。',
+        observePrompt: '因為目前水位仍在 S3，按 PB1 立刻同步進入 M1 緩啟動 (3s) ＋ M2 40% ＋ SV 開啟！',
+        autoPauseBeforeAction: true,
+        autoDemoActions: [
           { action: 'PRESS', target: 'PB1', advanceMs: 180 },
           { action: 'RELEASE', target: 'PB1', advanceMs: 120 },
         ],
+        isActionTriggered: (action, target) =>
+          action === 'PRESS' && target === 'PB1',
         isCompleted: (s) =>
           !s.controls.pb6EmsLatched &&
           s.loads.MC1 &&
           s.loads.PL3 &&
           s.m2SpeedMode === 'LOW_40',
         factoryWhy: {
-          headline: '為什麼急停復歸後不能自動開機，必須按 PB5 再按 PB1？',
+          headline: '為什麼急停復歸後按 PB1 能直接銜接 S3 狀態，不必從水位 0 重來？',
           reason:
-            '符合工業機械「雙重確認防誤啟動」安全規範：解除急停鎖定只解除機械阻斷，必須經人員按 PB5 確認復歸（S100→S0）並重新按下 PB1 才會重新送電啟動泵浦。',
+            '並進分歧讓 S20(MC)、S30(M1 等 S2)、S40(M2 等 S3)、S60(SV) 各自即時偵測目前水位感測器，所以一按 PB1 就能立即自動判斷水位並同步投入對應泵浦。',
         },
       },
     ],
@@ -680,13 +744,15 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         rubricStepLabel: '伍-9',
         rubricRowIndices: [1],
         targetControl: 'WATER_LEVEL',
-        highlightHint: '點擊水位鈕 S2',
-        actionPrompt: '請點擊水位鈕「S2」（低於 M2 手動下限 S3）。',
+        highlightHint: '下拉拉桿或點 S2',
+        actionPrompt: '請透過右側水位拉桿降至「S2」（低於 M2 手動下限 S3）。',
         observePrompt: 'S91 立即退回 S90 清除 M4，M2 瞬間停機、PL2 熄滅，此時按 PB4 亦被封鎖！',
         autoPauseBeforeAction: true,
         autoDemoActions: [
           { action: 'SET_SWITCH', target: 'WATER_LEVEL', value: '2', advanceMs: 120 },
         ],
+        isActionTriggered: (action, target) =>
+          action === 'SET_SWITCH' && target === 'WATER_LEVEL',
         isCompleted: (s) =>
           s.waterLevelCode === 2 && s.m2SpeedMode === 'STOP' && !s.loads.PL2,
         factoryWhy: {
@@ -768,6 +834,8 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         observePrompt: '全機立即停轉切斷 SV，BZ 轉為「恆響」（與 S5 斷續響不同），PL4–PL6 1Hz 閃爍！',
         autoPauseBeforeAction: true,
         autoDemoActions: [{ action: 'TRIP', target: 'SMC_OL', advanceMs: 120 }],
+        isActionTriggered: (action, target) =>
+          action === 'TRIP' && target === 'SMC_OL',
         isCompleted: (s) =>
           s.controls.smcOverload && !s.loads.MC1 && !s.loads.PL3 && s.loads.BZ,
         factoryWhy: {
@@ -788,6 +856,8 @@ export const Q6_TUTORIAL_UNITS: ReadonlyArray<Q6TutorialUnitSpec> = [
         observePrompt: 'BZ 立即停響，但在尚未按 PB5 確認前，PL4–PL6 持續 1Hz 閃爍提醒！',
         autoPauseBeforeAction: true,
         autoDemoActions: [{ action: 'RESET', target: 'SMC_OL', advanceMs: 120 }],
+        isActionTriggered: (action, target) =>
+          action === 'RESET' && target === 'SMC_OL',
         isCompleted: (s, mem) =>
           !s.controls.smcOverload && !s.loads.BZ && Boolean(mem?.S[100]),
         factoryWhy: {

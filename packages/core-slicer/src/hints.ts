@@ -12,6 +12,122 @@ interface ContactUsage {
   kind: 'NO' | 'NC' | 'PULSE_UP' | 'PULSE_DOWN';
 }
 
+function collectParallelContactOperands(
+  node: ConditionNode | null | undefined,
+  out: Set<string>,
+  insideParallel = false,
+): void {
+  if (node === null || node === undefined) return;
+  switch (node.type) {
+    case 'CONTACT_NO':
+    case 'CONTACT_NC':
+    case 'CONTACT_PULSE_UP':
+    case 'CONTACT_PULSE_DOWN':
+      if (insideParallel) {
+        out.add(node.operand.trim().toUpperCase());
+      }
+      return;
+    case 'PARALLEL':
+      for (const child of node.children) {
+        collectParallelContactOperands(child, out, true);
+      }
+      return;
+    case 'SERIES':
+      for (const child of node.children) {
+        collectParallelContactOperands(child, out, insideParallel);
+      }
+      return;
+    default:
+      return;
+  }
+}
+
+function collectRetentiveDevicesFromRungs(
+  slicedRungs: ReadonlyArray<{ rung: LadderRung; stlContext?: string }>,
+): string[] {
+  const found = new Set<string>();
+  const checkOperand = (raw: string | undefined): void => {
+    if (raw === undefined) return;
+    const upper = raw.trim().toUpperCase();
+    const mMatch = /^M(\d+)$/.exec(upper);
+    if (mMatch !== null) {
+      const idx = Number.parseInt(mMatch[1]!, 10);
+      if (idx >= 500 && idx <= 1023) found.add(`M${idx}`);
+      return;
+    }
+    const cMatch = /^C(\d+)$/.exec(upper);
+    if (cMatch !== null) {
+      const idx = Number.parseInt(cMatch[1]!, 10);
+      if (idx >= 100 && idx <= 199) found.add(`C${idx}`);
+    }
+  };
+  const walkCond = (node: ConditionNode | null | undefined): void => {
+    if (node === null || node === undefined) return;
+    switch (node.type) {
+      case 'CONTACT_NO':
+      case 'CONTACT_NC':
+      case 'CONTACT_PULSE_UP':
+      case 'CONTACT_PULSE_DOWN':
+        checkOperand(node.operand);
+        return;
+      case 'CONTACT_CMP':
+        checkOperand(node.s1);
+        checkOperand(node.s2);
+        return;
+      case 'SERIES':
+      case 'PARALLEL':
+        for (const child of node.children) walkCond(child);
+        return;
+      default:
+        return;
+    }
+  };
+
+  for (const { rung } of slicedRungs) {
+    walkCond(rung.condition);
+    for (const branch of rung.outputs) {
+      walkCond(branch.condition);
+      const out = branch.output;
+      switch (out.type) {
+        case 'COIL_OUT':
+        case 'COIL_SET':
+        case 'COIL_RST':
+        case 'COIL_PLS':
+        case 'COIL_PLF':
+        case 'COIL_ALTP':
+        case 'COIL_CNT':
+          checkOperand(out.operand);
+          break;
+        case 'COIL_CMP':
+          checkOperand(out.s1);
+          checkOperand(out.s2);
+          checkOperand(out.dest);
+          break;
+        case 'COIL_ZRST': {
+          const sM = /^M(\d+)$/.exec(out.start.trim().toUpperCase());
+          const eM = /^M(\d+)$/.exec(out.end.trim().toUpperCase());
+          if (sM && eM) {
+            const lo = Math.max(500, Number.parseInt(sM[1]!, 10));
+            const hi = Math.min(1023, Number.parseInt(eM[1]!, 10));
+            if (lo <= hi) found.add(`M${lo}`);
+          }
+          const sC = /^C(\d+)$/.exec(out.start.trim().toUpperCase());
+          const eC = /^C(\d+)$/.exec(out.end.trim().toUpperCase());
+          if (sC && eC) {
+            const lo = Math.max(100, Number.parseInt(sC[1]!, 10));
+            const hi = Math.min(199, Number.parseInt(eC[1]!, 10));
+            if (lo <= hi) found.add(`C${lo}`);
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+  }
+  return Array.from(found);
+}
+
 function collectConditionContactUsages(
   node: ConditionNode | null | undefined,
   rungIndex: number,
@@ -170,6 +286,12 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
   }
 
   // 3a. 外部接單一 NC 接點，但在切片階梯中以常閉接點 (LDI/ANI/ORI) 讀取
+  // 僅於「該階梯驅動正常運轉輸出（OUT Y 馬達／指示燈）或串聯於啟動自保持條件中」時觸發，
+  // 避免對合法急停／停止／異常觸發階梯（如 LDI X6 → SET S100、LDI X17 → OUT M354、LDI X1 → SET S31）誤報
+  const outputByAddr = new Map<string, SliceOutputWiringSummary>();
+  for (const out of relevantOutputs) {
+    outputByAddr.set(out.address, out);
+  }
   const flaggedNcAddrs = new Set<string>();
   for (const u of usages) {
     if (u.kind !== 'NC') continue;
@@ -180,23 +302,38 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
     if (!isExternalNc || flaggedNcAddrs.has(u.operand)) continue;
 
     const compId = inp.contacts[0]!.componentId;
-    // 若該階梯本身正在直接驅動馬達／燈號輸出（OUT Y），或該接點是非 TH 的按鈕（如 PB1/PB2），雙重反轉風險最高
     const rungEntry = slicedRungs.find((r) => r.rung.rungIndex === u.rungIndex);
-    const drivesMotorOrLatch =
-      rungEntry !== undefined &&
-      rungEntry.rung.outputs.some(
-        (b) =>
-          b.output.type === 'COIL_OUT' &&
-          b.output.operand.toUpperCase().startsWith('Y'),
-      );
-    const isPushButtonOrSr = /^(PB|SR|EMO|EMS)/i.test(compId);
-    if (drivesMotorOrLatch || isPushButtonOrSr) {
+    if (rungEntry === undefined) continue;
+
+    // 判斷該階梯是否直接驅動正常運轉實體輸出 OUT Y（排除單純蜂鳴器／警報燈異常觸發，如 LDI X_ol -> OUT Y0 BZ）
+    const drivesNormalRunOutputY = rungEntry.rung.outputs.some((b) => {
+      if (b.output.type !== 'COIL_OUT') return false;
+      const addr = b.output.operand.trim().toUpperCase();
+      if (!addr.startsWith('Y')) return false;
+      const mappedOut = outputByAddr.get(addr);
+      if (mappedOut !== undefined && mappedOut.loadIds.length > 0) {
+        const isPureAlarmLoad = mappedOut.loadIds.every((lid) => /^BZ$/i.test(lid));
+        if (isPureAlarmLoad) return false;
+      }
+      return true;
+    });
+
+    // 判斷該階梯是否屬起保停自保持條件（PARALLEL 並聯分支含本階梯任一 COIL_OUT 目標，且非單純急停/異常觸發）
+    const parallelOps = new Set<string>();
+    collectParallelContactOperands(rungEntry.rung.condition, parallelOps);
+    const drivesSelfHoldLatch = rungEntry.rung.outputs.some(
+      (b) =>
+        b.output.type === 'COIL_OUT' &&
+        parallelOps.has(b.output.operand.trim().toUpperCase()),
+    );
+
+    if (drivesNormalRunOutputY || drivesSelfHoldLatch) {
       flaggedNcAddrs.add(u.operand);
       hints.push({
         code: 'NC_CONTACT_DOUBLE_INVERSION',
         severity: 'HIGH',
         title: `跨層雙重反轉警告：${u.operand} 外部接常閉（NC）且階梯 R${u.rungIndex} 使用常閉接點`,
-        detail: `外部接線顯示 ${u.operand} 連接「${inp.chainLabel}」（平時未動作即為 ON），但第 R${u.rungIndex} 階梯使用常閉接點（LDI/ANI/ORI ${u.operand}），會造成平時導通條件反轉為 FALSE。請確認是否應改為常開接點（LD/AND ${u.operand}）或調整外部接點型式。`,
+        detail: `外部接線顯示 ${u.operand} 連接「${inp.chainLabel}」（平時未動作即為 ON），但第 R${u.rungIndex} 階梯在驅動正常運轉輸出／自保持條件時使用常閉接點（LDI/ANI/ORI ${u.operand}），會造成平時導通條件反轉為 FALSE。請確認是否應改為常開接點（LD/AND ${u.operand}）或調整外部接點型式。`,
         relatedDevices: [u.operand, compId],
       });
     }
@@ -297,6 +434,23 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
         relatedDevices: [out.address, ...out.loadIds, ...out.seriesContacts.map((c) => c.componentId)],
       });
     }
+  }
+
+  // 6. FX3U 停電保持區（M500–M1023 / C100–C199）防踩坑提示
+  const retentiveDevices = collectRetentiveDevicesFromRungs(slicedRungs);
+  const failureContextText = `${failure.failCode} ${failure.caseName} ${failure.errorMsg}`;
+  const isPowerOrLatchContext =
+    /POWER|OUTAGE|RESTART|NFB|COLD|RETENT|LOCK|LATCH|INIT|OUTPUT_CONFIRM|停電|斷電|復電|重啟|開機|初始|鎖定|未復歸|歸零/i.test(
+      failureContextText,
+    );
+  if (retentiveDevices.length > 0 && isPowerOrLatchContext) {
+    hints.push({
+      code: 'LATCHED_DEVICE_RETENTION_HINT',
+      severity: 'MEDIUM',
+      title: `偵測到使用 FX3U 停電保持區軟元件（${retentiveDevices.slice(0, 4).join('、')}）`,
+      detail: `切片階梯使用了三菱 FX3U 停電保持區（M500–M1023 或 C100–C199），於 NFB 斷電重啟後仍會保留原值而不會自動歸零。若該位元／計數器用作一般狀態旗標或故障鎖定，請改用一般區（M0–M499 / C0–C99），或於開機脈波 M8002 明確執行 RST / ZRST 重置。`,
+      relatedDevices: retentiveDevices,
+    });
   }
 
   return hints;

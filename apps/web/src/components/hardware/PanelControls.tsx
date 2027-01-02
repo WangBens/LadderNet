@@ -61,10 +61,12 @@ interface EmergencyStopButtonProps {
   highlighted?: boolean;
   callout?: ReactNode;
   title?: string;
+  guideTarget?: string;
+  className?: string;
 }
 
 /**
- * 全站共用擬真「黃底紅凸面蘑菇頭」自鎖緊急停止開關（第 1 題 PB6 與第 2 題 EMS 外觀 100% 統一）。
+ * 全站共用擬真「黃底紅凸面蘑菇頭」自鎖緊急停止開關（第 1 題 PB6、第 2 題 EMS、第 6 題 PB6 外觀 100% 統一）。
  */
 export function EmergencyStopButton({
   code,
@@ -76,9 +78,21 @@ export function EmergencyStopButton({
   highlighted = false,
   callout,
   title,
+  guideTarget,
+  className,
 }: EmergencyStopButtonProps) {
   return (
-    <div className={`door-slot hw-shared-emo ${highlighted ? 'hw-guide-target-ring' : ''}`}>
+    <div
+      data-guide-target={guideTarget}
+      className={[
+        'door-slot',
+        'hw-shared-emo',
+        className ?? '',
+        highlighted ? 'hw-guide-target-ring' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       {callout}
       <span className="hw-nameplate-top">{nameplate}</span>
       <div className={`hw-shield is-control-shield ${latched ? 'is-emo-latched-frame' : ''}`}>

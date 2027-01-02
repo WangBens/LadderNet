@@ -3,7 +3,7 @@ import {
   q1GoldenLadderStl,
   q1GoldenNetlist,
   q1TestbenchSuite,
-} from '@laddernet/questions';
+} from '@laddernet/questions/q1';
 import {
   Q1_OFFICIAL_RUBRIC_ITEMS,
   Q1_OTHER_DEFECT_RULES,

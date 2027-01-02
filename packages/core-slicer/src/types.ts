@@ -34,7 +34,8 @@ export type CrossLayerHintCode =
   | 'AUX_CONTACT_INTERLOCK'
   | 'STL_TRANSITION_SCOPE'
   | 'DOUBLE_COIL_OVERRIDE'
-  | 'COMPLIANCE_WIRING_FAULT';
+  | 'COMPLIANCE_WIRING_FAULT'
+  | 'LATCHED_DEVICE_RETENTION_HINT';
 
 export interface CrossLayerHint {
   code: CrossLayerHintCode;

@@ -11,6 +11,7 @@ import {
   q4TestbenchSuite,
   q5GoldenNetlist,
   q5TestbenchSuite,
+  q6GoldenNetlistPnp,
   q6TestbenchSuite,
 } from '@laddernet/questions';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -449,5 +450,89 @@ describe('Phase 3.6: candidate-friendly grader summary & Top-2 priority fixes', 
       'pending',
     );
     expect(halfRes.overallState).toBe('pending');
+  });
+
+  it('Phase 8 Polish (#3): Q6 CHECK_Q6_DRIVE_SIGNALS classifies shared Y (INV_FWD+INV_SPS, SMC_START+MC1) and unpowered SMC_START COM as red error', async () => {
+    await loadQuestionUi('q6');
+
+    // 1. INV_FWD 與 INV_SPS 並接共用同一 Y14 → #9 必判紅色 error
+    const sharedInvNet: Netlist = cloneJson(q6GoldenNetlistPnp);
+    sharedInvNet.edges = sharedInvNet.edges.map((e) =>
+      e.id === 'e_y15_inv_sps' ? { ...e, from: 'plc_y14' } : e,
+    );
+    const sharedInvAudit = validateWiringStage(sharedInvNet, 'q6', { plcInputType: 'PNP' });
+    expect(
+      sharedInvAudit.checks.find((c) => c.id === 'CHECK_Q6_DRIVE_SIGNALS')?.passed,
+    ).toBe(false);
+    const sharedInvRes = classifyWiringAuditResult(
+      sharedInvAudit,
+      sharedInvNet,
+      extractIoMapping(sharedInvNet),
+      true,
+      'PNP',
+    );
+    expect(
+      sharedInvRes.checks.find((c) => c.item.id === 'CHECK_Q6_DRIVE_SIGNALS')?.severity,
+    ).toBe('error');
+    expect(sharedInvRes.overallState).toBe('error');
+
+    // 2. SMC_START 與 MC1 共用同一 Y11 → #9 必判紅色 error
+    const sharedSmcMcNet: Netlist = cloneJson(q6GoldenNetlistPnp);
+    sharedSmcMcNet.edges = sharedSmcMcNet.edges.map((e) =>
+      e.id === 'e_y13_smc' ? { ...e, from: 'plc_y11' } : e,
+    );
+    const sharedSmcMcAudit = validateWiringStage(sharedSmcMcNet, 'q6', { plcInputType: 'PNP' });
+    expect(
+      sharedSmcMcAudit.checks.find((c) => c.id === 'CHECK_Q6_DRIVE_SIGNALS')?.passed,
+    ).toBe(false);
+    const sharedSmcMcRes = classifyWiringAuditResult(
+      sharedSmcMcAudit,
+      sharedSmcMcNet,
+      extractIoMapping(sharedSmcMcNet),
+      true,
+      'PNP',
+    );
+    expect(
+      sharedSmcMcRes.checks.find((c) => c.item.id === 'CHECK_Q6_DRIVE_SIGNALS')?.severity,
+    ).toBe('error');
+    expect(sharedSmcMcRes.overallState).toBe('error');
+
+    // 3. SMC_START 改接於未供電（浮空 powerDomain='NONE'）之 COM5 輸出 Y16，且另一腳仍接 AC 中性線 → #9 必判紅色 error
+    const floatingComNet: Netlist = cloneJson(q6GoldenNetlistPnp);
+    floatingComNet.nodes.push(
+      { id: 'plc_com5', type: 'PLC_COM', comGroup: 'COM5' },
+      { id: 'plc_y16', type: 'PLC_OUT', address: 'Y16', comGroup: 'COM5' },
+    );
+    floatingComNet.edges = floatingComNet.edges.map((e) =>
+      e.id === 'e_y13_smc' ? { ...e, from: 'plc_y16' } : e,
+    );
+    const floatingComAudit = validateWiringStage(floatingComNet, 'q6', { plcInputType: 'PNP' });
+    expect(
+      floatingComAudit.checks.find((c) => c.id === 'CHECK_Q6_DRIVE_SIGNALS')?.passed,
+    ).toBe(false);
+    const floatingComRes = classifyWiringAuditResult(
+      floatingComAudit,
+      floatingComNet,
+      extractIoMapping(floatingComNet),
+      true,
+      'PNP',
+    );
+    expect(
+      floatingComRes.checks.find((c) => c.item.id === 'CHECK_Q6_DRIVE_SIGNALS')?.severity,
+    ).toBe('error');
+    expect(floatingComRes.overallState).toBe('error');
+
+    // 對照組：空白 Q6 畫布 #9 仍維持中性灰 pending
+    const emptyQ6 = createEmptyExamNetlist('q6');
+    const emptyQ6Res = classifyWiringAuditResult(
+      validateWiringStage(emptyQ6, 'q6', { plcInputType: 'PNP' }),
+      emptyQ6,
+      extractIoMapping(emptyQ6),
+      true,
+      'PNP',
+    );
+    expect(
+      emptyQ6Res.checks.find((c) => c.item.id === 'CHECK_Q6_DRIVE_SIGNALS')?.severity,
+    ).toBe('pending');
   });
 });

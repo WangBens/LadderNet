@@ -9,6 +9,30 @@
     ".": {
       "types": "./dist/src/index.d.ts",
       "import": "./dist/src/index.js"
+    },
+    "./q1": {
+      "types": "./dist/src/q1.d.ts",
+      "import": "./dist/src/q1.js"
+    },
+    "./q2": {
+      "types": "./dist/src/q2.d.ts",
+      "import": "./dist/src/q2.js"
+    },
+    "./q3": {
+      "types": "./dist/src/q3.d.ts",
+      "import": "./dist/src/q3.js"
+    },
+    "./q4": {
+      "types": "./dist/src/q4.d.ts",
+      "import": "./dist/src/q4.js"
+    },
+    "./q5": {
+      "types": "./dist/src/q5.d.ts",
+      "import": "./dist/src/q5.js"
+    },
+    "./q6": {
+      "types": "./dist/src/q6.d.ts",
+      "import": "./dist/src/q6.js"
     }
   },
   "scripts": {

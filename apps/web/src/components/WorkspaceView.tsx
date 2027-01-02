@@ -58,22 +58,28 @@ import {
 import { buildDeviceCommentMap } from '../utils/deviceComments.js';
 import { summarizeGradeForCandidate } from '../utils/graderPresentation.js';
 import { DeviceWatchBar } from './DeviceWatchBar.js';
-import { GraderPanel } from './GraderPanel.js';
-import { Stage2Sidebar } from './Stage2Sidebar.js';
-import { WiringAuditPanel } from './WiringAuditPanel.js';
 
-// Phase 5.1：按關卡 React.lazy 拆包，進入任一關卡時才載入對應編輯器或 React Flow / 機台操作台
+// Phase 5.1 + Phase 8 Polish：按關卡與側欄 React.lazy 拆包，降低主工作區首載體積
 const ActionGuideView = lazy(() =>
   import('./ActionGuideView.js').then((m) => ({ default: m.ActionGuideView })),
 );
 const WiringBoard = lazy(() =>
   import('./WiringBoard.js').then((m) => ({ default: m.WiringBoard })),
 );
+const WiringAuditPanel = lazy(() =>
+  import('./WiringAuditPanel.js').then((m) => ({ default: m.WiringAuditPanel })),
+);
 const HmiDesigner = lazy(() =>
   import('./hmi/HmiDesigner.js').then((m) => ({ default: m.HmiDesigner })),
 );
 const LadderEditor = lazy(() =>
   import('./LadderEditor.js').then((m) => ({ default: m.LadderEditor })),
+);
+const Stage2Sidebar = lazy(() =>
+  import('./Stage2Sidebar.js').then((m) => ({ default: m.Stage2Sidebar })),
+);
+const GraderPanel = lazy(() =>
+  import('./GraderPanel.js').then((m) => ({ default: m.GraderPanel })),
 );
 const PlantPanel = lazy(() =>
   import('./PlantPanel.js').then((m) => ({ default: m.PlantPanel })),
@@ -869,26 +875,28 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
             </Suspense>
           </section>
 
-          <WiringAuditPanel
-            questionId={activeQuestionId}
-            auditResult={wiringAuditResult}
-            netlist={netlist}
-            hasExistingWork={
-              placedComponents.length > 0 || netlist.edges.length > 0
-            }
-            liveIoMapping={ioMapping}
-            servoChannel={sim.wiringResult.servoChannel}
-            commChannel={sim.wiringResult.commChannel}
-            proxChannel={sim.wiringResult.proxChannel}
-            q6PlcInputType={q6PlcInputType}
-            wiringStagePassed={wiringStagePassed}
-            allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}
-            onRunAudit={runWiringAudit}
-            onEnterStage2={() =>
-              navigateToStageKey(questionUi.hasHmi ? 'hmi' : 'ladder')
-            }
-            onSkipWiringToStage2={skipWiringAndEnterStage2}
-          />
+          <Suspense fallback={<StageSuspenseFallback label="載入外部接線審核側欄…" />}>
+            <WiringAuditPanel
+              questionId={activeQuestionId}
+              auditResult={wiringAuditResult}
+              netlist={netlist}
+              hasExistingWork={
+                placedComponents.length > 0 || netlist.edges.length > 0
+              }
+              liveIoMapping={ioMapping}
+              servoChannel={sim.wiringResult.servoChannel}
+              commChannel={sim.wiringResult.commChannel}
+              proxChannel={sim.wiringResult.proxChannel}
+              q6PlcInputType={q6PlcInputType}
+              wiringStagePassed={wiringStagePassed}
+              allowPlcInternalDc24v={powerSpec.allowPlcInternalDc24v}
+              onRunAudit={runWiringAudit}
+              onEnterStage2={() =>
+                navigateToStageKey(questionUi.hasHmi ? 'hmi' : 'ladder')
+              }
+              onSkipWiringToStage2={skipWiringAndEnterStage2}
+            />
+          </Suspense>
         </main>
       )}
 
@@ -924,28 +932,30 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
             </Suspense>
           </section>
 
-          <Stage2Sidebar
-            questionId={activeQuestionId}
-            netlist={netlist}
-            ioMapping={ioMapping}
-            plcInputs={sim.wiringResult.plcInputs}
-            plcMemory={sim.plcMemory}
-            hmiConfig={activeHmiConfig}
-            servoChannel={sim.wiringResult.servoChannel}
-            commChannel={sim.wiringResult.commChannel}
-            proxChannel={sim.wiringResult.proxChannel}
-            q6PlcInputType={q6PlcInputType}
-            stageNumber={ladderStageNumber}
-            nextStageNumber={simulateStageNumber}
-            compiledRungCount={compiledProgram.rungs.length}
-            dirtyCount={dirtyRungIndices.length}
-            errorCount={gridErrors.length}
-            ladderStagePassed={ladderStagePassed}
-            onConvertF4={() => {
-              convertF4();
-            }}
-            onEnterStage3={() => navigateToStageKey('simulate')}
-          />
+          <Suspense fallback={<StageSuspenseFallback label="載入 I/O 對照側欄…" />}>
+            <Stage2Sidebar
+              questionId={activeQuestionId}
+              netlist={netlist}
+              ioMapping={ioMapping}
+              plcInputs={sim.wiringResult.plcInputs}
+              plcMemory={sim.plcMemory}
+              hmiConfig={activeHmiConfig}
+              servoChannel={sim.wiringResult.servoChannel}
+              commChannel={sim.wiringResult.commChannel}
+              proxChannel={sim.wiringResult.proxChannel}
+              q6PlcInputType={q6PlcInputType}
+              stageNumber={ladderStageNumber}
+              nextStageNumber={simulateStageNumber}
+              compiledRungCount={compiledProgram.rungs.length}
+              dirtyCount={dirtyRungIndices.length}
+              errorCount={gridErrors.length}
+              ladderStagePassed={ladderStagePassed}
+              onConvertF4={() => {
+                convertF4();
+              }}
+              onEnterStage3={() => navigateToStageKey('simulate')}
+            />
+          </Suspense>
         </main>
       )}
 
@@ -1116,28 +1126,30 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
             </div>
           </section>
 
-          <GraderPanel
-            questionId={questionUi.testbenchSuite.questionId}
-            stageNumber={simulateStageNumber}
-            hmiConfig={activeHmiConfig}
-            netlist={netlist}
-            program={compiledProgram}
-            report={gradeReport}
-            isGrading={isGrading}
-            onRunGrade={handleRunGrade}
-            plcMemory={sim.plcMemory}
-            plcInputs={sim.wiringResult.plcInputs}
-            ioMapping={ioMapping}
-            servoChannel={sim.wiringResult.servoChannel}
-            commChannel={sim.wiringResult.commChannel}
-            proxChannel={sim.wiringResult.proxChannel}
-            q6PlcInputType={q6PlcInputType}
-            canGrade={canRunOrGrade}
-            usedDemoWiring={usedDemoWiring}
-            usedDemoHmi={usedDemoHmi}
-            usedDemoLadder={usedDemoLadder}
-            defaultTab="grade"
-          />
+          <Suspense fallback={<StageSuspenseFallback label="載入自動批改與 AI 除錯面板…" />}>
+            <GraderPanel
+              questionId={questionUi.testbenchSuite.questionId}
+              stageNumber={simulateStageNumber}
+              hmiConfig={activeHmiConfig}
+              netlist={netlist}
+              program={compiledProgram}
+              report={gradeReport}
+              isGrading={isGrading}
+              onRunGrade={handleRunGrade}
+              plcMemory={sim.plcMemory}
+              plcInputs={sim.wiringResult.plcInputs}
+              ioMapping={ioMapping}
+              servoChannel={sim.wiringResult.servoChannel}
+              commChannel={sim.wiringResult.commChannel}
+              proxChannel={sim.wiringResult.proxChannel}
+              q6PlcInputType={q6PlcInputType}
+              canGrade={canRunOrGrade}
+              usedDemoWiring={usedDemoWiring}
+              usedDemoHmi={usedDemoHmi}
+              usedDemoLadder={usedDemoLadder}
+              defaultTab="grade"
+            />
+          </Suspense>
         </main>
       )}
     </div>

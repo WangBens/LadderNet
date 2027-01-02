@@ -753,4 +753,231 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
     expect(proxHint?.detail).toContain('PNP');
     expect(proxHint?.detail).toContain('NPN');
   });
+
+  it('Phase 8 Polish (#4): NC_CONTACT_DOUBLE_INVERSION flags M-relay self-hold latches but never false-flags legitimate NC EMS/stop/fault rungs', () => {
+    const ncStopNetlist: Netlist = {
+      nodes: [
+        { id: 'p24', type: 'POWER_POS' },
+        { id: 'p0', type: 'POWER_GND' },
+        { id: 'ss', type: 'PLC_SS' },
+        { id: 'x0', type: 'PLC_IN', address: 'X0' },
+        { id: 'x1', type: 'PLC_IN', address: 'X1' },
+        { id: 'pb2_a', type: 'CONTACT_PIN', componentId: 'PB2', contactType: 'NO', pin: 'A' },
+        { id: 'pb2_b', type: 'CONTACT_PIN', componentId: 'PB2', contactType: 'NO', pin: 'B' },
+        { id: 'pb1_a', type: 'CONTACT_PIN', componentId: 'PB1', contactType: 'NC', pin: 'A' },
+        { id: 'pb1_b', type: 'CONTACT_PIN', componentId: 'PB1', contactType: 'NC', pin: 'B' },
+        { id: 'com1', type: 'PLC_COM', comGroup: 'COM1' },
+        { id: 'y0', type: 'PLC_OUT', address: 'Y0', comGroup: 'COM1' },
+        { id: 'mc1_a', type: 'LOAD_PIN', componentId: 'MC1', pin: 'A' },
+        { id: 'mc1_b', type: 'LOAD_PIN', componentId: 'MC1', pin: 'B' },
+      ],
+      edges: [
+        { id: 'e1', from: 'p24', to: 'ss' },
+        { id: 'e2', from: 'x0', to: 'pb2_a' },
+        { id: 'e3', from: 'pb2_b', to: 'p0' },
+        { id: 'e4', from: 'x1', to: 'pb1_a' },
+        { id: 'e5', from: 'pb1_b', to: 'p0' },
+        { id: 'e6', from: 'p24', to: 'com1' },
+        { id: 'e7', from: 'y0', to: 'mc1_a' },
+        { id: 'e8', from: 'mc1_b', to: 'p0' },
+      ],
+    };
+
+    // 1. 正例：M 輔助繼電器自保持起保停誤對外接 NC 的 PB1 寫 ANI X1 → 必命中 NC_CONTACT_DOUBLE_INVERSION
+    const mSelfHoldBuggy: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: {
+            type: 'SERIES',
+            children: [
+              {
+                type: 'PARALLEL',
+                children: [
+                  { type: 'CONTACT_NO', operand: 'X0' },
+                  { type: 'CONTACT_NO', operand: 'M10' },
+                ],
+              },
+              { type: 'CONTACT_NC', operand: 'X1' },
+            ],
+          },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'M10' } }],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'M10' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+      ],
+    };
+    const posSlice = sliceForFailure(
+      ncStopNetlist,
+      mSelfHoldBuggy,
+      makeFailure({ failedComponent: 'MC1' }),
+    );
+    expect(posSlice.staticHints.some((h) => h.code === 'NC_CONTACT_DOUBLE_INVERSION')).toBe(true);
+
+    // 2. 反例：合法的 NC 急停／停機／警報觸發階梯（Q6 LDI X6->SET S100 與 LDI X17->OUT Y0 BZ、Q1 LDI X1->SET S31、Q3 LDI X7->OUT M351）
+    //    全部絕不可誤報 NC_CONTACT_DOUBLE_INVERSION
+    const q6Mc1Slice = sliceForFailure(
+      q6GoldenNetlistPnp,
+      q6GoldenLadderStl,
+      makeFailure({ failCode: 'ERR_Q6_AUTO_S4_M1_RUN', failedComponent: 'M1_RUNNING' }),
+      { questionId: 'q6' },
+    );
+    expect(q6Mc1Slice.staticHints.some((h) => h.code === 'NC_CONTACT_DOUBLE_INVERSION')).toBe(false);
+
+    const q6BzSlice = sliceForFailure(
+      q6GoldenNetlistPnp,
+      q6GoldenLadderStl,
+      makeFailure({ failCode: 'ERR_Q6_OL_SMC_BZ', failedComponent: 'BZ' }),
+      { questionId: 'q6' },
+    );
+    expect(q6BzSlice.staticHints.some((h) => h.code === 'NC_CONTACT_DOUBLE_INVERSION')).toBe(false);
+
+    const q1StlSlice = sliceForFailure(
+      q1GoldenNetlist,
+      q1GoldenLadderStl,
+      makeFailure({ failCode: 'ERR_Q1_START_STAGE1', failedComponent: 'MC1' }),
+      { questionId: 'q1' },
+    );
+    expect(q1StlSlice.staticHints.some((h) => h.code === 'NC_CONTACT_DOUBLE_INVERSION')).toBe(false);
+
+    const q3AlarmSlice = sliceForFailure(
+      q3GoldenNetlist,
+      q3GoldenLadderStl,
+      makeFailure({ failCode: 'ERR_Q3_LSR_PROTECT', failedComponent: 'M351' }),
+      { questionId: 'q3', hmiConfig: q3BuiltinHmi },
+    );
+    expect(q3AlarmSlice.staticHints.some((h) => h.code === 'NC_CONTACT_DOUBLE_INVERSION')).toBe(false);
+  });
+
+  it('Phase 8 Polish (#5): LATCHED_DEVICE_RETENTION_HINT fires for FX3U retentive M500–M1023 / C100–C199 on power/restart failures and stays silent otherwise', () => {
+    const simpleNetlist: Netlist = {
+      nodes: [
+        { id: 'p24', type: 'POWER_POS' },
+        { id: 'p0', type: 'POWER_GND' },
+        { id: 'ss', type: 'PLC_SS' },
+        { id: 'x0', type: 'PLC_IN', address: 'X0' },
+        { id: 'pb_a', type: 'CONTACT_PIN', componentId: 'PB2', contactType: 'NO', pin: 'A' },
+        { id: 'pb_b', type: 'CONTACT_PIN', componentId: 'PB2', contactType: 'NO', pin: 'B' },
+        { id: 'com1', type: 'PLC_COM', comGroup: 'COM1' },
+        { id: 'y0', type: 'PLC_OUT', address: 'Y0', comGroup: 'COM1' },
+        { id: 'mc1_a', type: 'LOAD_PIN', componentId: 'MC1', pin: 'A' },
+        { id: 'mc1_b', type: 'LOAD_PIN', componentId: 'MC1', pin: 'B' },
+      ],
+      edges: [
+        { id: 'e1', from: 'p24', to: 'ss' },
+        { id: 'e2', from: 'x0', to: 'pb_a' },
+        { id: 'e3', from: 'pb_b', to: 'p0' },
+        { id: 'e4', from: 'p24', to: 'com1' },
+        { id: 'e5', from: 'y0', to: 'mc1_a' },
+        { id: 'e6', from: 'mc1_b', to: 'p0' },
+      ],
+    };
+
+    const retentiveMProg: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'M500' } }],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'M500' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+      ],
+    };
+
+    // 1. 正例 A：M500（停電保持區）＋ 斷電復電相關失敗 → 命中 LATCHED_DEVICE_RETENTION_HINT (MEDIUM)
+    const hitM = sliceForFailure(
+      simpleNetlist,
+      retentiveMProg,
+      makeFailure({
+        caseName: '伍、出料斷電復電檢核',
+        failCode: 'ERR_Q4_POWER_OUTAGE_RESTORE',
+        errorMsg: 'NFB 斷電冷重啟後狀態仍殘留未清除',
+        failedComponent: 'MC1',
+      }),
+    );
+    const mHint = hitM.staticHints.find((h) => h.code === 'LATCHED_DEVICE_RETENTION_HINT');
+    expect(mHint).toBeDefined();
+    expect(mHint?.severity).toBe('MEDIUM');
+    expect(mHint?.relatedDevices).toContain('M500');
+
+    // 2. 正例 B：C100（停電保持計數器）＋ 冷重啟鎖定失敗 → 命中 LATCHED_DEVICE_RETENTION_HINT
+    const retentiveCProg: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_CNT', operand: 'C100', preset: 3 } }],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'C100' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+      ],
+    };
+    const hitC = sliceForFailure(
+      simpleNetlist,
+      retentiveCProg,
+      makeFailure({
+        caseName: '復電初始化檢核',
+        failCode: 'ERR_COLD_RESTART_LATCH',
+        errorMsg: '停電重啟後計數值殘留',
+        failedComponent: 'MC1',
+      }),
+    );
+    const cHint = hitC.staticHints.find((h) => h.code === 'LATCHED_DEVICE_RETENTION_HINT');
+    expect(cHint).toBeDefined();
+    expect(cHint?.relatedDevices).toContain('C100');
+
+    // 3. 反例 A：使用一般非保持區 M10 / C0，即使為斷電失敗也不得誤報
+    const generalProg: LadderProgram = {
+      rungs: [
+        {
+          rungIndex: 0,
+          condition: { type: 'CONTACT_NO', operand: 'X0' },
+          outputs: [{ output: { type: 'COIL_SET', operand: 'M10' } }],
+        },
+        {
+          rungIndex: 1,
+          condition: { type: 'CONTACT_NO', operand: 'M10' },
+          outputs: [{ output: { type: 'COIL_OUT', operand: 'Y0' } }],
+        },
+      ],
+    };
+    const missGeneral = sliceForFailure(
+      simpleNetlist,
+      generalProg,
+      makeFailure({
+        caseName: '伍、出料斷電復電檢核',
+        failCode: 'ERR_Q4_POWER_OUTAGE_RESTORE',
+        errorMsg: 'NFB 斷電復電異常',
+        failedComponent: 'MC1',
+      }),
+    );
+    expect(
+      missGeneral.staticHints.some((h) => h.code === 'LATCHED_DEVICE_RETENTION_HINT'),
+    ).toBe(false);
+
+    // 4. 反例 B：雖有 M500，但失敗項目與斷電／重啟／保持無關，不得無故彈出干擾提示
+    const missNonPower = sliceForFailure(
+      simpleNetlist,
+      retentiveMProg,
+      makeFailure({
+        caseName: '貳、正常啟動順序',
+        failCode: 'ERR_Q1_START_STAGE1',
+        errorMsg: '馬達未於 5 秒內啟動',
+        failedComponent: 'MC1',
+      }),
+    );
+    expect(
+      missNonPower.staticHints.some((h) => h.code === 'LATCHED_DEVICE_RETENTION_HINT'),
+    ).toBe(false);
+  });
 });

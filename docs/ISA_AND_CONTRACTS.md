@@ -639,7 +639,8 @@ export type CrossLayerHintCode =
   | 'AUX_CONTACT_INTERLOCK'
   | 'STL_TRANSITION_SCOPE'
   | 'DOUBLE_COIL_OVERRIDE'
-  | 'COMPLIANCE_WIRING_FAULT';
+  | 'COMPLIANCE_WIRING_FAULT'
+  | 'LATCHED_DEVICE_RETENTION_HINT';
 
 export interface CrossLayerHint {
   code: CrossLayerHintCode;
@@ -733,3 +734,19 @@ Antigravity 完成 Phase 1 後，以下測試案例必須全數實作並通過�
 - **第 5 題物理模型與批改（`packages/core-plant` & `packages/core-grader`）**：
   - 新增 `Q5PlantModel`（`doorPosition 0..100%` 停電保持、`LS1/LS2` 極限與選用覆寫、`PH` 活體感測、`TH 9A 1b`、`CB1/CB2` 線圈串接測試斷路器、`FORCE_MC1/MC2`、`MC1 && MC2` 同時激磁互鎖錯誤鎖定）；
   - 新增 `validators/q5-wiring.ts`（10 項審核，PLC 內部 DC 24V 無須外掛 PSU）與 `data/questions/q5/` 黃金資產（`合規` ＋ `壹～拾貳` 12 大項、101 次要功能、容許錯誤 ≤ 21）。
+
+---
+
+## 10. Phase 8.1 擴充契約（第 6 題 3 線 PNP/NPN 近接開關、變頻器無壓乾接點、`M8034` 輸出禁止與污水池模型）
+
+- **PLC 特殊繼電器與並進分歧語意（`packages/core-plc`）**：
+  - 新增可寫系統旗標 **`M8034`（All Output Disable）**：於掃描階段 3 輸出刷新時強制遮罩全部實體 `Y` 輸出為 `false`（同時保留內部 `M/S/T/C/D` 運算狀態），供 `COS=0` 停機全禁；
+  - 完善 `STL` 並進分歧下執行 **`ZRST S0 S99`** 之精準 Off-Cleanup：一次釋放多條被重置之步進分支線圈（如 `Y11–Y15`、`Y1–Y3`、`Y0`），且離開異常狀態 `S100` 返回 `S0` 時不誤清主母線所寫之水位訊息碼線圈（`Y4–Y6`）。
+- **3 線式近接開關與變頻器浮接無壓乾接點求解（`packages/core-wiring`）**：
+  - 新增節點類型 **`PROX_VPOS` / `PROX_VNEG` / `PROX_OUT`**（附 `sensorPolarity?: 'PNP' | 'NPN'`）與 **`INV_COM` / `INV_FWD` / `INV_SPS`**；
+  - 新增 `solver-prox.ts` 與 `WiringSolveResult.proxChannel`（追蹤每顆近接供電正反接、PNP/NPN 與 PLC `S/S` 極性匹配、`INV_COM/FWD/SPS` 獨立無壓孤島導通），並新增診斷碼 `PROX_POWER_REVERSED` 與 `PROX_POLARITY_MISMATCH`；
+  - `INV_COM / INV_FWD / INV_SPS` 接於獨立共用端（如 `COM4 / Y14 / Y15`）時於 `solver-power.ts`、`io-mapping.ts` 與 `analyzeWireColors()` 統一歸屬低壓直流域（`DC_BLUE`），不誤報未供電；任一端混接 AC 220V 立即觸發 `AC_DC_MIXED`。
+- **第 6 題物理模型、接線審核、切片與批改（`core-plant` / `core-grader` / `core-slicer`）**：
+  - 新增 `Q6PlantModel`（連續液位 `0..100%`、`PXS1–PXS6` 6 階感測、緩啟動器 `SMC` 3.0s 斜坡啟動與旁路 `SMC_BYPASS`、變頻器 `INV` `24/60 Hz` 多段速、雙獨立 `SMC_OL` / `INV_OL` 過載跳脫復歸與保持型急停 `PB6`）；
+  - 新增 `validators/q6-wiring.ts`（10 項外部接線審核，支援 `plcInputType: 'PNP' | 'NPN'`，同時容許 `SMC_OL`/`INV_OL` 雙 1b 串聯單 X 或獨立雙 X、容許省略 `SMC_BYPASS` 改用計時器、容許 `SMC_START` 採 AC 或 DC 線圈，且 `PROX_POLARITY_MISMATCH`/`PROX_POWER_REVERSED` 僅精準命中 #3/#4 不連鎖誤傷 AC 負載與線色）；
+  - 新增 `data/questions/q6/` 黃金資產（`golden-netlist-pnp.json`、`golden-netlist-npn.json`、`golden-ladder-stl.json`、`testbench.json`：官方 `壹～柒` 7 大項、主要 0 容錯、次要精準 69 項／門檻 ≤ 14），並於 `core-slicer` 補齊 `M1_*` / `M2_*` / `SV` / `M8034` 跨層反向切片追蹤。

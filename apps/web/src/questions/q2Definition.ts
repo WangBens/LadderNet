@@ -4,7 +4,7 @@ import {
   q2GoldenLadderStl,
   q2GoldenNetlist,
   q2TestbenchSuite,
-} from '@laddernet/questions';
+} from '@laddernet/questions/q2';
 import {
   Q2_OFFICIAL_RUBRIC_ITEMS,
   Q2_OTHER_DEFECT_RULES,

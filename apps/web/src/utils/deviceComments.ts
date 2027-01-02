@@ -126,7 +126,7 @@ const Q6_INPUT_SHORT_NAMES: Record<string, string> = {
   PXS4: 'S4水位',
   PXS5: 'S5高水位',
   PXS6: 'S6滿水位',
-  SMC_OL: '雙過載1b',
+  SMC_OL: 'SMC過載',
   INV_OL: '變頻過載',
 };
 
@@ -283,8 +283,14 @@ export function buildDeviceCommentMap(
     if (!inp.wired) continue;
     const first = inp.contacts[0];
     if (first !== undefined) {
-      const base = inputDict[first.componentId] ?? first.componentId;
-      map[inp.address] = base;
+      const hasSmcOl = inp.contacts.some((c) => c.componentId === 'SMC_OL');
+      const hasInvOl = inp.contacts.some((c) => c.componentId === 'INV_OL');
+      if (isQ6 && hasSmcOl && hasInvOl) {
+        map[inp.address] = '雙過載1b';
+      } else {
+        const base = inputDict[first.componentId] ?? first.componentId;
+        map[inp.address] = base;
+      }
     } else if (inp.chainLabel.trim() !== '') {
       const trimmed = inp.chainLabel.trim();
       const matched = Object.keys(inputDict).find((k) =>

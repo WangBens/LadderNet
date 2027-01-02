@@ -17,6 +17,44 @@ export interface ConfirmModalProps {
 }
 
 /**
+ * 依據鍵盤按鍵與目前焦點元素判定 ConfirmModal 應觸發的動作：
+ * - Escape：無論焦點在何處一律取消（'cancel'）
+ * - Enter：依焦點元素決定（次要按鈕 → 'secondary'、取消按鈕 → 'cancel'、確認按鈕或其他 → 'confirm'）
+ */
+export function resolveConfirmModalKeyAction(
+  key: string,
+  activeElement: unknown,
+  refs: { cancelEl: unknown; secondaryEl: unknown; hasSecondary: boolean },
+): 'cancel' | 'secondary' | 'confirm' | null {
+  if (key === 'Escape') {
+    return 'cancel';
+  }
+  if (key === 'Enter') {
+    return resolveConfirmModalEnterAction(activeElement, refs);
+  }
+  return null;
+}
+
+/**
+ * 依據目前焦點元素判定 ConfirmModal 按下 Enter 時應觸發的動作：
+ * - 焦點在次要按鈕 → 'secondary'
+ * - 焦點在取消按鈕 → 'cancel'
+ * - 焦點在確認按鈕或其他區域 → 'confirm'
+ */
+export function resolveConfirmModalEnterAction(
+  activeElement: unknown,
+  refs: { cancelEl: unknown; secondaryEl: unknown; hasSecondary: boolean },
+): 'cancel' | 'secondary' | 'confirm' {
+  if (refs.hasSecondary && activeElement !== null && activeElement === refs.secondaryEl) {
+    return 'secondary';
+  }
+  if (activeElement !== null && activeElement === refs.cancelEl) {
+    return 'cancel';
+  }
+  return 'confirm';
+}
+
+/**
  * 全站統一深色工業風確認視窗（取代原生 window.confirm）：
  * - 開啟期間透過 capture-phase keydown 獨佔攔截鍵盤事件，
  *   徹底隔絕 WiringBoard（1/2/F/Delete）與 LadderEditor（F4–F8/A–Z/Ctrl+F）底層快捷鍵穿透。
@@ -51,14 +89,20 @@ export function ConfirmModal({
       e.stopImmediatePropagation();
       e.stopPropagation();
 
-      if (e.key === 'Escape') {
+      const keyAction = resolveConfirmModalKeyAction(e.key, document.activeElement, {
+        cancelEl: cancelBtnRef.current,
+        secondaryEl: secondaryBtnRef.current,
+        hasSecondary,
+      });
+      if (keyAction !== null) {
         e.preventDefault();
-        onCancel();
-        return;
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        onConfirm();
+        if (keyAction === 'secondary') {
+          onSecondary?.();
+        } else if (keyAction === 'cancel') {
+          onCancel();
+        } else {
+          onConfirm();
+        }
         return;
       }
       if (e.key === 'Tab') {
@@ -88,7 +132,7 @@ export function ConfirmModal({
       window.removeEventListener('keydown', onKeyDownCapture, true);
       delete document.body.dataset.confirmModalOpen;
     };
-  }, [open, hasSecondary, onConfirm, onCancel]);
+  }, [open, hasSecondary, onConfirm, onSecondary, onCancel]);
 
   if (!open) return null;
 
@@ -151,7 +195,7 @@ export function ConfirmModal({
             className={`confirm-btn-ok ${danger ? 'is-danger' : ''}`}
             onClick={onConfirm}
           >
-            {confirmLabel} <kbd>Enter</kbd>
+            {confirmLabel}
           </button>
         </div>
       </div>

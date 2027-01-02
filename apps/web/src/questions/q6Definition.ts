@@ -3,7 +3,7 @@ import {
   q6GoldenNetlistNpn,
   q6GoldenNetlistPnp,
   q6TestbenchSuite,
-} from '@laddernet/questions';
+} from '@laddernet/questions/q6';
 import {
   Q6_OFFICIAL_RUBRIC_ITEMS,
   Q6_OTHER_DEFECT_RULES,

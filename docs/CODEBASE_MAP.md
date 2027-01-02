@@ -11,7 +11,7 @@
 
 ### 機台模擬與動作導覽單屏佈局規範（Q1–Q6 全站強制準則）
 
-本規範適用於現有第 1～4 題，並**強制約束後續第 5 題（自動門開閉控制）與第 6 題（污水池排放控制：污水池動態 SVG＋`PXS1–PXS6`＋`SMC` 緩啟動器／`INV` 變頻器＋門板 6 燈 6 鈕）**自第一版即須落實：
+本規範已**全面落實於第一站第 1～6 題全系列**（含第 5 題自動門開閉控制與第 6 題污水池排放控制之放大版官方架構 SVG、直式水位拉桿與 1:1 操作門板）：
 
 1. **彈性單屏容器鎖定（0px 捲動 ＋ 0px WatchBar 裁切）**：
    - 外殼 `.app-shell` 固定 `height: 100dvh; overflow: hidden`；雙欄網格 `.workbench-layout`／`.stage-0-guide-layout` 嚴格指定 `grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden`。
@@ -39,17 +39,17 @@
 | **`packages/core-slicer`** | 跨層反向靜態程式切片器、跨層診斷提示與 FNV-1a 快取指紋 | `src/slicer.ts`、`src/hints.ts`、`src/hash.ts` |
 | **`data/questions`** | 各題官方基準資料（`golden-netlist*.json`、`golden-ladder*.json`、`golden-hmi.json` / `builtin-hmi.json`、`testbench.json`） | `q1/`、`q2/`、`q3/`、`q4/`、`q5/`、`q6/`，`src/index.ts` 統一純 ES 匯出（`sideEffects: false`） |
 | **`docs`** | 系統契約、每題官方 Ground Truth 與架構規則（Single Source of Truth） | `AGENT_RULES.md`、`SPEC.md`、`ISA_AND_CONTRACTS.md`、`Q1_GROUND_TRUTH.md`–`Q6_GROUND_TRUTH.md`、`CODEBASE_MAP.md` |
-| **`apps/web/src/questions`** | 按題動態 `import()` 延遲載入之題目 UI 定義（確保題庫大廳首屏零預載） | `types.ts`、`registry.ts`、`q1Definition.ts`、`q2Definition.ts`、`q3Definition.ts`、`q4Definition.ts`、`q5Definition.ts` |
-| **`apps/web/src/store`** | Zustand + Immer + Zundo 狀態（接線／階梯圖／Q2 HMI）、元件託盤目錄、分題 `localStorage` 自動存檔 | `useWorkspaceStore.ts`、`useHmiStore.ts`、`gridEditOps.ts`、`wiringCatalog.ts`、`q3WiringCatalog.ts`、`q4WiringCatalog.ts`、`q5WiringCatalog.ts`、`workspacePersistence.ts` |
-| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體與各題機台面板 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`Q4PlantPanel.tsx`、`Q5PlantPanel.tsx`、`AutoDoorSvg.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx` |
+| **`apps/web/src/questions`** | 按題動態 `import()` 延遲載入之題目 UI 定義（確保題庫大廳首屏零預載） | `types.ts`、`registry.ts`、`q1Definition.ts`、`q2Definition.ts`、`q3Definition.ts`、`q4Definition.ts`、`q5Definition.ts`、`q6Definition.ts` |
+| **`apps/web/src/store`** | Zustand + Immer + Zundo 狀態（接線／階梯圖／Q2 HMI）、元件託盤目錄、分題 `localStorage` 自動存檔 | `useWorkspaceStore.ts`、`useHmiStore.ts`、`gridEditOps.ts`、`wiringCatalog.ts`、`q3WiringCatalog.ts`、`q4WiringCatalog.ts`、`q5WiringCatalog.ts`、`q6WiringCatalog.ts`、`workspacePersistence.ts` |
+| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體與各題機台面板 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`（含 `SmcStarterUnitNode.tsx`、`InverterUnitNode.tsx`）、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`Q4PlantPanel.tsx`、`Q5PlantPanel.tsx`、`Q6PlantPanel.tsx`、`AutoDoorSvg.tsx`、`SewageTankSvg.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx` |
 | **`apps/web/src/utils`** | 正交智慧佈線（MST 共用母線／避障分軌／圓弧跨線）、接線三態審核呈現、批改人話摘要、軟元件實體註解 | `wireGeometry.ts` → `wire-bus.ts`、`wire-avoidance.ts`、`wire-arcs.ts`；`auditPresentation.ts`、`graderPresentation.ts`、`deviceComments.ts` |
-| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`q4-plant.css`、`q5-plant.css`、`guide.css`、`ai-debug.css` |
+| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`q4-plant.css`、`q5-plant.css`、`q6-plant.css`、`guide.css`、`ai-debug.css` |
 
 ---
 
-## 3. 新增第 4～6 題最小異動清單
+## 3. 新增題目最小異動清單（第一站 Q1–Q6 已依此清單 100% 完成）
 
-未來擴充第 4、5、6 題時，僅須依序完成以下清單，無須更動共用核心求解器與既有題目：
+日後擴充新題目（如第二站或其他檢定題組）時，僅須依序完成以下清單，無須更動共用核心求解器與既有題目：
 
 ### 純核心與題庫層（4 處）
 1. **規格與資產**：新增 `docs/Q<n>_GROUND_TRUTH.md` 與 `data/questions/q<n>/{golden-netlist,golden-ladder-stl,builtin-hmi?,testbench}.json`，並於 `data/questions/src/index.ts` 匯出。

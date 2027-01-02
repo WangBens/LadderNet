@@ -46,9 +46,14 @@ import {
 } from '../hooks/useSimulationLoop.js';
 import { getQuestionUi } from '../questions/registry.js';
 import { DeviceWatchBar } from './DeviceWatchBar.js';
-import { PlantPanel, type GuideControlTarget } from './PlantPanel.js';
-import { Q2PlantPanel } from './Q2PlantPanel.js';
+import type { GuideControlTarget } from './PlantPanel.js';
 
+const PlantPanel = lazy(() =>
+  import('./PlantPanel.js').then((m) => ({ default: m.PlantPanel })),
+);
+const Q2PlantPanel = lazy(() =>
+  import('./Q2PlantPanel.js').then((m) => ({ default: m.Q2PlantPanel })),
+);
 const Q3PlantPanel = lazy(() =>
   import('./Q3PlantPanel.js').then((m) => ({ default: m.Q3PlantPanel })),
 );
@@ -78,6 +83,25 @@ interface ActionGuideViewProps {
 }
 
 const SPEEDS: readonly SimSpeedMultiplier[] = [1, 2, 4];
+
+/**
+ * 判斷互動教學步驟之目標控制項是否與盤面／HMI 派發之 target 吻合：
+ * - 完整相符（如 WATER_LEVEL === WATER_LEVEL、PB1 === PB1）
+ * - 去除 _TEST / _RESET 後綴相符（如 SMC_OL_TEST / SMC_OL_RESET → SMC_OL、TH1_TEST → TH1）
+ * - 既有底線首段與 HMI_ 前綴相容
+ */
+export function matchesGuideTargetControl(
+  targetControl: string | null,
+  actionTarget: string,
+): boolean {
+  if (targetControl === null) return false;
+  return (
+    actionTarget === targetControl ||
+    actionTarget === targetControl.replace(/_(TEST|RESET)$/, '') ||
+    actionTarget === targetControl.split('_')[0] ||
+    `HMI_${actionTarget}` === targetControl
+  );
+}
 
 function isQ2Snapshot(snap: AnyPlantSnapshot): snap is Q2PlantSnapshot {
   return 'pumps' in snap;
@@ -298,9 +322,7 @@ export function ActionGuideView({
                 v?: string | boolean | number,
               ) => boolean)
             | undefined)?.(action, target, value) ??
-          (currentStep.targetControl !== null &&
-            (target === currentStep.targetControl.split('_')[0] ||
-              `HMI_${target}` === currentStep.targetControl));
+          matchesGuideTargetControl(currentStep.targetControl, target);
 
         sim.dispatchAction(action, target, value);
 
@@ -420,7 +442,7 @@ export function ActionGuideView({
     } else if (!isLastUnit) {
       initTutorialUnit(unitIdx + 1);
     }
-  }, [isLastStepInUnit, isLastUnit, stepIdx, currentUnit, sim, initTutorialUnit, unitIdx, isQ2, isQ3, isQ4, isQ5]);
+  }, [isLastStepInUnit, isLastUnit, stepIdx, currentUnit, sim, initTutorialUnit, unitIdx, isQ2, isQ3, isQ4, isQ5, isQ6]);
 
   const handleJumpToStep = useCallback(
     (targetStepIdx: number) => {
@@ -750,36 +772,40 @@ export function ActionGuideView({
               />
             </Suspense>
           ) : isQ2 && isQ2Snapshot(sim.plantSnapshot) && guideHmiConfig ? (
-            <Q2PlantPanel
-              snapshot={sim.plantSnapshot}
-              hmiConfig={guideHmiConfig}
-              hmiSnapshot={sim.hmiSnapshot}
-              hmiPowered={sim.hmiPowered}
-              isRunning={sim.isRunning}
-              isPaused={sim.isPaused}
-              highlightedTarget={highlightedTarget}
-              highlightHint={highlightHint}
-              minMomentaryPulseMs={160}
-              buzzerSoundEnabled={sim.buzzerSoundEnabled}
-              onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
-              onAction={handlePanelAction}
-            />
+            <Suspense fallback={<div className="stage-suspense-card">載入第 2 題水塔雙泵模擬台…</div>}>
+              <Q2PlantPanel
+                snapshot={sim.plantSnapshot}
+                hmiConfig={guideHmiConfig}
+                hmiSnapshot={sim.hmiSnapshot}
+                hmiPowered={sim.hmiPowered}
+                isRunning={sim.isRunning}
+                isPaused={sim.isPaused}
+                highlightedTarget={highlightedTarget}
+                highlightHint={highlightHint}
+                minMomentaryPulseMs={160}
+                buzzerSoundEnabled={sim.buzzerSoundEnabled}
+                onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+                onAction={handlePanelAction}
+              />
+            </Suspense>
           ) : !isQ2Snapshot(sim.plantSnapshot) &&
             !isQ3Snapshot(sim.plantSnapshot) &&
             !isQ4Snapshot(sim.plantSnapshot) &&
             !isQ5Snapshot(sim.plantSnapshot) &&
             !isQ6Snapshot(sim.plantSnapshot) ? (
-            <PlantPanel
-              snapshot={sim.plantSnapshot}
-              isRunning={sim.isRunning}
-              isPaused={sim.isPaused}
-              highlightedTarget={highlightedTarget as GuideControlTarget | null}
-              highlightHint={highlightHint}
-              minMomentaryPulseMs={160}
-              buzzerSoundEnabled={sim.buzzerSoundEnabled}
-              onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
-              onAction={handlePanelAction}
-            />
+            <Suspense fallback={<div className="stage-suspense-card">載入第 1 題輸送帶模擬台…</div>}>
+              <PlantPanel
+                snapshot={sim.plantSnapshot}
+                isRunning={sim.isRunning}
+                isPaused={sim.isPaused}
+                highlightedTarget={highlightedTarget as GuideControlTarget | null}
+                highlightHint={highlightHint}
+                minMomentaryPulseMs={160}
+                buzzerSoundEnabled={sim.buzzerSoundEnabled}
+                onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
+                onAction={handlePanelAction}
+              />
+            </Suspense>
           ) : null}
         </div>
 

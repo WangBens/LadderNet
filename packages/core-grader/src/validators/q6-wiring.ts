@@ -1,8 +1,9 @@
 import {
   analyzeWireColors,
-  solveWiring,
+  createWiringSolver,
   type IoMappingReport,
   type Netlist,
+  type WiringSolveResult,
 } from '@laddernet/core-wiring';
 import { runComplianceChecks } from '../compliance.js';
 import {
@@ -114,21 +115,46 @@ export function validateQ6WiringStage(
   const actuatedInputs = Q6_WIRING_ACTUATED_INPUTS;
 
   // === 1. 無交直流短路、混接、極性衝突或非法八進位位址 ===
-  const idleSolve = solveWiring(netlist, normalInputs, {});
-  const activeSolve = solveWiring(netlist, actuatedInputs, allYTrue);
+  // 單一建圖快取 solver 貫穿全部 10 項檢核，避免重複重建 Graphology 圖形
+  // 注意：PROX_POWER_REVERSED、PROX_POLARITY_MISMATCH 以及因近接感測器極性反轉連帶觸發於近接輸入腳位之
+  // POLARITY_MISMATCH 由 #3 CHECK_Q6_SS_POLARITY 與 #4 CHECK_Q6_PXS_WIRING 專責攔截，
+  // 不列為全盤 criticalCodes，避免「僅切換極性並保留現有導線」時連帶將無關的 AC 受電／AC 負載／線色連鎖判錯
+  const solver = createWiringSolver(netlist);
+  const idleSolve = solver.solve(normalInputs, {});
+  const activeSolve = solver.solve(actuatedInputs, allYTrue);
+  const proxMismatchXNodeIds = new Set<string>();
+  const mismatchedProxAddrs = new Set<string>(
+    Object.values(idleSolve.proxChannel?.sensors ?? {})
+      .filter((s) => !s.polarityMatchesSs && s.outInputAddress !== null)
+      .map((s) => s.outInputAddress!),
+  );
+  if (mismatchedProxAddrs.size > 0) {
+    for (const node of netlist.nodes) {
+      if (node.type === 'PLC_IN' && node.address !== undefined && mismatchedProxAddrs.has(node.address)) {
+        proxMismatchXNodeIds.add(node.id);
+      }
+    }
+  }
   const criticalCodes = new Set([
     'SHORT_CIRCUIT',
     'AC_SHORT_CIRCUIT',
     'AC_DC_MIXED',
     'DC_SOURCE_CONFLICT',
     'POLARITY_MISMATCH',
-    'PROX_POWER_REVERSED',
-    'PROX_POLARITY_MISMATCH',
     'INVALID_ADDRESS',
   ]);
-  const criticalDiags = [...idleSolve.diagnostics, ...activeSolve.diagnostics].filter((d) =>
-    criticalCodes.has(d.code),
-  );
+  const criticalDiags = [...idleSolve.diagnostics, ...activeSolve.diagnostics].filter((d) => {
+    if (!criticalCodes.has(d.code)) return false;
+    // 排除因近接感測器極性與 S/S 相反而在 PXS 輸入腳位衍生之 POLARITY_MISMATCH（由 #3/#4 專責回報）
+    if (
+      d.code === 'POLARITY_MISMATCH' &&
+      proxMismatchXNodeIds.size > 0 &&
+      d.involvedNodeIds?.some((id) => proxMismatchXNodeIds.has(id)) === true
+    ) {
+      return false;
+    }
+    return true;
+  });
   const hasShortOrConflict =
     idleSolve.shortCircuit || activeSolve.shortCircuit || criticalDiags.length > 0;
 
@@ -137,7 +163,7 @@ export function validateQ6WiringStage(
     title: '無交直流短路、混接、極性衝突或位址錯誤',
     passed: !hasShortOrConflict,
     detail: !hasShortOrConflict
-      ? '交直流迴路隔離正確、無電源短路與近接感測極性衝突'
+      ? '交直流迴路隔離正確、無電源短路與位址衝突'
       : criticalDiags.map((d) => d.message).join('；'),
   });
 
@@ -211,8 +237,8 @@ export function validateQ6WiringStage(
         pxsErrors.push(`${pxsId} 極性與 PLC S/S 不匹配`);
         continue;
       }
-      const offRes = solveWiring(netlist, { ...normalInputs, [pxsId]: false }, {});
-      const onRes = solveWiring(netlist, { ...normalInputs, [pxsId]: true }, {});
+      const offRes = solver.solve({ ...normalInputs, [pxsId]: false }, {});
+      const onRes = solver.solve({ ...normalInputs, [pxsId]: true }, {});
       const changed: string[] = [];
       for (const xKey of new Set([
         ...Object.keys(offRes.plcInputs),
@@ -262,8 +288,8 @@ export function validateQ6WiringStage(
 
   if (ssPolarityOk) {
     const probeInput = (compId: string): string[] => {
-      const offRes = solveWiring(netlist, { ...normalInputs, [compId]: false }, {});
-      const onRes = solveWiring(netlist, { ...normalInputs, [compId]: true }, {});
+      const offRes = solver.solve({ ...normalInputs, [compId]: false }, {});
+      const onRes = solver.solve({ ...normalInputs, [compId]: true }, {});
       const changed: string[] = [];
       for (const xKey of new Set([
         ...Object.keys(offRes.plcInputs),
@@ -379,16 +405,15 @@ export function validateQ6WiringStage(
     usedYOwners.set(yAddr, list);
   };
   const acComGroups = new Set<string>();
+  const yResCache = new Map<string, WiringSolveResult>();
 
   if (powerOk) {
-    const idleLoads = solveWiring(netlist, normalInputs, {});
-    const yResCache = new Map<string, ReturnType<typeof solveWiring>>();
     for (const yAddr of allOutAddrs) {
-      yResCache.set(yAddr, solveWiring(netlist, normalInputs, { [yAddr]: true }));
+      yResCache.set(yAddr, solver.solve(normalInputs, { [yAddr]: true }));
     }
 
     for (const loadId of Q6_AC_LOAD_IDS) {
-      if (idleLoads.plantLoads[loadId] === true) {
+      if (idleSolve.plantLoads[loadId] === true) {
         acLoadErrors.push(`${loadId} 在 PLC 全輸出 OFF 時常時通電（疑為直連電源）`);
         continue;
       }
@@ -435,18 +460,18 @@ export function validateQ6WiringStage(
   });
 
   // === 9. 驅動器控制訊號（SMC_START 輔助電驛 R ＋ INV_COM/FWD/SPS 獨立無電壓乾接點） ===
+  // 直接複用 #8 之 idleSolve 與 yResCache，零重複求解
   const driveErrors: string[] = [];
   if (powerOk) {
-    const idleDrive = solveWiring(netlist, normalInputs, {});
     const probeDriveLoad = (loadId: 'SMC_START' | 'INV_FWD' | 'INV_SPS'): string[] => {
-      if (idleDrive.plantLoads[loadId] === true) {
+      if (idleSolve.plantLoads[loadId] === true) {
         driveErrors.push(`${loadId} 在 PLC 全輸出 OFF 時已導通（請由 PLC 獨立 Y 點控制）`);
         return [];
       }
       const drivers: string[] = [];
       for (const yAddr of allOutAddrs) {
-        const res = solveWiring(netlist, normalInputs, { [yAddr]: true });
-        if (res.plantLoads[loadId] === true) {
+        const res = yResCache.get(yAddr);
+        if (res?.plantLoads[loadId] === true) {
           drivers.push(yAddr);
         }
       }
