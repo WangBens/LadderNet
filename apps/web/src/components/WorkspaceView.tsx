@@ -1,6 +1,7 @@
 import {
   getQuestionWiringPowerSpec,
   runTestbench,
+  type FailureReportItem,
   type GradeReport,
 } from '@laddernet/core-grader';
 import type {
@@ -12,6 +13,7 @@ import type {
   Q6PlantSnapshot,
 } from '@laddernet/core-plant';
 import { extractProgramWatchDevices } from '@laddernet/core-plc';
+import type { TutorAction } from '@laddernet/core-slicer';
 import { extractIoMapping } from '@laddernet/core-wiring';
 import {
   IconAlertOctagon,
@@ -29,6 +31,7 @@ import {
   IconPlayerPlay,
   IconPlayerStop,
   IconPlugConnected,
+  IconRobot,
   IconRotateClockwise,
   IconTopologyStar3,
   IconX,
@@ -55,8 +58,13 @@ import {
   saveWorkspaceSnapshot,
   type PersistedWorkspaceV1,
 } from '../store/workspacePersistence.js';
+import { resolveTutorConfig } from '../services/tutorConfig.js';
 import { buildDeviceCommentMap } from '../utils/deviceComments.js';
 import { summarizeGradeForCandidate } from '../utils/graderPresentation.js';
+import {
+  normalizePlantHighlightTarget,
+  resolveWiringFlowNodeId,
+} from '../utils/tutorJumpHelpers.js';
 import { DeviceWatchBar } from './DeviceWatchBar.js';
 
 // Phase 5.1 + Phase 8 Polish：按關卡與側欄 React.lazy 拆包，降低主工作區首載體積
@@ -99,8 +107,18 @@ const Q5PlantPanel = lazy(() =>
 const Q6PlantPanel = lazy(() =>
   import('./Q6PlantPanel.js').then((m) => ({ default: m.Q6PlantPanel })),
 );
+const TutorDrawer = lazy(() =>
+  import('./TutorDrawer.js').then((m) => ({ default: m.TutorDrawer })),
+);
 
 type SimulateViewMode = 'plant' | 'monitor';
+
+type TutorJumpHighlight =
+  | { kind: 'WIRING'; nodeId: string; pinId?: string; nonce: number }
+  | { kind: 'LADDER'; rungIndex: number; nonce: number }
+  | { kind: 'HMI'; targetId: string; nonce: number }
+  | { kind: 'PLANT'; targetId: string; hint: string; nonce: number }
+  | { kind: 'GUIDE'; unitId: string; nonce: number };
 
 interface SimulateSyncIssue {
   kind: 'WIRING' | 'HMI' | 'LADDER';
@@ -183,6 +201,16 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
   const storageWarnShownRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
 
+  // Phase M1：自架／本機版才啟用專屬 AI 助教側邊抽屜（GitHub Pages 預設未設定 VITE_TUTOR_API_URL 時恆為 false）
+  const tutorConfig = useMemo(() => resolveTutorConfig(), []);
+  const [tutorOpen, setTutorOpen] = useState(false);
+  const [tutorFocusedFailure, setTutorFocusedFailure] =
+    useState<FailureReportItem | null>(null);
+  const [tutorHighlight, setTutorHighlight] =
+    useState<TutorJumpHighlight | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const highlightNonceRef = useRef<number>(1);
+
   const activeQuestionId = useWiringStore((s) => s.activeQuestionId);
   const stageKey = useWiringStore((s) => s.stageKey);
   const stage2Unlocked = useWiringStore((s) => s.stage2Unlocked);
@@ -231,6 +259,8 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
   const stage3Unlocked = useLadderStore((s) => s.stage3Unlocked);
   const ladderStagePassed = useLadderStore((s) => s.ladderStagePassed);
   const usedDemoLadder = useLadderStore((s) => s.usedDemoLadder);
+  const ladderCursor = useLadderStore((s) => s.cursor);
+  const setLadderCursor = useLadderStore((s) => s.setCursor);
   const convertF4 = useLadderStore((s) => s.convertF4);
 
   const questionUi = useMemo(
@@ -507,6 +537,123 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [stageKey, sim]);
 
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerTimedHighlight = useCallback((next: TutorJumpHighlight) => {
+    setTutorHighlight(next);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      highlightTimerRef.current = null;
+      setTutorHighlight((cur) => (cur !== null && cur.nonce === next.nonce ? null : cur));
+    }, 2500);
+  }, []);
+
+  const handleOpenTutorForFailure = useCallback(
+    (failure: FailureReportItem) => {
+      if (!tutorConfig.enabled) return;
+      setTutorFocusedFailure(failure);
+      setTutorOpen(true);
+    },
+    [tutorConfig.enabled],
+  );
+
+  const handleExecuteTutorAction = useCallback(
+    (action: TutorAction): string | null => {
+      const nonce = highlightNonceRef.current++;
+      if (action.type === 'JUMP_WIRING') {
+        navigateToStageKey('wiring');
+        const placedIdSet = new Set(placedComponents.map((c) => c.id));
+        const rfNodeId = resolveWiringFlowNodeId(action.nodeId, placedIdSet);
+        triggerTimedHighlight({
+          kind: 'WIRING',
+          nodeId: rfNodeId,
+          ...(action.pinId !== undefined ? { pinId: action.pinId } : {}),
+          nonce,
+        });
+        return null;
+      }
+
+      if (action.type === 'JUMP_LADDER') {
+        if (!ladderUnlocked) {
+          return '階梯圖關卡尚未解鎖，請先通過前置接線／HMI 審核。';
+        }
+        navigateToStageKey('ladder');
+        setLadderCursor({ rungIdx: action.rungIndex, row: 0, col: 0 });
+        triggerTimedHighlight({
+          kind: 'LADDER',
+          rungIndex: action.rungIndex,
+          nonce,
+        });
+        return null;
+      }
+
+      if (action.type === 'JUMP_HMI') {
+        if (!questionUi.hasHmi) return null;
+        if (!hmiUnlocked) {
+          return '關卡 2 HMI 設計器尚未解鎖，請先通過關卡 1 外部接線審核。';
+        }
+        navigateToStageKey('hmi');
+        triggerTimedHighlight({
+          kind: 'HMI',
+          targetId: action.targetId,
+          nonce,
+        });
+        return null;
+      }
+
+      if (action.type === 'HIGHLIGHT_PLANT') {
+        const normalizedTarget = normalizePlantHighlightTarget(
+          activeQuestionId,
+          action.componentId,
+        );
+        if (!simulateAccessible) {
+          navigateToStageKey('guide');
+          return '模擬盤尚未解鎖，已先切換至「關卡 0 動作導覽」對照實體機台器具。';
+        }
+        navigateToStageKey('simulate');
+        setSimulateView('plant');
+        triggerTimedHighlight({
+          kind: 'PLANT',
+          targetId: normalizedTarget,
+          hint: action.hint ?? action.label,
+          nonce,
+        });
+        return null;
+      }
+
+      if (action.type === 'OPEN_GUIDE_CARD') {
+        navigateToStageKey('guide');
+        triggerTimedHighlight({
+          kind: 'GUIDE',
+          unitId: action.unitId,
+          nonce,
+        });
+        return null;
+      }
+
+      return null;
+    },
+    [
+      navigateToStageKey,
+      placedComponents,
+      triggerTimedHighlight,
+      ladderUnlocked,
+      setLadderCursor,
+      questionUi.hasHmi,
+      hmiUnlocked,
+      activeQuestionId,
+      simulateAccessible,
+    ],
+  );
+
   const handleStartRun = useCallback(() => {
     const ok = syncAndVerifyForSimulate();
     if (!ok) return;
@@ -533,7 +680,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
         },
       );
       setGradeReport(report);
-      const summary = summarizeGradeForCandidate(report);
+      const summary = summarizeGradeForCandidate(report, activeQuestionId);
       recordGradeResult(report.passed, {
         primaryPassed: report.primaryPassed,
         primaryTotal: report.primaryTotal,
@@ -554,6 +701,41 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
 
   const canRunOrGrade =
     simulateSyncIssue === null && !sim.wiringResult.shortCircuit;
+
+  const guideCardHighlight = useMemo(
+    () =>
+      tutorHighlight?.kind === 'GUIDE'
+        ? { unitId: tutorHighlight.unitId, nonce: tutorHighlight.nonce }
+        : null,
+    [tutorHighlight],
+  );
+  const wiringTutorHighlight = useMemo(
+    () =>
+      tutorHighlight?.kind === 'WIRING'
+        ? {
+            nodeId: tutorHighlight.nodeId,
+            ...(tutorHighlight.pinId !== undefined
+              ? { pinId: tutorHighlight.pinId }
+              : {}),
+            nonce: tutorHighlight.nonce,
+          }
+        : null,
+    [tutorHighlight],
+  );
+  const hmiTutorHighlight = useMemo(
+    () =>
+      tutorHighlight?.kind === 'HMI'
+        ? { targetId: tutorHighlight.targetId, nonce: tutorHighlight.nonce }
+        : null,
+    [tutorHighlight],
+  );
+  const ladderTutorHighlight = useMemo(
+    () =>
+      tutorHighlight?.kind === 'LADDER'
+        ? { rungIndex: tutorHighlight.rungIndex, nonce: tutorHighlight.nonce }
+        : null,
+    [tutorHighlight],
+  );
 
   return (
     <div className="app-shell">
@@ -789,6 +971,20 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
               )}
             </div>
           )}
+
+          {tutorConfig.enabled && (
+            <button
+              type="button"
+              className={`btn-tutor-toggle ${tutorOpen ? 'is-open' : ''}`}
+              onClick={() => setTutorOpen((prev) => !prev)}
+              aria-expanded={tutorOpen}
+              title="開啟／收合全關卡多輪 AI 助教側邊抽屜"
+              data-testid="btn-tutor-toggle"
+            >
+              <IconRobot size={15} />
+              <span>AI 助教</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -831,6 +1027,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
           <ActionGuideView
             questionId={activeQuestionId}
             onGoToStage1={() => navigateToStageKey('wiring')}
+            requestedGuideCard={guideCardHighlight}
           />
         </Suspense>
       )}
@@ -871,6 +1068,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                 onLoadGolden={loadGoldenWiring}
                 onSkipWiringToStage2={skipWiringAndEnterStage2}
                 onClearWires={clearWires}
+                tutorHighlight={wiringTutorHighlight}
               />
             </Suspense>
           </section>
@@ -906,6 +1104,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
           <HmiDesigner
             questionId={activeQuestionId}
             onEnterLadderStage={() => navigateToStageKey('ladder')}
+            tutorHighlightTarget={hmiTutorHighlight}
           />
         </Suspense>
       )}
@@ -928,6 +1127,7 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                 dslText={sim.dslText}
                 compileError={sim.compileError}
                 deviceComments={deviceComments}
+                tutorHighlightedRung={ladderTutorHighlight}
               />
             </Suspense>
           </section>
@@ -1032,6 +1232,12 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                           snapshot={sim.plantSnapshot}
                           isRunning={sim.isRunning}
                           isPaused={sim.isPaused}
+                          highlightedTarget={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.targetId : null
+                          }
+                          highlightHint={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.hint : null
+                          }
                           buzzerSoundEnabled={sim.buzzerSoundEnabled}
                           onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
                           onAction={sim.dispatchAction}
@@ -1041,6 +1247,12 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                           snapshot={sim.plantSnapshot}
                           isRunning={sim.isRunning}
                           isPaused={sim.isPaused}
+                          highlightedTarget={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.targetId : null
+                          }
+                          highlightHint={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.hint : null
+                          }
                           buzzerSoundEnabled={sim.buzzerSoundEnabled}
                           onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
                           onAction={sim.dispatchAction}
@@ -1056,6 +1268,12 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                           hmiPowered={sim.hmiPowered}
                           isRunning={sim.isRunning}
                           isPaused={sim.isPaused}
+                          highlightedTarget={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.targetId : null
+                          }
+                          highlightHint={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.hint : null
+                          }
                           buzzerSoundEnabled={sim.buzzerSoundEnabled}
                           onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
                           onAction={sim.dispatchAction}
@@ -1071,6 +1289,12 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                           hmiPowered={sim.hmiPowered}
                           isRunning={sim.isRunning}
                           isPaused={sim.isPaused}
+                          highlightedTarget={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.targetId : null
+                          }
+                          highlightHint={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.hint : null
+                          }
                           onAction={sim.dispatchAction}
                         />
                       ) : questionUi.hasHmi &&
@@ -1082,6 +1306,12 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                           hmiPowered={sim.hmiPowered}
                           isRunning={sim.isRunning}
                           isPaused={sim.isPaused}
+                          highlightedTarget={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.targetId : null
+                          }
+                          highlightHint={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.hint : null
+                          }
                           buzzerSoundEnabled={sim.buzzerSoundEnabled}
                           onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
                           onAction={sim.dispatchAction}
@@ -1095,6 +1325,12 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
                           snapshot={sim.plantSnapshot}
                           isRunning={sim.isRunning}
                           isPaused={sim.isPaused}
+                          highlightedTarget={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.targetId : null
+                          }
+                          highlightHint={
+                            tutorHighlight?.kind === 'PLANT' ? tutorHighlight.hint : null
+                          }
                           buzzerSoundEnabled={sim.buzzerSoundEnabled}
                           onToggleBuzzerSound={sim.setBuzzerSoundEnabled}
                           onAction={sim.dispatchAction}
@@ -1148,9 +1384,38 @@ export function WorkspaceView({ onReturnToLobby }: WorkspaceViewProps) {
               usedDemoHmi={usedDemoHmi}
               usedDemoLadder={usedDemoLadder}
               defaultTab="grade"
+              onOpenTutorFailure={
+                tutorConfig.enabled ? handleOpenTutorForFailure : undefined
+              }
             />
           </Suspense>
         </main>
+      )}
+
+      {/* === Phase M1：自架／本機專屬多輪 AI 助教右側抽屜（React.lazy 延遲載入，公開版完全不掛載） === */}
+      {tutorConfig.enabled && tutorOpen && (
+        <Suspense fallback={null}>
+          <TutorDrawer
+            open={tutorOpen}
+            config={tutorConfig}
+            questionId={activeQuestionId}
+            stage={stageKey}
+            netlist={netlist}
+            wiringResult={sim.wiringResult}
+            placedComponents={placedComponents}
+            program={compiledProgram}
+            hmiConfig={activeHmiConfig}
+            plcMemory={sim.plcMemory}
+            plantSnapshot={sim.plantSnapshot}
+            gradeReport={gradeReport}
+            focusedFailure={tutorFocusedFailure}
+            onClearFocusedFailure={() => setTutorFocusedFailure(null)}
+            q6PlcInputType={q6PlcInputType}
+            activeRungIndex={ladderCursor.rungIdx}
+            onExecuteAction={handleExecuteTutorAction}
+            onClose={() => setTutorOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

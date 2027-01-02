@@ -80,6 +80,8 @@ type AnyTutorialStep =
 interface ActionGuideViewProps {
   questionId?: string;
   onGoToStage1: () => void;
+  /** Phase M1：AI 助教 OPEN_GUIDE_CARD 指定開啟之教學單元或評分大項 */
+  requestedGuideCard?: { unitId: string; nonce: number } | null;
 }
 
 const SPEEDS: readonly SimSpeedMultiplier[] = [1, 2, 4];
@@ -181,6 +183,7 @@ function evalActiveRubricRow(
 export function ActionGuideView({
   questionId = 'q1',
   onGoToStage1,
+  requestedGuideCard = null,
 }: ActionGuideViewProps) {
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const isQ2 = questionId === 'q2';
@@ -261,6 +264,32 @@ export function ActionGuideView({
       initTutorialUnit(0);
     }
   }, [questionId, sim.compiledDsl, initTutorialUnit, rubricItems]);
+
+  // Phase M1：AI 助教觸發 OPEN_GUIDE_CARD 時自動切換對應單元或展開評分項並高亮
+  const lastHandledGuideNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (requestedGuideCard === null) return;
+    if (lastHandledGuideNonceRef.current === requestedGuideCard.nonce) return;
+    lastHandledGuideNonceRef.current = requestedGuideCard.nonce;
+    const key = requestedGuideCard.unitId.trim().toUpperCase();
+    const matchedUnitIdx = tutorialUnits.findIndex(
+      (u) => u.id.toUpperCase() === key,
+    );
+    if (matchedUnitIdx >= 0) {
+      setMode('tutorial');
+      initTutorialUnit(matchedUnitIdx);
+      return;
+    }
+    const matchedRubric = rubricItems.find((r) => r.caseId.toUpperCase() === key);
+    if (matchedRubric !== undefined) {
+      setMode('free');
+      setExpandedRubricIds((prev) => {
+        const next = new Set(prev);
+        next.add(matchedRubric.caseId);
+        return next;
+      });
+    }
+  }, [requestedGuideCard, tutorialUnits, rubricItems, initTutorialUnit]);
 
   const handleSwitchMode = useCallback(
     (nextMode: GuideMode) => {
@@ -586,7 +615,7 @@ export function ActionGuideView({
                   type="button"
                   role="tab"
                   aria-selected={unitIdx === idx}
-                  className={`guide-unit-tab ${unitIdx === idx ? 'is-active' : ''}`}
+                  className={`guide-unit-tab ${unitIdx === idx ? 'is-active' : ''} ${requestedGuideCard !== null && requestedGuideCard.unitId.toUpperCase() === unit.id.toUpperCase() ? 'is-tutor-guide-highlight' : ''}`}
                   onClick={() => initTutorialUnit(idx)}
                   title={`單元 ${unit.unitNumber}：${unit.title}（項次 ${unit.rubricIds.join('·')}）`}
                 >
@@ -1041,7 +1070,10 @@ export function ActionGuideView({
               {rubricItems.map((item) => {
                 const isOpen = expandedRubricIds.has(item.caseId);
                 return (
-                  <section key={item.caseId} className="guide-card rubric-acc-card">
+                  <section
+                    key={item.caseId}
+                    className={`guide-card rubric-acc-card ${requestedGuideCard !== null && requestedGuideCard.unitId.toUpperCase() === item.caseId.toUpperCase() ? 'is-tutor-guide-highlight' : ''}`}
+                  >
                     <button
                       type="button"
                       className="rubric-accordion-head"

@@ -35,6 +35,7 @@ interface LadderRungRowProps {
   errorByCellKey: Map<string, GridCompileError>;
   focusedErrorCellKey: string | null;
   focusedErrorPulseKey: number;
+  isTutorHighlighted?: boolean;
   searchMatchCellKeys: Set<string>;
   commentMatched: boolean;
   activeSearchMatch: GridSearchMatch | null;
@@ -77,6 +78,7 @@ export function LadderRungRow({
   errorByCellKey,
   focusedErrorCellKey,
   focusedErrorPulseKey,
+  isTutorHighlighted = false,
   searchMatchCellKeys,
   commentMatched,
   activeSearchMatch,
@@ -129,6 +131,7 @@ export function LadderRungRow({
                     isStlBodyRung ? 'is-stl-member' : '',
                     meta.stlColor !== null ? 'has-stl-accent' : '',
                     isRetRung ? 'is-ret-rung' : '',
+                    isTutorHighlighted ? 'is-tutor-rung-highlight' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}

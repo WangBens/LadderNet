@@ -282,6 +282,9 @@ importers:
       '@laddernet/core-grader':
         specifier: workspace:*
         version: link:../core-grader
+      '@laddernet/core-plant':
+        specifier: workspace:*
+        version: link:../core-plant
       '@laddernet/core-plc':
         specifier: workspace:*
         version: link:../core-plc

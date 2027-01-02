@@ -5,6 +5,22 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/LadderNet/',
   plugins: [react()],
+  server: {
+    // 僅於本機 vite dev 生效（絕不進入 GitHub Pages 靜態建置產物）：
+    // 將同源 /api/tutor/chat 轉發至本機 Mac mini mlx_lm.server，免除瀏覽器跨 Port CORS 預檢問題
+    proxy: {
+      '/api/tutor/chat': {
+        target: process.env.TUTOR_DEV_PROXY_TARGET ?? 'http://127.0.0.1:8080',
+        changeOrigin: true,
+        rewrite: () => '/v1/chat/completions',
+      },
+      '/api/tutor/v1': {
+        target: process.env.TUTOR_DEV_PROXY_TARGET ?? 'http://127.0.0.1:8080',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/tutor/, ''),
+      },
+    },
+  },
   resolve: {
     alias: [
       { find: '@laddernet/core-wiring', replacement: resolve(__dirname, '../../packages/core-wiring/src/index.ts') },

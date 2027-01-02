@@ -605,8 +605,36 @@ export function isComplianceCase(c: CaseGradeResult): boolean {
   );
 }
 
-export function getCandidateComponentLabel(componentId: string): string {
-  return COMPONENT_LABELS[componentId] ?? componentId;
+const QUESTION_COMPONENT_LABEL_OVERRIDES: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  q6: {
+    PL3: 'PL3（SV 污水進水閥代測燈）',
+  },
+};
+
+function normalizeQuestionKeyForLabel(questionId?: string): string | undefined {
+  if (!questionId) return undefined;
+  const lower = questionId.trim().toLowerCase();
+  if (lower === 'q6' || lower.endsWith('2106')) return 'q6';
+  if (lower === 'q5' || lower.endsWith('2105')) return 'q5';
+  if (lower === 'q4' || lower.endsWith('2104')) return 'q4';
+  if (lower === 'q3' || lower.endsWith('2103')) return 'q3';
+  if (lower === 'q2' || lower.endsWith('2102')) return 'q2';
+  if (lower === 'q1' || lower.endsWith('2101')) return 'q1';
+  return lower;
+}
+
+export function getCandidateComponentLabel(
+  componentId: string,
+  questionId?: string,
+): string {
+  const qKey = normalizeQuestionKeyForLabel(questionId);
+  const override =
+    qKey !== undefined
+      ? QUESTION_COMPONENT_LABEL_OVERRIDES[qKey]?.[componentId]
+      : undefined;
+  return override ?? COMPONENT_LABELS[componentId] ?? componentId;
 }
 
 /**
@@ -616,6 +644,7 @@ export function getCandidateComponentLabel(componentId: string): string {
  */
 export function summarizeGradeForCandidate(
   report: GradeReport,
+  questionId?: string,
 ): CandidateGradeSummary {
   const complianceCases = report.caseResults.filter(isComplianceCase);
   const complianceCase =
@@ -708,9 +737,10 @@ export function summarizeGradeForCandidate(
     return b.caseIds.size - a.caseIds.size;
   });
 
+  const resolvedQuestionId = questionId ?? report.questionId;
   const priorityFixes: PriorityFixSuggestion[] = sorted.slice(0, 2).map((entry) => ({
     componentId: entry.componentId,
-    displayName: getCandidateComponentLabel(entry.componentId),
+    displayName: getCandidateComponentLabel(entry.componentId, resolvedQuestionId),
     primaryHits: entry.primaryHits,
     secondaryHits: entry.secondaryHits,
     totalHits: entry.primaryHits + entry.secondaryHits,

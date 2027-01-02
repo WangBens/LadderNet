@@ -44,8 +44,8 @@ interface PlantPanelProps {
   isRunning: boolean;
   /** Phase 3.3：是否處於手動／自動暫停定格狀態 */
   isPaused?: boolean;
-  /** Phase 3.3：互動教學模式欲高亮度框選之目標元件 */
-  highlightedTarget?: GuideControlTarget | null;
+  /** Phase 3.3 / M1：互動教學模式或 AI 助教欲高亮度框選之目標元件 */
+  highlightedTarget?: GuideControlTarget | string | null;
   /** Phase 3.3：顯示於目標元件上方之指向操作提示 */
   highlightHint?: string | null;
   /** Phase 3.3：自復按鈕最小有效按壓脈寬（ms，預設 160ms 防快速點擊漏掃描） */

@@ -15,7 +15,6 @@ import {
   IconClipboardList,
   IconPlayerPlay,
   IconRobot,
-  IconSettings,
   IconSparkles,
   IconTable,
   IconTargetArrow,
@@ -57,6 +56,8 @@ interface GraderPanelProps {
   usedDemoHmi?: boolean;
   usedDemoLadder?: boolean;
   defaultTab?: 'io' | 'grade';
+  /** 僅於自架／本機版（已設定 VITE_TUTOR_API_URL）傳入：點擊失敗項直接開啟 TutorDrawer 聚焦除錯 */
+  onOpenTutorFailure?: (failure: FailureReportItem) => void;
 }
 
 type RightTab = 'io' | 'grade';
@@ -82,6 +83,7 @@ export function GraderPanel({
   usedDemoHmi = false,
   usedDemoLadder = false,
   defaultTab = 'grade',
+  onOpenTutorFailure,
 }: GraderPanelProps) {
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const isQ2 = questionId === 'q2';
@@ -95,20 +97,25 @@ export function GraderPanel({
   // Phase 3.6：11 大項（與 §4 合規項）預設全數摺疊為精簡單行清單，點擊才展開細項
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const caseItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const [aiModalState, setAiModalState] = useState<{
-    open: boolean;
-    failure: FailureReportItem | null;
-    openSettings: boolean;
-  }>({ open: false, failure: null, openSettings: false });
+  const [offlineModalFailure, setOfflineModalFailure] =
+    useState<FailureReportItem | null>(null);
 
   useEffect(() => {
     setExpandedIds(new Set());
   }, [report]);
 
   const candidateSummary = useMemo(
-    () => (report !== null ? summarizeGradeForCandidate(report) : null),
-    [report],
+    () => (report !== null ? summarizeGradeForCandidate(report, questionId) : null),
+    [report, questionId],
   );
+
+  const handleOpenFailureDebug = (failure: FailureReportItem): void => {
+    if (onOpenTutorFailure !== undefined) {
+      onOpenTutorFailure(failure);
+    } else {
+      setOfflineModalFailure(failure);
+    }
+  };
 
   const wiredCount =
     ioMapping.inputs.filter((i) => i.wired).length +
@@ -163,16 +170,6 @@ export function GraderPanel({
           )}
         </div>
         <div className="grader-header-actions">
-          <button
-            type="button"
-            className="btn-ai-settings-mini"
-            onClick={() =>
-              setAiModalState({ open: true, failure: null, openSettings: true })
-            }
-            title="設定 BYOK AI 除錯端點（Gemini / OpenAI 相容 / 本機 Ollama）"
-          >
-            <IconSettings size={13} /> AI 設定
-          </button>
           <button
             type="button"
             className="btn-grade"
@@ -355,16 +352,15 @@ export function GraderPanel({
                     <button
                       type="button"
                       className="btn-ai-debug is-compact"
-                      onClick={() =>
-                        setAiModalState({
-                          open: true,
-                          failure: fix.firstFailure,
-                          openSettings: false,
-                        })
+                      onClick={() => handleOpenFailureDebug(fix.firstFailure)}
+                      title={
+                        onOpenTutorFailure
+                          ? `針對 ${fix.displayName} 開啟專屬 AI 助教跨層除錯`
+                          : `針對 ${fix.displayName} 檢視純離線跨層切片與靜態診斷`
                       }
-                      title={`直接針對 ${fix.displayName} 啟動 AI 跨層除錯`}
                     >
-                      <IconSparkles size={13} /> AI 除錯
+                      <IconSparkles size={13} />{' '}
+                      {onOpenTutorFailure ? 'AI 除錯' : '跨層除錯'}
                     </button>
                   </div>
                 ))}
@@ -455,7 +451,7 @@ export function GraderPanel({
                                   {translateFailCode(f.failCode)}
                                 </span>
                                 <span className="failure-comp">
-                                  元件：{getCandidateComponentLabel(f.failedComponent)}
+                                  元件：{getCandidateComponentLabel(f.failedComponent, questionId)}
                                 </span>
                                 <span className="failure-t">
                                   t={(f.timeMs / 1000).toFixed(2)}s
@@ -470,17 +466,16 @@ export function GraderPanel({
                                 <button
                                   type="button"
                                   className="btn-ai-debug"
-                                  onClick={() =>
-                                    setAiModalState({
-                                      open: true,
-                                      failure: f,
-                                      openSettings: false,
-                                    })
+                                  onClick={() => handleOpenFailureDebug(f)}
+                                  title={
+                                    onOpenTutorFailure
+                                      ? '開啟專屬 AI 助教側邊抽屜進行跨層切片分析'
+                                      : '以 core-slicer 反向切片＋外部接線摘要進行純離線跨層除錯'
                                   }
-                                  title="以 core-slicer 反向切片＋外部接線摘要進行跨層 AI 除錯（支援離線靜態提示與 BYOK）"
                                 >
                                   <IconSparkles size={13} />
-                                  <IconRobot size={13} /> AI 跨層除錯
+                                  <IconRobot size={13} />{' '}
+                                  {onOpenTutorFailure ? 'AI 跨層除錯' : '跨層除錯（離線）'}
                                 </button>
                               </div>
                             </div>
@@ -496,24 +491,21 @@ export function GraderPanel({
         </div>
       )}
 
-      {aiModalState.open && (
+      {offlineModalFailure !== null && (
         <Suspense
           fallback={
             <div className="modal-backdrop" role="status">
-              <div className="stage-suspense-card">載入 AI 跨層除錯模組…</div>
+              <div className="stage-suspense-card">載入純離線跨層除錯檢視…</div>
             </div>
           }
         >
           <AiDebugModal
-            failure={aiModalState.failure}
+            failure={offlineModalFailure}
             questionId={questionId}
             hmiConfig={hmiConfig}
             netlist={netlist}
             program={program}
-            initialOpenSettings={aiModalState.openSettings}
-            onClose={() =>
-              setAiModalState({ open: false, failure: null, openSettings: false })
-            }
+            onClose={() => setOfflineModalFailure(null)}
           />
         </Suspense>
       )}

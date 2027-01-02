@@ -36,6 +36,8 @@ import { HmiPropertyPanel } from './HmiPropertyPanel.js';
 interface HmiDesignerProps {
   questionId: string;
   onEnterLadderStage: () => void;
+  /** Phase M1：AI 助教 JUMP_HMI 2.5 秒自動選取與發光高亮目標 */
+  tutorHighlightTarget?: { targetId: string; nonce: number } | null;
 }
 
 interface DragPreviewState {
@@ -100,6 +102,7 @@ function getGuideZoneLabel(el: HmiElement): string {
 export function HmiDesigner({
   questionId,
   onEnterLadderStage,
+  tutorHighlightTarget = null,
 }: HmiDesignerProps) {
   const hmiConfig = useHmiStore((s) => s.hmiConfig);
   const selectedElementId = useHmiStore((s) => s.selectedElementId);
@@ -129,6 +132,24 @@ export function HmiDesigner({
     () => hmiConfig.elements.find((e) => e.id === selectedElementId) ?? null,
     [hmiConfig.elements, selectedElementId],
   );
+
+  // Phase M1：AI 助教觸發 JUMP_HMI 時自動選取對應 targetId 元件並高亮
+  const highlightedHmiElId = useMemo(() => {
+    if (tutorHighlightTarget === null) return null;
+    const key = tutorHighlightTarget.targetId.trim().toUpperCase();
+    const matched = hmiConfig.elements.find(
+      (e) =>
+        e.id.toUpperCase() === key ||
+        ('targetId' in e && typeof e.targetId === 'string' && e.targetId.toUpperCase() === key),
+    );
+    return matched?.id ?? null;
+  }, [tutorHighlightTarget, hmiConfig.elements]);
+
+  useEffect(() => {
+    if (highlightedHmiElId !== null) {
+      setSelectedElementId(highlightedHmiElId);
+    }
+  }, [highlightedHmiElId, tutorHighlightTarget?.nonce, setSelectedElementId]);
 
   // 直接讀取該題黃金示範 HMI 元素座標與尺寸，1:1 動態渲染描圖參考框（0px 誤差）
   const goldenGuideElements = useMemo(
@@ -496,7 +517,7 @@ export function HmiDesigner({
                     <div
                       key={el.id}
                       data-element-id={el.id}
-                      className={`hmi-design-item ${isSelected ? 'is-selected' : ''} ${preview ? 'is-dragging' : ''}`}
+                      className={`hmi-design-item ${isSelected ? 'is-selected' : ''} ${preview ? 'is-dragging' : ''} ${highlightedHmiElId === el.id ? 'is-tutor-hmi-highlight' : ''}`}
                       style={{ left: x, top: y, width, height }}
                       onPointerDown={(e) => startElementDrag(e, el, 'MOVE')}
                     >

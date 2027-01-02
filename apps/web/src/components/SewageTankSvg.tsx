@@ -845,6 +845,19 @@ export function SewageTankSvg({
                   </text>
 
                   {/* 導管右側近接開關本體符號（感應頭貼齊連通導管右壁） */}
+                  {highlightedTarget === s.id && (
+                    <rect
+                      x="682"
+                      y={sy - 11}
+                      width="288"
+                      height="22"
+                      rx="6"
+                      fill="rgba(251, 191, 36, 0.16)"
+                      stroke="#fbbf24"
+                      strokeWidth="2"
+                      className="tutor-svg-highlight-ring"
+                    />
+                  )}
                   <rect
                     x="688"
                     y={sy - 4.5}
@@ -852,8 +865,8 @@ export function SewageTankSvg({
                     height="9"
                     rx="2"
                     fill={active ? (isHigh ? '#78350f' : '#064e3b') : '#1e293b'}
-                    stroke={active ? accent : '#64748b'}
-                    strokeWidth="1.4"
+                    stroke={highlightedTarget === s.id ? '#fbbf24' : active ? accent : '#64748b'}
+                    strokeWidth={highlightedTarget === s.id ? '2.2' : '1.4'}
                   />
                   <circle
                     cx="716"

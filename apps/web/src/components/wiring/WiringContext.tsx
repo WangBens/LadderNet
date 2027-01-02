@@ -22,6 +22,7 @@ export type SrRemoteLink = 'EMO_IN' | 'MC_OUT';
 export interface BoardInteractionContextValue {
   pendingPinId: string | null;
   snappedTargetPinId: string | null;
+  highlightedPinId: string | null;
   junctionByPin: Record<string, PinJunctionState>;
   pinsCoveredByBusDot: Set<string>;
   hoveredSrLink: SrRemoteLink | null;
@@ -33,6 +34,7 @@ export interface BoardInteractionContextValue {
 export const BoardInteractionContext = createContext<BoardInteractionContextValue>({
   pendingPinId: null,
   snappedTargetPinId: null,
+  highlightedPinId: null,
   junctionByPin: {},
   pinsCoveredByBusDot: new Set(),
   hoveredSrLink: null,
@@ -71,6 +73,7 @@ export function TerminalHandle({
   const {
     pendingPinId,
     snappedTargetPinId,
+    highlightedPinId,
     junctionByPin,
     pinsCoveredByBusDot,
     onPinShortClick,
@@ -80,6 +83,7 @@ export function TerminalHandle({
   const junction = junctionByPin[pinId] ?? 'NONE';
   const isPending = pendingPinId === pinId;
   const isSnapTarget = snappedTargetPinId === pinId;
+  const isTutorPinHighlight = highlightedPinId === pinId;
 
   const showPinFallbackDot =
     junction === 'MIXED' || (junction !== 'NONE' && !pinsCoveredByBusDot.has(pinId));
@@ -139,6 +143,7 @@ export function TerminalHandle({
         isShort ? 'is-short' : '',
         isPending ? 'is-pending' : '',
         isSnapTarget ? 'is-snap-target' : '',
+        isTutorPinHighlight ? 'is-tutor-pin-highlight' : '',
         junctionClass,
       ]
         .filter(Boolean)

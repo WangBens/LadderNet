@@ -67,6 +67,8 @@ interface LadderEditorProps {
   lockedByRunMode?: boolean;
   /** 點擊「停止模擬並編輯」按鈕回呼 */
   onStopSimulation?: () => void;
+  /** Phase M1：AI 助教 JUMP_LADDER 2.5 秒定位與發光高亮目標階號 */
+  tutorHighlightedRung?: { rungIndex: number; nonce: number } | null;
 }
 
 export function LadderEditor({
@@ -79,6 +81,7 @@ export function LadderEditor({
   readOnly = false,
   lockedByRunMode = false,
   onStopSimulation,
+  tutorHighlightedRung = null,
 }: LadderEditorProps) {
   const grid = useLadderStore((s) => s.grid);
   const dirtyRungIndices = useLadderStore((s) => s.dirtyRungIndices);
@@ -162,6 +165,26 @@ export function LadderEditor({
       setFocusedErrorIdx(0);
     }
   }, [gridErrors, focusedErrorIdx]);
+
+  // Phase M1：AI 助教觸發 JUMP_LADDER 時嚴格依 nonce 僅執行一次游標定位與捲動置中
+  const lastTutorJumpNonceRef = useRef<number | null>(null);
+  const tutorRungIndex = tutorHighlightedRung?.rungIndex ?? null;
+  const tutorRungNonce = tutorHighlightedRung?.nonce ?? null;
+  useEffect(() => {
+    if (tutorRungIndex === null || tutorRungNonce === null) return;
+    if (lastTutorJumpNonceRef.current === tutorRungNonce) return;
+    lastTutorJumpNonceRef.current = tutorRungNonce;
+    const safeIdx = Math.max(0, Math.min(tutorRungIndex, grid.rungs.length - 1));
+    if (!readOnly) {
+      setCursor({ rungIdx: safeIdx, row: 0, col: 0 });
+    }
+    const timer = window.setTimeout(() => {
+      rungBandRefs.current
+        .get(safeIdx)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    }, 70);
+    return () => window.clearTimeout(timer);
+  }, [tutorRungIndex, tutorRungNonce, grid.rungs.length, readOnly, setCursor]);
 
   const handleCtrlArrowDraw = useCallback(
     (dir: ArrowDirection) => {
@@ -1389,6 +1412,10 @@ export function LadderEditor({
                 errorByCellKey={errorByCellKey}
                 focusedErrorCellKey={focusedErrorCellKey}
                 focusedErrorPulseKey={focusedErrorPulseKey}
+                isTutorHighlighted={
+                  tutorHighlightedRung !== null &&
+                  tutorHighlightedRung.rungIndex === rungIdx
+                }
                 searchMatchCellKeys={searchMatchCellKeys}
                 commentMatched={searchMatchCommentRungs.has(rungIdx)}
                 activeSearchMatch={activeSearchMatch}

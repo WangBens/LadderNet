@@ -8,6 +8,7 @@
 - **確定性虛擬步長**：所有無頭批改與前端 `requestAnimationFrame` 累加器統一以固定 `HEADLESS_DT_MS = 20 ms` 推進 `stepClosedLoop()`。
 - **HMI 關卡全局規範**：**全站僅第 2 題依官方規定需繪製 HMI（`hasHmi: true`，5 關卡：`0 動作導覽 | 1 外部接線 → 2 繪製 HMI → 3 撰寫階梯圖 → 4 機台模擬與批改`）；其餘第 1、3、4、5、6 題皆不需繪製 HMI（`hasHmi: false`，維持 4 關卡；有 HMI 之題目統一透過 `builtinHmi` 提供內建觸控介面）。**
 - **嚴格保留使用者接線**：除顯式點擊「載入示範接線」或「套用示範並前進」外，切關卡、載入示範程式或進入關卡 0 絕不覆寫使用者既有 `Netlist`。
+- **公開版與自架 AI 版環境安全隔離（Phase M1）**：以建置變數 `VITE_TUTOR_API_URL` 作為總開關。GitHub Pages 預設建置未設定該變數，**100% 純瀏覽器離線運作**（隱藏 AI 助教抽屜、批改失敗項僅開純離線跨層切片檢視、絕不連線個人 Ubuntu／Mac mini 伺服器或外露私有端點）；僅自架版／本機測試設定 `VITE_TUTOR_API_URL` 時才啟用免金鑰多輪 `TutorDrawer`（以 `React.lazy` 延遲載入，不膨脹首屏 chunk）。
 
 ### 機台模擬與動作導覽單屏佈局規範（Q1–Q6 全站強制準則）
 
@@ -36,14 +37,15 @@
 | **`packages/core-plc`** | 三菱 FX 階梯圖 AST、編譯器、確定性堆疊 VM（含 `STL/RET`、`M8034` 禁止全部輸出、`T250–T255`、雙軸定位 `DDRVI/DDRVA/DZRN`、指撥 `DSW`、Modbus `ADPRW`、停電保持與確定性 RTC）、12 欄雙向柵格編譯、鍵盤直打解析、零 DOM HMI 橋接器 | `src/vm.ts` → `vm-math.ts`、`vm-axis.ts`、`vm-comm.ts`；`src/command-parser.ts` → `command-catalog.ts`、`command-format.ts`；`src/ast-to-grid.ts`、`src/grid-to-ast.ts`、`src/hmi.ts` |
 | **`packages/core-plant`** | 各題確定性實體機台物理模型（按鈕、旋鈕、安全電驛、輸送帶、水塔雙泵、滾珠螺桿伺服滑台、粉料秤重桶＋`FBs-1HLC5` 從站、自動門機構、污水池雙泵＋`SMC` 緩啟動／`INV` 變頻器） | `src/safety-relay.ts`、`src/q1-plant.ts`、`src/q2-plant.ts`、`src/q3-plant.ts`、`src/q4-plant.ts`、`src/q5-plant.ts`、`src/q6-plant.ts`、`src/types.ts` |
 | **`packages/core-grader`** | 無頭黑箱批改引擎、閃爍／反相／數值／滑台時序分析器、官方合規檢查（含 `§6.1/§6.2`、`§六/§七`）、第 1 關外部接線審核、核心題目註冊表 | `src/runner.ts`、`src/signal-analyzer.ts`、`src/compliance.ts`、`src/question-registry.ts`；`src/wiring-validator.ts` → `validators/{shared,q1-wiring,q2-wiring,q3-wiring,q4-wiring,q5-wiring,q6-wiring}.ts` |
-| **`packages/core-slicer`** | 跨層反向靜態程式切片器、跨層診斷提示與 FNV-1a 快取指紋 | `src/slicer.ts`、`src/hints.ts`、`src/hash.ts` |
+| **`packages/core-slicer`** | 跨層反向靜態程式切片器、跨層診斷提示、FNV-1a 指紋、5 層壓縮 AI 上下文快照與 `[STATE-DIFF]`、串流安全 `laddernet-actions` 白名單解析器（零 DOM、`CorePurityHits = 0`） | `src/slicer.ts`、`src/hints.ts`、`src/hash.ts`、`src/tutor-context.ts`、`src/tutor-actions.ts` |
 | **`data/questions`** | 各題官方基準資料（`golden-netlist*.json`、`golden-ladder*.json`、`golden-hmi.json` / `builtin-hmi.json`、`testbench.json`） | `q1/`、`q2/`、`q3/`、`q4/`、`q5/`、`q6/`，`src/index.ts` 統一純 ES 匯出（`sideEffects: false`） |
-| **`docs`** | 系統契約、每題官方 Ground Truth 與架構規則（Single Source of Truth） | `AGENT_RULES.md`、`SPEC.md`、`ISA_AND_CONTRACTS.md`、`Q1_GROUND_TRUTH.md`–`Q6_GROUND_TRUTH.md`、`CODEBASE_MAP.md` |
+| **`docs` / `deploy`** | 系統契約、每題官方 Ground Truth、架構規則、專屬 AI 三機微調規劃與 Mac mini 本機 MLX 測試指引 | `docs/AGENT_RULES.md`、`docs/SPEC.md`、`docs/ISA_AND_CONTRACTS.md`、`docs/Q1_GROUND_TRUTH.md`–`Q6_GROUND_TRUTH.md`、`docs/MODEL_FINETUNING_PLAN.md`、`docs/CODEBASE_MAP.md`、`deploy/mac-mini/README.md` |
 | **`apps/web/src/questions`** | 按題動態 `import()` 延遲載入之題目 UI 定義（確保題庫大廳首屏零預載） | `types.ts`、`registry.ts`、`q1Definition.ts`、`q2Definition.ts`、`q3Definition.ts`、`q4Definition.ts`、`q5Definition.ts`、`q6Definition.ts` |
 | **`apps/web/src/store`** | Zustand + Immer + Zundo 狀態（接線／階梯圖／Q2 HMI）、元件託盤目錄、分題 `localStorage` 自動存檔 | `useWorkspaceStore.ts`、`useHmiStore.ts`、`gridEditOps.ts`、`wiringCatalog.ts`、`q3WiringCatalog.ts`、`q4WiringCatalog.ts`、`q5WiringCatalog.ts`、`q6WiringCatalog.ts`、`workspacePersistence.ts` |
-| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體與各題機台面板 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`（含 `SmcStarterUnitNode.tsx`、`InverterUnitNode.tsx`）、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`Q4PlantPanel.tsx`、`Q5PlantPanel.tsx`、`Q6PlantPanel.tsx`、`AutoDoorSvg.tsx`、`SewageTankSvg.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx` |
-| **`apps/web/src/utils`** | 正交智慧佈線（MST 共用母線／避障分軌／圓弧跨線）、接線三態審核呈現、批改人話摘要、軟元件實體註解 | `wireGeometry.ts` → `wire-bus.ts`、`wire-avoidance.ts`、`wire-arcs.ts`；`auditPresentation.ts`、`graderPresentation.ts`、`deviceComments.ts` |
-| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`q4-plant.css`、`q5-plant.css`、`q6-plant.css`、`guide.css`、`ai-debug.css` |
+| **`apps/web/src/services`** | 環境隔離總開關、免金鑰 OpenAI 相容 SSE 串流客戶端與離線 Prompt 產生器 | `tutorConfig.ts`、`tutorClient.ts`、`aiDebugClient.ts` |
+| **`apps/web/src/components`** | 按關卡 `React.lazy()` 拆包之視覺元件：大廳、工作區、接線盤、HMI、階梯圖、共用擬真硬體、各題機台面板、純離線除錯視窗與延遲載入多輪 AI 助教抽屜 | `QuestionLobby.tsx`、`WorkspaceView.tsx`、`WiringBoard.tsx`、`wiring/units/*`（含 `SmcStarterUnitNode.tsx`、`InverterUnitNode.tsx`）、`hmi/*`、`ladder/*`、`hardware/*`、`PlantPanel.tsx`、`Q2PlantPanel.tsx`、`Q3PlantPanel.tsx`、`Q4PlantPanel.tsx`、`Q5PlantPanel.tsx`、`Q6PlantPanel.tsx`、`AutoDoorSvg.tsx`、`SewageTankSvg.tsx`、`ActionGuideView.tsx`、`GraderPanel.tsx`、`AiDebugModal.tsx`、`TutorDrawer.tsx` |
+| **`apps/web/src/utils`** | 正交智慧佈線（MST 共用母線／避障分軌／圓弧跨線）、接線三態審核呈現、批改人話摘要（含分題元件標籤覆寫）、軟元件實體註解與 AI 跳轉白名單 | `wireGeometry.ts` → `wire-bus.ts`、`wire-avoidance.ts`、`wire-arcs.ts`；`auditPresentation.ts`、`graderPresentation.ts`、`deviceComments.ts`、`tutorWhitelist.ts`、`tutorJumpHelpers.ts` |
+| **`apps/web/src/styles`** | 依模組拆分之深色工業風樣式表（由 `app.css` 匯入） | `tokens.css`、`layout.css`、`wiring.css`、`ladder.css`、`hmi.css`、`hardware.css`、`plant.css`、`q2-plant.css`、`q3-plant.css`、`q4-plant.css`、`q5-plant.css`、`q6-plant.css`、`guide.css`、`ai-debug.css`、`tutor-drawer.css` |
 
 ---
 

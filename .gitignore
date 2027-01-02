@@ -6,7 +6,10 @@ coverage/
 *.tsbuildinfo
 .env
 .env.*
+.env.local
+.env.*.local
 !.env.example
+docs/LOCAL_INFRA.local.md
 .DS_Store
 Thumbs.db
 ai-pipeline/output/

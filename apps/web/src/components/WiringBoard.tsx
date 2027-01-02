@@ -123,6 +123,8 @@ interface WiringBoardProps {
   onLoadGolden: () => void;
   onSkipWiringToStage2: () => void;
   onClearWires: () => void;
+  /** Phase M1：AI 助教 JUMP_WIRING 2.5 秒捲動與發光高亮目標 */
+  tutorHighlight?: { nodeId: string; pinId?: string; nonce: number } | null;
 }
 
 const MAGNETIC_SNAP_RADIUS_PX = 24;
@@ -220,6 +222,7 @@ function WiringBoardInner({
   onLoadGolden,
   onSkipWiringToStage2,
   onClearWires,
+  tutorHighlight = null,
 }: WiringBoardProps) {
   const questionUi = useMemo(() => getQuestionUi(questionId), [questionId]);
   const catalogItems = questionUi.wiringCatalog.items;
@@ -869,6 +872,7 @@ function WiringBoardInner({
     () => ({
       pendingPinId,
       snappedTargetPinId: snappedTarget?.pinId ?? null,
+      highlightedPinId: tutorHighlight?.pinId ?? null,
       junctionByPin,
       pinsCoveredByBusDot,
       hoveredSrLink,
@@ -879,6 +883,7 @@ function WiringBoardInner({
     [
       pendingPinId,
       snappedTarget,
+      tutorHighlight,
       junctionByPin,
       pinsCoveredByBusDot,
       hoveredSrLink,
@@ -945,7 +950,10 @@ function WiringBoardInner({
     const q6UnitKey = isQ6Snapshot(plantSnapshot)
       ? `${plantSnapshot.m1State}:${Math.round(plantSnapshot.smcProgress * 100)}:${plantSnapshot.invActualFreqHz}:${plantSnapshot.controls.smcOverload ? 1 : 0}:${plantSnapshot.controls.invOverload ? 1 : 0}:${q6SmcOlType}:${q6InvOlType}:${q6PlcInputType}:${q6CosPos}`
       : '';
-    return `${questionId}|${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${hmiDcPowered ? '1' : '0'}|${hmiPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${cosPosForCanvas}|${q3Cos1Pos}|${q3Cos2Pos}|${q4Cos4Pos}|${q3ServoReady ? '1' : '0'}|${servoSig}|${commSig}|${proxSig}|${q6UnitKey}|${safeReadyForCanvas ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}`;
+    const tutorHlSig = tutorHighlight
+      ? `${tutorHighlight.nodeId}:${tutorHighlight.pinId ?? ''}:${tutorHighlight.nonce}`
+      : '';
+    return `${questionId}|${xBits}|${yBits}|${compKey}|${polarityLabel}|${plcAcPowered ? '1' : '0'}|${psuAcPowered ? '1' : '0'}|${srDcPowered ? '1' : '0'}|${srPolarityReversed ? '1' : '0'}|${hmiDcPowered ? '1' : '0'}|${hmiPolarityReversed ? '1' : '0'}|${allowPlcInternalDc24v ? '1' : '0'}|${cosPosForCanvas}|${q3Cos1Pos}|${q3Cos2Pos}|${q4Cos4Pos}|${q3ServoReady ? '1' : '0'}|${servoSig}|${commSig}|${proxSig}|${q6UnitKey}|${safeReadyForCanvas ? '1' : '0'}|${shortNodeIds.join(',')}|sel:${selectedCompId ?? ''}|thl:${tutorHlSig}`;
   }, [
     questionId,
     wiringResult.plcInputs,
@@ -976,6 +984,7 @@ function WiringBoardInner({
     safeReadyForCanvas,
     shortNodeIds,
     selectedCompId,
+    tutorHighlight,
   ]);
 
   const buildNodes = useCallback(
@@ -1197,7 +1206,18 @@ function WiringBoardInner({
         };
       });
 
-      return [...fixedNodes, ...devNodes];
+      const allNodes = [...fixedNodes, ...devNodes];
+      const targetRfNodeId =
+        tutorHighlight !== null
+          ? tutorHighlight.nodeId ||
+            (tutorHighlight.pinId ? pinToNodeIdMap.get(tutorHighlight.pinId) : undefined)
+          : undefined;
+      if (!targetRfNodeId) return allNodes;
+      return allNodes.map((n) =>
+        n.id === targetRfNodeId
+          ? { ...n, className: `${n.className ? `${n.className} ` : ''}is-tutor-highlight` }
+          : n,
+      );
     },
     [
       questionId,
@@ -1246,6 +1266,8 @@ function WiringBoardInner({
       onToggleContactType,
       onToggleUnitContactType,
       onRemoveComponent,
+      tutorHighlight,
+      pinToNodeIdMap,
     ],
   );
 
@@ -1256,6 +1278,30 @@ function WiringBoardInner({
     setNodes((prev) => buildNodes(prev));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateFingerprint]);
+
+  // Phase M1：AI 助教觸發 JUMP_WIRING 時嚴格依 nonce 僅執行一次平滑置中捲動
+  const lastTutorWiringNonceRef = useRef<number | null>(null);
+  const tutorWiringNodeId = tutorHighlight?.nodeId ?? null;
+  const tutorWiringPinId = tutorHighlight?.pinId ?? null;
+  const tutorWiringNonce = tutorHighlight?.nonce ?? null;
+  useEffect(() => {
+    if (tutorWiringNonce === null) return;
+    if (lastTutorWiringNonceRef.current === tutorWiringNonce) return;
+    lastTutorWiringNonceRef.current = tutorWiringNonce;
+    const targetNodeId =
+      tutorWiringNodeId ||
+      (tutorWiringPinId ? pinToNodeIdMap.get(tutorWiringPinId) : undefined);
+    if (!targetNodeId) return;
+    const timer = window.setTimeout(() => {
+      void reactFlow.fitView({
+        nodes: [{ id: targetNodeId }],
+        padding: 0.55,
+        maxZoom: 1.15,
+        duration: 300,
+      });
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [tutorWiringNodeId, tutorWiringPinId, tutorWiringNonce, pinToNodeIdMap, reactFlow]);
 
   const handleMidpointUpdateColor = useCallback(
     (edgeId: string, color: WireColor) => {
