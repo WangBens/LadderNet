@@ -58,14 +58,26 @@ export function runComplianceChecks(
     PB2: false,
     PB3: false,
     PB4: false,
+    PB5: false,
     PB6: false,
     EMO: false,
     EMS: false,
     COS: false,
+    COS_1: false,
+    COS_2: false,
     COS2: true,
     COS4_1: true,
     COS4_2: false,
     COS5: true,
+    SMC_OL: false,
+    INV_OL: false,
+    SMC_BYPASS: false,
+    PXS1: false,
+    PXS2: false,
+    PXS3: false,
+    PXS4: false,
+    PXS5: false,
+    PXS6: false,
     LT1: true,
     LT2: true,
     LT3: true,
@@ -353,7 +365,8 @@ export function runComplianceChecks(
           actual: '未偵測到 PLC 輸入變化（疑為未接線或漏接 S/S 電源）',
         });
       } else if (!breakEqualsTrip) {
-        const isEms = compId === 'EMS' || compId === 'EMO' || compId === 'PB4';
+        const isEms =
+          compId === 'EMS' || compId === 'EMO' || compId === 'PB4' || compId === 'PB6';
         failures.push({
           caseName,
           stepIndex: total - 1,
@@ -469,6 +482,69 @@ export function runComplianceChecks(
         expected: 'X5 端子空置未接線',
         actual: '偵測到 X5 遭其他導線佔用',
       });
+    }
+  }
+
+  // 5. Phase 8.1（§七）：檢核 3 線式 PNP/NPN 近接開關供電正確且與 PLC S/S 極性匹配
+  if (config.requireProxWiringValid === true) {
+    const proxProbe = solveWiring(netlist, baseNormalInputs, {});
+    const sensors = Object.values(proxProbe.proxChannel?.sensors ?? {});
+    if (sensors.length === 0) {
+      total += 1;
+      failures.push({
+        caseName,
+        stepIndex: total - 1,
+        timeMs: 0,
+        tier: 'PRIMARY',
+        failCode: 'PROX_POWER_MISSING',
+        errorMsg: '未偵測到第 6 題 3 線式近接開關（PXS1–PXS6）接線',
+        failedComponent: 'PXS1',
+        expected: 'PXS1–PXS6 均已正確接妥 DC 24V 與對應極性之 PLC S/S',
+        actual: '查無近接開關端子',
+      });
+    } else {
+      for (const s of sensors) {
+        total += 1;
+        if (s.powerState === 'REVERSED') {
+          failures.push({
+            caseName,
+            stepIndex: total - 1,
+            timeMs: 0,
+            tier: 'PRIMARY',
+            failCode: 'PROX_POWER_REVERSED',
+            errorMsg: `${s.componentId}（${s.polarity}）違反 §七 規定：DC 24V 電源反接（V+ 須接 +24V、V- 須接 0V）`,
+            failedComponent: s.componentId,
+            expected: `${s.componentId} V+ 接 +24V、V- 接 0V`,
+            actual: '電源極性反接',
+          });
+        } else if (s.powerState !== 'OK' || s.outInputAddress === null) {
+          failures.push({
+            caseName,
+            stepIndex: total - 1,
+            timeMs: 0,
+            tier: 'PRIMARY',
+            failCode: 'PROX_POWER_MISSING',
+            errorMsg: `${s.componentId}（${s.polarity}）尚未完整接入 DC 24V 電源或 OUT 訊號線`,
+            failedComponent: s.componentId,
+            expected: `${s.componentId} V+/V-/OUT 均接妥`,
+            actual: s.powerState === 'UNPOWERED' ? '缺 DC 24V 供電' : 'OUT 未接入 PLC X',
+          });
+        } else if (!s.polarityMatchesSs) {
+          failures.push({
+            caseName,
+            stepIndex: total - 1,
+            timeMs: 0,
+            tier: 'PRIMARY',
+            failCode: 'PROX_POLARITY_MISMATCH',
+            errorMsg: `${s.componentId}（${s.polarity}）違反 §七 規定：與 PLC 輸入共用端 S/S 極性不符（${
+              s.polarity === 'PNP' ? 'PNP 須配 S/S → 0V' : 'NPN 須配 S/S → +24V'
+            }）`,
+            failedComponent: s.componentId,
+            expected: s.polarity === 'PNP' ? 'S/S 接 0V（源型）' : 'S/S 接 +24V（漏型）',
+            actual: 'S/S 極性與近接開關型式不符',
+          });
+        }
+      }
     }
   }
 

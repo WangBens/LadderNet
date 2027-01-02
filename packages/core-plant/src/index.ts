@@ -29,6 +29,20 @@ export {
   Q5_MOTOR_CURRENT_A,
   Q5PlantModel,
 } from './q5-plant.js';
+export {
+  Q6_INV_ACCEL_HZ_PER_SEC,
+  Q6_INV_DECEL_HZ_PER_SEC,
+  Q6_INV_HIGH_HZ,
+  Q6_INV_LOW_HZ,
+  Q6_LEVEL_PRESET_PCT,
+  Q6_LEVEL_THRESHOLDS,
+  Q6_M1_OUTFLOW_PCT_PER_SEC,
+  Q6_M2_HIGH_OUTFLOW_PCT_PER_SEC,
+  Q6_M2_LOW_OUTFLOW_PCT_PER_SEC,
+  Q6_SMC_RAMP_MS,
+  Q6_SV_INFLOW_PCT_PER_SEC,
+  Q6PlantModel,
+} from './q6-plant.js';
 export { SafetyRelayModel } from './safety-relay.js';
 export type {
   AmmeterSelector,
@@ -58,6 +72,13 @@ export type {
   Q5DoorState,
   Q5LoadsState,
   Q5PlantSnapshot,
+  Q6ControlInputs,
+  Q6CosPosition,
+  Q6LoadsState,
+  Q6M1State,
+  Q6M2SpeedMode,
+  Q6PlantSnapshot,
+  Q6WaterLevelMode,
   SafetyRelayState,
   SelectorPosition,
   SlideDirection,

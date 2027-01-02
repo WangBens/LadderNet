@@ -104,6 +104,7 @@ function createInitialMemory(): PlcMemory {
       8013: false,
       8014: false,
       8029: false,
+      8034: false,
       8340: false,
       8343: false,
       8344: false,
@@ -648,6 +649,7 @@ export class PlcVM {
     this.mem.M[8013] = false;
     this.mem.M[8014] = false;
     this.mem.M[8029] = false;
+    this.mem.M[8034] = false;
     this.mem.M[8340] = false;
     this.mem.M[8350] = false;
     this.mem.M[8411] = false;
@@ -1608,8 +1610,15 @@ export class PlcVM {
       this.prevStlActive = nextPrevActive;
     }
 
-    // === 階段 3：輸出刷新 ===
+    // === 階段 3：輸出刷新（FX3U M8034=ON 時禁止全部實體輸出 Y，不破壞內部 M/S 與 Y 映象區） ===
     this.mem.scanCount += 1;
+    if (this.mem.M[8034] === true) {
+      const suppressed: Record<string, boolean> = {};
+      for (const key of Object.keys(this.mem.Y)) {
+        suppressed[key] = false;
+      }
+      return suppressed;
+    }
     return { ...this.mem.Y };
   }
 }

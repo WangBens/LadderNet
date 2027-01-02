@@ -4,6 +4,7 @@ import type {
   CommWiringStatus,
   Netlist,
   PhotoSensorMode,
+  ProxWiringStatus,
   ServoWiringStatus,
   WiringDiagnostic,
   WiringSolveResult,
@@ -13,6 +14,13 @@ import {
   evaluateCommChannelStatus,
   type CommNodeGroups,
 } from './solver-comm.js';
+import {
+  analyzeStaticProxTopology,
+  evaluateProxChannelStatus,
+  mountDynamicProxEdges,
+  type MountedProxState,
+  type ProxSensorPins,
+} from './solver-prox.js';
 import {
   analyzeWireColors,
   bfsFromSources,
@@ -55,6 +63,15 @@ function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
           dswErrors: [...res.commChannel.dswErrors],
         }
       : undefined;
+  const proxCopy =
+    res.proxChannel !== undefined
+      ? {
+          ...res.proxChannel,
+          sensors: Object.fromEntries(
+            Object.entries(res.proxChannel.sensors).map(([k, v]) => [k, { ...v }]),
+          ),
+        }
+      : undefined;
   if (res.diagnostics.length === 0) {
     return {
       ok: res.ok,
@@ -64,6 +81,7 @@ function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
       plantLoads: { ...res.plantLoads },
       ...(servoCopy !== undefined ? { servoChannel: servoCopy } : {}),
       ...(commCopy !== undefined ? { commChannel: commCopy } : {}),
+      ...(proxCopy !== undefined ? { proxChannel: proxCopy } : {}),
     };
   }
   return {
@@ -82,6 +100,7 @@ function cloneSolveResult(res: WiringSolveResult): WiringSolveResult {
     plantLoads: { ...res.plantLoads },
     ...(servoCopy !== undefined ? { servoChannel: servoCopy } : {}),
     ...(commCopy !== undefined ? { commChannel: commCopy } : {}),
+    ...(proxCopy !== undefined ? { proxChannel: proxCopy } : {}),
   };
 }
 
@@ -170,6 +189,10 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
     dswBitIds: [[], [], [], []],
     dswDigIds: [[], [], [], []],
   };
+  const proxGroupMap = new Map<string, ProxSensorPins>();
+  const invComIds: string[] = [];
+  const invFwdIds: string[] = [];
+  const invSpsIds: string[] = [];
 
   for (const node of netlist.nodes) {
     if (!graph.hasNode(node.id)) {
@@ -364,6 +387,33 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
       case 'DSW_DIG_3':
         commGroups.dswDigIds[3].push(node.id);
         break;
+      case 'PROX_VPOS':
+      case 'PROX_VNEG':
+      case 'PROX_OUT': {
+        if (node.componentId !== undefined) {
+          const entry = proxGroupMap.get(node.componentId) ?? {
+            componentId: node.componentId,
+            polarity: node.sensorPolarity ?? 'PNP',
+          };
+          if (node.sensorPolarity !== undefined) {
+            entry.polarity = node.sensorPolarity;
+          }
+          if (node.type === 'PROX_VPOS') entry.vPos = node.id;
+          else if (node.type === 'PROX_VNEG') entry.vNeg = node.id;
+          else entry.pinOut = node.id;
+          proxGroupMap.set(node.componentId, entry);
+        }
+        break;
+      }
+      case 'INV_COM':
+        invComIds.push(node.id);
+        break;
+      case 'INV_FWD':
+        invFwdIds.push(node.id);
+        break;
+      case 'INV_SPS':
+        invSpsIds.push(node.id);
+        break;
     }
   }
 
@@ -458,6 +508,28 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
       })
     : null;
 
+  const proxEntries = Array.from(proxGroupMap.values()).sort((a, b) =>
+    a.componentId.localeCompare(b.componentId),
+  );
+  const hasProxOrInvHardware =
+    proxEntries.length > 0 ||
+    invComIds.length > 0 ||
+    invFwdIds.length > 0 ||
+    invSpsIds.length > 0;
+  const allPlcComIds = Array.from(plcComByGroup.values()).flat();
+  const staticProx = hasProxOrInvHardware
+    ? analyzeStaticProxTopology({
+        staticWireGraph: staticWireCopy,
+        proxEntries,
+        plcInEntries,
+        plcComIds: allPlcComIds,
+        plcOutEntries,
+        invComIds,
+        invFwdIds,
+        invSpsIds,
+      })
+    : null;
+
   const dcOnlyTerminals = [
     ...plcSsIds,
     ...plcInEntries.map((e) => e.id),
@@ -492,6 +564,12 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
     ...commGroups.modRs485SgIds,
     ...commGroups.dswBitIds.flat(),
     ...commGroups.dswDigIds.flat(),
+    ...proxEntries.flatMap((p) =>
+      [p.vPos, p.vNeg, p.pinOut].filter((x): x is string => x !== undefined),
+    ),
+    ...invComIds,
+    ...invFwdIds,
+    ...invSpsIds,
   ];
 
   const requiresPlcAcPower =
@@ -585,6 +663,12 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         stateKey += physicalInputs['RDY'] === true ? '1' : '0';
         for (let i = 0; i < sensorEntries.length; i += 1) {
           stateKey += physicalInputs[sensorEntries[i]!.componentId] === true ? '1' : '0';
+        }
+      }
+      if (hasProxOrInvHardware) {
+        stateKey += '|P:';
+        for (let i = 0; i < proxEntries.length; i += 1) {
+          stateKey += physicalInputs[proxEntries[i]!.componentId] === true ? '1' : '0';
         }
       }
 
@@ -695,6 +779,26 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
           sensorEntries,
           servoRdyIds,
           servoSgIds,
+          physicalInputs,
+        });
+      }
+
+      let mountedProxStates: Map<string, MountedProxState> = new Map();
+      if (proxEntries.length > 0) {
+        mountedProxStates = mountDynamicProxEdges({
+          graph,
+          staticEdgeKeys,
+          mountedDynamicEdges,
+          hasExternalPsu,
+          powerAcLIds,
+          powerAcNIds,
+          psuAcLIds,
+          psuAcNIds,
+          psuDcPosIds,
+          psuDcGndIds,
+          powerPosIds,
+          powerGndIds,
+          proxEntries,
           physicalInputs,
         });
       }
@@ -900,7 +1004,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         }
       }
 
-      // 6. 雙電源域輸出負載判定
+      // 6. 雙電源域輸出負載判定（含變頻器無電壓乾接點邏輯迴路 INV_COM <-> INV_FWD / INV_SPS）
       for (const load of loadEntries) {
         if (load.pinA === undefined || load.pinB === undefined) {
           plantLoads[load.componentId] = false;
@@ -917,6 +1021,16 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
           (intPosBfs.visited.has(load.pinA) && intGndBfs.visited.has(load.pinB)) ||
           (intPosBfs.visited.has(load.pinB) && intGndBfs.visited.has(load.pinA));
         plantLoads[load.componentId] = acEnergized || psuDcEnergized || intDcEnergized;
+      }
+
+      if (invComIds.length > 0 && (invFwdIds.length > 0 || invSpsIds.length > 0)) {
+        const invComReach = bfsFromSources(graph, invComIds).visited;
+        if (invFwdIds.length > 0) {
+          plantLoads['INV_FWD'] = invFwdIds.some((id) => invComReach.has(id));
+        }
+        if (invSpsIds.length > 0) {
+          plantLoads['INV_SPS'] = invSpsIds.some((id) => invComReach.has(id));
+        }
       }
 
       // 6B. 伺服驅動器 CN1 四迴路、槽型光電與電子手搖輪狀態計算
@@ -951,6 +1065,19 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         });
       }
 
+      // 6D. Phase 8.1：3 線式 PNP/NPN 近接感測器與變頻器乾接點狀態計算
+      let proxChannel: ProxWiringStatus | undefined;
+      if (hasProxOrInvHardware && staticProx !== null) {
+        proxChannel = evaluateProxChannelStatus({
+          staticProx,
+          proxEntries,
+          mountedStates: mountedProxStates,
+          ssDomain: resolvedSsDomain,
+          ssPole: resolvedSsPole,
+          diagnostics,
+        });
+      }
+
       return cacheAndReturn(stateKey, {
         ok: diagnostics.length === 0,
         shortCircuit: false,
@@ -959,6 +1086,7 @@ export function createWiringSolver(netlist: Netlist): WiringSolver {
         plantLoads,
         ...(servoChannel !== undefined ? { servoChannel } : {}),
         ...(commChannel !== undefined ? { commChannel } : {}),
+        ...(proxChannel !== undefined ? { proxChannel } : {}),
       });
     },
   };

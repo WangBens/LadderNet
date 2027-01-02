@@ -4,6 +4,7 @@ import { validateQ2WiringStage } from './validators/q2-wiring.js';
 import { validateQ3WiringStage } from './validators/q3-wiring.js';
 import { validateQ4WiringStage } from './validators/q4-wiring.js';
 import { validateQ5WiringStage } from './validators/q5-wiring.js';
+import { validateQ6WiringStage } from './validators/q6-wiring.js';
 import {
   getQuestionWiringPowerSpec,
   getSpecForQuestion,
@@ -40,6 +41,9 @@ export function validateWiringStage(
   };
   const ioMapping = extractIoMapping(netlist);
 
+  if (questionId === 'q6') {
+    return validateQ6WiringStage(netlist, ioMapping, powerSpec);
+  }
   if (questionId === 'q5') {
     return validateQ5WiringStage(netlist, ioMapping, baseSpec, powerSpec, questionId);
   }

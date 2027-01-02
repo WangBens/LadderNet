@@ -1,0 +1,1482 @@
+{
+  "questionId": "q6",
+  "title": "01300 第一站第六題：污水池排放控制（01300-10802106，官方壹～柒 69 次要項）",
+  "secondaryMaxAllowed": 14,
+  "complianceChecks": {
+    "clauseLabel": "§六 其它規定 & §七 近接開關極性",
+    "failSafeNcComponents": ["PB6", "SMC_OL", "INV_OL"],
+    "requireProxWiringValid": true
+  },
+  "cases": [
+    {
+      "questionId": "q6",
+      "caseId": "壹",
+      "caseName": "壹、受電初始待機檢核（COS=0 全停）",
+      "steps": [
+        {
+          "waitMs": 200,
+          "primaryExpect": {
+            "loads": {
+              "MC1": false,
+              "MC2": false,
+              "PL3": false,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false
+            }
+          },
+          "failCode": "ERR_Q6_INIT_IDLE",
+          "errorMsg": "初始受電停機狀態下不應有任何馬達、接觸器或電磁閥動作"
+        }
+      ]
+    },
+    {
+      "questionId": "q6",
+      "caseId": "貳",
+      "caseName": "貳、自動操作（上下遲滯、升降交錯、PB5 消音與 EMS 復歸續行）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "waitMs": 120
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": {
+              "MC1": true,
+              "MC2": true,
+              "PL3": true,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false
+            }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": false,
+              "PL2": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": false,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_START_PB1",
+          "errorMsg": "貳-1：自動模式按 PB1 須投入 MC1/MC2 並開啟 SV (PL3)"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "1",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "PL3": true, "M1_ACTIVE": false, "M2_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": false,
+              "PL2": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": true,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_S1",
+          "errorMsg": "貳-2：水位升至 S1 須亮訊息碼 1 (PL6) 且 M1/M2 仍停止"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "2",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_STARTING": true, "M2_ACTIVE": false, "PL3": true },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL2": false,
+              "PL4": false,
+              "PL5": true,
+              "PL6": false,
+              "BZ": false
+            },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_S2_STARTING",
+          "errorMsg": "貳-3(1)：水位升至 S2 須啟動 SMC/M1 緩啟動且 PL1 1Hz 閃爍、亮 PL5"
+        },
+        {
+          "waitMs": 1200,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_ACTIVE": false, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": false,
+              "PL4": false,
+              "PL5": true,
+              "PL6": false,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_S2_RUNNING",
+          "errorMsg": "貳-3(2)：緩啟動滿 3 秒後 M1 應全速運轉且 PL1 轉恆亮"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "3",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_LOW": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL4": false,
+              "PL5": true,
+              "PL6": true,
+              "BZ": false
+            },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_S3_M2_LOW",
+          "errorMsg": "貳-4：水位升至 S3 須加入 M2 40% 低速、PL2 閃爍、亮訊息碼 3 (PL5/PL6)"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "2",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_LOW": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL4": false,
+              "PL5": true,
+              "PL6": false,
+              "BZ": false
+            },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_HYST_S3_TO_S2",
+          "errorMsg": "貳-5：水位自 S3 降至 S2 時 M2 須維持 40% 低速且 PL2 持續閃爍（遲滯不可誤停）"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "3",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_LOW": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL4": false,
+              "PL5": true,
+              "PL6": true,
+              "BZ": false
+            },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_S2_BACK_S3",
+          "errorMsg": "貳-6：水位自 S2 再升回 S3 時須維持 M1 正轉、M2 40% 與訊息碼 3"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "4",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": false,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_S4_M2_HIGH",
+          "errorMsg": "貳-7：水位升至 S4 須切換 M2 100% 高速、PL2 恆亮、亮訊息碼 4 (PL4)"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "5",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": true
+            },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_S5_BZ",
+          "errorMsg": "貳-8：水位升至 S5 須亮訊息碼 5 (PL4/PL6) 且 BZ 1Hz 斷續響"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB5",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": true,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_S5_PB5_MUTE",
+          "errorMsg": "貳-9：水位 S5 按 PB5 須令 BZ 停響且不影響馬達與 SV"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "4",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": false,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_S5_TO_S4",
+          "errorMsg": "貳-10：水位自 S5 降至 S4 應恢復訊息碼 4 並重置 BZ 記憶"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "5",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": true
+            },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_S5_RETRIGGER_BZ",
+          "errorMsg": "貳-11：水位降至 S4 再升回 S5 時 BZ 須重新 1Hz 斷續響"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "6",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": true,
+              "PL6": false
+            },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_S6_SV_OFF",
+          "errorMsg": "貳-12：水位升至 S6 須關閉 SV (PL3 熄)、亮訊息碼 6 (PL4/PL5) 且維持 BZ 斷續響"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "5",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": true
+            },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_S6_TO_S5_SV_HOLD_OFF",
+          "errorMsg": "貳-13：水位由 S6 降至 S5 時 SV (PL3) 須維持關閉不提前重開"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB5",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": true,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_S5_PB5_MUTE_2",
+          "errorMsg": "貳-14：水位下降至 S5 按 PB5 須令 BZ 停響且 SV 維持關閉"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "4",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": false,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_S5_TO_S4_SV_ON",
+          "errorMsg": "貳-15：水位下降低於 S5 至 S4 須重新開啟 SV (PL3 ON)"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "3",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_LOW": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL4": false,
+              "PL5": true,
+              "PL6": true,
+              "BZ": false
+            },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_S4_TO_S3_M2_LOW",
+          "errorMsg": "貳-16：水位下降低於 S4 至 S3 須切回 M2 40% 低速與 PL2 1Hz 閃爍"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB6",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": {
+              "MC1": false,
+              "MC2": false,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false,
+              "PL3": false
+            }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "BZ": false },
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_EMS_STOP",
+          "errorMsg": "貳-17：按 PB6 (EMS) 須立即停機切斷 SV，PL4–PL6 同步 1Hz 閃爍、其他燈熄且 BZ 不響"
+        },
+        {
+          "action": "RELEASE",
+          "target": "PB6",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": {
+              "MC1": false,
+              "MC2": false,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false,
+              "PL3": false
+            }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "BZ": false },
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_EMS_UNLATCH_HOLD",
+          "errorMsg": "貳-18：解除 EMS 栓鎖尚未按 PB5 前，PL4–PL6 須維持 1Hz 閃爍且不得自啟"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB5",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": {
+              "MC1": false,
+              "MC2": false,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false,
+              "PL3": false
+            }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": false,
+              "PL2": false,
+              "PL4": false,
+              "PL5": true,
+              "PL6": true,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_EMS_PB5_RESET",
+          "errorMsg": "貳-19：解除 EMS 後按 PB5 須恢復初始待機並正常顯示水位碼 3 (PL5/PL6)"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_STARTING": true, "M2_LOW": true, "PL3": true },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL4": false,
+              "PL5": true,
+              "PL6": true,
+              "BZ": false
+            },
+            "flashing": {
+              "PL1": { "hz": 1 },
+              "PL2": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_RESUME_S3_STARTING",
+          "errorMsg": "貳-20(1)：水位在 S3 復歸後按 PB1 須同時啟動 M1 緩啟動(PL1閃)、M2 40%(PL2閃) 與 SV"
+        },
+        {
+          "waitMs": 1200,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_LOW": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL4": false,
+              "PL5": true,
+              "PL6": true,
+              "BZ": false
+            },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_RESUME_S3_RUNNING",
+          "errorMsg": "貳-20(2)：復歸後緩啟動滿 3 秒 M1 應轉全速且 PL1 恆亮、M2 維持 40%"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "2",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_LOW": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL4": false,
+              "PL5": true,
+              "PL6": false,
+              "BZ": false
+            },
+            "flashing": { "PL2": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_AUTO_DOWN_S2",
+          "errorMsg": "貳-21：水位降至 S2 時 M1/M2(40%) 須持續運轉並亮 PL5"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "1",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_ACTIVE": false, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": true,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_DOWN_S1_M2_STOP",
+          "errorMsg": "貳-22：水位低於 S2 降至 S1 須停止 M2 (PL2 熄)、M1 續轉並亮 PL6"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "0",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_ACTIVE": false, "M2_ACTIVE": false, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": false,
+              "PL2": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": false,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_AUTO_DOWN_S0_M1_STOP",
+          "errorMsg": "貳-23：水位低於 S1 須停止 M1 (PL1 熄)、訊息碼全熄且 SV 續開"
+        }
+      ]
+    },
+    {
+      "questionId": "q6",
+      "caseId": "參",
+      "caseName": "參、手動操作：電磁閥 SV (PL3) 測試",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "1",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL4": false, "PL5": false, "PL6": false, "BZ": false }
+          },
+          "failCode": "ERR_Q6_MAN_SV_IDLE",
+          "errorMsg": "參-1：手動模式未按 PB1 前所有馬達與 SV 須保持 OFF"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": true, "MC2": true, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "BZ": false }
+          },
+          "failCode": "ERR_Q6_MAN_PB1_MC",
+          "errorMsg": "參-2：手動模式按 PB1 須投入 MC1 與 MC2"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "5",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "secondaryExpect": {
+            "loads": { "PL4": true, "PL5": false, "PL6": true, "BZ": false }
+          },
+          "failCode": "ERR_Q6_MAN_S5_CODE",
+          "errorMsg": "參-3：手動模式水位在 S5 應同步顯示訊息碼 5 (PL4/PL6) 且 BZ 不響"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL4": true, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_SV_S5_BLOCK",
+          "errorMsg": "參-4：手動模式水位達 S5 時按 PB2 必須禁止開啟 SV (PL3)"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "1",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL4": false, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_SV_S1_READY",
+          "errorMsg": "參-5：水位降至 S1 應顯示 PL6 且 SV 尚未開啟"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL4": false, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_SV_ON_1",
+          "errorMsg": "參-6：低於 S5 第 1 次按 PB2 須開啟 SV (PL3 ON)"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL4": false, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_SV_OFF_1",
+          "errorMsg": "參-7：第 2 次按 PB2 須關閉 SV (PL3 OFF)"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL4": false, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_SV_ON_2",
+          "errorMsg": "參-8：第 3 次按 PB2 須再次開啟 SV (PL3 ON)"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB2",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL4": false, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_SV_OFF_2",
+          "errorMsg": "參-9：第 4 次按 PB2 須再次關閉 SV (PL3 OFF)"
+        }
+      ]
+    },
+    {
+      "questionId": "q6",
+      "caseId": "肆",
+      "caseName": "肆、手動操作：M1 馬達測試（交替啟停、緩啟動、EMS 與低於 S2 保護）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "1",
+          "waitMs": 120
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "3",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL4": false, "PL5": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M1_S3_CODE",
+          "errorMsg": "肆-1：手動模式水位在 S3 應亮 PL5/PL6 且 M1 停機"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 160,
+          "waitMs": 100,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_STARTING": true },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "loads": { "PL5": true, "PL6": true },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_MAN_M1_START_1",
+          "errorMsg": "肆-2(1)：手動第 1 次按 PB3 須啟動 M1 緩啟動且 PL1 閃爍"
+        },
+        {
+          "waitMs": 1200,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL5": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M1_RUN_1",
+          "errorMsg": "肆-2(2)：手動 M1 緩啟動滿 3 秒須轉全速且 PL1 恆亮"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL5": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M1_STOP_1",
+          "errorMsg": "肆-3：第 2 次按 PB3 須停止 M1 且 PL1 熄滅"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 160,
+          "waitMs": 100,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_STARTING": true },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "loads": { "PL5": true, "PL6": true },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_MAN_M1_START_2",
+          "errorMsg": "肆-4(1)：第 3 次按 PB3 須重新啟動 M1 緩啟動且 PL1 閃爍"
+        },
+        {
+          "waitMs": 1200,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL5": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M1_RUN_2",
+          "errorMsg": "肆-4(2)：第 3 次按 PB3 滿 3 秒 M1 轉全速且 PL1 恆亮"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB6",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "M1_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "BZ": false },
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_MAN_M1_EMS",
+          "errorMsg": "肆-5：手動 M1 運轉中按 PB6 (EMS) 須立即停機並使 PL4–PL6 閃爍"
+        },
+        {
+          "action": "RELEASE",
+          "target": "PB6",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "M1_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_MAN_M1_EMS_HOLD",
+          "errorMsg": "肆-6：解除 EMS 栓鎖未按 PB5 前須維持閃爍停機"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB5",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "M1_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL4": false, "PL5": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M1_EMS_RESET",
+          "errorMsg": "肆-7：按 PB5 須復歸手動初始待機並顯示 PL5/PL6"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 160,
+          "waitMs": 100,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_STARTING": true },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "loads": { "PL5": true, "PL6": true },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_MAN_M1_RESTART_1",
+          "errorMsg": "肆-8(1)：EMS 復歸後按 PB1 再按 PB3 須正常啟動 M1 緩啟動"
+        },
+        {
+          "waitMs": 1200,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL5": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M1_RESTART_2",
+          "errorMsg": "肆-8(2)：EMS 復歸再啟動滿 3 秒 M1 轉全速且 PL1 恆亮"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "1",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL4": false, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M1_LOW_S2_STOP",
+          "errorMsg": "肆-9：手動 M1 運轉中水位低於 S2 降至 S1 須立即停止 M1 並熄滅 PL1"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB3",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M1_LOW_S2_BLOCK",
+          "errorMsg": "肆-10：手動模式水位低於 S2 時按 PB3 必須禁止啟動 M1"
+        }
+      ]
+    },
+    {
+      "questionId": "q6",
+      "caseId": "伍",
+      "caseName": "伍、手動操作：M2 馬達測試（40% 低速恆亮、EMS 與低於 S3 保護）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "1",
+          "waitMs": 120
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "5",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "secondaryExpect": {
+            "loads": { "PL2": false, "PL4": true, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M2_S5_CODE",
+          "errorMsg": "伍-1：手動模式水位在 S5 應亮 PL4/PL6 且 M2 停機"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB4",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M2_LOW": true, "M2_HIGH": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true, "PL4": true, "PL6": true },
+            "windowMs": 1200
+          },
+          "failCode": "ERR_Q6_MAN_M2_START_1",
+          "errorMsg": "伍-2：手動第 1 次按 PB4 須以 40% 低速運轉且 PL2 恆亮不閃"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB4",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M2_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false, "PL4": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M2_STOP_1",
+          "errorMsg": "伍-3：第 2 次按 PB4 須停止 M2 且 PL2 熄滅"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB4",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M2_LOW": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true, "PL4": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M2_START_2",
+          "errorMsg": "伍-4：第 3 次按 PB4 須再次以 40% 低速運轉並亮 PL2"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB6",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "M2_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false, "BZ": false },
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_MAN_M2_EMS",
+          "errorMsg": "伍-5：手動 M2 運轉中按 PB6 (EMS) 須立即停機並使 PL4–PL6 閃爍"
+        },
+        {
+          "action": "RELEASE",
+          "target": "PB6",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC2": false, "M2_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_MAN_M2_EMS_HOLD",
+          "errorMsg": "伍-6：解除 EMS 未按 PB5 前須維持閃爍停機"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB5",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC2": false, "M2_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false, "PL4": true, "PL5": false, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M2_EMS_RESET",
+          "errorMsg": "伍-7：按 PB5 須復歸手動待機並顯示 PL4/PL6"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120
+        },
+        {
+          "action": "PRESS",
+          "target": "PB4",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M2_LOW": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true, "PL4": true, "PL6": true }
+          },
+          "failCode": "ERR_Q6_MAN_M2_RESTART",
+          "errorMsg": "伍-8：EMS 復歸後按 PB1 再按 PB4 須能重啟 M2 40% 低速"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "2",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M2_ACTIVE": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": false, "PL4": false, "PL5": true, "PL6": false }
+          },
+          "failCode": "ERR_Q6_MAN_M2_LOW_S3_STOP",
+          "errorMsg": "伍-9：手動 M2 運轉中水位低於 S3 降至 S2 須立即停止 M2 並熄滅 PL2"
+        }
+      ]
+    },
+    {
+      "questionId": "q6",
+      "caseId": "陸",
+      "caseName": "陸、停機操作（COS=0 全部輸出禁止且按鈕無作用）",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "3",
+          "waitMs": 100
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "waitMs": 100
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "0",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": {
+              "MC1": false,
+              "MC2": false,
+              "PL3": false,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false
+            }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": false,
+              "PL2": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": false,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_STOP_COS0_ALL_OFF",
+          "errorMsg": "陸-1：COS 切至 0 時所有電動機、指示燈（含訊息碼）與警報必須全 OFF"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": {
+              "MC1": false,
+              "MC2": false,
+              "PL3": false,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false
+            }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": false,
+              "PL2": false,
+              "PL4": false,
+              "PL5": false,
+              "PL6": false,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_STOP_COS0_PB1_IGNORED",
+          "errorMsg": "陸-2：COS=0 停機下按 PB1 必須無任何作用"
+        }
+      ]
+    },
+    {
+      "questionId": "q6",
+      "caseId": "柒",
+      "caseName": "柒、動作中緩啟動器 (SMC) 與變頻器 (INV) 雙過載保護與復歸",
+      "steps": [
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "2",
+          "waitMs": 100
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "COS",
+          "value": "2",
+          "waitMs": 100
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 100,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_STARTING": true, "PL3": true },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "loads": { "PL5": true, "BZ": false },
+            "flashing": { "PL1": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_OL_PRE_S2_START",
+          "errorMsg": "柒-1(1)：水位 S2 自動啟動時 M1 須進入 3 秒緩啟動且 PL1 閃爍"
+        },
+        {
+          "waitMs": 1200,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL5": true, "BZ": false }
+          },
+          "failCode": "ERR_Q6_OL_PRE_S2_RUN",
+          "errorMsg": "柒-1(2)：緩啟動完成後 M1 正轉且 PL1 恆亮"
+        },
+        {
+          "action": "SET_SWITCH",
+          "target": "WATER_LEVEL",
+          "value": "5",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": true, "PL2": true, "PL4": true, "PL6": true },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_OL_PRE_S5",
+          "errorMsg": "柒-2：水位升至 S5 時 M1/M2(100%)/SV 須運轉且 BZ 1Hz 斷續響"
+        },
+        {
+          "action": "TRIP",
+          "target": "SMC_OL",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": {
+              "MC1": false,
+              "MC2": false,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false,
+              "PL3": false
+            }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "BZ": true },
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_SMC_OL_TRIP",
+          "errorMsg": "柒-3：緩啟動器 SMC 過載須立即全停切斷 SV、BZ 恆響且 PL4–PL6 同步 1Hz 閃爍"
+        },
+        {
+          "action": "RESET",
+          "target": "SMC_OL",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "BZ": false },
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_SMC_OL_RESET_BZ_OFF",
+          "errorMsg": "柒-4：SMC 過載復歸後 BZ 須停響，未按 PB5 前 PL4–PL6 持續閃爍"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB5",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": false,
+              "PL2": false,
+              "PL4": true,
+              "PL5": false,
+              "PL6": true,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_SMC_OL_PB5_RECOVER",
+          "errorMsg": "柒-5：SMC 過載復歸後按 PB5 須恢復初始待機並顯示水位碼 5 (PL4/PL6)"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB1",
+          "durationMs": 160,
+          "waitMs": 100,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_STARTING": true, "M2_HIGH": true, "PL3": true },
+            "windowMs": 2000
+          },
+          "secondaryExpect": {
+            "loads": { "PL2": true, "PL4": true, "PL5": false, "PL6": true },
+            "flashing": {
+              "PL1": { "hz": 1 },
+              "BZ": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_OL_RESUME_S5_START",
+          "errorMsg": "柒-6(1)：水位在 S5 復歸後按 PB1 須同時啟動 M1 緩啟動(PL1閃)、M2 100%(PL2亮)、BZ 斷續響與 SV"
+        },
+        {
+          "waitMs": 1200,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "M1_RUNNING": true, "M2_HIGH": true, "PL3": true }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": true,
+              "PL2": true,
+              "PL4": true,
+              "PL5": false,
+              "PL6": true
+            },
+            "flashing": { "BZ": { "hz": 1 } },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_OL_RESUME_S5_RUN",
+          "errorMsg": "柒-6(2)：S5 復歸再啟動滿 3 秒 M1 轉全速且 PL1 恆亮、BZ 維持斷續響"
+        },
+        {
+          "action": "TRIP",
+          "target": "INV_OL",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": {
+              "MC1": false,
+              "MC2": false,
+              "M1_ACTIVE": false,
+              "M2_ACTIVE": false,
+              "PL3": false
+            }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "BZ": true },
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_INV_OL_TRIP",
+          "errorMsg": "柒-7：變頻器 INV 過載須立即全停切斷 SV、BZ 恆響且 PL4–PL6 同步 1Hz 閃爍"
+        },
+        {
+          "action": "RESET",
+          "target": "INV_OL",
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": { "PL1": false, "PL2": false, "BZ": false },
+            "flashing": {
+              "PL4": { "hz": 1 },
+              "PL5": { "hz": 1 },
+              "PL6": { "hz": 1 }
+            },
+            "windowMs": 2000
+          },
+          "failCode": "ERR_Q6_INV_OL_RESET_BZ_OFF",
+          "errorMsg": "柒-8：INV 過載復歸後 BZ 須停響，未按 PB5 前 PL4–PL6 持續閃爍"
+        },
+        {
+          "action": "PRESS",
+          "target": "PB5",
+          "durationMs": 160,
+          "waitMs": 120,
+          "secondaryWeight": 1,
+          "primaryExpect": {
+            "loads": { "MC1": false, "MC2": false, "PL3": false }
+          },
+          "secondaryExpect": {
+            "loads": {
+              "PL1": false,
+              "PL2": false,
+              "PL4": true,
+              "PL5": false,
+              "PL6": true,
+              "BZ": false
+            }
+          },
+          "failCode": "ERR_Q6_INV_OL_PB5_RECOVER",
+          "errorMsg": "柒-9：INV 過載復歸後按 PB5 須恢復初始待機並顯示水位碼 5 (PL4/PL6)"
+        }
+      ]
+    }
+  ]
+}

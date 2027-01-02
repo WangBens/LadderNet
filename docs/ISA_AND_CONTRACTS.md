@@ -33,17 +33,25 @@ export type WiringNodeType =
   | 'PLC_COM'     // PLC 輸出共用端 COM（可含 comGroup，如 COM1~COM4）
   | 'PLC_OUT'     // PLC 輸出點 Y0~Y37（八進位，綁定所屬 comGroup）
   | 'CONTACT_PIN' // 外部實體開關接點接腳（2 腳 A/B 或 3 腳 SPDT 共用腳 COM 配 NO/NC 之 B 腳）
-  | 'LOAD_PIN';   // 外部實體負載線圈接腳（MC, PL, BZ, SV，每個負載有 A/B 兩腳）
+  | 'LOAD_PIN'    // 外部實體負載線圈接腳（MC, PL, BZ, SV，每個負載有 A/B 兩腳）
+  // Phase 8.1：第 6 題 3 線式 PNP/NPN 近接開關與變頻器無電壓邏輯端
+  | 'PROX_VPOS'   // 3 線式近接開關電源 V+（棕色線，DC 24V+）
+  | 'PROX_VNEG'   // 3 線式近接開關電源 V-（藍色線，DC 0V）
+  | 'PROX_OUT'    // 3 線式近接開關訊號輸出 OUT（黑色線；PNP 導通至 V+、NPN 導通至 V-）
+  | 'INV_COM'     // 變頻器邏輯輸入共點（無電壓乾接點低壓迴路，嚴禁接 AC）
+  | 'INV_FWD'     // 變頻器正轉指令端
+  | 'INV_SPS';    // 變頻器多段速（40% 低速）指令端
 
 export interface WiringNode {
   id: string;
   type: WiringNodeType;
   address?: string;          // PLC_IN / PLC_OUT 用，例如 "X0", "Y10"
   comGroup?: string;         // PLC_COM / PLC_OUT 用，例如 "COM1"（預設 "COM0"）
-  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "COS", "MC1", "PL1"
+  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "COS", "MC1", "PL1", "PXS1"
   contactType?: 'NO' | 'NC'; // CONTACT_PIN 用（pin === 'COM' 共用腳時可省略）
   contactIndex?: number;     // CONTACT_PIN 用，同元件多組獨立乾接點索引（預設 0）
   pin?: 'A' | 'B' | 'COM';   // 雙端 A/B 或 3 腳切換開關共用腳 COM
+  sensorPolarity?: 'PNP' | 'NPN'; // PROX_* 3 線式近接開關輸出極性（預設 'PNP'）
 }
 
 export interface WiringEdge {
@@ -70,6 +78,9 @@ export type WiringDiagnosticCode =
   | 'MISSING_SS_POWER'
   | 'POLARITY_MISMATCH'
   | 'WIRE_COLOR_MISMATCH'
+  | 'PROX_POWER_MISSING'
+  | 'PROX_POWER_REVERSED'
+  | 'PROX_POLARITY_MISMATCH'
   | 'INVALID_ADDRESS';
 
 export interface WiringDiagnostic {
@@ -447,6 +458,7 @@ export interface PlcMemory {
 | **M8012** | 100ms 時鐘脈波：`Math.floor(elapsedMs / 50) % 2 === 0` |
 | **M8013** | **1s 時鐘脈波（500ms ON / 500ms OFF）**：`Math.floor(elapsedMs / 500) % 2 === 0` |
 | **M8014** | 1min 時鐘脈波：`Math.floor(elapsedMs / 30000) % 2 === 0` |
+| **M8034** | **全部輸出禁止（可讀寫特殊繼電器）**：支援 `OUT` / `SET` / `RST`；於階段 3 輸出刷新時若為 `true`，所有實體輸出 `Y` 強制回傳 `false`（不破壞內部 `M`/`S` 與程式掃描） |
 
 ### 3.3 指令堆疊行為定義（`stack: boolean[]`，頂端為目前運算結果）
 | 指令 | 堆疊與記憶體行為 |
@@ -476,7 +488,7 @@ export interface PlcMemory {
 ### 3.4 嚴格三階段掃描週期（`vm.step(inputs, dtMs)`）
 1. **階段 1（輸入取樣）**：將 `inputs` 快照寫入 `X`；若 `scanCount > 0` 則累加 `elapsedMs += dtMs`（確保第 1 掃描週期在 `t = 0ms` 時 `M8002 === true`、`M8003 === false`）；更新 `M8000`、`M8002`、`M8003`、`M8011`–`M8014`。
 2. **階段 2（指令執行）**：清空 `stack`，由 `step = 0` 依序執行至 `END`（跨 Rung `rungIndex` 切換時清空 `stack` 以確保堆疊隔離），更新 `M`、`T`、`C`、`S` 與 `Y` 映象區（註：掃描過程中讀取 `Y` 接點應反映當下映象區數值，但外部硬體負載要等階段 3 才刷新）。
-3. **階段 3（輸出刷新）**：回傳本週期最終 `Y` 映象區快照（淺拷貝），`scanCount += 1`。
+3. **階段 3（輸出刷新）**：若 `M8034 === true` 則強制回傳全部鍵值為 `false` 的輸出快照（禁止全部實體輸出，不破壞內部 `M`/`S`）；否則回傳本週期最終 `Y` 映象區快照（淺拷貝），`scanCount += 1`。
 
 ---
 

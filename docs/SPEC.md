@@ -26,7 +26,7 @@
 
 | 類別 | MVP v1.0 納入範圍 | 後續版本擴充預留（v2.0+） |
 | :--- | :--- | :--- |
-| **PLC 語法** | 基本接點、線圈、SET/RST、計時器 T、計數器 C、脈波 PLS/PLF、延伸指令（MPS/MRD/MPP、LDP/LDF/ANDP/ANDF/ORP/ORF、INV、ALTP、ZRST）與**三菱 FX 步進階梯圖（`STL S0–S99` / `RET`）**（詳見 `ISA_AND_CONTRACTS.md`） | 台達／歐姆龍十進位定址對照層、比較與數值資料暫存器（`D`）運算 |
+| **PLC 語法** | 基本接點、線圈、SET/RST、計時器 T、計數器 C、脈波 PLS/PLF、延伸指令（MPS/MRD/MPP、LDP/LDF/ANDP/ANDF/ORP/ORF、INV、ALTP、ZRST）與**三菱 FX 步進階梯圖（`STL S0–S599` / `RET`）**（詳見 `ISA_AND_CONTRACTS.md`） | 台達／歐姆龍十進位定址對照層、比較與數值資料暫存器（`D`）運算 |
 | **電路模擬** | DC 24V 控制迴路連通性（24V+、0V、S/S、COM、NO/NC、Sink/Source 極性與短路偵測） | 三相 220V 主線路與類比電壓／電流物理模擬（參考 Falstad CircuitJS1） |
 | **題庫範圍** | 工乙 2019 年修訂版完整 6 題之動作規範、器具配置與異常測試情境 | 工業配線丙級、機電整合或自訂題目編輯器 |
 

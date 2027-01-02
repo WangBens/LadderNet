@@ -448,6 +448,7 @@ function runSingleCase(
         const sample: ExtendedSampleTick = {
           loads: {
             ...tick.wiringPost.plantLoads,
+            ...(plant.getDerivedLoads?.() ?? {}),
             ...(tick.hmiLampLoads ?? {}),
           },
         };

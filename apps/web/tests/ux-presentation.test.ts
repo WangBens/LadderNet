@@ -11,6 +11,7 @@ import {
   q4TestbenchSuite,
   q5GoldenNetlist,
   q5TestbenchSuite,
+  q6TestbenchSuite,
 } from '@laddernet/questions';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadQuestionUi } from '../src/questions/registry.js';
@@ -258,13 +259,14 @@ describe('Phase 3.6: candidate-friendly grader summary & Top-2 priority fixes', 
     expect(q4Res.checks.find((c) => c.item.id === 'CHECK_Q4_FIELD_INPUTS')?.severity).toBe('error');
   });
 
-  it('Hardening v2: every failCode in q1..q5 testbench.json has an exact Chinese label in FAIL_CODE_LABELS', () => {
+  it('Hardening v2 + Phase 8.1: every failCode in q1..q6 testbench.json has an exact Chinese label in FAIL_CODE_LABELS', () => {
     const allSuites = [
       q1TestbenchSuite,
       q2TestbenchSuite,
       q3TestbenchSuite,
       q4TestbenchSuite,
       q5TestbenchSuite,
+      q6TestbenchSuite,
     ];
     const missing: string[] = [];
     for (const suite of allSuites) {

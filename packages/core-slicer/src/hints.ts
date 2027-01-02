@@ -107,6 +107,25 @@ export function detectCrossLayerHints(input: HintDetectionInput): CrossLayerHint
       detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。手搖輪（MPG）固定使用 X3（A 相）與 X4（B 相）驅動兩相高速計數器 C253，依 FX3U 規範 X5 必須保持空置；請回到「關卡 1：外部接線」將 X5 上的外部開關改接至其他閒置輸入點。`,
       relatedDevices: ['MPG', 'X3', 'X4', 'X5', 'C253'],
     });
+  } else if (failure.failCode === 'PROX_POLARITY_MISMATCH') {
+    hints.push({
+      code: 'COMPLIANCE_WIRING_FAULT',
+      severity: 'HIGH',
+      title: '3 線式近接開關（PNP / NPN）與 PLC S/S 極性不符（§七）',
+      detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。依第 6 題 §七 規定：PNP 型近接開關輸出正極（+24V），PLC 輸入共用端 S/S 須接 0V（源型 Source）；NPN 型輸出負極（0V），S/S 須接 +24V（漏型 Sink）。請回到「關卡 1：外部接線」修正 S/S 與開關公共端極性。`,
+      relatedDevices: [failure.failedComponent, 'S/S'],
+    });
+  } else if (
+    failure.failCode === 'PROX_POWER_MISSING' ||
+    failure.failCode === 'PROX_POWER_REVERSED'
+  ) {
+    hints.push({
+      code: 'COMPLIANCE_WIRING_FAULT',
+      severity: 'HIGH',
+      title: '3 線式近接開關 DC 24V 電源缺失或極性反接（§七）',
+      detail: `${failure.errorMsg}（目標元件：${failure.failedComponent}）。請回到「關卡 1：外部接線」，確認 PXS1–PXS6 的 V+（棕線）接 PLC 內部 +24V、V-（藍線）接 0V，不可漏接或反接。`,
+      relatedDevices: [failure.failedComponent],
+    });
   } else if (
     failure.failCode === 'ERR_PL_DIRECT_PLC_DRIVE' ||
     failure.failCode === 'ERR_EMO_DIRECT_TO_PLC' ||

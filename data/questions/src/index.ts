@@ -21,6 +21,10 @@ import q4TestbenchJson from '../q4/testbench.json' with { type: 'json' };
 import q5GoldenLadderStlJson from '../q5/golden-ladder-stl.json' with { type: 'json' };
 import q5GoldenNetlistJson from '../q5/golden-netlist.json' with { type: 'json' };
 import q5TestbenchJson from '../q5/testbench.json' with { type: 'json' };
+import q6GoldenLadderStlJson from '../q6/golden-ladder-stl.json' with { type: 'json' };
+import q6GoldenNetlistNpnJson from '../q6/golden-netlist-npn.json' with { type: 'json' };
+import q6GoldenNetlistPnpJson from '../q6/golden-netlist-pnp.json' with { type: 'json' };
+import q6TestbenchJson from '../q6/testbench.json' with { type: 'json' };
 
 export const q1GoldenNetlist: Netlist = goldenNetlistJson as Netlist;
 export const q1GoldenLadder: LadderProgram = goldenLadderJson as LadderProgram;
@@ -46,3 +50,9 @@ export const q4TestbenchSuite: TestbenchSuite = q4TestbenchJson as TestbenchSuit
 export const q5GoldenNetlist: Netlist = q5GoldenNetlistJson as Netlist;
 export const q5GoldenLadderStl: LadderProgram = q5GoldenLadderStlJson as LadderProgram;
 export const q5TestbenchSuite: TestbenchSuite = q5TestbenchJson as TestbenchSuite;
+
+export const q6GoldenNetlistPnp: Netlist = q6GoldenNetlistPnpJson as Netlist;
+export const q6GoldenNetlistNpn: Netlist = q6GoldenNetlistNpnJson as Netlist;
+export const q6GoldenNetlist: Netlist = q6GoldenNetlistPnp;
+export const q6GoldenLadderStl: LadderProgram = q6GoldenLadderStlJson as LadderProgram;
+export const q6TestbenchSuite: TestbenchSuite = q6TestbenchJson as TestbenchSuite;

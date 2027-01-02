@@ -4,6 +4,7 @@ import {
   Q3PlantModel,
   Q4PlantModel,
   Q5PlantModel,
+  Q6PlantModel,
   type PlantModel,
 } from '@laddernet/core-plant';
 
@@ -19,6 +20,8 @@ export interface QuestionWiringPowerSpec {
   requiresSrDcPower: boolean;
   requiresHmiDcPower?: boolean;
   plcOutputType?: 'RELAY' | 'TRANSISTOR_SINK';
+  /** 第 6 題選填：場地近接開關型式（PNP→S/S 0V 源型；NPN→S/S +24V 漏型） */
+  plcInputType?: 'PNP' | 'NPN';
   requiresServoDrive?: boolean;
   loadPowerDomains: Readonly<Record<string, 'AC' | 'DC'>>;
 }
@@ -236,12 +239,85 @@ const Q5_CORE_DEFINITION: QuestionCoreDefinition = {
   createPlant: () => new Q5PlantModel(),
 };
 
+const Q6_WIRING_SPEC: QuestionWiringSpec = {
+  powerSpec: {
+    questionId: 'q6',
+    requiresExternalPsu: false,
+    allowPlcInternalDc24v: true,
+    requiresSrDcPower: false,
+    requiresHmiDcPower: false,
+    plcOutputType: 'RELAY',
+    loadPowerDomains: {
+      BZ: 'AC',
+      PL1: 'AC',
+      PL2: 'AC',
+      PL3: 'AC',
+      PL4: 'AC',
+      PL5: 'AC',
+      PL6: 'AC',
+      MC1: 'AC',
+      MC2: 'AC',
+      SMC_START: 'AC',
+      INV_FWD: 'DC',
+      INV_SPS: 'DC',
+    },
+  },
+  requiredInputs: [
+    'COS_1',
+    'COS_2',
+    'PB1',
+    'PB2',
+    'PB3',
+    'PB4',
+    'PB5',
+    'PB6',
+    'SMC_OL',
+    'INV_OL',
+    'PXS1',
+    'PXS2',
+    'PXS3',
+    'PXS4',
+    'PXS5',
+    'PXS6',
+  ],
+  requiredLoads: [
+    'BZ',
+    'PL1',
+    'PL2',
+    'PL3',
+    'PL4',
+    'PL5',
+    'PL6',
+    'MC1',
+    'MC2',
+    'SMC_START',
+    'INV_FWD',
+    'INV_SPS',
+  ],
+  motorLoads: ['MC1', 'MC2'],
+  alarmLoadsKeepAliveOnSrOff: [],
+  plMcPairs: [],
+  emoForbiddenDirectIds: [],
+  failSafeNcComponents: ['PB6', 'SMC_OL', 'INV_OL'],
+};
+
+const Q6_CORE_DEFINITION: QuestionCoreDefinition = {
+  questionId: 'q6',
+  code: '01300 乙級第一站 · 第六題',
+  title: '第六題：污水池排放控制',
+  complianceClauseLabel: '§六 其它規定',
+  functionalCaseCount: 7,
+  wiringSpec: Q6_WIRING_SPEC,
+  createPlant: () => new Q6PlantModel(),
+};
+
 const coreRegistry = new Map<string, QuestionCoreDefinition>([
   [Q1_CORE_DEFINITION.questionId, Q1_CORE_DEFINITION],
   [Q2_CORE_DEFINITION.questionId, Q2_CORE_DEFINITION],
   [Q3_CORE_DEFINITION.questionId, Q3_CORE_DEFINITION],
   [Q4_CORE_DEFINITION.questionId, Q4_CORE_DEFINITION],
   [Q5_CORE_DEFINITION.questionId, Q5_CORE_DEFINITION],
+  [Q6_CORE_DEFINITION.questionId, Q6_CORE_DEFINITION],
 ]);
 
 export function registerQuestionCore(def: QuestionCoreDefinition): void {

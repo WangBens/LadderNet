@@ -284,8 +284,77 @@ export interface Q2PlantSnapshot {
   currentReadoutA: number;
 }
 
+export type Q6CosPosition = '1' | '0' | '2';
+export type Q6WaterLevelMode = 'JIG' | 'FLUID';
+export type Q6M1State = 'STOP' | 'STARTING' | 'RUNNING';
+export type Q6M2SpeedMode = 'STOP' | 'LOW_40' | 'HIGH_100';
+
+export interface Q6ControlInputs {
+  nfbOn: boolean;
+  /** 三段切換開關 COS：'1'=手動、'0'=停機（M8034 禁止全部輸出）、'2'=自動 */
+  cosPosition: Q6CosPosition;
+  /** PB1 手自動開始運轉（自復） */
+  pb1Pressed: boolean;
+  /** PB2 手動 SV 開啟／關閉（自復） */
+  pb2Pressed: boolean;
+  /** PB3 手動 M1 運轉／停止（自復） */
+  pb3Pressed: boolean;
+  /** PB4 手動 M2 低速／停止（自復） */
+  pb4Pressed: boolean;
+  /** PB5 故障復歸／S5 BZ 停響（自復） */
+  pb5Pressed: boolean;
+  /** PB6 緊急停止 EMS（1b NC 保持型） */
+  pb6EmsLatched: boolean;
+  /** 緩啟動器 SMC 過載接點 Tc-Tb（1b NC）：true=過載跳脫、false=正常 */
+  smcOverload: boolean;
+  /** 變頻器 INV 過載接點 Tc-Tb（1b NC）：true=過載跳脫、false=正常 */
+  invOverload: boolean;
+  /** 水位模擬模式：'JIG'=測試治具精準水位（黑箱批改預設）、'FLUID'=進排水動態積分 */
+  waterLevelMode: Q6WaterLevelMode;
+}
+
+export interface Q6LoadsState {
+  MC1: boolean;
+  MC2: boolean;
+  PL1: boolean;
+  PL2: boolean;
+  PL3: boolean;
+  PL4: boolean;
+  PL5: boolean;
+  PL6: boolean;
+  BZ: boolean;
+  SMC_START: boolean;
+  INV_FWD: boolean;
+  INV_SPS: boolean;
+}
+
+export interface Q6PlantSnapshot {
+  controls: Q6ControlInputs;
+  loads: Q6LoadsState;
+  /** 連續污水池水位（0..100%） */
+  waterLevelPct: number;
+  /** 水位區間訊息碼（0..6） */
+  waterLevelCode: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  /** 6 顆 3 線近接開關觸發狀態（S1..S6） */
+  pxsActive: Record<'PXS1' | 'PXS2' | 'PXS3' | 'PXS4' | 'PXS5' | 'PXS6', boolean>;
+  /** 緩啟動器 M1 啟動進度（0..1，3.0 秒滿額閉合 bypass） */
+  smcProgress: number;
+  /** 緩啟動器 bypass 完成回授接點狀態 */
+  smcBypassClosed: boolean;
+  /** M1 泵狀態（STOP / STARTING / RUNNING） */
+  m1State: Q6M1State;
+  /** M2 泵變頻速度段（STOP / LOW_40 / HIGH_100） */
+  m2SpeedMode: Q6M2SpeedMode;
+  /** 變頻器目標頻率（0 / 24 / 60 Hz） */
+  invTargetFreqHz: number;
+  /** 變頻器平滑加減速即時頻率（0..60 Hz，加速 3s / 減速 6s） */
+  invActualFreqHz: number;
+  m1AngleDeg: number;
+  m2AngleDeg: number;
+}
+
 /**
- * Phase 3.5：跨題通用實體機台模型介面（供第 1～6 題實作與 core-grader / 前端統一呼叫）。
+ * Phase 3.5 / 8.1：跨題通用實體機台模型介面（供第 1～6 題實作與 core-grader / 前端統一呼叫）。
  * 嚴格純 TypeScript、無 DOM、不感知任何 PLC X/Y 位址。
  */
 export interface PlantModel<TSnapshot = unknown> {
@@ -299,6 +368,8 @@ export interface PlantModel<TSnapshot = unknown> {
   getPhysicalInputs(): Record<string, boolean>;
   /** 同步電磁接觸器輔助接點狀態，回傳本週期是否有任一接觸器狀態改變 */
   syncContactorFeedback(plantLoads: Record<string, boolean>): boolean;
+  /** 選填：回報實體機構衍生布林遙測（供黑箱評分檢核緩啟動／變頻高低速等複合動力狀態） */
+  getDerivedLoads?(): Record<string, boolean>;
   stepPhysics(plantLoads: Record<string, boolean>, dtMs: number): void;
   reset(): void;
   getSnapshot(): TSnapshot;

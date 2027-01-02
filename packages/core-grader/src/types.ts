@@ -110,6 +110,8 @@ export interface ComplianceCheckConfig {
   requireServoSg?: boolean;
   /** §9 高速計數器 C253 保留 X5 不可佔用 */
   requireMpgX5Free?: boolean;
+  /** Phase 8.1（§七）：檢核 3 線式 PNP/NPN 近接開關供電正確且與 PLC S/S 極性匹配 */
+  requireProxWiringValid?: boolean;
 }
 
 export interface TestbenchSuite {

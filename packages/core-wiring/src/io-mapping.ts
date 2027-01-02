@@ -585,13 +585,25 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
 
   // 收集主動式感測器／伺服 RDY／手搖輪靜態連接之 PLC_IN 標記（供第 3 題 I/O 對照表顯示）
   const activeInputLabels = new Map<string, string[]>();
-  const tagInputReach = (nodeId: string, label: string): void => {
+  const activeInputContacts = new Map<string, IoContactRef[]>();
+  const tagInputReach = (
+    nodeId: string,
+    label: string,
+    contact?: IoContactRef,
+  ): void => {
     const reached = bfsReachable(wireGraph, [nodeId]);
     for (const inNode of plcInNodes) {
       if (reached.has(inNode.id)) {
         const list = activeInputLabels.get(inNode.address) ?? [];
         if (!list.includes(label)) list.push(label);
         activeInputLabels.set(inNode.address, list);
+        if (contact !== undefined) {
+          const cList = activeInputContacts.get(inNode.address) ?? [];
+          if (!cList.some((c) => c.componentId === contact.componentId)) {
+            cList.push(contact);
+          }
+          activeInputContacts.set(inNode.address, cList);
+        }
       }
     }
   };
@@ -611,6 +623,14 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
       tagInputReach(
         node.id,
         `${node.componentId} (${isNc ? 'Light-ON/NC' : 'Dark-ON/NO'})`,
+        { componentId: node.componentId, contactType: isNc ? 'NC' : 'NO', contactIndex: 0 },
+      );
+    } else if (node.type === 'PROX_OUT' && node.componentId !== undefined) {
+      const pol = node.sensorPolarity ?? 'PNP';
+      tagInputReach(
+        node.id,
+        `${node.componentId} (3線 ${pol})`,
+        { componentId: node.componentId, contactType: 'NO', contactIndex: 0 },
       );
     } else if (node.type === 'SERVO_RDY') {
       tagInputReach(node.id, 'RDY (伺服備妥 CN1-45)');
@@ -635,7 +655,7 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
       return {
         address: entry.address,
         wired: true,
-        contacts: [],
+        contacts: activeInputContacts.get(entry.address) ?? [],
         chainLabel: specialLabels.join(' / '),
       };
     }
@@ -745,6 +765,19 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
       }
     }
 
+    const invComIds = netlist.nodes
+      .filter((n) => n.type === 'INV_COM')
+      .map((n) => n.id);
+    const comReach =
+      powerSource === 'NONE' && invComIds.length > 0
+        ? bfsReachable(wireGraph, comNodeIds)
+        : null;
+    const isInvDryCom =
+      comReach !== null && invComIds.some((id) => comReach.has(id));
+    if (isInvDryCom) {
+      powerDomain = 'DC';
+    }
+
     const powerText =
       powerSource === 'POWER_AC_L'
         ? 'AC L'
@@ -758,9 +791,11 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
                 ? '24V+'
                 : powerSource === 'POWER_GND'
                   ? '0V'
-                  : '未接電源';
+                  : isInvDryCom
+                    ? '變頻器邏輯共點 (INV COM)'
+                    : '未接電源';
     const label =
-      powerSource === 'NONE'
+      powerSource === 'NONE' && !isInvDryCom
         ? '未接電源'
         : seriesContacts.length > 0
           ? `${powerText} 經 ${seriesContacts.map(formatCompactContactRef).join(' → ')}`
@@ -802,6 +837,8 @@ export function extractIoMapping(netlist: Netlist): IoMappingReport {
     else if (node.type === 'DSW_DIG_1') tagOutputReach(node.id, 'DSW_DIG_1', '指撥選位 10^0');
     else if (node.type === 'DSW_DIG_2') tagOutputReach(node.id, 'DSW_DIG_2', '指撥選位 10^1');
     else if (node.type === 'DSW_DIG_3') tagOutputReach(node.id, 'DSW_DIG_3', '指撥選位 10^2');
+    else if (node.type === 'INV_FWD') tagOutputReach(node.id, 'INV_FWD', '變頻器 FWD (正轉)');
+    else if (node.type === 'INV_SPS') tagOutputReach(node.id, 'INV_SPS', '變頻器 SPS (40% 低速)');
   }
 
   const outputs: IoOutputMappingEntry[] = sortedOutputs.map((entry) => {

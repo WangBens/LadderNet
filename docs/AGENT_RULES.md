@@ -17,7 +17,7 @@
    - **動態接線層（Wiring）** 透過 Graphology 獨立求解 DC 24V 與 AC 220V 雙電源域（嚴格隔離 `PLC_AC_L`/`N`/`G` 阻抗與 `SR` 各乾接點、偵測交直流短路／混接與串聯中段線色誤用），將結果映射為 `X` 狀態，並將 `Y` 狀態映射為實體負載狀態。
    - **PLC 邏輯層（VM）** 只讀寫自身記憶體（`X/Y/M/T/C/S`），不感知外部實體元件種類。
 3. **雙層結構化階梯圖規範（GX Works2 2D 柵格 ＋ 嚴格 AST 防線 ＋ F4 自動壓縮）**：
-   - 前端提供 GX Works2 風格 2D 柵格拉線畫布（`LadderGridProgram`，含 `cells`、`hWires`、`vWires` 及步進 `[STL S0–S99]` / `[RET]`），任何編輯結果進入 `PlcVM` 前，**必須經由 `F4` 轉換（`gridToAst()`）通過嚴格串並聯圖論驗證並轉譯為標準樹狀 AST（`SERIES` / `PARALLEL`）**。
+   - 前端提供 GX Works2 風格 2D 柵格拉線畫布（`LadderGridProgram`，含 `cells`、`hWires`、`vWires` 及步進 `[STL S0–S599]` / `[RET]`），任何編輯結果進入 `PlcVM` 前，**必須經由 `F4` 轉換（`gridToAst()`）通過嚴格串並聯圖論驗證並轉譯為標準樹狀 AST（`SERIES` / `PARALLEL`）**。
    - 遇懸空接點、斷路、孤立線圈、死胡同線尾、完全孤立的封閉導線框、短接接點、回頭線環路、非串並聯橋接或缺少 `RET`（`MISSING_RET`），一律於 `F4` 轉換階段攔截並回傳結構化 `GridCompileError[]`；僅允許位於有效 `LEFT_RAIL -> Output` 連通分量內的同電位冗餘空導線繞路於 `F4` 轉換時自動化簡壓縮為最省空間排版（並納入 `zundo` 50 步復原歷程）。
    - 三關卡切換保護：處於關卡 3 `RUN` 狀態切回關卡 1 或 2 時須自動 `STOP` 模擬；切入關卡 3 或啟動模擬／交卷前須自動複驗外部接線與階梯圖 `F4` 轉換。
 4. **確定性模擬與時間推進**：

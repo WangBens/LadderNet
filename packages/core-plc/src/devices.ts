@@ -56,10 +56,13 @@ export const SPECIAL_RELAYS = new Set<number>([
   8359,
   // Phase 6.1：FX3U 通訊參數設定驅動旗標
   8411,
+  // Phase 8.1：FX3U 全部實體輸出禁止（ON 時階段 3 強制所有 Y 回傳 false）
+  8034,
 ]);
 
-/** 允許使用者階梯圖寫入（OUT / SET / RST）之特殊繼電器（軸一／軸二正逆轉極限與脈波停止） */
+/** 允許使用者階梯圖寫入（OUT / SET / RST）之特殊繼電器（軸一／軸二正逆轉極限、脈波停止與 M8034 全部輸出禁止） */
 export const WRITABLE_SPECIAL_RELAYS = new Set<number>([
+  8034,
   8343,
   8344,
   8349,

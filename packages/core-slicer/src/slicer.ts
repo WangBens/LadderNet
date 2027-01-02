@@ -715,7 +715,7 @@ export function sliceForFailure(
     }
   }
 
-  // === 步驟 1B：伺服滑台 SLIDE / SERVO 反查（SERVO_PP / SERVO_NP / SERVO_SON / MC1） ===
+  // === 步驟 1B：伺服滑台 SLIDE / SERVO 與第 6 題複合動力負載（M1/M2/SV）反查 ===
   if (
     (failedCompUpper === 'SLIDE' || failedCompUpper === 'SERVO') &&
     seedDevices.size === 0
@@ -725,6 +725,33 @@ export function sliceForFailure(
       if (!out.wired) continue;
       if (out.loadIds.some((lid) => slideLoadSet.has(lid.toUpperCase()))) {
         addDirectTargetSeed(out.address);
+      }
+    }
+  } else if (seedDevices.size === 0) {
+    let aliasLoadSet: Set<string> | null = null;
+    if (
+      failedCompUpper === 'M1' ||
+      failedCompUpper === 'M1_STARTING' ||
+      failedCompUpper === 'M1_RUNNING' ||
+      failedCompUpper === 'M1_ACTIVE'
+    ) {
+      aliasLoadSet = new Set(['MC1', 'SMC_START']);
+    } else if (
+      failedCompUpper === 'M2' ||
+      failedCompUpper === 'M2_LOW' ||
+      failedCompUpper === 'M2_HIGH' ||
+      failedCompUpper === 'M2_ACTIVE'
+    ) {
+      aliasLoadSet = new Set(['MC2', 'INV_FWD', 'INV_SPS']);
+    } else if (failedCompUpper === 'SV') {
+      aliasLoadSet = new Set(['PL3']);
+    }
+    if (aliasLoadSet !== null) {
+      for (const out of ioMapping.outputs) {
+        if (!out.wired) continue;
+        if (out.loadIds.some((lid) => aliasLoadSet!.has(lid.toUpperCase()))) {
+          addDirectTargetSeed(out.address);
+        }
       }
     }
   }
@@ -923,6 +950,19 @@ export function sliceForFailure(
             enqueueStlState(entry.stlContext, cur.hop + 1);
           }
         }
+      }
+    }
+  }
+
+  // 若切片涵蓋任何 Y 輸出目標，且主母線存在寫入 M8034（全部輸出禁止）之階梯，一併納入以利診斷停機遮罩
+  const slicesAnyY =
+    Array.from(seedDevices).some((d) => isOutputDevice(d)) ||
+    Array.from(directOutputSet).some((d) => isOutputDevice(d));
+  if (slicesAnyY) {
+    for (const entry of analyzed) {
+      if (entry.stlContext === undefined && entry.allWrites.has('M8034')) {
+        includedRungIndices.add(entry.rung.rungIndex);
+        absorbRungReads(entry, 1, false);
       }
     }
   }

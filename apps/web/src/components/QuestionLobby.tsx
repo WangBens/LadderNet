@@ -74,10 +74,11 @@ const STATION_1_QUESTIONS: ReadonlyArray<LobbyQuestionSpec> = [
     id: 'q6',
     stationLabel: '01300 乙級第一站 · 第六題',
     title: '污水池排放控制',
-    summary: 'NPN / PNP 近接與液位感測、交替與緊急雙泵排放、過載保護與警報系統。',
-    tags: ['NPN / PNP', '液位交替', '緊急雙排'],
-    availability: 'PLANNED',
-    statusNote: '規劃中',
+    summary:
+      'FX3U-32MR 搭配 3 線式 PNP/NPN 水位近接開關（PXS1–PXS6）、緩啟動器 SMC（3s 旁路）與變頻器 INV（40%/100%）、M8034 停機與官方 7 大項（次要 69 項）黑箱批改。',
+    tags: ['PNP / NPN 近接', 'SMC 緩啟動 / INV', 'M8034 / 並進分歧', '7 大項 · 次要 69 項'],
+    availability: 'ENGINE_READY',
+    statusNote: '核心引擎就緒（Phase 8.2 開放）',
   },
 ];
 

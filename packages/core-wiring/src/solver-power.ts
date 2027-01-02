@@ -190,6 +190,18 @@ export function describeNode(
       return '指撥 10^1';
     case 'DSW_DIG_3':
       return '指撥 10^2';
+    case 'PROX_VPOS':
+      return `${node.componentId ?? '近接'} V+`;
+    case 'PROX_VNEG':
+      return `${node.componentId ?? '近接'} V-`;
+    case 'PROX_OUT':
+      return `${node.componentId ?? '近接'} OUT`;
+    case 'INV_COM':
+      return '變頻器 COM';
+    case 'INV_FWD':
+      return '變頻器 FWD';
+    case 'INV_SPS':
+      return '變頻器 SPS';
   }
 }
 
@@ -263,6 +275,12 @@ export function analyzeWireColors(
       case 'DSW_DIG_1':
       case 'DSW_DIG_2':
       case 'DSW_DIG_3':
+      case 'PROX_VPOS':
+      case 'PROX_VNEG':
+      case 'PROX_OUT':
+      case 'INV_COM':
+      case 'INV_FWD':
+      case 'INV_SPS':
         dcSeeds.push(node.id);
         break;
       case 'HMI_DC_G':

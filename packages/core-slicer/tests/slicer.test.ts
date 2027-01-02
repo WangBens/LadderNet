@@ -16,6 +16,8 @@ import {
   q4GoldenNetlist,
   q5GoldenLadderStl,
   q5GoldenNetlist,
+  q6GoldenLadderStl,
+  q6GoldenNetlistPnp,
 } from '@laddernet/questions';
 import { describe, expect, it } from 'vitest';
 import { computeSliceHash, sliceForFailure } from '../src/index.js';
@@ -686,5 +688,69 @@ describe('packages/core-slicer: backward static program slicing & cross-layer hi
     );
     expect(m8003Slice.includedRungIndices).toEqual([0]);
     expect(m8003Slice.includedRungIndices).not.toContain(1);
+  });
+
+  it('Phase 8.1: slices Q6 SMC/INV/SV/M1_RUNNING/M2_HIGH, includes M8034 rung, maps PXS1–6, and gives PROX_POLARITY_MISMATCH hint', () => {
+    // 1. M1_RUNNING → 展開至 MC1/SMC_START（Y11/Y13），且自動納入主母線 M8034 輸出禁止階梯與 PXS 3線輸入
+    const m1Slice = sliceForFailure(
+      q6GoldenNetlistPnp,
+      q6GoldenLadderStl,
+      makeFailure({
+        caseName: '貳、自動操作',
+        failCode: 'ERR_Q6_AUTO_S4_M1_RUN',
+        failedComponent: 'M1_RUNNING',
+      }),
+      { questionId: 'q6' },
+    );
+    expect(m1Slice.targetOutputs).toEqual(expect.arrayContaining(['Y11', 'Y13']));
+    expect(m1Slice.dslSliceText).toContain('M8034');
+    expect(m1Slice.rungs.length).toBeGreaterThan(0);
+
+    // 2. M2_HIGH → 展開至 MC2/INV_FWD/INV_SPS（Y12/Y14/Y15）
+    const m2Slice = sliceForFailure(
+      q6GoldenNetlistPnp,
+      q6GoldenLadderStl,
+      makeFailure({
+        caseName: '貳、自動操作',
+        failCode: 'ERR_Q6_AUTO_S5_M2_HIGH',
+        failedComponent: 'M2_HIGH',
+      }),
+      { questionId: 'q6' },
+    );
+    expect(m2Slice.targetOutputs).toEqual(expect.arrayContaining(['Y12', 'Y14', 'Y15']));
+    expect(m2Slice.dslSliceText).toContain('Y14');
+    expect(m2Slice.dslSliceText).toContain('Y15');
+
+    // 3. SV → 反查 PL3（Y3）
+    const svSlice = sliceForFailure(
+      q6GoldenNetlistPnp,
+      q6GoldenLadderStl,
+      makeFailure({
+        caseName: '貳、自動操作',
+        failCode: 'ERR_Q6_AUTO_S1_SV_ON',
+        failedComponent: 'SV',
+      }),
+      { questionId: 'q6' },
+    );
+    expect(svSlice.targetOutputs).toContain('Y3');
+    expect(svSlice.rungs.length).toBeGreaterThan(0);
+    expect(svSlice.wiringSummaryText).toContain('PXS');
+
+    // 4. PROX_POLARITY_MISMATCH → 給出免費離線 COMPLIANCE_WIRING_FAULT 提示
+    const proxHintSlice = sliceForFailure(
+      q6GoldenNetlistPnp,
+      q6GoldenLadderStl,
+      makeFailure({
+        caseName: '§七 近接開關極性合規',
+        failCode: 'PROX_POLARITY_MISMATCH',
+        failedComponent: 'PXS1',
+        errorMsg: 'PXS1 極性與 PLC S/S 衝突',
+      }),
+      { questionId: 'q6' },
+    );
+    const proxHint = proxHintSlice.staticHints.find((h) => h.code === 'COMPLIANCE_WIRING_FAULT');
+    expect(proxHint).toBeDefined();
+    expect(proxHint?.detail).toContain('PNP');
+    expect(proxHint?.detail).toContain('NPN');
   });
 });

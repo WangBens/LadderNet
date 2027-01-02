@@ -55,17 +55,25 @@ export type WiringNodeType =
   | 'DSW_DIG_0'     // 4 位 BCD 指撥選位線 10^-1（接連續 Y 起始位址，如 Y10）
   | 'DSW_DIG_1'     // 4 位 BCD 指撥選位線 10^0（如 Y11）
   | 'DSW_DIG_2'     // 4 位 BCD 指撥選位線 10^1（如 Y12）
-  | 'DSW_DIG_3';    // 4 位 BCD 指撥選位線 10^2（如 Y13）
+  | 'DSW_DIG_3'     // 4 位 BCD 指撥選位線 10^2（如 Y13）
+  // Phase 8.1：第 6 題 3 線式 PNP/NPN 近接開關與變頻器無電壓邏輯輸入端
+  | 'PROX_VPOS'     // 3 線式近接開關電源 V+（棕色線，DC 24V+）
+  | 'PROX_VNEG'     // 3 線式近接開關電源 V-（藍色線，DC 0V）
+  | 'PROX_OUT'      // 3 線式近接開關訊號輸出 OUT（黑色線；PNP 導通至 V+、NPN 導通至 V-）
+  | 'INV_COM'       // 變頻器邏輯輸入共點（無電壓乾接點低壓迴路，嚴禁接 AC）
+  | 'INV_FWD'       // 變頻器正轉指令端
+  | 'INV_SPS';      // 變頻器多段速（40% 低速）指令端
 
 export interface WiringNode {
   id: string;
   type: WiringNodeType;
   address?: string;          // PLC_IN / PLC_OUT 用，例如 "X0", "Y10"
   comGroup?: string;         // PLC_COM / PLC_OUT 用，例如 "COM1"（預設 "COM0"）
-  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "COS", "MC1", "PL1"
+  componentId?: string;      // 實體元件 ID，例如 "PB1", "PB2", "COS", "MC1", "PL1", "PXS1"
   contactType?: 'NO' | 'NC'; // CONTACT_PIN 用（pin === 'COM' 時可省略）
   contactIndex?: number;     // CONTACT_PIN 用，同元件多組獨立乾接點索引（預設 0）
   pin?: 'A' | 'B' | 'COM';   // 雙端 A/B 或 3 腳切換開關共用腳 COM
+  sensorPolarity?: 'PNP' | 'NPN'; // PROX_* 3 線式近接開關極性（預設 'PNP'）
 }
 
 export interface WiringEdge {
@@ -97,9 +105,30 @@ export type WiringDiagnosticCode =
   | 'RS485_SHORT_CIRCUIT'
   | 'MISSING_LOADCELL_POWER'
   | 'DSW_WIRING_ERROR'
+  | 'PROX_POWER_MISSING'
+  | 'PROX_POWER_REVERSED'
+  | 'PROX_POLARITY_MISMATCH'
   | 'INVALID_ADDRESS';
 
 export type PhotoSensorMode = 'LIGHT_ON_NC' | 'DARK_ON_NO' | 'UNPOWERED';
+export type ProxSensorPowerState = 'OK' | 'UNPOWERED' | 'REVERSED';
+
+/** Phase 8.1：單顆 3 線式 PNP/NPN 近接開關接線診斷狀態 */
+export interface ProxSensorChannelStatus {
+  componentId: string;
+  polarity: 'PNP' | 'NPN';
+  powerState: ProxSensorPowerState;
+  outInputAddress: string | null;
+  polarityMatchesSs: boolean;
+}
+
+/** Phase 8.1：第 6 題 3 線式近接開關（PNP/NPN）與變頻器乾接點（INV COM/FWD/SPS）接線狀態 */
+export interface ProxWiringStatus {
+  sensors: Record<string, ProxSensorChannelStatus>;
+  invComConnected: boolean;
+  invFwdWired: boolean;
+  invSpsWired: boolean;
+}
 
 /** Phase 6.1：第 4 題 FBs-1HLC5 秤重模組 RS-485 與 4 位 BCD 指撥開關即時接線狀態 */
 export interface CommWiringStatus {
@@ -148,4 +177,6 @@ export interface WiringSolveResult {
   servoChannel?: ServoWiringStatus;
   /** 僅於 Netlist 包含秤重模組 RS-485 或 DSW 指撥開關端子時填充，對第 1～3 題維持 undefined */
   commChannel?: CommWiringStatus;
+  /** 僅於 Netlist 包含 3 線式 PNP/NPN 近接開關或變頻器邏輯端時填充，對第 1～5 題維持 undefined */
+  proxChannel?: ProxWiringStatus;
 }

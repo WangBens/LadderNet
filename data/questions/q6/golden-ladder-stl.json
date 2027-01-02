@@ -1,0 +1,463 @@
+{
+  "rungs": [
+    {
+      "rungIndex": 0,
+      "comment": "一般迴路 行0：水位訊息碼-1 (PL6) = S1·/S2 + S3·/S4 + S5·/S6（訊息碼 1, 3, 5）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X11" },
+              { "type": "CONTACT_NC", "operand": "X12" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X13" },
+              { "type": "CONTACT_NC", "operand": "X14" }
+            ]
+          },
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X15" },
+              { "type": "CONTACT_NC", "operand": "X16" }
+            ]
+          }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "Y6" } }]
+    },
+    {
+      "rungIndex": 1,
+      "comment": "一般迴路 行9：水位訊息碼-2 (PL5) = S2·/S4 + S6（訊息碼 2, 3, 6）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          {
+            "type": "SERIES",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "X12" },
+              { "type": "CONTACT_NC", "operand": "X14" }
+            ]
+          },
+          { "type": "CONTACT_NO", "operand": "X16" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "Y5" } }]
+    },
+    {
+      "rungIndex": 2,
+      "comment": "一般迴路 行13：水位訊息碼-4 (PL4) = S4 以上（訊息碼 4, 5, 6）",
+      "condition": { "type": "CONTACT_NO", "operand": "X14" },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "Y4" } }]
+    },
+    {
+      "rungIndex": 3,
+      "comment": "一般迴路 行15：緊急停止 PB6 (/X6) 或 SMC/INV 過載 (/X17) → SET S100",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X6" },
+          { "type": "CONTACT_NC", "operand": "X17" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S100" } }]
+    },
+    {
+      "rungIndex": 4,
+      "comment": "一般迴路 行19：COS=0 停機 (/X0·/X10) → OUT M8034 禁止全部實體輸出",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NC", "operand": "X0" },
+          { "type": "CONTACT_NC", "operand": "X10" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "M8034" } }]
+    },
+    {
+      "rungIndex": 5,
+      "comment": "一般迴路 行23a：COS 切至手動(1)或自動(2)上升脈波 M10（相容經 0 與 1↔2 直切）",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_PULSE_UP", "operand": "X0" },
+          { "type": "CONTACT_PULSE_UP", "operand": "X10" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "M10" } }]
+    },
+    {
+      "rungIndex": 6,
+      "comment": "一般迴路 行23b：COS 切回停機(0)下降脈波 M11",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X0" },
+          { "type": "CONTACT_NO", "operand": "X10" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_PLF", "operand": "M11" } }]
+    },
+    {
+      "rungIndex": 7,
+      "comment": "一般迴路 行29：開機 (M8002) 或 COS 切換 (M10/M11) → 回到初始步 S0",
+      "condition": {
+        "type": "PARALLEL",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "M8002" },
+          { "type": "CONTACT_NO", "operand": "M10" },
+          { "type": "CONTACT_NO", "operand": "M11" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S0" } }]
+    },
+    {
+      "rungIndex": 8,
+      "stlState": "S0",
+      "comment": "S0 初始待機：清空所有運轉步進點 S1–S99",
+      "condition": null,
+      "outputs": [{ "output": { "type": "COIL_ZRST", "start": "S1", "end": "S99" } }]
+    },
+    {
+      "rungIndex": 9,
+      "comment": "S0 → S1：COS 切於自動 (2)",
+      "condition": { "type": "CONTACT_NO", "operand": "X10" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S1" } }]
+    },
+    {
+      "rungIndex": 10,
+      "comment": "S0 → S2：COS 切於手動 (1)",
+      "condition": { "type": "CONTACT_NO", "operand": "X0" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S2" } }]
+    },
+    {
+      "rungIndex": 11,
+      "stlState": "S1",
+      "comment": "S1 自動待機：按 PB1 執行 5 路並進分歧（MC / M2 / M1 / BZ / SV）",
+      "condition": { "type": "CONTACT_NO", "operand": "X1" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S20" } },
+        { "output": { "type": "COIL_SET", "operand": "S40" } },
+        { "output": { "type": "COIL_SET", "operand": "S30" } },
+        { "output": { "type": "COIL_SET", "operand": "S50" } },
+        { "output": { "type": "COIL_SET", "operand": "S60" } }
+      ]
+    },
+    {
+      "rungIndex": 12,
+      "stlState": "S2",
+      "comment": "S2 手動待機：按 PB1 執行 4 路並進分歧（MC / 手動 SV / 手動 M1 / 手動 M2）",
+      "condition": { "type": "CONTACT_NO", "operand": "X1" },
+      "outputs": [
+        { "output": { "type": "COIL_SET", "operand": "S20" } },
+        { "output": { "type": "COIL_SET", "operand": "S70" } },
+        { "output": { "type": "COIL_SET", "operand": "S80" } },
+        { "output": { "type": "COIL_SET", "operand": "S90" } }
+      ]
+    },
+    {
+      "rungIndex": 13,
+      "stlState": "S20",
+      "comment": "S20 MC 電源投入：激磁 MC1 (緩啟動器電源) 與 MC2 (變頻器電源)",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y11" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y12" } }
+      ]
+    },
+    {
+      "rungIndex": 14,
+      "stlState": "S30",
+      "comment": "S30 自動 M1 等待：水位上升至 S2 (X12) → 啟動 M1 (S31)",
+      "condition": { "type": "CONTACT_NO", "operand": "X12" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S31" } }]
+    },
+    {
+      "rungIndex": 15,
+      "stlState": "S31",
+      "comment": "S31 自動 M1 運轉：R (Y13) 啟動緩啟動；啟動中 PL1 閃爍，3s 完成 bypass (X7) 後恆亮",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y13" } },
+        {
+          "condition": {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M8013" },
+              { "type": "CONTACT_NO", "operand": "X7" }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "Y1" }
+        }
+      ]
+    },
+    {
+      "rungIndex": 16,
+      "comment": "S31 → S30：水位下降低於 S1 (/X11) 始停止 M1",
+      "condition": { "type": "CONTACT_NC", "operand": "X11" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S30" } }]
+    },
+    {
+      "rungIndex": 17,
+      "stlState": "S40",
+      "comment": "S40 自動 M2 等待：水位上升至 S3 (X13) → M2 以 40% 低速加入 (S41)",
+      "condition": { "type": "CONTACT_NO", "operand": "X13" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S41" } }]
+    },
+    {
+      "rungIndex": 18,
+      "stlState": "S41",
+      "comment": "S41 自動 M2 40% 低速：FWD (Y14) + SPS (Y15)，PL2 (Y2) 1Hz 閃爍",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y14" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y15" } },
+        {
+          "condition": { "type": "CONTACT_NO", "operand": "M8013" },
+          "output": { "type": "COIL_OUT", "operand": "Y2" }
+        }
+      ]
+    },
+    {
+      "rungIndex": 19,
+      "comment": "S41 → S42：水位上升至 S4 (X14) → 切換 100% 高速",
+      "condition": { "type": "CONTACT_NO", "operand": "X14" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S42" } }]
+    },
+    {
+      "rungIndex": 20,
+      "comment": "S41 → S40：水位下降低於 S2 (/X12) 始停止 M2",
+      "condition": { "type": "CONTACT_NC", "operand": "X12" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S40" } }]
+    },
+    {
+      "rungIndex": 21,
+      "stlState": "S42",
+      "comment": "S42 自動 M2 100% 高速：僅輸出 FWD (Y14)，PL2 (Y2) 恆亮",
+      "condition": null,
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y14" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 22,
+      "comment": "S42 → S41：水位下降低於 S4 (/X14) → 切回 40% 低速",
+      "condition": { "type": "CONTACT_NC", "operand": "X14" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S41" } }]
+    },
+    {
+      "rungIndex": 23,
+      "stlState": "S50",
+      "comment": "S50 自動 BZ 等待：水位上升至 S5 (X15) → BZ 斷續響 (S51)",
+      "condition": { "type": "CONTACT_NO", "operand": "X15" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S51" } }]
+    },
+    {
+      "rungIndex": 24,
+      "stlState": "S51",
+      "comment": "S51 自動 BZ 1Hz 斷續響 (M8013 → Y0)",
+      "condition": { "type": "CONTACT_NO", "operand": "M8013" },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "Y0" } }]
+    },
+    {
+      "rungIndex": 25,
+      "comment": "S51 → S52：按 PB5 (X5) 令 BZ 提前停響",
+      "condition": { "type": "CONTACT_NO", "operand": "X5" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S52" } }]
+    },
+    {
+      "rungIndex": 26,
+      "comment": "S51 → S50：水位下降低於 S5 (/X15) 停響並重置",
+      "condition": { "type": "CONTACT_NC", "operand": "X15" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S50" } }]
+    },
+    {
+      "rungIndex": 27,
+      "stlState": "S52",
+      "comment": "S52 自動 BZ 已停響：待水位下降低於 S5 (/X15) 始回 S50（下次再達 S5 復響）",
+      "condition": { "type": "CONTACT_NC", "operand": "X15" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S50" } }]
+    },
+    {
+      "rungIndex": 28,
+      "stlState": "S60",
+      "comment": "S60 自動 SV 開啟：輸出 Y3 (PL3 代替 SV)",
+      "condition": null,
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "Y3" } }]
+    },
+    {
+      "rungIndex": 29,
+      "comment": "S60 → S61：水位上升至 S6 (X16) 切斷污水入口 SV",
+      "condition": { "type": "CONTACT_NO", "operand": "X16" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S61" } }]
+    },
+    {
+      "rungIndex": 30,
+      "stlState": "S61",
+      "comment": "S61 自動 SV 關閉：水位須下降低於 S5 (/X15) 始重新開啟 SV",
+      "condition": { "type": "CONTACT_NC", "operand": "X15" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S60" } }]
+    },
+    {
+      "rungIndex": 31,
+      "stlState": "S70",
+      "comment": "S70 手動 SV 等待（水位 ≥ S5 封鎖）：清除交替記憶 M2",
+      "condition": null,
+      "outputs": [{ "output": { "type": "COIL_RST", "operand": "M2" } }]
+    },
+    {
+      "rungIndex": 32,
+      "comment": "S70 → S71：水位低於 S5 (/X15) 始允許手動開啟 SV",
+      "condition": { "type": "CONTACT_NC", "operand": "X15" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S71" } }]
+    },
+    {
+      "rungIndex": 33,
+      "stlState": "S71",
+      "comment": "S71 手動 SV：PB2 (X2) 脈波交替反轉 M2",
+      "condition": { "type": "CONTACT_NO", "operand": "X2" },
+      "outputs": [{ "output": { "type": "COIL_ALTP", "operand": "M2" } }]
+    },
+    {
+      "rungIndex": 34,
+      "comment": "S71 手動 SV 輸出：M2 → Y3 (PL3 代替 SV)",
+      "condition": { "type": "CONTACT_NO", "operand": "M2" },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "Y3" } }]
+    },
+    {
+      "rungIndex": 35,
+      "comment": "S71 → S70：水位升至 S5 (X15) 立即關閉 SV 並封鎖 PB2",
+      "condition": { "type": "CONTACT_NO", "operand": "X15" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S70" } }]
+    },
+    {
+      "rungIndex": 36,
+      "stlState": "S80",
+      "comment": "S80 手動 M1 等待（水位 < S2 封鎖）：清除交替記憶 M3",
+      "condition": null,
+      "outputs": [{ "output": { "type": "COIL_RST", "operand": "M3" } }]
+    },
+    {
+      "rungIndex": 37,
+      "comment": "S80 → S81：水位達 S2 以上 (X12) 始允許手動啟停 M1",
+      "condition": { "type": "CONTACT_NO", "operand": "X12" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S81" } }]
+    },
+    {
+      "rungIndex": 38,
+      "stlState": "S81",
+      "comment": "S81 手動 M1：PB3 (X3) 脈波交替反轉 M3",
+      "condition": { "type": "CONTACT_NO", "operand": "X3" },
+      "outputs": [{ "output": { "type": "COIL_ALTP", "operand": "M3" } }]
+    },
+    {
+      "rungIndex": 39,
+      "comment": "S81 手動 M1 輸出：M3 → R (Y13)，啟動中 PL1 閃爍、bypass (X7) 後恆亮",
+      "condition": { "type": "CONTACT_NO", "operand": "M3" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y13" } },
+        {
+          "condition": {
+            "type": "PARALLEL",
+            "children": [
+              { "type": "CONTACT_NO", "operand": "M8013" },
+              { "type": "CONTACT_NO", "operand": "X7" }
+            ]
+          },
+          "output": { "type": "COIL_OUT", "operand": "Y1" }
+        }
+      ]
+    },
+    {
+      "rungIndex": 40,
+      "comment": "S81 → S80：水位低於 S2 (/X12) 立即停 M1 並封鎖 PB3",
+      "condition": { "type": "CONTACT_NC", "operand": "X12" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S80" } }]
+    },
+    {
+      "rungIndex": 41,
+      "stlState": "S90",
+      "comment": "S90 手動 M2 等待（水位 < S3 封鎖）：清除交替記憶 M4",
+      "condition": null,
+      "outputs": [{ "output": { "type": "COIL_RST", "operand": "M4" } }]
+    },
+    {
+      "rungIndex": 42,
+      "comment": "S90 → S91：水位達 S3 以上 (X13) 始允許手動啟停 M2",
+      "condition": { "type": "CONTACT_NO", "operand": "X13" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S91" } }]
+    },
+    {
+      "rungIndex": 43,
+      "stlState": "S91",
+      "comment": "S91 手動 M2：PB4 (X4) 脈波交替反轉 M4",
+      "condition": { "type": "CONTACT_NO", "operand": "X4" },
+      "outputs": [{ "output": { "type": "COIL_ALTP", "operand": "M4" } }]
+    },
+    {
+      "rungIndex": 44,
+      "comment": "S91 手動 M2 40% 輸出：M4 → FWD (Y14) + SPS (Y15) + PL2 (Y2 恆亮不閃)",
+      "condition": { "type": "CONTACT_NO", "operand": "M4" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y14" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y15" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y2" } }
+      ]
+    },
+    {
+      "rungIndex": 45,
+      "comment": "S91 → S90：水位低於 S3 (/X13) 立即停 M2 並封鎖 PB4",
+      "condition": { "type": "CONTACT_NC", "operand": "X13" },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S90" } }]
+    },
+    {
+      "rungIndex": 46,
+      "stlState": "S100",
+      "comment": "S100 異常保護（EMS／過載）：立即清空 S0–S99 切斷全負載與燈號",
+      "condition": null,
+      "outputs": [{ "output": { "type": "COIL_ZRST", "start": "S0", "end": "S99" } }]
+    },
+    {
+      "rungIndex": 47,
+      "comment": "S100 異常閃爍：PL4 / PL5 / PL6 同步 1Hz 閃爍（雙線圈覆寫主母線）",
+      "condition": { "type": "CONTACT_NO", "operand": "M8013" },
+      "outputs": [
+        { "output": { "type": "COIL_OUT", "operand": "Y4" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y5" } },
+        { "output": { "type": "COIL_OUT", "operand": "Y6" } }
+      ]
+    },
+    {
+      "rungIndex": 48,
+      "comment": "S100 過載警報：僅過載 (/X17) 時 BZ (Y0) 恆響；過載復歸即停響（EMS 不響）",
+      "condition": { "type": "CONTACT_NC", "operand": "X17" },
+      "outputs": [{ "output": { "type": "COIL_OUT", "operand": "Y0" } }]
+    },
+    {
+      "rungIndex": 49,
+      "comment": "S100 → S0：EMS 解除 (X6) ＋ 過載復歸 (X17) ＋ 按 PB5 (X5) 恢復初始待機",
+      "condition": {
+        "type": "SERIES",
+        "children": [
+          { "type": "CONTACT_NO", "operand": "X6" },
+          { "type": "CONTACT_NO", "operand": "X17" },
+          { "type": "CONTACT_NO", "operand": "X5" }
+        ]
+      },
+      "outputs": [{ "output": { "type": "COIL_SET", "operand": "S0" } }]
+    },
+    {
+      "rungIndex": 50,
+      "isRet": true,
+      "comment": "步進流程結束 RET",
+      "condition": null,
+      "outputs": []
+    }
+  ]
+}
