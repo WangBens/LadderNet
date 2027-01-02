@@ -373,6 +373,7 @@ class TestPhaseM2Pipeline(unittest.TestCase):
             self.assertIn(required_token, joined, f"Colab Notebook 缺少必備設定：{required_token}")
 
         # 驗證使用者鎖定之防呆細節 #1：Cell 5 必含 labels != -100 解碼自檢與 assert
+        # 及純 Python Dataset.from_list 讀取與 <= 400 筆自動適配步數邏輯
         cell5_src = "".join(
             "".join(c.get("source") or [])
             for c in code_cells
@@ -382,6 +383,12 @@ class TestPhaseM2Pipeline(unittest.TestCase):
         self.assertIn("!= -100", cell5_src)
         self.assertIn("tokenizer.decode", cell5_src)
         self.assertIn("assert len(", cell5_src)
+        self.assertIn("Dataset.from_list", cell5_src)
+        self.assertNotIn("load_dataset(", cell5_src)
+        self.assertIn("len(train_ds) <= 400", cell5_src)
+        self.assertIn("effective_batch_size = 8", cell5_src)
+        self.assertIn("num_train_epochs = 3", cell5_src)
+        self.assertIn("save_steps = 25", cell5_src)
 
 
 if __name__ == "__main__":
